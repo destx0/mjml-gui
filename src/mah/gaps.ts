@@ -16,13 +16,18 @@
  */
 import { selectAll } from 'css-select';
 import { MahElement, MahNode, getAttr, hasAttr, isBlankText, isElement } from './ast';
-import { CssItem, CssRule, Decl, longhands, makeAdapter, parseDecls, setStyle, specificity } from './css';
+import { CssItem, CssRule, Decl, desktopFrom, desktopQuery, longhands, makeAdapter, parseDecls, setStyle, specificity } from './css';
 import { directiveKind } from './editor/directives';
 import { MARK } from './lower';
 
 type Spec = ReturnType<typeof specificity>;
+/** A screen: no `@media` at all, up to a width, or (the email's own desktop styles) from one. */
+interface Screen {
+  max: number;
+  min?: number;
+}
 interface MediaMargin {
-  bp: number;
+  at: Screen;
   spec: Spec;
   order: number;
   decls: Decl[];
@@ -75,7 +80,9 @@ export function shareMargins(roots: MahNode[], items: CssItem[]): void {
   for (const at of items) {
     if (at.type !== 'at' || at.name !== 'media' || !at.rules) continue;
     const bp = /^\s*(?:only\s+)?(?:screen\s+and\s+)?\(\s*max-width\s*:\s*(\d+(?:\.\d+)?)px\s*\)\s*$/i.exec(at.prelude);
-    if (!bp) continue;
+    const from = desktopFrom(at.prelude);
+    if (!bp && !from) continue;
+    const screen: Screen = from ? { max: Infinity, min: from } : { max: Number(bp![1]) };
     for (const r of at.rules) {
       if (r.type !== 'rule') continue;
       const margins = longhands(r.decls).filter((d) => /^margin-(top|bottom)$/.test(d.prop));
@@ -93,13 +100,15 @@ export function shareMargins(roots: MahNode[], items: CssItem[]): void {
           if (inside) holds.add(n);
           if (!margins.length) continue;
           if (!media.has(n)) media.set(n, []);
-          media.get(n)!.push({ bp: Number(bp[1]), spec: specificity(sel), order, decls: margins });
+          media.get(n)!.push({ at: screen, spec: specificity(sel), order, decls: margins });
         }
       }
     }
   }
   // The widths where a margin changes, or something is hidden.
-  const widths = new Set(Array.from(media.values()).flatMap((l) => l.map((m) => m.bp)));
+  const all = Array.from(media.values()).flatMap((l) => l.map((m) => m.at));
+  const widths = new Set(all.filter((s) => !s.min).map((s) => s.max));
+  const from = Array.from(new Set(all.flatMap((s) => s.min ?? [])));
   const hides = (nodes: MahNode[]): void =>
     nodes.forEach((n) => {
       if (!isElement(n)) return;
@@ -108,8 +117,10 @@ export function shareMargins(roots: MahNode[], items: CssItem[]): void {
       hides(n.children);
     });
   hides(roots);
-  const bps = Array.from(widths).sort((a, b) => b - a);
-  const screens = [Infinity, ...bps];
+  const devices: Screen[] = [...Array.from(widths).sort((a, b) => b - a).map((max) => ({ max })), ...from.map((min) => ({ max: Infinity, min }))];
+  const screens: Screen[] = [{ max: Infinity }, ...devices];
+  /** Whether a device's rule is in force on a screen. */
+  const reaches = (rule: Screen, s: Screen) => (rule.min ? !!s.min && s.min >= rule.min : rule.max >= (s.min ?? s.max) && (s.max !== Infinity || !!s.min));
   const NONE: State = [{ left: screens.map(() => 0), pad: false }];
 
   /** The margin on each screen; undefined where it isn't a plain px length. */
@@ -120,14 +131,14 @@ export function shareMargins(roots: MahNode[], items: CssItem[]): void {
     // Not written: a browser's (an <hr>'s 8px; a text's depends on its size).
     const base = own !== undefined ? px(own) : n.name === 'hr' ? 8 : TEXT_BLOCK.test(n.name) ? undefined : 0;
     const rules = (media.get(n) || []).slice().sort((a, b) => a.spec[0] - b.spec[0] || a.spec[1] - b.spec[1] || a.spec[2] - b.spec[2] || a.order - b.order);
-    return screens.map((s) => rules.filter((r) => r.bp >= s && s !== Infinity).reduce((v, r) => {
+    return screens.map((s) => rules.filter((r) => reaches(r.at, s)).reduce((v, r) => {
       const next = last(r.decls);
       return next === undefined ? v : px(next);
     }, base));
   };
 
   const classes = new Map<string, string>();
-  const added = new Map<number, CssRule[]>();
+  const added = new Map<Screen, CssRule[]>();
   const setTop = (at: NonNullable<ReturnType<typeof marginHolder>>, from: (number | undefined)[], to: (number | undefined)[]) => {
     if (to[0] !== from[0]) {
       const list = longhands(parseDecls(getAttr(at.holder, 'style') || ''));
@@ -146,7 +157,7 @@ export function shareMargins(roots: MahNode[], items: CssItem[]): void {
       setStyle(at.holder, [...compactPadding(rest), ...own]);
     }
     // Screens where a rule of the author's would set it again, or where it isn't the desktop's.
-    const rules = bps.map((bp, k) => ({ bp, value: to[k + 1] })).filter((r, k) => r.value !== undefined && (from[k + 1] !== from[0] || to[k + 1] !== to[0]));
+    const rules = devices.map((at, k) => ({ at, value: to[k + 1] })).filter((r, k) => r.value !== undefined && (from[k + 1] !== from[0] || to[k + 1] !== to[0]));
     if (!rules.length) return;
     const key = JSON.stringify([at.pad, rules]);
     let name = classes.get(key);
@@ -155,8 +166,8 @@ export function shareMargins(roots: MahNode[], items: CssItem[]): void {
       // On the cell around the block, or on the text itself, where it has to win over the author's selectors.
       const selector = at.pad ? `.${name}` : `.${name}`.repeat(3);
       for (const r of rules) {
-        if (!added.has(r.bp)) added.set(r.bp, []);
-        added.get(r.bp)!.push({ type: 'rule', selector, decls: [{ prop: at.pad ? 'padding-top' : 'margin-top', value: `${r.value}px`, important: true }] });
+        if (!added.has(r.at)) added.set(r.at, []);
+        added.get(r.at)!.push({ type: 'rule', selector, decls: [{ prop: at.pad ? 'padding-top' : 'margin-top', value: `${r.value}px`, important: true }] });
       }
     }
     const cls = at.carrier.attrs.find((a) => a.name === 'class');
@@ -219,14 +230,14 @@ export function shareMargins(roots: MahNode[], items: CssItem[]): void {
       // Where it's hidden, the one before it is above the next.
       const hide = HIDE_CLASS.exec(getAttr(n, 'class') || '');
       if (hide) {
-        const hidden = screens.map((s) => s <= Number(hide[2]) === (hide[1] === 'm'));
+        const hidden = screens.map((s) => (s.min ?? s.max) <= Number(hide[2]) === (hide[1] === 'm'));
         state = state.flatMap((a) => before.map((b) => ({ left: a.left.map((v, k) => (hidden[k] ? b.left[k] : v)), pad: a.pad || b.pad })));
       }
     }
     return state;
   };
   walk(roots, NONE);
-  for (const bp of Array.from(added.keys()).sort((a, b) => b - a)) items.push({ type: 'at', name: 'media', prelude: `(max-width: ${bp}px)`, rules: added.get(bp)! });
+  devices.forEach((at) => added.has(at) && items.push({ type: 'at', name: 'media', prelude: at.min ? desktopQuery(at.min) : `(max-width: ${at.max}px)`, rules: added.get(at)! }));
 }
 
 /** `padding-top/right/bottom/left` in a row → `padding` again (`longhands` split it). */

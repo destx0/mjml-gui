@@ -4,7 +4,7 @@
  * own source, the element's (`setContext`), then the page's main commands.
  * Shift + right-click opens the browser's own menu.
  */
-import { type MenuAt, type MenuItem, SEP, contextOf, pointOf, providedMenu, tidy, titled } from '../core/contextMenu';
+import { type MenuAt, type MenuItem, SEP, appMenuMounted, contextOf, pointOf, providedMenu, tidy, titled } from '../core/contextMenu';
 import { rememberFocus } from '../core/focusBack';
 import { isPaletteOpen } from '../core/palette';
 import { menu } from '../workspace/ui/kit';
@@ -116,7 +116,9 @@ export function mountContextMenu(parts: ContextMenuParts = {}): () => void {
   document.addEventListener('pointerover', onFrame, true);
   window.addEventListener('blur', onFocus);
   document.querySelectorAll('iframe').forEach(listenIn);
+  const gone = appMenuMounted();
   return () => {
+    gone();
     window.removeEventListener('contextmenu', onFirst, true);
     window.removeEventListener('contextmenu', onContext);
     window.removeEventListener('keydown', onKey, true);

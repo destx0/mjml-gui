@@ -51,7 +51,7 @@ export const PROBLEMS_CSS = `
 .${P}-step:focus-visible, .${P}-ign:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 `;
 
-function ensureStyles() {
+export function ensureProblemStyles() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjml-probs]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjml-probs', '');
@@ -74,7 +74,7 @@ export const closeProblemsList = () => closeOpen?.();
 
 export function openProblemsList(anchor: HTMLElement, opts: ProblemsListOptions): () => void {
   closeOpen?.();
-  ensureStyles();
+  ensureProblemStyles();
   const pop = h('div', P);
   pop.setAttribute('role', 'dialog');
   pop.setAttribute('aria-label', 'Problems');

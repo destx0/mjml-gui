@@ -27,7 +27,7 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
     if (e.key !== 'Escape' || document.querySelector(`.${W}-menu, .${W}-backdrop`)) return;
     // Let `@pierre/trees` handle Escape when its inline search or rename input is active.
     const active = document.activeElement;
-    if (active && pop.contains(active) && active.tagName === 'FILE-TREE-CONTAINER') return;
+    if (active && pop.contains(active) && active.shadowRoot?.activeElement?.matches('input')) return;
     e.stopPropagation();
     close();
     anchorEl?.focus();
@@ -74,7 +74,6 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
   head.append(back, title);
 
   const tree = createWorkspaceFileTree(editor, session, {
-    showHeader: true,
     ariaLabel: 'Project and shared library files',
     onPicked: close,
     onOpenLibrary: () => {

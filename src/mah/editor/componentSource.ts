@@ -68,6 +68,7 @@ function writtenStyle(raw: string, now: string, ctx: Context): string {
   const old = new Map(lines.map((l) => [l.slice(0, l.indexOf(':')).trim().toLowerCase(), l.slice(l.indexOf(':') + 1).trim()]));
   return parseDecls(now)
     .map((d) => {
+      if (d.velocity) return d.value;
       const value = `${d.value}${d.important ? ' !important' : ''}`;
       const had = old.get(d.prop);
       return `${d.prop}: ${had === undefined ? value : written(had, value, ctx)}`;

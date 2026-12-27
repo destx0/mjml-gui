@@ -19,7 +19,7 @@ export function copyLook(c: Component): void {
   copied = { kind: kindOf(c), name: c.getName(), attrs: lookOf(c) };
 }
 
-const props = (look: Record<string, string | null>) => Object.fromEntries(parseDecls(look.style || '').map((d) => [`style:${d.prop}`, d.value]));
+const props = (look: Record<string, string | null>) => Object.fromEntries(parseDecls(look.style || '').filter((d) => !d.velocity).map((d) => [`style:${d.prop}`, d.value]));
 /** The changes that turn the look `now` into `next`: what only `now` has goes. */
 const change = (now: Record<string, string | null>, next: Record<string, string | null>): Record<string, string | null> => {
   const rest = (o: Record<string, string | null>) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'style'));

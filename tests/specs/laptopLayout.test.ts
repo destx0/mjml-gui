@@ -1,6 +1,7 @@
 import grapesjs, { Editor } from 'grapesjs';
 import mahmail from '../../src';
-import { previewMin } from '../../src/htmlTools/studio/layoutController';
+import { type PanesOf, previewMin } from '../../src/htmlTools/studio/panes';
+import { loadPrefs } from '../../src/htmlTools/studio/types';
 import { loadMahSource } from '../../src/mah/editor';
 import { menu, prompt } from '../../src/workspace/ui/kit';
 
@@ -31,7 +32,8 @@ describe('A menu fits the window', () => {
 });
 
 test('Studio’s preview keeps room beside the open Clients card', () => {
-  expect(previewMin(true)).toBeGreaterThan(previewMin(false) + 264);
+  const min = (right: boolean) => previewMin({ prefs: { ...loadPrefs(), right }, mode: 'input', drawerOn: true, empty: false } satisfies PanesOf, 1280);
+  expect(min(true)).toBeGreaterThan(min(false) + 264);
 });
 
 describe('The email with its test data', () => {

@@ -49,8 +49,8 @@ export default {
       widthTitle: 'Canvas width: type a value (↑/↓ to nudge), pick a preset, or drag the canvas edges',
       widthLabel: 'Canvas width in pixels',
       presets: 'Width presets',
-      tierBase: '{tier} — base styles, inlined (Outlook desktop shows these)',
-      tierOverride: '{tier} — overrides {range}',
+      tierBase: 'Look at {tier}. What you edit is chosen in Design',
+      tierOverride: 'Look at {tier} ({range}). What you edit is chosen in Design',
       preset: {
         smallPhone: 'Small phone',
         phone: 'Phone',

@@ -262,11 +262,11 @@ test('the texts of a new Cover are as light as it says', async () => {
 test('a picture’s size on Mobile is for Mobile only', async () => {
   await open('<box><img src="a.png" width="212" height="212"></box>');
   const { getResponsive } = await import('../../src/responsive');
-  getResponsive(editor).setTier('mobile');
+  getResponsive(editor).setScope('mobile');
   type(row(panel(pick('img')), 'Size')!.querySelector('input')!, '120');
   await tick();
   const now = source();
-  getResponsive(editor).setTier('desktop');
+  getResponsive(editor).setScope('base');
   expect(now).toMatch(/<img[^>]*width="212" height="212"/);
   expect(now).toMatch(/@media[^{]*max-width[^{]*\{[^}]*width:\s*120px[^}]*height:\s*auto/);
 });
@@ -303,11 +303,11 @@ test('the last text of every branch at the end of a box has no space under it', 
 test('a column’s width on Mobile is for Mobile only', async () => {
   await open('<box><row no-stack><col><p>A</p></col><col width="212px"><p>B</p></col></row></box>');
   const { getResponsive } = await import('../../src/responsive');
-  getResponsive(editor).setTier('mobile');
+  getResponsive(editor).setScope('mobile');
   type(row(panel(pick('col', 1)), 'Width')!.querySelector('input')!, '128px');
   await tick();
   const now = source();
-  getResponsive(editor).setTier('desktop');
+  getResponsive(editor).setScope('base');
   expect(now).toMatch(/<col[^>]*width="212px"/);
   expect(now).toMatch(/@media[^{]*\{[^}]*width:\s*128px/);
   const html = compileMahSource(now, { path: 'emails/T.mah', host: { readFile: () => undefined } }).html;
@@ -326,11 +326,11 @@ test('#if offers what the email already asks, and its opposite', async () => {
 test('a picture made smaller on Mobile takes its column with it', async () => {
   await open('<box><row no-stack><col><p>A</p></col><col width="212px"><img src="a.png" width="212"></col></row></box>');
   const { getResponsive } = await import('../../src/responsive');
-  getResponsive(editor).setTier('mobile');
+  getResponsive(editor).setScope('mobile');
   type(row(panel(pick('img')), 'Size')!.querySelector('input')!, '120');
   await tick();
   const now = source();
-  getResponsive(editor).setTier('desktop');
+  getResponsive(editor).setScope('base');
   expect(now).toMatch(/<col[^>]*width="212px"[^>]*><img[^>]*width="212"/);
   expect(now.match(/width:\s*120px/g)).toHaveLength(2);
 });

@@ -18,6 +18,7 @@ import exportMenu from './exportMenu';
 import sendPanel from '../send/page';
 import studio from '../htmlTools/page';
 import pngFixer from '../pngFixer/page';
+import releases from '../releases/page';
 import settings from '../settings/command';
 
 export { cmdDeviceCustom, cmdDeviceDesktop, cmdDeviceMobile, cmdDeviceTablet, cmdGetHtml, cmdGetSource };
@@ -48,6 +49,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   studio(editor);
   pngFixer(editor);
   settings(editor);
+  releases(editor);
 
   // Device commands
   Commands.add(cmdDeviceDesktop, {

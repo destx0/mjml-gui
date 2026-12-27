@@ -17,10 +17,12 @@ import { getShell } from '../../ui/shell';
 import { BRAND_MARK, appMenuButton, setAppMenuContext } from './appMenu';
 import { modeSwitch } from './modeSwitch';
 import type { ProjectVersions } from './projectVersions';
+import type { ViewController } from '../views/types';
+import { mountViewStrip } from '../../ui/views/ViewStrip';
 
 export { BRAND_MARK } from './appMenu';
 
-export function createTopbar(editor: Editor, session: Session, versions: ProjectVersions, onHome?: () => void, onFiles?: (anchor: HTMLElement) => void) {
+export function createTopbar(editor: Editor, session: Session, versions: ProjectVersions, onHome?: () => void, onFiles?: (anchor: HTMLElement) => void, views?: ViewController) {
   const commandsEl = editor.Panels.getPanel('commands')?.view?.el as HTMLElement | undefined;
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
@@ -55,7 +57,51 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
     center.append(crumb);
   }
   commandsEl?.append(center);
-  if (status) commandsEl?.append(crumb);
+  let multiTabs = false;
+  let syncCrumbVisibility = () => {
+    crumb.hidden = !session.state.project || multiTabs;
+  };
+  if (status) {
+    commandsEl?.append(crumb);
+    if (views) {
+      const strip = mountViewStrip(views, {
+        inTopbar: true,
+        // After the brand, before the mode switch and the actions: wider or narrower with the font and the page.
+        around: [center, optionsEl],
+        room: () => {
+          const before = center.getBoundingClientRect();
+          const after = optionsEl && Array.from(optionsEl.children).map((c) => c.getBoundingClientRect()).find((r) => r.width);
+          return before.width && after ? { left: before.right + 8, right: after.left - 12 } : null;
+        },
+        onMultiChange: (multi) => {
+          multiTabs = multi;
+          syncCrumbVisibility();
+        },
+      });
+      // When single-view, tuck the compact strip (+ button / workspace chip) cleanly beside the file crumb.
+      const placeStrip = () => {
+        if (multiTabs) {
+          strip.el.classList.add('mah-vstrip-in-topbar');
+          if (strip.el.parentElement !== commandsEl) commandsEl?.append(strip.el);
+        } else {
+          strip.el.classList.remove('mah-vstrip-in-topbar');
+          if (session.state.project) {
+            if (strip.el.parentElement !== crumb) crumb.append(strip.el);
+          } else if (strip.el.parentElement !== commandsEl) {
+            strip.el.classList.add('mah-vstrip-in-topbar');
+            commandsEl?.append(strip.el);
+          }
+        }
+      };
+      const prevSync = syncCrumbVisibility;
+      syncCrumbVisibility = () => {
+        prevSync();
+        placeStrip();
+      };
+      placeStrip();
+      editor.on('destroy', () => strip.destroy());
+    }
+  }
 
   /* ---------------- right: Save version (between undo/redo and Export) ---------------- */
   const saveDot = el('span', { class: `${W}-save-dot`, 'aria-hidden': 'true' }, icon('check'));
@@ -90,7 +136,7 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
 
   const paint = () => {
     const { project, file, branch, changes, saving } = session.state;
-    crumb.hidden = !project;
+    syncCrumbVisibility();
     branchSlot.hidden = !project;
     if (mode) mode.hidden = !project;
     saveBtn.hidden = !project;

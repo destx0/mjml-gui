@@ -8,9 +8,8 @@
 
   let { ui }: { ui: StudioUi } = $props();
   // svelte-ignore state_referenced_locally (the same while Studio is open)
-  const { act, prefs, settings } = ui;
+  const { act, prefs, settings, clientsAt: at } = ui;
 
-  let charsOpen = $state(false);
   const onCount = $derived(TOOLS.filter((t) => settings.tools[t.id]).length);
   const all = $derived(onCount === TOOLS.length ? true : onCount ? 'mixed' : false);
   const saved = $derived.by(() => {
@@ -36,14 +35,14 @@
         <div class="flex min-h-6.5 flex-none items-center gap-1.5" data-tool={t.id}>
           <button type="button" class={['truncate-1 min-w-0', !settings.tools[t.id] && 'text-fg-2']} title={t.title} onclick={() => act.tool(t.id)}>{t.label}</button>
           {#if t.id === 'chars'}
-            <button type="button" class="px-1 text-fg-3 hover:text-fg" title="Fix characters settings" aria-label="Fix characters settings" aria-expanded={charsOpen} onclick={() => (charsOpen = !charsOpen)}>
-              <Icon name="chevron" size={11} class={charsOpen ? '' : '-rotate-90'} />
+            <button type="button" class="px-1 text-fg-3 hover:text-fg" title="Fix characters settings" aria-label="Fix characters settings" aria-expanded={at.chars} onclick={() => (at.chars = !at.chars)}>
+              <Icon name="chevron" size={11} class={at.chars ? '' : '-rotate-90'} />
             </button>
           {/if}
           <span class="tabular ml-auto whitespace-nowrap text-2xs text-fg-3">{ui.size?.steps[t.id] ?? ''}</span>
           <MiniSwitch on={settings.tools[t.id]} label={t.label} onclick={() => act.tool(t.id)} />
         </div>
-        {#if t.id === 'chars' && charsOpen}
+        {#if t.id === 'chars' && at.chars}
           <div class="mb-1.5 flex flex-none flex-col gap-1 pl-3 text-2xs text-fg-2" data-chars>
             {#each CHAR_GROUPS as g (g.label)}
               <div class="pt-1 font-semibold text-fg-3">{g.label}</div>

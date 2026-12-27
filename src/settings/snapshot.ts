@@ -6,7 +6,9 @@ import { pickFiles } from '../core/pickFiles';
 import { downloadFile } from '../exportFiles';
 import { confirm, toast } from '../workspace/ui/kit';
 import { clearFiles } from '../htmlTools/store';
+import { reloadLayoutsStore } from '../layouts/store';
 import { APP_PREFS_KEY, appPreferences } from './preferences';
+import { LAYOUT_PREFIX, clearLayout, parseLayout, saveLayout, type DockSurface } from '../ui/dock/store';
 import { touchSettings } from './schema/events';
 
 export const SETTINGS_KEY_PREFIXES = ['mahmail', 'mah-', 'mjml-'];
@@ -28,7 +30,29 @@ export function settingsSnapshot(): Record<string, string> {
   return out;
 }
 
-const forget = (keys: string[]) =>
+/** Work in progress, and a broken copy put aside: never in a settings file, in or out. */
+const PRIVATE = ['mahmail.code.drafts', 'mahmail.views.broken'];
+const isPrivate = (k: string) => PRIVATE.includes(k);
+
+/** What a settings file holds. */
+export const exportedSettings = (): Record<string, string> => Object.fromEntries(Object.entries(settingsSnapshot()).filter(([k]) => !isPrivate(k)));
+
+/** The open docks take on what is in storage now: they would write their own over it. */
+function relayLayouts(keys: string[]) {
+  keys.filter((k) => k.startsWith(`${LAYOUT_PREFIX}.`)).forEach((k) => {
+    const [surface, ...workspace] = k.slice(LAYOUT_PREFIX.length + 1).split('.');
+    let state = null;
+    try {
+      state = parseLayout(JSON.parse(localStorage.getItem(k) || 'null'));
+    } catch {
+      // broken: as it starts
+    }
+    if (state) saveLayout(surface as DockSurface, workspace.join('.'), state);
+    else clearLayout(surface as DockSurface, workspace.join('.'));
+  });
+}
+
+const forget = (keys: string[]) => {
   keys.forEach((k) => {
     try {
       localStorage.removeItem(k);
@@ -36,9 +60,11 @@ const forget = (keys: string[]) =>
       // storage unavailable
     }
   });
+  relayLayouts(keys);
+};
 
 export function exportSettings() {
-  const payload = JSON.stringify({ app: 'mahmail', exportedAt: new Date().toISOString(), storage: settingsSnapshot() }, null, 2);
+  const payload = JSON.stringify({ app: 'mahmail', exportedAt: new Date().toISOString(), storage: exportedSettings() }, null, 2);
   downloadFile(payload, 'mahmail-settings.json', 'application/json');
 }
 
@@ -48,10 +74,12 @@ export async function importSettings(file: File): Promise<number> {
   if (!map || typeof map !== 'object') throw new Error('not a mahMail settings file');
   let count = 0;
   Object.keys(map).forEach((k) => {
-    if (typeof map[k] !== 'string' || !isOurs(k)) return;
+    if (typeof map[k] !== 'string' || !isOurs(k) || isPrivate(k)) return;
     localStorage.setItem(k, map[k]);
     count++;
   });
+  relayLayouts(Object.keys(map));
+  reloadLayoutsStore();
   appPreferences.replace(JSON.parse(localStorage.getItem(APP_PREFS_KEY) || '{}'));
   touchSettings();
   return count;
@@ -79,12 +107,13 @@ export function resetAppPreferences() {
 export async function resetEverything(): Promise<boolean> {
   const ok = await confirm(
     'Reset every preference?',
-    'Themes, editor options, shortcuts, compatibility, Studio layout and remembered recipients. Emails and projects stay.',
+    'Themes, editor options, panel layouts, open tabs, shortcuts, compatibility, Studio layout and remembered recipients. Emails and projects stay.',
     'Reset preferences',
     true,
   );
   if (!ok) return false;
   forget(Object.keys(settingsSnapshot()).filter((k) => !CONTENT.includes(k)));
+  reloadLayoutsStore();
   appPreferences.reset();
   touchSettings();
   toast('Every preference is back to its default.', { action: 'Reload', onAction: () => location.reload(), ms: 8000 });
@@ -92,13 +121,15 @@ export async function resetEverything(): Promise<boolean> {
 }
 
 /** Work kept in localStorage, not a preference: only its own Clear takes it. */
-const CONTENT = ['mahmail.studio.data', 'mahmail.studio.pins', 'mahmail.imageLibrary.cidMap', 'mjml-template-data'];
+const CONTENT = [...PRIVATE, 'mahmail.code.pins', 'mahmail.studio.data', 'mahmail.studio.pins', 'mahmail.imageLibrary.cidMap', 'mjml-template-data'];
 
 export interface Stored {
   id: string;
   label: string;
   hint: string;
   keys: string[];
+  /** And every key that starts with this. */
+  prefix?: string;
   /** Asked before clearing (it's work, not a preference). */
   ask?: string;
   /** Kept somewhere else than localStorage. */
@@ -106,6 +137,9 @@ export interface Stored {
 }
 
 export const STORED: Stored[] = [
+  { id: 'panel-layout', label: 'Panel layout', hint: 'Where each panel is in the editor, per workspace.', keys: [], prefix: `${LAYOUT_PREFIX}.` },
+  { id: 'layouts', label: 'Saved layouts', hint: 'The ones you named.', keys: ['mahmail.layouts'], ask: 'Every layout you saved is removed. The built-in ones stay.' },
+  { id: 'views', label: 'Open tabs and workspaces', hint: 'Emails stay where they are.', keys: ['mahmail.views', 'mahmail.views.prefs'] },
   { id: 'studio-layout', label: 'Studio layout', hint: 'Pane widths, zoom and drawers.', keys: ['mahmail.studio'] },
   { id: 'studio-status', label: 'Studio status bar', hint: 'What it shows, and where.', keys: ['mahmail.studio.status'] },
   { id: 'emulators', label: 'Emulators', hint: 'Their order, and the hidden ones.', keys: ['mahmail.emulators'] },
@@ -120,12 +154,13 @@ export const STORED: Stored[] = [
 ];
 
 /** The keys of `s` that hold something now. */
-export const storedKeys = (s: Stored, snap = settingsSnapshot()): string[] => s.keys.filter((k) => k in snap);
+export const storedKeys = (s: Stored, snap = settingsSnapshot()): string[] => [...s.keys.filter((k) => k in snap), ...(s.prefix ? Object.keys(snap).filter((k) => k.startsWith(s.prefix!)) : [])];
 
 export async function clearStored(s: Stored): Promise<boolean> {
   if (s.ask && !(await confirm(`Clear ${s.label}?`, s.ask, 'Clear', true))) return false;
   forget(storedKeys(s));
   await s.clear?.();
+  if (s.id === 'layouts') reloadLayoutsStore();
   touchSettings();
   toast(`${s.label}: cleared. Reload if it’s open.`, { kind: 'done' });
   return true;

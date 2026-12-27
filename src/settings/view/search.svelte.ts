@@ -41,9 +41,9 @@ export class SettingsSearch extends RowRegistry {
     return this.changedOnly || this.terms.length > 0;
   }
 
-  /** Whether `text` holds every term. */
-  matches(text: string): boolean {
-    return says(this.terms, text, this.loose);
+  /** Whether `text` holds every term; when nothing does, `label` with letters left out will do ("autosv"). */
+  matches(text: string, label = ''): boolean {
+    return says(this.terms, text, this.loose) || (this.loose && !!label && says(this.terms, label, true));
   }
 
   /** Looks again, more forgiving, once every row has said it isn't it. Call while a component is being made. */

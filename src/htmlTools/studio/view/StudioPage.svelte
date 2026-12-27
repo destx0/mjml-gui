@@ -3,7 +3,8 @@
 
     header:  mahMail / Studio        folder / file ⌕      Sync Saved Clients Send ⧉ ↓ ✕
     left:    the drawer (files, layers, search, versions) and the code
-    middle:  the previews, with the clients and tools in a card over them
+    middle:  the previews, with the inboxes and tools in a card over them
+    right:   or in a panel beside them
     bottom:  a status bar split the same way
 -->
 <script lang="ts">
@@ -17,7 +18,8 @@
   import { CLS } from '../types';
   import type { StudioUi } from '../ui.svelte';
   import CodeHead from './CodeHead.svelte';
-  import { previewMin } from '../layoutController';
+  import { clientsDock, leftWidth, paneRange } from '../panes';
+  import ClientsDock from './ClientsDock.svelte';
   import Drawer from './Drawer.svelte';
   import Preview from './Preview.svelte';
   import SendDialog from './SendDialog.svelte';
@@ -33,19 +35,21 @@
   /** The code on the whole page (Space+Tab). */
   const codeFull = $derived(codeOn && prefs.codeFull);
   const leftOn = $derived(codeOn || ui.drawerOn);
-  let room = $state(innerWidth);
   /** As wide as it was left, in a window with room for it: the preview stays large enough to read. */
-  const leftW = $derived(!codeOn ? prefs.drawerW : Math.min(ui.mode === 'split' ? prefs.splitW : prefs.leftW, Math.max(360, room - previewMin(prefs.right))));
+  const leftW = $derived(leftWidth(ui, ui.room));
+  /** The inboxes' panel, also while the code is over it all; 0: none. */
+  const dockW = $derived(clientsDock(ui, ui.room) ?? 0);
+  const docked = $derived(ui.clientsDock !== null);
   const columns = $derived(leftOn ? `${leftW}px minmax(0, 1fr)` : 'auto minmax(0, 1fr)');
 </script>
 
-<svelte:window bind:innerWidth={room} />
+<svelte:window bind:innerWidth={ui.room} />
 
 <div class={CLS} role="dialog" aria-label="Studio" {@attach ui.el('root')}>
   <div class="ui contents" data-top>
-    <AppHeader title="Studio" icon="studio" onHome={act.home} onMenu={act.appMenu} onClose={act.close} closeLabel="Close" centerFit>
+    <AppHeader title="Studio" icon="studio" onHome={act.home} onMenu={act.appMenu} onClose={act.close} closeLabel="Close" centerFit centerYields>
       {#snippet center()}
-        <button type="button" class="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-xs hover:bg-hover" title={`Go to file (${mod('P')})`} data-file onclick={() => openPalette('')}>
+        <button type="button" class="flex h-(--mj-bar-h) min-w-0 items-center gap-1.5 px-2.5 text-xs hover:bg-hover" title={`Go to file (${mod('P')})`} data-file onclick={() => openPalette('')}>
           {#if ui.file}
             {#if ui.file.dir}<span class="truncate-1 min-w-0 shrink-[9] text-fg-3">{ui.file.dir}</span><span class="text-fg-3 opacity-50">/</span>{/if}
             {#if ui.file.dirty}<span class="size-1.5 flex-none rounded-full bg-primary" title="Unsaved"></span>{/if}
@@ -86,7 +90,7 @@
     </AppHeader>
   </div>
 
-  <div class="relative grid min-h-0" style:grid-template-columns={leftOn && !codeFull ? columns : 'minmax(0, 1fr)'}>
+  <div class="relative grid min-h-0" style:grid-template-columns={`${leftOn && !codeFull ? columns : 'minmax(0, 1fr)'}${docked ? ` ${dockW}px` : ''}`}>
     <section
       class="grid min-h-0 min-w-0 border-r border-line bg-chrome"
       style:grid-template-columns={codeOn && ui.drawerOn ? `${prefs.drawerW}px minmax(0, 1fr)` : 'minmax(0, 1fr)'}
@@ -100,11 +104,13 @@
       </div>
     </section>
     <!-- Under the full-page code it keeps its size and scroll: back at once, nothing drawn again. -->
-    <Preview {ui} under={codeFull ? leftW : null} />
-    {#if codeOn && !codeFull}<Splitter at={leftW} onmove={(from, dx) => act.resize('left', from, dx)} ondone={() => act.resized('left')} />{/if}
+    <Preview {ui} under={codeFull ? { left: leftW, right: dockW } : null} />
+    {#if docked}<ClientsDock {ui} />{/if}
+    {#if codeOn && !codeFull}<Splitter at={leftW} label="Resize the code" range={paneRange(ui, 'left', ui.room)} onmove={(from, dx) => act.resize('left', from, dx)} ondone={(reset) => act.resized('left', reset)} />{/if}
     {#if ui.drawerOn}
-      <Splitter at={prefs.drawerW} title="Drag to resize the files (double-click: default width)" resets onmove={(from, dx) => act.resize('drawer', from, dx)} ondone={(reset) => act.resized('drawer', reset)} />
+      <Splitter at={prefs.drawerW} label="Resize the files" range={paneRange(ui, 'drawer', ui.room)} onmove={(from, dx) => act.resize('drawer', from, dx)} ondone={(reset) => act.resized('drawer', reset)} />
     {/if}
+    {#if docked}<Splitter right at={dockW} label="Resize the inboxes" range={paneRange(ui, 'clients', ui.room)} onmove={(from, by) => act.resize('clients', from, by)} ondone={(reset) => act.resized('clients', reset)} />{/if}
   </div>
 
   <StatusBar {ui} {columns} />

@@ -4,13 +4,19 @@
  * it, as scattered letters in order ("svv" finds "Save version"), or with a
  * slip of the finger ("buton", "pading", "heigth"). The title counts most, then
  * the category, then keywords and details. `marks` are the title's matched
- * ranges, to show. `keep` is for lists that stay in their own order.
+ * ranges, to show. A list to choose from goes through `best`; `keep` is for
+ * lists that stay in their own order. Both forgive only when nothing in the
+ * list is written as typed.
  */
 export interface Match {
   score: number;
   marks: [number, number][];
   /** A slip was forgiven: only worth showing when nothing is written so. */
   slip?: true;
+  /** How closely it was found: every word starts one (none), some are inside one (1), or their letters are apart or slipped (2). */
+  far?: 1 | 2;
+  /** Every word is in the title. */
+  named?: true;
 }
 
 const isBoundary = (text: string, i: number) => {
@@ -21,8 +27,8 @@ const isBoundary = (text: string, i: number) => {
   return prev === prev.toLowerCase() && prev !== prev.toUpperCase() && ch !== ch.toLowerCase();
 };
 
-/** One word in one text; null when it isn't there. */
-function wordIn(word: string, text: string, lower: string): Match | null {
+/** One word in one text; null when it isn't there. `exact`: only as it is written. */
+function wordIn(word: string, text: string, lower: string, exact = false): Match | null {
   if (!word) return { score: 0, marks: [] };
   // Written out: the best place it starts at.
   let best: Match | null = null;
@@ -34,12 +40,21 @@ function wordIn(word: string, text: string, lower: string): Match | null {
     else if (start) score += 24;
     if (start && whole) score += 14;
     score -= Math.min(10, at / 6);
-    if (!best || score > best.score) best = { score, marks: [[at, at + word.length]] };
+    if (!best || score > best.score) best = { score, marks: [[at, at + word.length]], ...(!start && { far: 1 as const }) };
     if (at === 0) break;
   }
   if (best) return best;
-  if (word.length < 2) return null;
-  return scattered(word, text, lower) || slipped(word, text, lower);
+  if (exact || word.length < 2) return null;
+  return inParts(word, text, lower) || scattered(word, text, lower) || slipped(word, text, lower);
+}
+
+/** "border-raduis": each part on its own. */
+function inParts(word: string, text: string, lower: string): Match | null {
+  const parts = word.split(/[-_]+/).filter(Boolean);
+  if (parts.length < 2) return null;
+  const found = parts.map((p) => wordIn(p, text, lower));
+  if (!found.every((m) => m !== null)) return null;
+  return { score: Math.min(52, found.reduce((sum, m) => sum + m.score, 0) / parts.length), marks: merge(found.flatMap((m) => m.marks)), slip: true, far: 2 };
 }
 
 function scattered(word: string, text: string, lower: string): Match | null {
@@ -71,8 +86,15 @@ function scattered(word: string, text: string, lower: string): Match | null {
   }
   // Letters flung all over the text aren't a match anyone meant.
   const span = marks[marks.length - 1][1] - marks[0][0];
-  if (score < word.length * 4.4 || span > word.length * 7 + 12) return null;
-  return { score: Math.min(52, score), marks };
+  if (span > word.length * 7 + 12) return null;
+  if (score < word.length * 4.4) {
+    // One word without its vowels ("dvdr") is, when nothing else is meant.
+    const [first, last] = [marks[0][0], marks[marks.length - 1][1]];
+    const oneWord = word.length > 2 && isBoundary(text, first) && !/[^\p{L}]/u.test(text.slice(first, last));
+    if (!oneWord || span > word.length * 2) return null;
+    return { score, marks, slip: true, far: 2 };
+  }
+  return { score: Math.min(52, score), marks, far: 2 };
 }
 
 /** Letters or numbers of any alphabet, together. */
@@ -119,7 +141,7 @@ function slipped(word: string, text: string, lower: string): Match | null {
       if (got.slips === Infinity) continue;
       const at = m.index + s;
       const score = 44 - got.slips * 10 + (got.length === rest.length ? 6 : 0) - Math.min(6, at / 8);
-      if (!best || score > best.score) best = { score, marks: [[at, at + got.length]], slip: true };
+      if (!best || score > best.score) best = { score, marks: [[at, at + got.length]], slip: true, far: 2 };
     }
   }
   return best;
@@ -170,37 +192,72 @@ const inLong = (word: string, text: string, slip: boolean): Match | null => {
   return low.includes(word) ? wordIn(word, text, low) : slip ? slipped(word, text, low) : null;
 };
 
-/** Is every word (`wordsOf`) in the text? `loose`: a slip in a word is forgiven. */
+/** Longer than this, some letters of any word are in it in order. */
+const SHORT = 60;
+
+/** Is every word (`wordsOf`) in the text? `loose`: a slip in a word is forgiven, and in a short text letters left out. */
 export const says = (words: string[], text: string, loose = false): boolean => {
   const low = lower(text);
-  return words.every((w) => low.includes(w) || (loose && !!slipped(w, text, low)));
+  return words.every((w) => low.includes(w) || (loose && !!(slipped(w, text, low) || (text.length <= SHORT && w.length > 1 && scattered(w, text, low)))));
 };
 
 /** The items with every word of `query`, in their own order; when none is written so, those a slip away. */
-export function keep<T>(items: T[], query: string, textOf: (item: T) => string): T[] {
-  const words = wordsOf(query);
-  if (!words.length) return items.slice();
-  const found = items.filter((i) => says(words, textOf(i)));
-  return found.length ? found : items.filter((i) => says(words, textOf(i), true));
+export function keep<T>(items: T[], query: string, textOf: (item: T) => string | Fields): T[] {
+  return find(items, query, textOf).map((f) => f.item);
 }
 
-export function match(words: string[], f: Fields): Match | null {
+/** The items with every word of `query`, best first. `starts`: words are looked for where words start, inside one ("round" in "background") only when that finds nothing. */
+export function best<T>(items: T[], query: string, textOf: (item: T) => string | Fields, { starts = false } = {}): T[] {
+  return find(items, query, textOf, starts)
+    .sort((a, b) => b.match.score - a.match.score || a.at - b.at)
+    .map((f) => f.item);
+}
+
+function find<T>(items: T[], query: string, textOf: (item: T) => string | Fields, starts = false): { item: T; match: Match; at: number }[] {
+  const words = wordsOf(query);
+  if (!words.length) return items.map((item, at) => ({ item, at, match: { score: 0, marks: [] } }));
+  const fields = items.map((item) => {
+    const t = textOf(item);
+    return typeof t !== 'string' ? t : t.length <= SHORT ? { title: t } : { title: '', detail: t };
+  });
+  const pass = (exact: boolean) =>
+    items.flatMap((item, at) => {
+      const m = match(words, fields[at], exact);
+      return m ? [{ item, at, match: m }] : [];
+    });
+  const found = pass(true);
+  if (!found.length) {
+    // A name that nearly fits is what was meant, not a hidden word that nearly does.
+    const near = pass(false);
+    const named = near.filter((f) => f.match.named);
+    return named.length ? named : near;
+  }
+  const sure = starts ? found.filter((f) => !f.match.far) : [];
+  return sure.length ? sure : found;
+}
+
+export function match(words: string[], f: Fields, exact = false): Match | null {
   let score = 0;
   let marks: [number, number][] = [];
   let inTitle = 0;
   let slip = false;
+  let far = 0;
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
-    const t = wordIn(w, f.title, lower(f.title));
-    const c = f.category ? wordIn(w, f.category, lower(f.category)) : null;
+    const t = wordIn(w, f.title, lower(f.title), exact);
+    const c = f.category ? wordIn(w, f.category, lower(f.category), exact) : null;
     // Paths and keywords: no scattered letters (they fit any long text), and slips only where nothing better was found.
-    const d = f.detail ? inLong(w, f.detail, !t && !c) : null;
-    const k = f.keywords ? inLong(w, f.keywords, !t && !c) : null;
+    const d = f.detail ? inLong(w, f.detail, !exact && !t && !c) : null;
+    // A few letters inside a keyword say nothing: "hr" isn't "three".
+    const inWords = f.keywords ? inLong(w, f.keywords, !exact && !t && !c) : null;
+    const k = inWords?.far === 1 && w.length < 4 ? null : inWords;
     const options: [number, Match | null, boolean][] = [[t ? t.score : 0, t, true], [c ? c.score * 0.62 : 0, c, false], [d ? d.score * 0.5 : 0, d, false], [k ? k.score * 0.42 : 0, k, false]];
     const best = options.reduce((a, b) => (b[0] > a[0] ? b : a));
     if (!best[1]) return null;
     score += best[0];
     slip ||= !!best[1].slip;
+    // Where it scores best, or anywhere it starts a word.
+    far = Math.max(far, options.some(([, m]) => m && !m.far) ? 0 : best[1].far ?? 0);
     if (best[2]) {
       inTitle++;
       marks = marks.concat(best[1].marks);
@@ -216,7 +273,7 @@ export function match(words: string[], f: Fields): Match | null {
   if (inTitle === words.length) score += 8;
   // Of two equal ones, the shorter says it more exactly.
   score -= Math.min(12, f.title.length / 9);
-  return { score, marks: merge(marks), ...(slip && { slip: true as const }) };
+  return { score, marks: merge(marks), ...(inTitle === words.length && { named: true as const }), ...(slip && { slip: true as const }), ...(far && { far: far as 1 | 2 }) };
 }
 
 function merge(marks: [number, number][]): [number, number][] {

@@ -15,6 +15,7 @@ import { INSPECT_SANDBOX, loadChobitsu } from './iframeBridge';
 import { EL_PATH_ATTR, SourceIndex, SourceTagRecord } from './sourceTag';
 import { SourceEdit } from './sourcePatch';
 import { createDevToolsFrontend } from './frontend';
+import { uiIcon, type UiIconName } from '../../icons';
 
 /** Quiet time after the last DevTools edit before the preview is drawn again. */
 export const REFRESH_AFTER = 1200;
@@ -85,12 +86,7 @@ export interface Inspector {
 }
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
-const SVG = (body: string) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-/** A cursor over a box: Inspect. */
-const ICON_INSPECT = SVG('<path d="M20 11V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="m13 13 8 3-3.5 1.5L16 21z"/>');
-/** A panel docked at the bottom: DevTools. */
-const ICON_DRAWER = SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/><path d="m8 17 1.5 0M11.5 17h4"/>');
-const ICON_CLOSE = SVG('<path d="M6 6l12 12M18 6 6 18"/>');
+const dtIcon = (name: UiIconName) => uiIcon(name).replace('<svg ', '<svg width="14" height="14" ');
 
 const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -149,7 +145,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   crumb.hidden = true;
   const spacer = document.createElement('span');
   spacer.className = 'mhw-insp-fill';
-  const headClose = mkBtn('mhw-insp-btn', ICON_CLOSE, `Close the Inspector (${drawerKey})`, () => setOpen(false));
+  const headClose = mkBtn('mhw-insp-btn', dtIcon('close'), `Close the Inspector (${drawerKey})`, () => setOpen(false));
   // Laid over DevTools' own tab bar (one row, not two): the picked tag and ✕ just left of its ⚙.
   // DevTools' own Inspect arrow does what ours did; a status shows only while it isn't "synced".
   head.append(spacer, badge, crumb, headClose);
@@ -162,8 +158,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   el.append(grip, note, body);
 
   // Status bar buttons.
-  const inspectBtn = mkBtn('mhw-st-btn mhw-insp-st', ICON_INSPECT, `Inspect: pick an element in the preview, see its code (${inspectKey})`, () => toggleInspect());
-  const drawerBtn = mkBtn('mhw-st-btn mhw-insp-st', `${ICON_DRAWER}<span>DevTools</span>`, `DevTools: elements and styles of the preview; edits go into the code (${drawerKey})`, () => setOpen(!open));
+  const inspectBtn = mkBtn('mhw-st-btn mhw-insp-st', dtIcon('inspect'), `Inspect: pick an element in the preview, see its code (${inspectKey})`, () => toggleInspect());
+  const drawerBtn = mkBtn('mhw-st-btn mhw-insp-st', `${dtIcon('devtools')}<span>DevTools</span>`, `DevTools: elements and styles of the preview; edits go into the code (${drawerKey})`, () => setOpen(!open));
 
   const front = createDevToolsFrontend(body, (raw) => bridge.fromFrontend(raw));
   const youInDevTools = front.recentlyUsed;

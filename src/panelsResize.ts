@@ -1,5 +1,6 @@
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from './types';
+import { getDockHost } from './ui/dock/host';
 import { getLayout } from './ui/layout';
 import { attachSplitter } from './ui/splitter';
 
@@ -41,7 +42,8 @@ export function mountViewsResize(editor: Editor, opts: { storageKey?: string } =
   const storageKey = opts.storageKey ?? VIEWS_WIDTH_KEY;
 
   const stored = readStoredViewsWidth(storageKey);
-  if (stored) layout.setViewsWidth(stored);
+  // The docks keep their own width.
+  if (stored && !getDockHost(editor)) layout.setViewsWidth(stored);
 
   const handle = document.createElement('div');
   handle.className = 'mjml-views-resize';
@@ -59,14 +61,25 @@ export function mountViewsResize(editor: Editor, opts: { storageKey?: string } =
       onMove: (dx) => {
         const next = Math.max(VIEWS_WIDTH_MIN, startW - dx);
         current = layout.setViewsWidth(Math.max(VIEWS_WIDTH_MIN, Math.min(next, layout.maxViewsWidth())));
+        if (current !== null) getDockHost(editor)?.syncSideSize('right', current, false);
       },
-      onEnd: () => storeViewsWidth(storageKey, current),
+      onEnd: () => {
+        storeViewsWidth(storageKey, current);
+        if (current !== null) getDockHost(editor)?.syncSideSize('right', current, true);
+      },
       onReset: () => {
-        current = layout.setViewsWidth(null);
+        const dock = getDockHost(editor);
+        if (dock) {
+          const defW = dock.getDefaultSize('right');
+          current = layout.setViewsWidth(defW);
+          dock.syncSideSize('right', defW, true);
+        } else {
+          current = layout.setViewsWidth(null);
+        }
         storeViewsWidth(storageKey, null);
       },
     },
-    { label: 'Resize sidebar' },
+    { label: 'Resize sidebar', range: () => ({ min: VIEWS_WIDTH_MIN, max: Math.max(VIEWS_WIDTH_MIN, layout.maxViewsWidth()), now: layout.getViewsWidth(), grows: -1 }) },
   );
 
   return () => {

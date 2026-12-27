@@ -6,9 +6,11 @@
  * (a class's rules; how many elements a selector matches).
  *
  * Velocity-tolerant: directives inside `<style>` (`#if(…)`, `#end`) are not
- * taken for selectors, and `$refs` in a `class` value are not class names.
+ * taken for selectors, and neither they nor `$refs` in a `class` value for names.
  */
 import { scanSource } from '../htmlTools/devtools/sourceTag';
+import { classWords, hasVelocity, ruleVelocity } from '../mah/cssVelocity';
+import { velocityEnd } from '../mah/velocityText';
 
 export interface CssSelectorPart {
   /** One selector of the rule's comma list, trimmed. */
@@ -51,9 +53,8 @@ export interface CssIndex {
 /** At-rules whose block holds rules (the others, `@font-face`, `@keyframes`, are skipped whole). */
 const GROUPING = /^@(-[a-z]+-)?(media|supports|document|layer|container)\b/i;
 const CLASS_TOKEN = /^-?[_a-zA-Z][\w-]*$/;
-const VTL_DIRECTIVE = /^#\{?(if|elseif|else|end|foreach|set|parse|include|macro|break|stop|evaluate|define)\b\}?/;
 
-/** End (exclusive) of the comment or string at `i`, or `i` when there is none. */
+/** End (exclusive) of the comment or Velocity at `i` (`${size}` has a brace of its own), or `i` when there is none. */
 function skipCssJunk(css: string, i: number): number {
   if (css.startsWith('/*', i)) {
     const e = css.indexOf('*/', i + 2);
@@ -61,7 +62,7 @@ function skipCssJunk(css: string, i: number): number {
   }
   if (css.startsWith('<!--', i)) return i + 4;
   if (css.startsWith('-->', i)) return i + 3;
-  return i;
+  return css[i] === '$' || css[i] === '#' ? Math.max(i, velocityEnd(css, i)) : i;
 }
 
 /** End (exclusive) of the `{…}` block at `open`, quotes and comments honoured. */
@@ -103,30 +104,13 @@ function preludeEnd(css: string, i: number, limit: number): number {
   return limit;
 }
 
-/** Leading Velocity directives of a selector (`#if($x)\n.a`): their end, so the selector starts after them. */
+/** Velocity before a selector (`#if($x)\n.a`, `$css`): its end, so the selector starts after it. */
 function skipVelocity(text: string, i: number, limit: number): number {
   for (;;) {
     while (i < limit && /\s/.test(text[i])) i++;
-    if (text.startsWith('##', i)) {
-      const nl = text.indexOf('\n', i);
-      i = nl < 0 || nl > limit ? limit : nl;
-      continue;
-    }
-    const m = VTL_DIRECTIVE.exec(text.slice(i, Math.min(limit, i + 40)));
-    if (!m) return i;
-    let j = i + m[0].length;
-    while (text[j] === ' ' || text[j] === '\t') j++;
-    if (text[j] === '(') {
-      let depth = 0;
-      for (; j < limit; j++) {
-        if (text[j] === '(') depth++;
-        else if (text[j] === ')' && --depth === 0) {
-          j++;
-          break;
-        }
-      }
-    } else j = i + m[0].length;
-    i = j;
+    const code = i < limit ? ruleVelocity(text, i, 0) : undefined;
+    if (!code) return i;
+    i = Math.min(limit, code.end);
   }
 }
 
@@ -222,6 +206,11 @@ function classesOf(text: string, rule: CssRule, out: SelectorClass[]) {
   let bracket = 0;
   for (let i = rule.selStart; i < rule.selEnd; i++) {
     const c = text[i];
+    const code = skipCssJunk(text, i);
+    if (code > i) {
+      i = code - 1;
+      continue;
+    }
     if (c === '[') bracket++;
     else if (c === ']') bracket = Math.max(0, bracket - 1);
     else if (c === '"' || c === "'") {
@@ -230,7 +219,8 @@ function classesOf(text: string, rule: CssRule, out: SelectorClass[]) {
     } else if (c === '.' && !bracket) {
       const m = /^-?[_a-zA-Z][\w-]*/.exec(text.slice(i + 1, rule.selEnd));
       if (m && !/\d/.test(text[i - 1] || '')) {
-        out.push({ name: m[0], start: i + 1, end: i + 1 + m[0].length, rule });
+        // `.btn-$size` is half a name.
+        if (velocityEnd(text, i + 1 + m[0].length) < 0) out.push({ name: m[0], start: i + 1, end: i + 1 + m[0].length, rule });
         i += m[0].length;
       }
     }
@@ -258,12 +248,10 @@ export function cssIndex(text: string): CssIndex {
   for (const tag of scanSource(text).tags) {
     const a = tag.attrs.class;
     if (!a || a.valueEnd <= a.valueStart) continue;
-    const re = /\S+/g;
-    let t: RegExpExecArray | null;
-    while ((t = re.exec(a.rawValue))) {
-      if (!CLASS_TOKEN.test(t[0])) continue;
-      const s = a.valueStart + t.index;
-      uses.push({ name: t[0], start: s, end: s + t[0].length });
+    for (const { name, start } of classWords(a.rawValue)) {
+      if (!CLASS_TOKEN.test(name)) continue;
+      const s = a.valueStart + start;
+      uses.push({ name, start: s, end: s + name.length });
     }
   }
   const index = { rules, selectorClasses, uses };
@@ -305,6 +293,7 @@ const DYNAMIC = /::?(hover|active|focus|focus-within|focus-visible|visited|link|
  * was dropped; null when nothing is left to ask.
  */
 export function queryable(selector: string): { query: string; ignored: string[] } | null {
+  if (hasVelocity(selector)) return null;
   const ignored: string[] = [];
   const query = selector
     .replace(DYNAMIC, (m) => {

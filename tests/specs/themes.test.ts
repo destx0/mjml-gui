@@ -19,6 +19,8 @@ import {
 import { buildDevToolsVars, buildMonacoThemeData, contrastRatio } from '../../src/ui/themeTokens';
 import { openThemePicker, themeSettingsField } from '../../src/ui/themePicker';
 import { defineMahTheme, monacoThemeName } from '../../src/codeEditor/mahLanguage';
+import { folderIconVars, treeSprite } from '../../src/htmlTools/studioIcons';
+import { UI_CSS } from '../../src/ui/styles';
 import { applyDevToolsTheme } from '../../src/htmlTools/devtools/frontend';
 
 describe('Omarchy theme system', () => {
@@ -61,14 +63,44 @@ describe('Omarchy theme system', () => {
     }
   });
 
-  test('every theme meets legible contrast ratios on core surfaces and controls', () => {
+  test('every text colour reads at 4.5:1 (WCAG AA) on every surface, and so does what is written on a filled one, in all 28 themes', () => {
+    const low: string[] = [];
+    const check = (t: ReturnType<typeof listThemes>[number], text: string, on: string, min = 4.5) => {
+      const ratio = contrastRatio(t.vars[`--mj-${text}`], t.vars[`--mj-${on}`]);
+      if (!(ratio >= min)) low.push(`${t.id}: ${text} on ${on} ${ratio.toFixed(2)}`);
+    };
+    const themes = listThemes();
+    expect(themes).toHaveLength(28);
+    for (const t of themes) {
+      for (const text of ['fg', 'fg-2', 'fg-3', 'accent', 'accent-2', 'danger', 'warn', 'success', 'override']) {
+        for (const on of ['bg', 'bg-2', 'code-bg', 'canvas']) check(t, text, on);
+      }
+      // Buttons, resting and hovered (accent-2), and the ones that delete or say it's sent.
+      for (const on of ['accent', 'accent-2', 'danger', 'success']) check(t, 'accent-fg', on);
+      for (const mark of ['pad', 'margin', 'measure']) check(t, `${mark}-fg`, mark);
+      check(t, 'tip-fg', 'tip-bg');
+    }
+    expect(low).toEqual([]);
+  });
+
+  test('Studio’s file icons are the theme’s colours, 4.5:1 on the files’ ground', () => {
+    // The sprite reads the tokens itself; the folders are drawn anew for a theme.
+    expect(treeSprite('duotone')).toContain('fill="var(--mj-blue)"');
+    expect(treeSprite('duotone')).not.toMatch(/fill="#|stroke="#/);
     for (const t of listThemes()) {
-      expect(contrastRatio(t.vars['--mj-fg'], t.vars['--mj-bg'])).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(t.vars['--mj-fg-2'], t.vars['--mj-bg'])).toBeGreaterThanOrEqual(4.4);
-      expect(contrastRatio(t.vars['--mj-fg-3'], t.vars['--mj-bg'])).toBeGreaterThanOrEqual(3.0);
-      expect(contrastRatio(t.vars['--mj-accent-fg'], t.vars['--mj-accent'])).toBeGreaterThanOrEqual(t.id === 'everforest-light' ? 4.4 : 4.5);
-      expect(contrastRatio(t.vars['--mj-pad-fg'], t.vars['--mj-pad'])).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(t.vars['--mj-margin-fg'], t.vars['--mj-margin'])).toBeGreaterThanOrEqual(4.5);
+      for (const c of ['blue', 'orange', 'green', 'yellow', 'magenta']) expect(contrastRatio(t.vars[`--mj-${c}`], t.vars['--mj-canvas'])).toBeGreaterThanOrEqual(4.5);
+      const folder = decodeURIComponent(folderIconVars(t)['--mhw-folder-plain']);
+      expect(folder).toContain(`fill="${t.vars['--mj-yellow']}"`);
+    }
+  });
+
+  test('banners and measuring labels have no colours of their own', () => {
+    const studio = fs.readFileSync(path.resolve(__dirname, '../../src/htmlTools/studioCss.ts'), 'utf8');
+    /** Their rules, less the fallbacks inside var(). */
+    const rules = (css: string, of: RegExp) => (css.match(/^\.[^{}]*\{[^}]*\}/gm) || []).filter((r) => of.test(r)).join('\n').replace(/var\([^()]*\)/g, '');
+    for (const css of [rules(studio, /^\.mhw-ms-(num|tag|ref|gap)/), rules(UI_CSS, /^\.mjml-dock-banner--(error|warn)/)]) {
+      expect(css).toContain('background');
+      expect(css).not.toMatch(/#[0-9a-f]{3}|rgba?\(/i);
     }
   });
 
@@ -84,7 +116,7 @@ describe('Omarchy theme system', () => {
     expect(light.vars['--mj-canvas']).toBe('#efebd4');
     expect(light.vars['--mj-bg']).toBe('#fdf6e3');
     expect(light.vars['--mj-fg']).toBe('#4f5b62');
-    expect(light.vars['--mj-accent']).toBe('#2f7fae');
+    expect(light.vars['--mj-accent']).toBe('#296f99');
   });
 
   test('applyTheme sets polarity, palette, meta theme-color, pre-boot storage, and notifies listeners', () => {
@@ -224,9 +256,7 @@ describe('Omarchy theme system', () => {
       expect(dt['--sys-color-token-tag']).toBe(t.vars['--mj-red']);
       expect(dt['--sys-color-token-attribute']).toBe(t.vars['--mj-yellow']);
       expect(dt['--sys-color-token-attribute-value']).toBe(t.vars['--mj-green']);
-      expect(contrastRatio(dt['--sys-color-on-primary'], dt['--sys-color-primary'])).toBeGreaterThanOrEqual(
-        t.id === 'everforest-light' ? 4.4 : 4.5,
-      );
+      expect(contrastRatio(dt['--sys-color-on-primary'], dt['--sys-color-primary'])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(dt['--sys-color-on-tonal-container'], dt['--sys-color-tonal-container'])).toBeGreaterThanOrEqual(4.5);
     }
 
@@ -241,7 +271,7 @@ describe('Omarchy theme system', () => {
     applyTheme('catppuccin-latte', true);
     applyDevToolsTheme(devDoc);
     expect(devDoc.documentElement.getAttribute('data-mah-palette')).toBe('catppuccin-latte');
-    expect(devDoc.documentElement.style.getPropertyValue('--sys-color-primary')).toBe('#1e66f5');
+    expect(devDoc.documentElement.style.getPropertyValue('--sys-color-primary')).toBe(listThemes().find((t) => t.id === 'catppuccin-latte')!.vars['--mj-accent']);
     expect(devDoc.documentElement.style.colorScheme).toBe('light');
   });
 });

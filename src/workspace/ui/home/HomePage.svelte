@@ -4,7 +4,8 @@
   same way). Before a folder is chosen, the welcome screen.
 -->
 <script lang="ts">
-  import { keep, wordsOf } from '../../../core/fuzzy';
+  import { best, wordsOf } from '../../../core/fuzzy';
+  import { nameWords } from '../../../mah/editor/blockWords';
   import AppHeader from '../../../ui/kit/AppHeader.svelte';
   import Button from '../../../ui/kit/Button.svelte';
   import Icon from '../../../ui/kit/Icon.svelte';
@@ -48,9 +49,9 @@
   let gridEl = $state<HTMLElement>();
 
   const words = $derived(wordsOf(query));
-  const shown = $derived(keep(home.projects ?? [], query, (p) => `${p.name} ${p.emails.join(' ')}`));
+  const shown = $derived(best(home.projects ?? [], query, (p) => ({ title: p.name, detail: p.emails.join(' ') })));
 
-  const components = $derived(keep(home.library?.components ?? [], query, (c) => c));
+  const components = $derived(best(home.library?.components ?? [], query, (c) => ({ title: nameOf(c), keywords: nameWords(nameOf(c)) })));
   const nameOf = (file: string) => file.replace(/\.mah$/, '');
 
   // A search is for one visit, to one of the two.

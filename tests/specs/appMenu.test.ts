@@ -30,7 +30,7 @@ describe('app menu', () => {
     home = true;
     project = null;
     const items = appMenuItems(editor, anchor);
-    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Theme…', 'Settings…', 'Install on a PC…']);
+    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Theme…', 'Settings…', 'Release log', 'Install on a PC…']);
     expect(items.find((i) => i.label === 'Projects')!.checked).toBe(true);
     expect(items.find((i) => i.label === 'Send test')!.disabled).toBe(true);
     items.find((i) => i.label === 'Studio')!.run!();
@@ -44,7 +44,7 @@ describe('app menu', () => {
     project = {};
     active.add('mjml-code-dock');
     const items = appMenuItems(editor, anchor);
-    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Files…', 'Code view', 'Full-page code', 'Preview', 'Save version', 'Export…', 'Theme…', 'Settings…', 'Install on a PC…']);
+    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Files…', 'Code view', 'Full-page code', 'Preview', 'Save version', 'Export…', 'Theme…', 'Settings…', 'Release log', 'Install on a PC…']);
     const code = items.find((i) => i.label === 'Code view')!;
     expect(code.checked).toBe(true);
     expect(code.hint).toMatch(/`$/);

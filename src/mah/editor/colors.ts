@@ -53,6 +53,7 @@ export function textLookBinding(editor: Editor, cmp: Component, b: Binding, look
       const all = () => [b, ...list.map((t) => t.b)].forEach((t) => t.set(values, opts));
       opts?.transient ? batch(all) : together(all);
     },
+    forget: () => void (before = undefined),
     commit(values, from) {
       const list = before ?? followers();
       before = undefined;
@@ -113,6 +114,10 @@ export function textSizeBinding(editor: Editor, cmp: Component, b: Binding): Bin
       if (!opts?.transient) return follow(() => size.set(values, opts));
       from ??= measure();
       size.set(values, opts);
+    },
+    forget() {
+      from = undefined;
+      size.forget?.();
     },
     commit: (values, before) => follow(() => size.commit(values, before)),
   };

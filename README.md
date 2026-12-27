@@ -163,7 +163,7 @@ workspace folder (or use browser storage).
 returns their status, never their content.
 
 `dist-app/` is static files. Any server works, as long as it serves
-`index.html` for app routes (`/projects/…`, `/library…`, `/compatibility…`).
+`index.html` for app routes (`/projects/…`, `/library…`, `/compatibility…`, `/releases`).
 
 **In the browser.** After the first visit a service worker (`tools/sw.js`,
 filled in by the build) opens the app from the browser's own copy, offline

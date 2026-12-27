@@ -124,6 +124,33 @@ function tokens(s: string, condition: boolean): Tok[] {
   }
 }
 
+const BRACED = /\$!?\{[A-Za-z_][\w-]*/y;
+/** `a ? 'x' : 'y'`, as JavaScript has it. */
+const TERNARY = /^\s*([\s\S]+?)\s*\?\s*('[^']*'|"[^"]*"|[\w$.-]+)\s*:\s*('[^']*'|"[^"]*"|[\w$.-]+)\s*$/;
+
+/**
+ * What is wrong in the `${…}` from `i` to `end`: Java's Velocity takes a name
+ * there and what follows from it, and stops at anything else.
+ */
+export function referenceProblem(src: string, i: number, end: number): ExpressionProblem | null {
+  const name = at(BRACED, src, i);
+  if (!name || src[end - 1] !== '}' || src.slice(i, end).includes('{{')) return null;
+  let j = i + name.length;
+  for (let more = at(REF_MORE, src, j); more; more = at(REF_MORE, src, j)) {
+    const next = more === '(' || more === '[' ? groupEnd(src, j) : j + more.length;
+    if (next < 0) return null;
+    j = next;
+  }
+  // `${name|'none'}`: what is printed without it.
+  if (j >= end - 1 || src[j] === '|') return null;
+  const m = TERNARY.exec(src.slice(src.indexOf('{', i) + 1, end - 1));
+  if (!m) return { message: `Velocity can't read this: only a name goes in the braces, like ${name}}`, start: i, end };
+  const text = (s: string) => (/^['"]/.test(s) ? s.slice(1, -1) : /^[A-Za-z_]/.test(s) ? `$${s}` : s);
+  const other = text(m[3]);
+  const condition = m[1].replace(/(^|[\s(!&|=<>])(?!(?:true|false|null|and|or|not|eq|ne|lt|gt|le|ge)\b)([A-Za-z_])/g, '$1$$$2');
+  return { message: 'Velocity has no a ? b : c: write #if', start: i, end, fix: `#if(${condition})${text(m[2])}${other ? `#{else}${other}` : ''}#end` };
+}
+
 /** What is wrong with the inside of `#keyword(…)`; null when nothing is, or when it can't be told. */
 export function expressionProblem(text: string, keyword: 'if' | 'elseif' | 'foreach' | 'set'): ExpressionProblem | null {
   // A component's prop, or signs written as entities: not ours to judge.

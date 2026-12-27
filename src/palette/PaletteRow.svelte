@@ -8,6 +8,8 @@
   let { row, id, selected, dense, starred = false, onpick, onhover, onactions, onstar }: { row: Row; id: string; selected: boolean; dense: boolean; starred?: boolean; onpick: (e: MouseEvent) => void; onhover: () => void; onactions: () => void; /** Missing: it can’t be starred. */ onstar?: () => void } = $props();
 
   const i = $derived(row.item);
+  /** What stands beside the title; stronger on the chosen row's own background. */
+  const quiet = $derived(selected ? 'text-fg-2' : 'text-fg-3');
   const keys = $derived(i.runAt ? [] : keysFor(i.id, i.keys));
 </script>
 
@@ -32,11 +34,11 @@
   </span>
   <span class="flex min-w-0 flex-1 items-baseline gap-2.5">
     <span class="truncate-1 min-w-0 shrink-0 max-w-full text-md {i.danger ? 'text-danger' : 'text-fg'} {i.hit ? 'font-mono text-xs!' : ''}"
-      >{#if row.parent}<span class="text-fg-3">{row.parent}<span class="px-1.5 opacity-60">›</span></span>{/if}{#each pieces(i.title, row.marks) as [part, on], n (n)}{#if on}<b class="font-semibold text-primary">{part}</b>{:else}{part}{/if}{/each}</span>
-    {#if i.detail}<span class="truncate-1 min-w-0 text-sm text-fg-3">{i.detail}</span>{/if}
+      >{#if row.parent}<span class={quiet}>{row.parent}<span class="px-1.5" aria-hidden="true">›</span></span>{/if}{#each pieces(i.title, row.marks) as [part, on], n (n)}{#if on}<b class="font-semibold {selected ? 'text-[color-mix(in_srgb,var(--mj-accent)_70%,var(--mj-fg))]' : 'text-primary'}">{part}</b>{:else}{part}{/if}{/each}</span>
+    {#if i.detail}<span class="truncate-1 min-w-0 text-sm {quiet}">{i.detail}</span>{/if}
   </span>
-  {#if row.note && row.note !== i.detail}<span class="truncate-1 max-w-[180px] shrink-0 text-sm text-fg-3">{row.note}</span>{/if}
-  {#if i.value}<span class="truncate-1 max-w-[220px] shrink-0 text-sm {i.checked || (i.step && i.value) ? 'text-fg-2' : 'text-fg-3'}">{i.value}</span>{/if}
+  {#if row.note && row.note !== i.detail}<span class="truncate-1 max-w-[180px] shrink-0 text-sm {quiet}">{row.note}</span>{/if}
+  {#if i.value}<span class="truncate-1 max-w-[220px] shrink-0 text-sm {i.checked || (i.step && i.value) ? 'text-fg-2' : quiet}">{i.value}</span>{/if}
   {#if keys.length}
     <span class="flex shrink-0 gap-1">
       {#each chordKeys(keys[0]) as k, n (n)}<kbd class="grid h-5 min-w-5 place-items-center rounded-sm bg-raised px-1.5 font-sans text-2xs text-fg-2 {selected ? 'bg-raised-2' : ''}">{k}</kbd>{/each}

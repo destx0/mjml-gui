@@ -3,8 +3,8 @@
  * preview text live in the .mah `<head>`, see `mah/editor/inspector.ts`.)
  */
 import type { Component, Editor } from 'grapesjs';
-import { uiIcon } from '../icons';
-import { CLS, colorField, h, segmentedField } from './fields';
+import { type Field, colorField, segmentedField } from './fields';
+import { collapsible, rowOf, section } from './sections';
 import type { Binding } from './binding';
 import { DarkSettings, getDarkSettings, setDarkSettings } from '../darkMode';
 import { headValue } from '../mah/editor/head';
@@ -33,7 +33,7 @@ function darkBinding(editor: Editor): Binding {
   return {
     editor,
     cmp: undefined as unknown as Component,
-    tier: 'mobile',
+    tier: 'base',
     type: 'dark-mode',
     get: value,
     base: read,
@@ -45,18 +45,11 @@ function darkBinding(editor: Editor): Binding {
   };
 }
 
-const row = (label: string, field: HTMLElement) => {
-  const r = h('div', { class: `${CLS}-row` });
-  r.append(h('div', { class: `${CLS}-row-lab` }, label), field);
-  return r;
-};
-
 /** Dark mode fields: declared color schemes, and colors for clients that follow them. */
-function darkFields(editor: Editor) {
+function darkFields(editor: Editor, row: (label: string, field: Field) => HTMLElement) {
   const dark = darkBinding(editor);
   const scheme = segmentedField(dark, {
     attr: 'dark-scheme',
-    full: true,
     title: 'Dark mode',
     segments: [
       { value: '', label: 'Auto', title: 'Nothing declared: each app decides (most darken the email themselves)' },
@@ -64,6 +57,7 @@ function darkFields(editor: Editor) {
       { value: 'light dark', label: 'Both', title: 'Light and dark: apps that support it (Apple Mail, Outlook.com) use the dark colors below' },
     ],
   });
+  row('Scheme', scheme);
   const darkColors = (
     [
       ['dark-background', 'Page', 'Dark page background (the body)'],
@@ -73,25 +67,23 @@ function darkFields(editor: Editor) {
     ] as const
   ).map(([attr, label, title]) => {
     const field = colorField(dark, { attr, title, placeholder: 'Unchanged' });
-    return { field, row: row(label, field.el) };
+    return row(label, field);
   });
 
-  return { scheme, darkColors };
+  return darkColors;
 }
 
 /** Dark mode on its own (the .mah Design panel, nothing selected). */
 export function darkModeSection(editor: Editor) {
-  const sec = h('section', { class: `${CLS}-sec` });
-  sec.innerHTML = `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('moon')}Dark mode</span></div>`;
-  const body = h('div', { class: `${CLS}-sec-body` });
-  const { scheme, darkColors } = darkFields(editor);
-  body.append(row('Scheme', scheme.el), ...darkColors.map((c) => c.row));
-  sec.appendChild(body);
+  const { el, content } = section('Dark mode');
+  collapsible({ el }, { key: 'dark/Dark mode' });
+  const fields: Field[] = [];
+  const colors = darkFields(editor, (label, field) => content.appendChild(rowOf(label, fields, field)));
   const update = () => {
-    [scheme, ...darkColors.map((c) => c.field)].forEach((f) => f.update());
+    fields.forEach((f) => f.update());
     const both = getDarkSettings(editor)?.scheme === 'light dark';
-    darkColors.forEach((c) => (c.row.hidden = !both));
+    colors.forEach((row) => (row.hidden = !both));
   };
   update();
-  return { el: sec, update };
+  return { el, update };
 }

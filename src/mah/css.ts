@@ -6,17 +6,22 @@
  *   `<style>`. Rules with `:hover`, pseudo-elements and the like, rules that
  *   match nothing (client markup such as `#MessageViewBody a`), and every
  *   at-rule (`@media`, `@font-face`…) stay in `<style>`.
+ * - Velocity stays as written, where it is (`cssVelocity.ts`): a rule with a
+ *   condition around it, or a variable in its selector, stays in `<style>`.
  * - Inside `@media`/`@supports` every declaration gets `!important`, since
  *   desktop values are inline.
  */
 import { selectAll } from 'css-select';
 import { parse as parseSelector, stringify as stringifySelector } from 'css-what';
 import { MahElement, MahNode, getAttr, hasAttr } from './ast';
+import { colonIn, declarationVelocity, hasVelocity, inBranches, needsStop, ruleVelocity, skipVelocity, valueWords } from './cssVelocity';
 
 export interface Decl {
   prop: string;
   value: string;
   important: boolean;
+  /** Velocity where a declaration would be (`#if($a) color: red; #end`, `$styles`): `value` is all of it, `prop` empty. */
+  velocity?: true;
 }
 
 export interface CssRule {
@@ -25,6 +30,8 @@ export interface CssRule {
   decls: Decl[];
   /** An `@media` rule of the email's text styles (`markTextStyles`): what a text or its class sets itself wins over it. */
   textStyle?: true;
+  /** Velocity decides if or what it is for (`#if` around it, `.btn-$size`): it stays in `<style>`. */
+  conditional?: true;
 }
 
 export interface CssAtRule {
@@ -37,6 +44,8 @@ export interface CssAtRule {
   decls?: Decl[];
   /** Any other block (`@keyframes`), kept verbatim. */
   raw?: string;
+  /** Not an at-rule but Velocity between rules (`#if($wide)`, `#end`, `$css`), as written. */
+  velocity?: string;
 }
 
 export type CssItem = CssRule | CssAtRule;
@@ -60,6 +69,11 @@ function stripComments(css: string): string {
       out += c;
       continue;
     }
+    // Velocity's own notes print nothing.
+    if (c === '#' && (css[i + 1] === '#' || css[i + 1] === '*')) {
+      i = Math.max(i, skipVelocity(css, i) - 1);
+      continue;
+    }
     if (c === '/' && css[i + 1] === '*') {
       const end = css.indexOf('*/', i + 2);
       i = end < 0 ? css.length : end + 1;
@@ -81,6 +95,11 @@ function scanTo(css: string, from: number, stops: string): number {
       else if (c === quote) quote = '';
       continue;
     }
+    const skipped = skipVelocity(css, i);
+    if (skipped > i) {
+      i = skipped - 1;
+      continue;
+    }
     if (c === '"' || c === "'") quote = c;
     else if (c === '(') paren++;
     else if (c === ')') paren--;
@@ -100,6 +119,11 @@ function matchBrace(css: string, open: number): number {
       else if (c === quote) quote = '';
       continue;
     }
+    const skipped = skipVelocity(css, i);
+    if (skipped > i) {
+      i = skipped - 1;
+      continue;
+    }
     if (c === '"' || c === "'") quote = c;
     else if (c === '{') depth++;
     else if (c === '}') {
@@ -116,13 +140,24 @@ export function parseDecls(text: string): Decl[] {
   const out: Decl[] = [];
   let i = 0;
   while (i < body.length) {
+    if (/\s/.test(body[i])) {
+      i++;
+      continue;
+    }
+    const code = declarationVelocity(body, i);
+    if (code) {
+      if (code.text) out.push({ prop: '', value: code.text, important: false, velocity: true });
+      i = code.end;
+      continue;
+    }
     let end = scanTo(body, i, ';');
     if (end < 0) end = body.length;
     const part = body.slice(i, end).trim();
     i = end + 1;
-    const colon = part.indexOf(':');
+    const colon = colonIn(part);
     if (colon <= 0) continue;
-    const prop = part.slice(0, colon).trim().toLowerCase();
+    const name = part.slice(0, colon).trim();
+    const prop = hasVelocity(name) ? name : name.toLowerCase();
     let value = part.slice(colon + 1).trim();
     const imp = /!\s*important\s*$/i.exec(value);
     if (imp) value = value.slice(0, imp.index).trim();
@@ -134,7 +169,20 @@ export function parseDecls(text: string): Decl[] {
 function parseItems(css: string): CssItem[] {
   const items: CssItem[] = [];
   let i = 0;
+  /** `#if`s around what comes next. */
+  let open = 0;
   while (i < css.length) {
+    if (/\s/.test(css[i])) {
+      i++;
+      continue;
+    }
+    const code = ruleVelocity(css, i, open);
+    if (code) {
+      if (code.text) items.push({ type: 'at', name: '', prelude: '', velocity: code.text });
+      open = Math.max(0, open + code.opens);
+      i = code.end;
+      continue;
+    }
     const stop = scanTo(css, i, '{;}');
     if (stop < 0) break;
     const prelude = css.slice(i, stop).trim();
@@ -161,7 +209,7 @@ function parseItems(css: string): CssItem[] {
       else items.push({ type: 'at', name, prelude: rest, raw: body.trim() });
       continue;
     }
-    if (prelude) items.push({ type: 'rule', selector: prelude.replace(/\s+/g, ' '), decls: parseDecls(body) });
+    if (prelude) items.push({ type: 'rule', selector: prelude.replace(/\s+/g, ' '), decls: parseDecls(body), ...(open || hasVelocity(prelude) ? { conditional: true as const } : {}) });
   }
   return items;
 }
@@ -170,7 +218,7 @@ export function parseCss(css: string): CssItem[] {
   return parseItems(stripComments(css));
 }
 
-const declText = (d: Decl) => `${d.prop}: ${d.value}${d.important ? ' !important' : ''};`;
+const declText = (d: Decl) => (d.velocity ? `${d.value}${needsStop(d.value) ? ';' : ''}` : `${d.prop}: ${d.value}${d.important ? ' !important' : ''};`);
 
 /** Readable CSS: one rule per line, at-rule contents indented. */
 export function printCss(items: CssItem[], indent = ''): string {
@@ -178,6 +226,10 @@ export function printCss(items: CssItem[], indent = ''): string {
   for (const it of items) {
     if (it.type === 'rule') {
       if (it.decls.length) lines.push(`${indent}${it.selector} { ${it.decls.map(declText).join(' ')} }`);
+      continue;
+    }
+    if (it.velocity !== undefined) {
+      lines.push(`${indent}${it.velocity}`);
       continue;
     }
     const head = `${indent}@${it.name}${it.prelude ? ' ' + it.prelude : ''}`;
@@ -198,7 +250,13 @@ export function alignMark(decls: Decl[]): Decl | undefined {
 }
 
 /** Inline `style` text: `a:b;c:d`. */
-export const printStyle = (decls: Decl[]) => decls.map((d) => `${d.prop}:${d.value}${d.important ? ' !important' : ''}`).join(';');
+export const printStyle = (decls: Decl[]) =>
+  decls
+    .map((d, i) => {
+      const stop = i === decls.length - 1 ? '' : d.velocity && !needsStop(d.value) ? ' ' : ';';
+      return `${d.velocity ? d.value : `${d.prop}:${d.value}${d.important ? ' !important' : ''}`}${stop}`;
+    })
+    .join('');
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
 
@@ -206,12 +264,23 @@ const SIDES = ['top', 'right', 'bottom', 'left'];
 export function longhands(decls: Decl[]): Decl[] {
   return decls.flatMap((d) => {
     if (d.prop !== 'margin' && d.prop !== 'padding') return [d];
-    const [t, r = t, b = t, l = r] = d.value.split(/\s+/);
+    const words = valueWords(d.value);
+    if (!words) return [d];
+    const [t, r = t, b = t, l = r] = words;
     return [t, r, b, l].map((value, i) => ({ ...d, prop: `${d.prop}-${SIDES[i]}`, value }));
   });
 }
 
 const PLAIN_TEXT_TAGS = /^(?:p|li|h[1-6])(?:\s*,\s*(?:p|li|h[1-6]))*$/;
+
+/** The media query of the email's own desktop styles, as the Design panel writes it. One written by hand another way is left alone. */
+export const desktopQuery = (min: number) => `screen and (min-width: ${min}px)`;
+const DESKTOP_QUERY = /^screen and \(min-width: (\d+)px\)$/;
+/** From which width on such a rule is for the desktop, or undefined. */
+export const desktopFrom = (prelude: string): number | undefined => {
+  const m = DESKTOP_QUERY.exec(prelude.trim());
+  return m ? Number(m[1]) : undefined;
+};
 
 /**
  * The email's own text styles for a device: `@media (max-width) { h2 { … } }`
@@ -220,9 +289,9 @@ const PLAIN_TEXT_TAGS = /^(?:p|li|h[1-6])(?:\s*,\s*(?:p|li|h[1-6]))*$/;
  */
 export function markTextStyles(items: CssItem[]): CssItem[] {
   for (const it of items) {
-    if (it.type !== 'at' || it.name !== 'media' || !it.rules || !/max-width/i.test(it.prelude)) continue;
+    if (it.type !== 'at' || it.name !== 'media' || !it.rules || !(/max-width/i.test(it.prelude) || desktopFrom(it.prelude))) continue;
     for (const r of it.rules) {
-      if (r.type !== 'rule' || !PLAIN_TEXT_TAGS.test(r.selector) || r.decls.some((d) => d.important)) continue;
+      if (r.type !== 'rule' || r.conditional || !PLAIN_TEXT_TAGS.test(r.selector) || r.decls.some((d) => d.important)) continue;
       r.textStyle = true;
       r.decls = longhands(r.decls);
     }
@@ -260,11 +329,17 @@ export function deviceClasses(items: CssItem[]): Set<string> {
   return device;
 }
 
-/** Mark every declaration inside `@media`/`@supports` important. */
+/** The declaration as `!important`, in each branch of a condition too. */
+function makeImportant(d: Decl): Decl {
+  if (d.velocity) return { ...d, value: inBranches(d.value, (text) => parseDecls(text).map((x) => declText(makeImportant(x))).join(' ')) };
+  return { ...d, value: d.value.replace(/\s*!\s*important/gi, ''), important: true };
+}
+
+/** Mark every declaration inside `@media`/`@supports` important, and of rules a condition keeps in `<style>`: what they are for has inline styles. */
 export function importantInMedia(items: CssItem[], inside = false): void {
   for (const it of items) {
     if (it.type === 'rule') {
-      if (inside) it.decls.forEach((d) => (d.important = true));
+      if (inside || it.conditional) it.decls = it.decls.map(makeImportant);
     } else if (it.rules) importantInMedia(it.rules, inside || it.name === 'media' || it.name === 'supports');
   }
 }
@@ -372,7 +447,7 @@ function cascade(list: Decl[]): Decl[] {
   const ordered = [...list.filter((d) => !d.important), ...list.filter((d) => d.important)];
   const last = new Map<string, number>();
   ordered.forEach((d, k) => last.set(d.prop, k));
-  return ordered.filter((d, k) => last.get(d.prop) === k).map((d) => ({ ...d, important: false }));
+  return ordered.filter((d, k) => d.velocity || last.get(d.prop) === k).map((d) => ({ ...d, important: false }));
 }
 
 /**
@@ -388,7 +463,7 @@ export function inlineCss(roots: MahNode[], items: CssItem[]): CssItem[] {
   let order = 0;
 
   for (const it of items) {
-    if (it.type !== 'rule') {
+    if (it.type !== 'rule' || it.conditional) {
       kept.push(it);
       continue;
     }
@@ -454,10 +529,12 @@ function keepOwnLook(kept: CssItem[], roots: MahNode[], matches: Map<MahElement,
   const walk = (list: MahNode[]) => list.forEach((n) => n.type === 'element' && (texts.push(n), walk(n.children)));
   walk(roots);
   /** Properties a class of an element sets in a media block so far: those already win. */
-  const byClass = new Map<string, Set<string>>();
+  const narrow = new Map<string, Set<string>>();
   const names = new Map<string, string>();
   for (const media of medias) {
     const rules = media.rules!;
+    // The desktop's says nothing about a narrower screen.
+    const byClass = desktopFrom(media.prelude) ? new Map<string, Set<string>>() : narrow;
     rules.forEach((r) => {
       const cls = r.type === 'rule' && /^\.([\w-]+)$/.exec(r.selector)?.[1];
       if (cls) longhands((r as CssRule).decls).forEach((d) => (byClass.get(cls) || byClass.set(cls, new Set()).get(cls)!).add(d.prop));

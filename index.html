@@ -28,6 +28,12 @@
           meta = light ? '#fdf6e3' : '#21272c';
         }
         document.documentElement.style.background = bg;
+        var look = localStorage.getItem('mahmail.look');
+        if (look !== 'classic' && look !== 'glass' && look !== 'tactile' && look !== 'swiss' && look !== 'terminal') look = 'classic';
+        document.documentElement.setAttribute('data-mah-look', look);
+        var icons = localStorage.getItem('mahmail.iconPack');
+        if (icons !== 'duotone' && icons !== 'line' && icons !== 'solid' && icons !== 'sharp') icons = 'duotone';
+        document.documentElement.setAttribute('data-mah-icons', icons);
         var m = document.querySelector('meta[name="theme-color"]');
         if (m && meta) m.setAttribute('content', meta);
       } catch (e) {}

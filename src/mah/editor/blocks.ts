@@ -5,7 +5,7 @@
  * (`isBlockForFormat`).
  */
 import type { Editor } from 'grapesjs';
-import { uiIcon, UiIconName } from '../../icons';
+import { onIconPackChange, uiIcon, UiIconName } from '../../icons';
 import { componentContentAreas, componentLists, componentProps, componentTarget } from '../include';
 import { MahNode, el as mkEl, text as mkText } from '../ast';
 import { NEW_IMAGE } from './newImages';
@@ -69,53 +69,6 @@ const prim = (tag: string, attrs: { name: string; value: string | null }[], inne
 });
 const p = (value: string) => mkEl('p', [], [mkText(value)]);
 
-/** Other words people look for, by block. */
-const BLOCK_WORDS: Record<string, string> = {
-  box: 'section container card wrapper div panel border band full width background',
-  'row-2': 'two row side by side layout split',
-  'row-3': 'three row layout',
-  'row-4': 'four row layout',
-  'row-1-2': 'two row sidebar layout',
-  'row-2-1': 'two row sidebar layout',
-  'row-icon': 'feature list media row',
-  h2: 'title h1 h3 heading headline',
-  p: 'paragraph copy body',
-  btn: 'cta link call to action',
-  img: 'picture photo logo banner',
-  quote: 'blockquote testimonial',
-  table: 'rows cells price order',
-  raw: 'code html custom',
-  hr: 'line separator rule',
-  list: 'ul ol bullets numbered li',
-  'bg-box': 'hero banner background image overlay cover',
-  grid: 'gallery cards products columns',
-  menu: 'navigation links nav bar',
-  social: 'facebook instagram linkedin twitter x youtube follow',
-  video: 'youtube play poster',
-  spacer: 'space gap margin height blank',
-  if: 'condition show hide personalise velocity',
-  'if-else': 'condition show hide personalise velocity',
-  foreach: 'loop repeat list velocity',
-  set: 'variable assign velocity',
-};
-
-/** What the Elements search looks in: name, kind, category, other words, a component's props. */
-export function blockWords(block: any): string {
-  const id = String(block.id).replace(/^mahb-(?:inc-|lib-|ready-)?/, '');
-  const category = block.get('category');
-  const content = [block.get('content')].flat()[0];
-  return [
-    // "IconCard" is found by "card" too.
-    String(block.get('label')).replace(/([a-z])([A-Z])/g, '$1 $2'),
-    block.get('label'),
-    id,
-    category?.get?.('label') ?? category?.label ?? '',
-    content?.mahTag ?? '',
-    BLOCK_WORDS[id] ?? '',
-    String(block.get('attributes')?.title ?? '').replace(/:? drag onto.*$/, ''),
-  ].join(' ');
-}
-
 /** Is this block shown? (.mah blocks, while a .mah file is open.) */
 export const isBlockForFormat = (editor: Editor, id: string) => isMahActive(editor) && String(id).startsWith(MAH_BLOCK_PREFIX);
 
@@ -161,15 +114,19 @@ export function componentBlock(from: string, path: string, files: Record<string,
 
 export default function loadMahBlocks(editor: Editor) {
   const Blocks = editor.Blocks as any;
-  const add = (id: string, label: string, name: UiIconName, category: any, content: any) =>
-    Blocks.add(`${MAH_BLOCK_PREFIX}${id}`, {
+  const builtinIcons = new Map<string, UiIconName>();
+  const add = (id: string, label: string, name: UiIconName, category: any, content: any) => {
+    const fullId = `${MAH_BLOCK_PREFIX}${id}`;
+    builtinIcons.set(fullId, name);
+    return Blocks.add(fullId, {
       label,
       media: icon(name),
       category,
       select: true,
       content,
-      attributes: { 'data-mah-block': `${MAH_BLOCK_PREFIX}${id}`, title: `${label}: drag onto the email, or click to insert after the selection` },
+      attributes: { 'data-mah-block': fullId, title: `${label}: drag onto the email, or click to insert after the selection` },
     });
+  };
 
   add('box', 'Box', 'card', CAT.layout, {
     type: T.box,
@@ -356,4 +313,13 @@ export default function loadMahBlocks(editor: Editor) {
     });
   };
   editor.on(evMahState, paintComponents);
+  const offIcons = onIconPackChange(() => {
+    builtinIcons.forEach((name, id) => {
+      Blocks.get(id)?.set?.('media', icon(name));
+    });
+    Blocks.getAll()
+      .filter((b: any) => String(b.id).startsWith(INCLUDE_PREFIX) && String(b.get('media') || '').includes('data-i="component"'))
+      .forEach((b: any) => b.set?.('media', icon('component')));
+  });
+  editor.on('destroy', offIcons);
 }

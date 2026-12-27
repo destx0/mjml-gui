@@ -49,6 +49,19 @@ export interface MenuAt {
 
 export type MenuSource = (at: MenuAt) => MenuItem[] | null | undefined | false;
 
+let mounted = 0;
+/** The app's right-click menu is there: small menus of single parts leave the right-click to it. */
+export const hasAppMenu = () => mounted > 0;
+/** For src/contextMenu; returns how to say it is gone. */
+export function appMenuMounted(): () => void {
+  mounted++;
+  let on = true;
+  return () => {
+    if (on) mounted--;
+    on = false;
+  };
+}
+
 const sources = new WeakMap<Element, MenuSource>();
 
 /** What a right-click on `el` offers; its inside too, unless something there has its own. */

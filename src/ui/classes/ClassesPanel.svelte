@@ -10,9 +10,9 @@
   import SearchField from '../kit/SearchField.svelte';
   import Segmented from '../kit/Segmented.svelte';
   import TextInput from '../kit/TextInput.svelte';
-  import { says } from '../../core/fuzzy';
   import { blocksWith, hoverClass, keepClass, keptClass } from './light';
   import { type ClassRow, canDelete, listClasses, sampleStyle } from './model';
+  import { searchClasses } from './search';
 
   type Props = {
     editor: Editor;
@@ -35,12 +35,8 @@
 
   const counts = $derived({ unused: rows.filter((c) => c.unused).length, missing: rows.filter((c) => c.missing).length });
   const found = $derived.by(() => {
-    const words = query.toLowerCase().replace(/^\./, '').split(/\s+/).filter(Boolean);
     const some = rows.filter((c) => show === 'all' || c[show]);
-    if (!words.length) return some;
-    const text = (c: ClassRow) => `${c.name} ${c.name.replace(/[-_]/g, ' ')} ${c.summary} ${Object.entries(c.decls).map(([k, v]) => `${k} ${v}`).join(' ')}`.toLowerCase();
-    const exact = some.filter((c) => words.every((w) => text(c).includes(w)));
-    return exact.length ? exact : some.filter((c) => says(words, ` ${text(c)}`, true));
+    return searchClasses(some, query);
   });
   const deletable = $derived(rows.filter(canDelete).map((c) => c.name));
 

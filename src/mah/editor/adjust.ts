@@ -17,7 +17,7 @@ import { imageSizeBinding, virtualBinding } from './designRows';
 import { colsOf } from './drag/fit';
 import { isSpacer, kindOf } from './drag/kinds';
 import { floatingBar } from './drag/stage';
-import { drawnSpacing } from './inspector';
+import { drawnSpacing } from './design/drawn';
 import { isMahActive } from './state';
 
 /** Something was made that has numbers to adjust: (what it is called, the blocks it made). */

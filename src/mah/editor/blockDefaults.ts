@@ -43,7 +43,7 @@ export function lookOf(cmp: Component): Record<string, string | null> {
 function editsOf(look: Record<string, string | null>): Record<string, string | null> {
   const values: Record<string, string | null> = {};
   Object.entries(look).forEach(([name, value]) => {
-    if (name === 'style') parseDecls(value || '').forEach((d) => (values[`style:${d.prop}`] = d.value));
+    if (name === 'style') parseDecls(value || '').forEach((d) => d.velocity || (values[`style:${d.prop}`] = d.value));
     else values[name] = value;
   });
   return values;

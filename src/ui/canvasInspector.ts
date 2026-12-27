@@ -12,6 +12,7 @@
  * (`mah/editor/drag/spacing.ts`).
  */
 import type { Component, Editor } from 'grapesjs';
+import { canvasCovered } from './canvasCover';
 
 const CLS = 'mjci';
 export const SPACING_KEY = 'mjml-show-spacing';
@@ -310,7 +311,7 @@ export function canvasBusy(editor: Editor, { altOk = false } = {}) {
   const root = document.documentElement;
   return (
     // Preview; or an email client's view or the test data's lies over the canvas.
-    !!document.querySelector('.mjml-preview, .mjcp-stage, .mjtplp:not([hidden])') ||
+    canvasCovered() ||
     !!editor.getModel().isEditing?.() ||
     root.classList.contains('mjml-dragging') ||
     document.body.hasAttribute('data-mah-dragging') ||

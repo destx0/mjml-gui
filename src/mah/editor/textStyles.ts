@@ -1,17 +1,17 @@
 /**
- * Text styles of the whole email, per device: every Heading 2 24/32 on
- * Desktop and 20/30 on phones, set once. Written as plain rules (`h2 { … }`)
+ * Text styles of the whole email, per device: every Heading 2 24/32, and
+ * 20/30 on phones, set once. Written as plain rules (`h2 { … }`)
  * into the email's own `<head><style>`. What a text or its class sets itself
  * stays (`markTextStyles` in `../css.ts`).
  */
 import type { Component, Editor } from 'grapesjs';
 import type { Binding, FieldValue } from '../../inspector/binding';
 import { getResponsive } from '../../responsive';
-import type { Tier } from '../../responsive/breakpoints';
-import { CssItem, Decl, longhands, parseCss } from '../css';
+import type { StyleScope } from '../../responsive/breakpoints';
+import { CssItem, Decl, desktopFrom, longhands, parseCss } from '../css';
 import { getAttrs, readAttr, setAttrs, withValues } from './attrs';
 import { documentCss } from './canvas';
-import { clearMahTierProps, getMahOverrides, isMahOverrideTier, mahBreakpoints, readEmailStyleText, tierMaxWidth, writeEmailRule } from './responsive';
+import { clearMahTierProps, getMahOverrides, isMahOverrideTier, isMediaOf, mahBreakpoints, readEmailStyleText, tierMaxWidth, writeEmailRule } from './responsive';
 import { getMahState } from './state';
 
 export type TextKind = 'p' | 'h1' | 'h2' | 'h3';
@@ -27,7 +27,7 @@ const TAGS: Record<TextKind, string[]> = { p: ['p', 'li'], h1: ['h1'], h2: ['h2'
 const selectorOf = (kind: TextKind) => TAGS[kind].join(', ');
 /** Space above and below is the paragraphs': bullets under each other keep theirs. */
 const spaced = (kind: TextKind, prop: string) => (kind === 'p' && prop.startsWith('margin-') ? 'p' : selectorOf(kind));
-function writeStyle(editor: Editor, tier: Tier, kind: TextKind, values: Record<string, string>, opts: { avoidStore?: boolean } = {}): void {
+function writeStyle(editor: Editor, tier: StyleScope, kind: TextKind, values: Record<string, string>, opts: { avoidStore?: boolean } = {}): void {
   const all = selectorOf(kind);
   const own = Object.entries(values).filter(([prop]) => spaced(kind, prop) !== all);
   // Written for both before v1.49.2: no longer for bullets.
@@ -39,30 +39,32 @@ export const textKindOf = (cmp: Component): TextKind | undefined => TEXT_KINDS.f
 
 /** What a text style holds. */
 const PROPS = ['font-size', 'line-height', 'font-weight', 'color', 'margin-top', 'margin-bottom'];
-const TIERS: Tier[] = ['desktop', 'tablet', 'mobile'];
+const DEVICES = ['desktop', 'tablet', 'mobile'] as const;
 
 const maxWidthOf = (prelude: string) => Number(/\(\s*max-width\s*:\s*(\d+)px\s*\)/i.exec(prelude)?.[1] ?? NaN);
 const last = (decls: Decl[], prop: string) => longhands(decls).filter((d) => d.prop === prop).pop()?.value;
 
 /** The email's own value of a text style on one device, not what it takes over. */
-function ownValue(editor: Editor, kind: TextKind, tier: Tier, prop: string): string {
+function ownValue(editor: Editor, kind: TextKind, tier: StyleScope, prop: string): string {
   const state = getMahState(editor);
   if (!state) return '';
   const items = parseCss(readEmailStyleText(state));
-  const max = isMahOverrideTier(tier) ? tierMaxWidth(tier, mahBreakpoints(editor)) : 0;
-  const rules = max ? items.flatMap((it) => (it.type === 'at' && it.name === 'media' && maxWidthOf(it.prelude) === max ? it.rules || [] : [])) : items;
+  const bp = mahBreakpoints(editor);
+  const rules = isMahOverrideTier(tier) ? items.flatMap((it) => (it.type === 'at' && it.name === 'media' && isMediaOf(it.prelude, tier, bp) ? it.rules || [] : [])) : items;
   return last(rules.flatMap((r) => (r.type === 'rule' && [selectorOf(kind), spaced(kind, prop)].includes(r.selector) ? r.decls : [])), prop) || '';
 }
 
 /** Everything the text styles have of their own on a device. */
-export const textStylesOn = (editor: Editor, tier: Tier): { kind: TextKind; prop: string; value: string }[] =>
+export const textStylesOn = (editor: Editor, tier: StyleScope): { kind: TextKind; prop: string; value: string }[] =>
   TEXT_KINDS.flatMap(({ kind }) => PROPS.map((prop) => ({ kind, prop, value: ownValue(editor, kind, tier, prop) }))).filter((v) => v.value);
 
 /** What a plain text of a kind has on a device: the stylesheets', then the email's own. */
-export function textStyleAt(editor: Editor, kind: TextKind, tier: Tier, prop: string): string {
+export function textStyleAt(editor: Editor, kind: TextKind, tier: StyleScope, prop: string): string {
   const state = getMahState(editor);
   if (!state) return '';
-  const max = isMahOverrideTier(tier) ? tierMaxWidth(tier, mahBreakpoints(editor)) : Infinity;
+  const bp = mahBreakpoints(editor);
+  const applies = (prelude: string) =>
+    tier === 'base' ? false : tier === 'desktop' ? (desktopFrom(prelude) ?? Infinity) <= bp.desktop : maxWidthOf(prelude) >= tierMaxWidth(tier, bp);
   const found: Decl[] = [];
   const from = (items: CssItem[]) =>
     items.forEach((it) => {
@@ -70,7 +72,7 @@ export function textStyleAt(editor: Editor, kind: TextKind, tier: Tier, prop: st
         // The canvas' twin of a device's rule carries what it leaves alone.
         const plain = it.selector.replace(/:where\(:not\(.*?\)\)(?=,|$)/g, '');
         plain.split(',').some((s) => s.trim() === kind) && found.push(...it.decls);
-      } else if (it.name === 'media' && it.rules && maxWidthOf(it.prelude) >= max) from(it.rules);
+      } else if (it.name === 'media' && it.rules && applies(it.prelude)) from(it.rules);
     });
   from(parseCss(documentCss(state)));
   const important = found.filter((d) => d.important);
@@ -109,7 +111,7 @@ export const withOwnLook = (editor: Editor, kind: TextKind): Component[] =>
   textsOf(editor, kind).filter((c) => {
     const own = ownLook(c);
     const tiers = getMahOverrides(editor, c);
-    return PROPS.some((p) => own(p) || tiers.tablet?.[p] || tiers.mobile?.[p]);
+    return PROPS.some((p) => own(p) || DEVICES.some((d) => tiers[d]?.[p]));
   });
 
 /** Texts that say what the text style already says follow it, so another device's value reaches them. */
@@ -119,7 +121,7 @@ function dropRepeats(editor: Editor, kind: TextKind, prop: string, was: string):
     if (c.get('mahTag') === 'li' && prop.startsWith('margin-')) return;
     if (!value || value !== was) return;
     const tiers = getMahOverrides(editor, c);
-    if (!tiers.tablet?.[prop] && !tiers.mobile?.[prop]) letFollow(editor, c, [prop]);
+    if (!DEVICES.some((d) => tiers[d]?.[prop])) letFollow(editor, c, [prop]);
   });
 }
 
@@ -134,8 +136,8 @@ export function useForAll(editor: Editor, cmp: Component): void {
   const props = cmp.get('mahTag') === 'li' ? PROPS.filter((p) => !p.startsWith('margin-')) : PROPS;
   const base = Object.fromEntries(props.map((p) => [p, own(p)]).filter(([, v]) => v));
   editor.UndoManager.group(() => {
-    TIERS.forEach((tier) => {
-      const values = tier === 'desktop' ? base : Object.fromEntries(props.map((p) => [p, tiers[tier as 'tablet' | 'mobile']?.[p] || '']).filter(([, v]) => v));
+    (['base', ...DEVICES] as const).forEach((tier) => {
+      const values = tier === 'base' ? base : Object.fromEntries(props.map((p) => [p, tiers[tier]?.[p] || '']).filter(([, v]) => v));
       if (Object.keys(values).length) writeStyle(editor, tier, kind, values);
     });
     letFollow(editor, cmp, props);
@@ -146,22 +148,22 @@ export function useForAll(editor: Editor, cmp: Component): void {
 /** Line heights written along with a size: they go on following it. */
 const following = new WeakMap<Editor, Record<string, string>>();
 
-/** The Design panel's binding over one text style, on the device being shown. */
+/** The Design panel's binding over one text style, in the base or on the device being edited. */
 export function textStyleBinding(editor: Editor, kindNow: () => TextKind): Binding {
   const ctrl = getResponsive(editor);
   const prop = (attr: string) => attr.replace(/^style:/, '');
   const get = (attr: string): FieldValue => {
-    const tier = ctrl.getTier();
+    const tier = ctrl.getScope();
     const own = ownValue(editor, kindNow(), tier, prop(attr));
     return own ? { value: own, inherited: false, overridden: isMahOverrideTier(tier), baseOnly: false } : { value: textStyleAt(editor, kindNow(), tier, prop(attr)), inherited: true, overridden: false, baseOnly: false };
   };
   const write = (values: Record<string, string>, opts: { transient?: boolean } = {}) => {
     const kind = kindNow();
-    const tier = ctrl.getTier();
+    const tier = ctrl.getScope();
     const edits = Object.fromEntries(Object.entries(values).map(([k, v]) => [prop(k), v ?? '']));
     const store = opts.transient ? { avoidStore: true } : {};
     const run = () => {
-      const before = Object.keys(edits).map((p) => [p, textStyleAt(editor, kind, 'desktop', p)] as const);
+      const before = Object.keys(edits).map((p) => [p, textStyleAt(editor, kind, 'base', p)] as const);
       if (edits['font-size'] !== undefined && edits['line-height'] === undefined) {
         const key = `${kind} ${tier}`;
         const mine = following.get(editor) || {};
@@ -174,7 +176,7 @@ export function textStyleBinding(editor: Editor, kindNow: () => TextKind): Bindi
         } else if (!edits['font-size'] && mine[key] === line) edits['line-height'] = '';
       }
       writeStyle(editor, tier, kind, edits, store);
-      if (!opts.transient) before.forEach(([p, was]) => (dropRepeats(editor, kind, p, was), dropRepeats(editor, kind, p, textStyleAt(editor, kind, 'desktop', p))));
+      if (!opts.transient) before.forEach(([p, was]) => (dropRepeats(editor, kind, p, was), dropRepeats(editor, kind, p, textStyleAt(editor, kind, 'base', p))));
     };
     opts.transient ? run() : editor.UndoManager.group(run);
   };
@@ -182,14 +184,14 @@ export function textStyleBinding(editor: Editor, kindNow: () => TextKind): Bindi
     editor,
     cmp: editor.getWrapper() as Component,
     get tier() {
-      return ctrl.getTier();
+      return ctrl.getScope();
     },
     type: 'wrapper',
     get,
-    base: (attr) => ownValue(editor, kindNow(), 'desktop', prop(attr)),
+    base: (attr) => ownValue(editor, kindNow(), 'base', prop(attr)),
     set: write,
     reset: (attrs) => write(Object.fromEntries(attrs.map((a) => [a, '']))),
-    isOverrideTier: () => isMahOverrideTier(ctrl.getTier()),
+    isOverrideTier: () => isMahOverrideTier(ctrl.getScope()),
     canOverride: () => true,
     commit(values, before) {
       write(before, { transient: true });

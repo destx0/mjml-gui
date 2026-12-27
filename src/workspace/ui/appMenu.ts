@@ -1,7 +1,7 @@
 /**
  * The app menu: a chevron beside the mahMail wordmark (projects screen and
  * editor top bar) listing every page (Projects, Send test, Studio, PNG fixer,
- * Compatibility guide), the open email's own places (Files, Code view,
+ * Compatibility guide, Release log), the open email's own places (Files, Code view,
  * Preview, Save version, Export) with their shortcuts, and the theme. In the
  * portable copy on this PC, also Check for updates (../appUpdate.ts).
  *
@@ -10,7 +10,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guideState';
-import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdPreview, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdPreview, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { keyHint } from '../../core/dom';
 import { hasPalette, openPalette } from '../../core/palette';
@@ -63,7 +63,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
   const theme = currentThemeInfo();
   // A full-screen page (Studio, PNG fixer, Send test, the guide) covers the projects list.
-  const pages = [cmdStudio, cmdPngFixer, cmdSendPanel, cmdSettings].filter((c) => editor.Commands.isActive(c));
+  const pages = [cmdStudio, cmdPngFixer, cmdSendPanel, cmdSettings, cmdReleases].filter((c) => editor.Commands.isActive(c));
   const covered = pages.length > 0 || isCompatGuideOpen();
   const toProjects = () => {
     pages.forEach((c) => editor.stopCommand(c));
@@ -98,6 +98,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   }
   items.push({ separator: true, label: '' }, { label: 'Theme…', icon: 'palette', hint: theme.name, run: () => void openThemePicker() });
   items.push({ label: 'Settings…', icon: 'settings', checked: editor.Commands.isActive(cmdSettings), run: run(cmdSettings) });
+  items.push({ label: 'Release log', icon: 'release', checked: editor.Commands.isActive(cmdReleases), run: run(cmdReleases) });
   // The portable copy on this PC (node serve.js): update it in place.
   canUpdateApp() && items.push({ label: 'Check for updates', icon: 'import', run: () => void checkForAppUpdate() });
   // How to put mahMail on a Windows PC (the one-line installs; a static page beside the app).

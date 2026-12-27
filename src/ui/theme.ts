@@ -11,6 +11,7 @@
  * added — nothing leaks to the host page.
  */
 import { FEEL_CSS } from './feel';
+import { ensureLookCss } from './looks';
 import { onPref, pref } from '../settings/preferences';
 import {
   OMARCHY_THEMES,
@@ -54,7 +55,7 @@ html[data-mjml-theme] { accent-color: var(--mj-accent); caret-color: var(--mj-ac
 html[data-mjml-theme] ::selection { background: var(--mj-accent-soft-2); }
 html[data-mjml-theme] :where(button, a, summary, [role="button"], [role="tab"], [tabindex]:not(input, textarea)):focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 
-${E} { font-family: var(--mj-font); font-size: 12px; color: var(--mj-fg); background: var(--mj-canvas); -webkit-font-smoothing: antialiased; }
+${E} { font-family: var(--mj-font-ui, var(--mj-font)); font-size: 12px; color: var(--mj-fg); background: var(--mj-canvas); -webkit-font-smoothing: antialiased; }
 ${E} .gjs-one-bg { background-color: var(--mj-bg); }
 ${E} .gjs-two-color { color: var(--mj-fg); }
 ${E} .gjs-three-bg { background-color: var(--mj-accent); color: var(--mj-accent-fg); }
@@ -109,7 +110,7 @@ html[data-mj-desk="staggered"] ${E} .gjs-cv-canvas {
   background-size: 20px 20px;
   background-position: 0 0, 10px 10px;
 }
-${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: 6px; }
+${E} .gjs-frame-wrapper { box-shadow: var(--mj-frame-shadow); border-radius: var(--mj-r-sm, 6px); }
 /* The email sits on the canvas like an artboard: room on every side, so
    the resize grips in the gutter are never clipped behind the panels.
    The collapsible viewport dock hovers cleanly over the bottom edge. */
@@ -117,11 +118,11 @@ ${E} .gjs-cv-canvas .gjs-frame-wrapper {
   top: calc(24px / var(--mj-fit, 1)) !important; bottom: calc(24px / var(--mj-fit, 1)); height: auto !important; margin: 0 auto;
   max-width: calc(100% - 48px / var(--mj-fit, 1)); border-radius: 6px;
 }
-/* Zoomed in past the canvas: keep the real width, centred (Space+drag pans). */
+/* Wider than the canvas: keep the real width, centred (scroll sideways or Space+drag pans). */
 ${E} .gjs-cv-canvas.mjml-canvas-overflow .gjs-frame-wrapper {
   max-width: none; left: calc(50% - var(--mj-frame-w, 100%) / 2) !important; right: auto; margin: 0;
 }
-${E} .gjs-frame { border-radius: 6px; }
+${E} .gjs-frame { border-radius: var(--mj-r-sm, 6px); }
 ${E} .gjs-cv-canvas .gjs-highlighter, ${E} .gjs-cv-canvas .gjs-highlighter-sel { outline: 1px solid var(--mj-accent) !important; outline-offset: -1px; }
 
 /* Hover badge: icon + name pill, 4px above the element. */
@@ -130,23 +131,25 @@ ${E} .gjs-badge {
   white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 ${E} .gjs-badge__icon { display: inline-flex; vertical-align: top; width: 12px; height: 12px; margin-right: 4px; }
-${E} .gjs-badge__icon svg { width: 12px; height: 12px; fill: none; stroke: currentColor; }
+${E} .gjs-badge__icon svg { width: 12px; height: 12px; }
+${E} .gjs-badge__icon svg:not([data-i]) { fill: none; stroke: currentColor; }
 ${E} .gjs-badge__name { display: inline-block; vertical-align: top; padding: 0; }
 
 /* Component toolbar: elevated pill of 26px icon buttons. */
 ${E} .gjs-toolbar {
-  background: var(--mj-bg); color: var(--mj-fg); border-radius: 8px; box-shadow: var(--mj-shadow); padding: 3px;
+  background: var(--mj-bg); color: var(--mj-fg); border-radius: var(--mj-r-md, 8px); box-shadow: var(--mj-elevation-md, var(--mj-shadow)); padding: 3px;
   display: inline-flex; align-items: center; gap: 2px;
 }
 /* Upright beside the block. */
 ${E} .gjs-toolbar.mjml-tlb-side > div { flex-direction: column; }
 ${E} .gjs-toolbar > div { display: inline-flex; align-items: center; gap: 2px; }
 ${E} .gjs-toolbar-item {
-  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; padding: 0;
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--mj-r-sm, 5px); padding: 0;
   color: var(--mj-fg-2); cursor: pointer; transition: background-color .12s, color .12s;
 }
 ${E} .gjs-toolbar-item:hover { background: var(--mj-hover); color: var(--mj-fg); }
-${E} .gjs-toolbar-item svg { width: 15px; height: 15px; fill: none; stroke: currentColor; }
+${E} .gjs-toolbar-item svg { width: 15px; height: 15px; }
+${E} .gjs-toolbar-item svg:not([data-i]) { fill: none; stroke: currentColor; }
 ${E} .gjs-toolbar-item.mjml-tlb-move { cursor: grab; }
 ${E} .gjs-toolbar-item.mjml-tlb-move:active { cursor: grabbing; }
 ${E} .gjs-toolbar-item.mjml-tlb-delete:hover { color: var(--mj-danger); background: color-mix(in srgb, var(--mj-danger) 14%, transparent); }
@@ -186,7 +189,7 @@ ${E} .gjs-fixedmargin-v-el, ${E} .gjs-fixedpadding-v-el { background-color: tran
 
 /* ---------- inputs / buttons (core) ---------- */
 ${E} .gjs-field, ${E} .gjs-input-holder input, ${E} .gjs-field input, ${E} .gjs-field select, ${E} .gjs-field textarea {
-  background-color: var(--mj-input); color: var(--mj-fg); border: 1px solid transparent; border-radius: 5px; box-shadow: none; font: inherit;
+  background-color: var(--mj-input); color: var(--mj-fg); border: var(--mj-border-w, 1px) solid transparent; border-radius: var(--mj-r-sm, 5px); box-shadow: none; font: inherit;
 }
 ${E} .gjs-field:hover { background-color: var(--mj-input-hover); }
 ${E} .gjs-field:focus-within { border-color: var(--mj-accent); background-color: var(--mj-bg); }
@@ -215,8 +218,8 @@ ${E} .gjs-trt-header { display: none; }
 /* ---------- modal / asset manager ---------- */
 .gjs-mdl-container { background-color: rgba(0, 0, 0, 0.35); }
 .gjs-mdl-dialog {
-  background: var(--mj-bg) !important; color: var(--mj-fg) !important; border-radius: 12px; border: 0;
-  box-shadow: var(--mj-shadow); font-family: var(--mj-font); font-size: 12px; overflow: hidden;
+  background: var(--mj-bg) !important; color: var(--mj-fg) !important; border-radius: var(--mj-r-lg, 12px); border: 0;
+  box-shadow: var(--mj-elevation-lg, var(--mj-shadow)); font-family: var(--mj-font-ui, var(--mj-font)); font-size: 12px; overflow: hidden;
 }
 .gjs-mdl-header { border-bottom: 1px solid var(--mj-line); padding: 14px 16px; }
 .gjs-mdl-title { font: 600 13px/1.2 var(--mj-font); }
@@ -228,7 +231,7 @@ ${E} .gjs-trt-header { display: none; }
 .gjs-am-assets-header, .gjs-am-file-uploader #gjs-am-title { color: var(--mj-fg-2); }
 
 /* ---------- rich text toolbar ---------- */
-${E} .gjs-rte-toolbar { background: var(--mj-bg) !important; border: 0; border-radius: 8px; box-shadow: var(--mj-shadow); padding: 2px; }
+${E} .gjs-rte-toolbar { background: var(--mj-bg) !important; border: 0; border-radius: var(--mj-r-md, 8px); box-shadow: var(--mj-elevation-md, var(--mj-shadow)); padding: 2px; }
 /* Two rows: one is wider than a narrow canvas. */
 ${E} .gjs-rte-actionbar { display: flex; flex-wrap: wrap; width: 252px; }
 ${E} .gjs-rte-action { color: var(--mj-fg); border: 0; border-radius: 5px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
@@ -242,7 +245,7 @@ ${E} .gjs-rte-active { background: var(--mj-accent-soft); color: var(--mj-accent
 /* ---------- preview mode ---------- */
 /* The top bar stays (devices, exit with the eye button or Esc); the canvas
    fills the rest. The core's corner exit icon isn't used. */
-${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; top: 44px !important; height: calc(100% - 44px - var(--mjml-status-h, 0px)) !important; }
+${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; top: var(--mj-topbar-h, 44px) !important; height: calc(100% - var(--mj-topbar-h, 44px) - var(--mjml-status-h, 0px)) !important; }
 ${E} .gjs-off-prv { display: none !important; }
 ${FEEL_CSS}`;
 
@@ -275,6 +278,7 @@ function ensureThemeCss() {
     style.textContent = THEME_CSS;
     document.head.appendChild(style);
   }
+  ensureLookCss();
   if (!storageBound && typeof window !== 'undefined') {
     storageBound = true;
     window.addEventListener('storage', (e) => {

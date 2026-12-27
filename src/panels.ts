@@ -3,7 +3,7 @@ import type { RequiredPluginOptions } from './types';
 import { cmdExportMenu } from './core/contracts';
 import { mountDeviceBar } from './deviceBar';
 import { Shell, evShellReady, getShell } from './ui/shell';
-import { uiIcon } from './icons';
+import { onIconPackChange, uiIcon } from './icons';
 import { chordText } from './palette/keys';
 import { ensureUiStyles } from './ui/styles';
 import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
@@ -39,14 +39,14 @@ const addClass = (btn: any, cls: string) => {
 };
 
 
-/** Top bar polish: quiet 44px document bar, consistent button shape and states. */
+/** The top bar's layout; its corners, heights and surfaces are every header's (ui/headerCss.ts). */
 const PANEL_CSS = `
 .gjs-editor-cont .gjs-pn-panel.gjs-pn-commands, .gjs-editor-cont .gjs-pn-panel.gjs-pn-options { display: flex; align-items: center; }
-.gjs-pn-options { padding: 0 10px; }
-.gjs-pn-options .gjs-pn-buttons, .gjs-pn-commands .gjs-pn-buttons { display: flex; align-items: center; gap: 3px; }
+.gjs-pn-options { padding: 0 8px 0 10px; }
+.gjs-pn-options .gjs-pn-buttons, .gjs-pn-commands .gjs-pn-buttons { display: flex; align-items: center; gap: 4px; }
 .gjs-pn-commands .gjs-pn-btn, .gjs-pn-options .gjs-pn-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; margin: 0; padding: 0; border-radius: 6px; color: var(--mj-fg-2);
+  width: 28px; height: 28px; margin: 0; padding: 0; color: var(--mj-fg-2);
   opacity: 1; transition: background 0.12s, color 0.12s;
 }
 .gjs-pn-commands .gjs-pn-btn:hover, .gjs-pn-options .gjs-pn-btn:hover { color: var(--mj-fg); }
@@ -172,6 +172,15 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   } catch {
     // keep default order
   }
+  // Keep early-captured GrapesJS button labels in sync when the icon pack changes.
+  const offIcons = onIconPackChange(() => {
+    Panels.getButton('options', 'undo')?.set('label', uiIcon('undo'));
+    Panels.getButton('options', 'redo')?.set('label', uiIcon('redo'));
+    Panels.getButton('options', cmdExportMenu)?.set('label', `${uiIcon('export')}<span>Export</span>`);
+    Panels.getButton('options', 'mjml-more')?.set('label', uiIcon('dots'));
+  });
+  editor.on('destroy', offIcons);
+
   // Element outlines start on unless Settings says otherwise.
   editor.onReady(() => pref('canvasOutlines') && !editor.Commands.isActive('sw-visibility') && editor.runCommand('sw-visibility'));
   // The grey dotted desk behind the email; right-click it for other patterns.

@@ -13,6 +13,12 @@ export default class ToolbarView extends DomainViews {
     this.listenTo(this.collection, 'reset', this.render);
   }
 
+  /** The buttons of the block selected before: each listened to the editor for good. */
+  clearItems() {
+    this.items.forEach((item) => item.remove());
+    this.items = [];
+  }
+
   onRender() {
     const pfx = this.em.config.stylePrefix!;
     this.el.className = `${pfx}toolbar-items`;

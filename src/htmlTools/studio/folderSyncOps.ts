@@ -13,6 +13,7 @@ import {
 } from '../folderSync';
 import { CidMap } from '../imageLibrary';
 import { pref } from '../../settings/preferences';
+import { hasSessionLayoutOverride } from '../../layouts/store';
 import { Pin } from '../../codeEditor/pins';
 import { SessionRenderCache } from '../renderCache';
 import {
@@ -148,16 +149,19 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
       }
       if (cfg.prefs) {
         const p = cfg.prefs;
-        if (!opts.mode && (p.mode === 'input' || p.mode === 'output' || p.mode === 'split')) prefs.mode = p.mode;
+        const keepLayout = hasSessionLayoutOverride();
+        if (!keepLayout) {
+          if (!opts.mode && (p.mode === 'input' || p.mode === 'output' || p.mode === 'split')) prefs.mode = p.mode;
+          if (typeof p.drawer === 'boolean') prefs.drawer = p.drawer;
+          if (typeof p.drawerSplit === 'boolean') prefs.drawerSplit = p.drawerSplit;
+          if (typeof p.left === 'boolean') prefs.left = p.left;
+          if (!prefs.left) prefs.codeFull = false;
+          if (typeof p.right === 'boolean') prefs.right = p.right;
+          if (typeof p.leftW === 'number') prefs.leftW = Math.min(1400, Math.max(320, p.leftW));
+          if (typeof p.drawerW === 'number') prefs.drawerW = Math.min(520, Math.max(160, p.drawerW));
+          if (typeof p.splitW === 'number') prefs.splitW = Math.min(1800, Math.max(480, p.splitW));
+        }
         if (typeof p.wrap === 'boolean') prefs.wrap = p.wrap;
-        if (typeof p.drawer === 'boolean') prefs.drawer = p.drawer;
-        if (typeof p.drawerSplit === 'boolean') prefs.drawerSplit = p.drawerSplit;
-        if (typeof p.left === 'boolean') prefs.left = p.left;
-        if (!prefs.left) prefs.codeFull = false;
-        if (typeof p.right === 'boolean') prefs.right = p.right;
-        if (typeof p.leftW === 'number') prefs.leftW = Math.min(1400, Math.max(320, p.leftW));
-        if (typeof p.drawerW === 'number') prefs.drawerW = Math.min(520, Math.max(160, p.drawerW));
-        if (typeof p.splitW === 'number') prefs.splitW = Math.min(1800, Math.max(480, p.splitW));
         if (typeof p.toolsOpen === 'boolean') prefs.toolsOpen = p.toolsOpen;
         if (p.zoom === null || (typeof p.zoom === 'number' && p.zoom >= ZOOM_STEPS[0] && p.zoom <= ZOOM_STEPS[ZOOM_STEPS.length - 1])) prefs.zoom = p.zoom;
         if (typeof p.gridZoom === 'number' && p.gridZoom >= GRID_STEPS[0] && p.gridZoom <= GRID_STEPS[GRID_STEPS.length - 1]) prefs.gridZoom = p.gridZoom;

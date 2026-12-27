@@ -13,7 +13,8 @@ const forPopups = new WeakSet<Event>();
 export const closesPopup = (e: Event | undefined) => !!e && forPopups.has(e);
 let mounted = false;
 
-const shown = (el: Element) => el.isConnected && el.getClientRects().length > 0;
+/** Not while it fades out (`leave`; a dialog goes with what is behind it): for the keyboard it is gone already. */
+const shown = (el: Element) => el.isConnected && el.getClientRects().length > 0 && !el.closest('[data-leaving]');
 /** The same button, if the panel or bar around it was drawn again. */
 const again = (el: HTMLElement) =>
   el.isConnected ? el : (Array.from(document.querySelectorAll<HTMLElement>(el.tagName)).find((x) => x.className === el.className && x.textContent === el.textContent && x.title === el.title) ?? el);
@@ -57,7 +58,8 @@ function onKeyFirst(e: KeyboardEvent) {
   // Enter's click comes after its key press.
   setTimeout(() => {
     const button = again(opener);
-    const lost = !document.activeElement || document.activeElement === document.body;
+    const at = document.activeElement;
+    const lost = !at || at === document.body || !!at.closest('[data-leaving]');
     lost && !shown(popup) && usable(button) && !button.closest('[inert]') && button.focus({ preventScroll: true });
   }, 60);
 }

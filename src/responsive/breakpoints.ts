@@ -24,6 +24,14 @@ export const isResponsiveMode = (value: unknown): value is ResponsiveMode => RES
 /** Display order, narrow to wide (device bar, breakpoint ruler). */
 export const TIERS: Tier[] = ['mobile', 'tablet', 'desktop'];
 
+/**
+ * What the Design panel's styles are for: every device (`base`, the default),
+ * or one device's own on top. Chosen by hand, apart from how wide the canvas is.
+ */
+export type StyleScope = 'base' | Tier;
+export const SCOPES: StyleScope[] = ['base', 'desktop', 'tablet', 'mobile'];
+export const isDeviceScope = (scope: StyleScope): scope is Tier => scope !== 'base';
+
 /** Tiers from the base outwards: the cascade order. */
 export const tiersOf = (mode: ResponsiveMode): Tier[] => (mode === 'desktop-first' ? ['desktop', 'tablet', 'mobile'] : ['mobile', 'tablet', 'desktop']);
 export const baseTierOf = (mode: ResponsiveMode): Tier => tiersOf(mode)[0];
@@ -67,13 +75,13 @@ export function tierForWidth(width: number | null, bp: Breakpoints): Tier {
   return 'mobile';
 }
 
-/** Typical desktop viewport; the canvas scales it down to fit. */
+/** Typical desktop viewport. */
 export const DESKTOP_PREVIEW_WIDTH = 1024;
 
 /**
  * Canvas width used to preview a tier, guaranteed to fall inside it.
  * Desktop is a real desktop viewport (not the canvas width, which may sit
- * below the Desktop breakpoint), scaled to fit by the canvas.
+ * below the Desktop breakpoint).
  */
 export function previewWidthFor(tier: Tier, bp: Breakpoints): number {
   switch (tier) {

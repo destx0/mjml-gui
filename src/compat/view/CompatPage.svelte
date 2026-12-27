@@ -65,9 +65,18 @@
   let listEl = $state<HTMLElement>();
   let detailEl = $state<HTMLElement>();
 
+  /** Rows drawn above and below those on screen. */
+  const SPARE = 8;
+  let rowH = $state(51);
+  let scrollTop = $state(0);
+  let listH = $state(0);
+
   if (!compatData())
     loadCompat()
-      .then((d) => (data = d))
+      .then((d) => {
+        data = d;
+        arrive();
+      })
       .catch(() => (failed = true));
 
   // Typing settles for 120ms before the list follows.
@@ -78,7 +87,7 @@
       query = q;
       slug = '';
       picked = false;
-      listEl?.scrollTo?.({ top: 0 });
+      toTop();
     }, 120);
     return () => clearTimeout(t);
   });
@@ -107,6 +116,21 @@
   const current = $derived(shown.find((f) => f.slug === slug) ?? (narrow.current ? undefined : shown[0]));
   const filtered = $derived(category !== 'all' || !!tier || !!breaks);
 
+  // Only the rows on screen are drawn, and the chosen one: it keeps the focus while the list is scrolled.
+  const from = $derived(Math.max(0, Math.min(Math.floor(scrollTop / rowH), shown.length - 1) - SPARE));
+  const to = $derived(Math.min(shown.length, Math.floor(scrollTop / rowH) + Math.ceil((listH || 720) / rowH) + SPARE));
+  const rows = $derived.by(() => {
+    const out = shown.slice(from, to).map((f, i) => ({ f, at: from + i }));
+    const at = current ? shown.indexOf(current) : -1;
+    if (current && at < from) out.unshift({ f: current, at });
+    else if (current && at >= to) out.push({ f: current, at });
+    return out;
+  });
+  $effect(() => {
+    void shown;
+    rowH = listEl?.querySelector<HTMLElement>('[role="option"]')?.offsetHeight || untrack(() => rowH);
+  });
+
   const countText = $derived.by(() => {
     if (!data) return '';
     if (tab === 'email') return shown.length ? `${shown.length} feature${shown.length === 1 ? '' : 's'} to look at` : '';
@@ -115,7 +139,7 @@
 
   // The route follows the page; filters outlive it.
   $effect(() => {
-    const place = { slug: picked && current?.slug === slug ? slug : '', tab, query: query.trim() };
+    const place = { slug: picked && (!data || current?.slug === slug) ? slug : '', tab, query: query.trim() };
     untrack(() => onPlace(place));
   });
   $effect(() => {
@@ -127,49 +151,87 @@
     detailEl?.scrollTo?.({ top: 0 });
   });
 
+  function toTop() {
+    scrollTop = 0;
+    listEl?.scrollTo?.({ top: 0 });
+  }
+
+  /** The chosen row on screen (it is always drawn). */
+  async function showRow(block: 'center' | 'nearest', focus = false) {
+    await tick();
+    const row = listEl?.querySelector<HTMLElement>('[aria-selected="true"]');
+    row?.scrollIntoView?.({ block });
+    if (listEl) scrollTop = listEl.scrollTop;
+    focus && row?.focus({ preventScroll: true });
+  }
+
+  const clearFilters = () => ((tier = ''), (category = 'all'), (breaks = ''));
+
+  /** A link to a feature shows it, whatever was filtered or searched before. */
+  function arrive() {
+    if (!data?.features.some((f) => f.slug === slug)) return;
+    const hidden = () => !shown.some((f) => f.slug === slug);
+    if (hidden()) {
+      clearFilters();
+      input = query = '';
+    }
+    if (hidden()) tab = 'features';
+    void showRow('center');
+  }
+  arrive();
+
   /** The app's router moved within the page (back / forward). */
   export function go(opts: GuideOpen) {
     if (opts.query !== undefined && opts.query !== query) input = query = opts.query;
     tab = opts.tab ?? (opts.slug ? 'features' : tab);
     slug = opts.slug || '';
     picked = showDetail = !!opts.slug;
+    if (slug) arrive();
+    else toTop();
   }
 
   function pick(f: CompatFeature, focus = false) {
     slug = f.slug;
     picked = true;
     showDetail = true;
-    void tick().then(() => {
-      const row = listEl?.querySelector<HTMLElement>(`[data-slug="${CSS.escape(f.slug)}"]`);
-      row?.scrollIntoView?.({ block: 'nearest' });
-      focus && row?.focus();
-    });
+    void showRow('nearest', focus);
+  }
+
+  /** Narrow screens: from the feature back to the list, where it was. */
+  function backToList() {
+    showDetail = false;
+    void showRow('nearest');
   }
 
   function setTab(next: GuideTab) {
     tab = next;
     slug = '';
     picked = false;
-    listEl?.scrollTo?.({ top: 0 });
+    toTop();
   }
 
-  const move = (dir: number, focus: boolean) => {
+  const move = (by: number, focus: boolean) => {
     if (!shown.length) return;
     const i = current ? shown.indexOf(current) : -1;
-    pick(shown[Math.max(0, Math.min(shown.length - 1, i + dir))], focus);
+    pick(shown[Math.max(0, Math.min(shown.length - 1, i + by))], focus);
   };
 
   const onKey = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
+    const inList = !!(target && listEl?.contains(target));
     if (e.key === 'Escape') {
       if (inboxesOpen || floatingLayerOpen()) return;
       e.preventDefault();
       e.stopPropagation();
-      if (narrow.current && showDetail) showDetail = false;
+      if (narrow.current && showDetail) backToList();
       else onClose();
-    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (target === searchEl || (target && listEl?.contains(target)))) {
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (target === searchEl || inList)) {
       e.preventDefault();
-      move(e.key === 'ArrowDown' ? 1 : -1, target !== searchEl);
+      move(e.key === 'ArrowDown' ? 1 : -1, inList);
+    } else if (inList && ['PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault();
+      const page = Math.max(1, Math.floor(listH / rowH) - 1);
+      move({ PageDown: page, PageUp: -page, Home: -shown.length }[e.key] ?? shown.length, true);
     } else if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !target?.closest?.('input, textarea, select, [contenteditable]')) {
       e.preventDefault();
       searchEl?.focus();
@@ -178,11 +240,6 @@
 
   $effect(() => {
     searchEl?.focus();
-  });
-  // A route that opens on a feature shows it in the list.
-  $effect(() => {
-    if (!data || !init.slug) return;
-    untrack(() => void tick().then(() => listEl?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'center' })));
   });
 
   const inboxesLabel = $derived(families.length === KEY_FAMILIES.length ? 'Main inboxes' : families.map(familyName).join(', '));
@@ -236,8 +293,8 @@
             { value: 'email', label: `This email${data ? ` (${emailCount})` : ''}`, title: 'What this email uses that may break in your inboxes' },
           ]} />
         <div class="grid grid-cols-2 gap-1.5">
-          <Select label="Verdict" value={tier} options={tierOptions} onchange={(v) => (tier = v)} class="w-full" />
-          <Select label="Type" value={category} options={categoryOptions} onchange={(v) => (category = v)} class="w-full" />
+          <Select label="Verdict" value={tier} options={tierOptions} onchange={(v) => ((tier = v), showRow('nearest'))} class="w-full" />
+          <Select label="Type" value={category} options={categoryOptions} onchange={(v) => ((category = v), showRow('nearest'))} class="w-full" />
         </div>
       </div>
 
@@ -245,11 +302,11 @@
         <span class="flex min-w-0 items-center gap-1.5">
           <span class="truncate-1">{countText}</span>
           {#if breaks}
-            <button type="button" class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--mj-danger)_16%,transparent)] pl-2 pr-1.5 font-medium text-danger" title="Show every inbox again" onclick={() => (breaks = '')}>
+            <button type="button" class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--mj-danger)_16%,transparent)] pl-2 pr-1.5 font-medium text-danger" title="Show every inbox again" onclick={() => ((breaks = ''), showRow('nearest'))}>
               fail in {familyName(breaks)}<Icon name="close" size={11} />
             </button>
           {:else if filtered}
-            <button type="button" class="shrink-0 text-primary hover:underline" onclick={() => ((tier = ''), (category = 'all'))}>Clear</button>
+            <button type="button" class="shrink-0 text-primary hover:underline" onclick={() => (clearFilters(), showRow('nearest'))}>Clear</button>
           {/if}
         </span>
         {#if data}
@@ -261,44 +318,51 @@
                 aria-label="Only features that fail in {familyName(fam)}"
                 aria-pressed={breaks === fam}
                 title={breaks === fam ? 'Show every inbox again' : `Only features that fail in ${familyName(fam)}`}
-                onclick={() => (breaks = breaks === fam ? '' : fam)}><FamilyIcon family={fam} size={16} /></button>
+                onclick={() => ((breaks = breaks === fam ? '' : fam), showRow('nearest'))}><FamilyIcon family={fam} size={16} /></button>
             {/each}
           </span>
         {/if}
       </div>
 
-      <div bind:this={listEl} class="min-h-0 flex-1 overflow-auto px-1.5 pb-4 pt-1.5" role="listbox" aria-label="Features">
+      <div bind:this={listEl} bind:clientHeight={listH} onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)} class="min-h-0 flex-1 overflow-auto px-1.5 pb-4 pt-1.5" role="listbox" aria-label="Features">
         {#if failed}
           <p class="px-3 py-5 text-fg-3">Couldn’t load the support data. Check the connection and open the page again.</p>
         {:else if !data}
           <p class="px-3 py-5 text-fg-3">Loading…</p>
         {:else}
-          {#each shown as f (f.slug)}
-            <button
-              type="button"
-              role="option"
-              aria-selected={f === current}
-              data-slug={f.slug}
-              tabindex={f === current ? 0 : -1}
-              class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2.5 py-1.5 text-left hover:bg-hover aria-selected:bg-active"
-              onclick={() => pick(f)}
-              {@attach context(() => [
-                titled(f.title, 'guide'),
-                { label: 'Show it', icon: 'info', run: () => pick(f) },
-                { label: 'Open on caniemail.com', icon: 'link', run: () => void window.open(caniemailUrl(f.slug), '_blank', 'noopener') },
-                { label: 'Copy its name', icon: 'copy', run: () => navigator.clipboard?.writeText(f.title) },
-              ])}>
-              <span class="min-w-0">
-                <span class="truncate-1 block text-fg">{f.title}{#if hitCount(f) > 1}<span class="text-fg-3 tabular"> · {hitCount(f)}×</span>{/if}</span>
-                <span class="truncate-1 block text-xs text-fg-3">{(f.description || CATEGORY_LABEL[f.category] || '').replace(/`/g, '')}</span>
-              </span>
-              <FamilyMarks feature={f} {families} />
-            </button>
+          {#if shown.length}
+            <div class="relative" role="presentation" style:height="{shown.length * rowH}px">
+              {#each rows as { f, at } (f.slug)}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={f === current}
+                  aria-posinset={at + 1}
+                  aria-setsize={shown.length}
+                  data-slug={f.slug}
+                  tabindex={f === current ? 0 : -1}
+                  style:top="{at * rowH}px"
+                  class="absolute grid w-full scroll-my-1.5 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2.5 py-1.5 text-left hover:bg-hover aria-selected:bg-active"
+                  onclick={() => pick(f)}
+                  {@attach context(() => [
+                    titled(f.title, 'guide'),
+                    { label: 'Show it', icon: 'info', run: () => pick(f) },
+                    { label: 'Open on caniemail.com', icon: 'link', run: () => void window.open(caniemailUrl(f.slug), '_blank', 'noopener') },
+                    { label: 'Copy its name', icon: 'copy', run: () => navigator.clipboard?.writeText(f.title) },
+                  ])}>
+                  <span class="min-w-0">
+                    <span class="truncate-1 block text-fg">{f.title}{#if hitCount(f) > 1}<span class="text-fg-3 tabular"> · {hitCount(f)}×</span>{/if}</span>
+                    <span class="truncate-1 block text-xs text-fg-3">{(f.description || CATEGORY_LABEL[f.category] || '').replace(/`/g, '')}</span>
+                  </span>
+                  <FamilyMarks feature={f} {families} />
+                </button>
+              {/each}
+            </div>
           {:else}
             <p class="px-3 py-5 text-fg-3">
               {tab === 'email' && !query.trim() && !filtered ? 'Nothing in this email breaks in your inboxes.' : 'Nothing matches. Try another word or fewer filters.'}
             </p>
-          {/each}
+          {/if}
         {/if}
       </div>
     </aside>
@@ -306,7 +370,7 @@
     <main bind:this={detailEl} data-detail class="min-w-0 overflow-auto bg-ground px-11 pb-16 pt-8 max-[760px]:px-4 max-[760px]:pt-4 {showDetail ? '' : 'max-[760px]:hidden'}">
       {#if current}
         {#if narrow.current}
-          <Button variant="ghost" icon="arrowLeft" class="-ml-2 mb-3" onclick={() => (showDetail = false)}>All results</Button>
+          <Button variant="ghost" icon="arrowLeft" class="-ml-2 mb-3" onclick={backToList}>All results</Button>
         {/if}
         <FeatureDetail feature={current} {families} {targets} group={groups.find((g) => g.feature.slug === current.slug)} />
       {/if}

@@ -15,6 +15,7 @@ describe('app routes', () => {
     ['/send', { view: 'send' }],
     ['/studio', { view: 'studio' }],
     ['/png', { view: 'png' }],
+    ['/releases', { view: 'releases' }],
     ['/settings', { view: 'settings' }],
     ['/settings/editor', { view: 'settings', section: 'editor' }],
     ['/settings/appearance', { view: 'settings', section: 'appearance' }],
@@ -23,6 +24,13 @@ describe('app routes', () => {
   test.each(cases)('%s round-trips', (path, route) => {
     expect(parseRoute(path)).toEqual(route);
     expect(routePath(route)).toBe(path);
+  });
+
+  test('/changelog opens the release log, under its own address', () => {
+    expect(parseRoute('/changelog')).toEqual({ view: 'releases' });
+    expect(routePath(parseRoute('/changelog'))).toBe('/releases');
+    expect(parseRoute('/releases/')).toEqual({ view: 'releases' });
+    expect(parseRoute('/releases/old')).toEqual({ view: 'home' });
   });
 
   test('guide search lives in ?q=', () => {

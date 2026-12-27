@@ -69,7 +69,8 @@ export function setHeadValue(editor: Editor, kind: HeadKind, value: string): voi
   editor.trigger('update');
 }
 
-export function setBodyAttrs(editor: Editor, values: Record<string, string | null>): void {
+/** `transient`: while something is dragged; it is recorded once it is let go. */
+export function setBodyAttrs(editor: Editor, values: Record<string, string | null>, { transient = false } = {}): void {
   const state = getMahState(editor);
   if (!state) return;
   const body = state.body || (state.body = []);
@@ -79,6 +80,7 @@ export function setBodyAttrs(editor: Editor, values: Record<string, string | nul
     else if (at >= 0) body[at] = { name, value };
     else body.push({ name, value });
   });
+  if (transient) return repaint(editor);
   recordSettings(editor);
   repaint(editor);
   editor.trigger('update');

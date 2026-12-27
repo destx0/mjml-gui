@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { Attachment } from 'svelte/attachments';
   import Element from './Element.svelte';
-  import { GROUPS, type ElementItem, type GroupId } from './catalog';
+  import { type ElementItem, type GroupId, type ShownGroup, groupElements } from './catalog';
   import type { Previews } from './preview';
 
   type Props = { items: ElementItem[]; previews: Previews; drawn: number; searching: boolean };
@@ -10,7 +10,7 @@
 
   // Components come right after the basics: they are what the pictures are for.
   const ORDER: GroupId[] = ['content', 'cards', 'parts', 'library', 'ready', 'layout', 'code'];
-  const groups = $derived(ORDER.map((id) => ({ ...GROUPS.find((g) => g.id === id)!, items: items.filter((i) => i.group === id) })).filter((g) => g.items.length).map((g) => ({ ...g, shapes: g.items.filter((i) => i.shape), drawings: g.items.filter((i) => !i.shape) })));
+  const groups = $derived(groupElements(items, ORDER, searching));
   const first = $derived(searching ? groups[0]?.items[0]?.id : '');
 
   let body = $state<HTMLElement>();
@@ -41,6 +41,14 @@
   };
 </script>
 
+{#snippet shapes(g: ShownGroup)}
+  {#if g.shapes.length}
+    <div class={['grid grid-cols-[repeat(auto-fill,minmax(42px,1fr))] gap-1 px-3 [&>*]:bg-raised [&>*:hover]:bg-raised-2', g.shapesFirst ? 'pb-1' : 'pt-1']}>
+      {#each g.shapes as item (item.id)}<Element {item} {previews} {drawn} look="shape" first={item.id === first} />{/each}
+    </div>
+  {/if}
+{/snippet}
+
 {#if !searching}
   <nav class="relative flex flex-none justify-between gap-2 overflow-x-auto border-b border-line px-3 [scrollbar-width:none]" aria-label="Groups">
     {#each groups as g (g.id)}
@@ -64,14 +72,11 @@
           {#each g.items as item (item.id)}<Element {item} {previews} {drawn} look="picture" first={item.id === first} />{/each}
         </div>
       {:else}
+        {#if g.shapesFirst}{@render shapes(g)}{/if}
         <div class="grid grid-cols-[repeat(auto-fill,minmax(70px,1fr))] gap-1 px-3">
           {#each g.drawings as item (item.id)}<Element {item} {previews} {drawn} look="block" first={item.id === first} />{/each}
         </div>
-        {#if g.shapes.length}
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(42px,1fr))] gap-1 px-3 pt-1 [&>*]:bg-raised [&>*:hover]:bg-raised-2">
-            {#each g.shapes as item (item.id)}<Element {item} {previews} {drawn} look="shape" first={item.id === first} />{/each}
-          </div>
-        {/if}
+        {#if !g.shapesFirst}{@render shapes(g)}{/if}
       {/if}
     </section>
   {/each}

@@ -13,7 +13,7 @@ import { setLibraryActions } from '../../src/library/context';
 import { projectSettings, setProjectSettings } from '../../src/library/projectSettings';
 import { loadMahSource } from '../../src/mah/editor';
 import { applyBlockDefaults, lookOf } from '../../src/mah/editor/blockDefaults';
-import { blockWords } from '../../src/mah/editor/blocks';
+import { blockWords } from '../../src/mah/editor/blockWords';
 import { canvasCss } from '../../src/mah/editor/canvas';
 import { conditionOf, nameOfCondition, setCondition } from '../../src/mah/editor/conditions';
 import { createMahComponentFrom, extractRange, mahSourceOf } from '../../src/mah/editor/extract';

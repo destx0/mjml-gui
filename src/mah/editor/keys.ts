@@ -20,6 +20,7 @@ import { fitInto } from './drag/fit';
 import { takeColorAround } from './colors';
 import { roomIn } from './drag/files';
 import { firstAndNext, lineUp, newIn } from './lineUp';
+import { blockWords } from './blockWords';
 import { MAH_BLOCK_PREFIX } from './blocks';
 import { isMahActive } from './state';
 import { readAttr, setAttrs } from './attrs';
@@ -167,7 +168,7 @@ export default function loadMahKeys(editor: Editor): void {
         .map((b: any) => ({
           label: String(b.get('label') || b.id),
           group: String(b.get('category')?.label || b.get('category')?.get?.('label') || b.get('category') || ''),
-          keywords: String(b.id),
+          keywords: blockWords(b),
           run: () => {
             const parent = cmp.parent();
             if (!parent) return;

@@ -31,7 +31,7 @@ const kindCss = Object.entries(KINDS)
 /** One of a few choices, side by side: the mark behind the chosen one slides to the next. [strip, chosen item, mark, radius] */
 const SLIDERS: [string, string, string, string][] = [
   ['.mjf-tablist', '.mjf-tab[aria-selected="true"]', 'var(--mj-active)', '5px'],
-  ['.mjws-mode', 'button[aria-checked="true"]', 'var(--mj-active)', '6px'],
+  ['.mjws-mode', 'button[aria-checked="true"]', 'var(--mj-bar-on)', 'var(--mj-bar-r)'],
   ['.mjws-seg', 'button[aria-checked="true"]', 'var(--mj-thumb, var(--mj-bg))', '5px'],
   ['.mjtp-seg', 'button[aria-pressed="true"]', 'var(--mj-accent)', '5px'],
   ['.mjf-seg[role="radiogroup"]', '.mjf-seg-btn[aria-checked="true"]', 'var(--mj-thumb, var(--mj-bg))', '4px'],

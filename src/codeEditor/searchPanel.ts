@@ -6,6 +6,7 @@
  */
 import { SEP, setContext, tidy, titled } from '../core/contextMenu';
 import { SearchHit, SearchQuery, compileQuery, findAll } from './textSearch';
+import { uiIcon } from '../icons';
 
 export interface SearchFile {
   key: string;
@@ -56,7 +57,7 @@ export function createSearchPanel(opts: SearchPanelOptions) {
   twist.type = 'button';
   twist.title = 'Replace';
   twist.setAttribute('aria-expanded', 'false');
-  twist.innerHTML = '<svg viewBox="0 0 16 16" width="10" height="10"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  twist.innerHTML = uiIcon('chevronRight').replace('<svg ', '<svg width="10" height="10" ');
   const qBox = mk('div', `${c}-box`);
   const query = mk('input', `${c}-input`) as HTMLInputElement;
   query.placeholder = opts.label;
@@ -141,7 +142,7 @@ export function createSearchPanel(opts: SearchPanelOptions) {
       head.setAttribute('role', 'treeitem');
       head.setAttribute('aria-expanded', String(!closed.has(file.key)));
       head.title = file.dir ? `${file.dir}/${file.name}` : file.name;
-      head.innerHTML = `<svg class="${c}-ftwist" viewBox="0 0 16 16" width="10" height="10"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="${c}-fname">${esc(file.name)}</span><span class="${c}-fdir">${esc(file.dir)}</span><span class="${c}-fcount">${hits.length}${hits.length >= MAX_HITS ? '+' : ''}</span>`;
+      head.innerHTML = `${uiIcon('chevronRight', `${c}-ftwist`).replace('<svg ', '<svg width="10" height="10" ')}<span class="${c}-fname">${esc(file.name)}</span><span class="${c}-fdir">${esc(file.dir)}</span><span class="${c}-fcount">${hits.length}${hits.length >= MAX_HITS ? '+' : ''}</span>`;
       if (!row2.hidden) {
         const rb = mk('button', `${c}-frepl`, 'Replace');
         rb.type = 'button';

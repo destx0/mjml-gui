@@ -4,7 +4,7 @@
 export interface KnownNames {
   /** Classes the stylesheets have; undefined when there are none, or they aren't all known. */
   classes?: ReadonlySet<string>;
-  /** Starts of classes Sass writes in a loop (`.m-#{$i}`). */
+  /** Starts of classes Sass writes in a loop (`.m-#{$i}`), or Velocity does (`.btn-$size`). */
   classStarts?: string[];
   /** The test data of each case; undefined when there is none. */
   data?: Record<string, unknown>[];
@@ -13,7 +13,7 @@ export interface KnownNames {
 }
 
 const CLASS = /\.(-?[A-Za-z_][\w-]*)/g;
-const WRITTEN_START = /\.(-?[A-Za-z_][\w-]*-)#\{/g;
+const WRITTEN_START = /\.(-?[A-Za-z_][\w-]*-)(?:#\{|\$!?\{?[A-Za-z_])/g;
 const STYLES = /<(style|raw)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
 
 /** The classes a stylesheet mentions, in any selector (loosely: a file name's end counts too). */
@@ -21,6 +21,7 @@ export const cssClassNames = (css: string): string[] => Array.from(css.matchAll(
 export const cssClassStarts = (css: string): string[] => Array.from(css.matchAll(WRITTEN_START), (m) => m[1]);
 /** Classes a `.mah` file writes rules for itself. */
 export const ownClassNames = (src: string): string[] => Array.from(src.matchAll(STYLES)).flatMap((m) => cssClassNames(m[2]));
+export const ownClassStarts = (src: string): string[] => Array.from(src.matchAll(STYLES)).flatMap((m) => cssClassStarts(m[2]));
 
 /** `#set($a = …)`, `#foreach($a in …)`, `#macro(name $a $b)`, `#define($a)`. */
 export function madeVariables(src: string): string[] {

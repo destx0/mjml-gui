@@ -6,7 +6,7 @@
  */
 import { matchParen, matchReference } from '../templating/velocity';
 import type { Diagnostic } from './diagnostics';
-import { expressionProblem } from './vmExpression';
+import { expressionProblem, referenceProblem } from './vmExpression';
 
 export type VmRole = 'open' | 'mid' | 'close' | 'line';
 
@@ -40,6 +40,8 @@ export interface VmScan {
   blocks: VmBlock[];
   /** #else / #elseif / #end with no block to belong to, or after its #else. */
   stray: number[];
+  /** Each `${…}` in the text: its start and end. */
+  braced?: [number, number][];
 }
 
 const VM_END = ']-->';
@@ -123,7 +125,8 @@ function read(src: string): VmScan {
   const blocks: VmBlock[] = [];
   const stray: number[] = [];
   const stack: VmBlock[] = [];
-  const add = (d: VmDirective) => {
+  const braced: [number, number][] = [];
+  const add =(d: VmDirective) => {
     const index = directives.push(d) - 1;
     if (d.role === 'open') {
       const block = { open: index, mids: [], close: null };
@@ -146,7 +149,10 @@ function read(src: string): VmScan {
   for (let m = next.exec(src); m; m = next.exec(src)) {
     const i = m.index;
     if (m[0] === '\\') next.lastIndex = i + 2;
-    else if (m[0] === '$') next.lastIndex = Math.max(i + 1, matchReference(src, i));
+    else if (m[0] === '$') {
+      next.lastIndex = Math.max(i + 1, matchReference(src, i));
+      if (next.lastIndex > i + 1 && /^!?\{/.test(src.slice(i + 1, i + 3))) braced.push([i, next.lastIndex]);
+    }
     else if (m[0] === '<!--') {
       if (/^\[vm\s/.test(src.slice(i + 4, i + 8))) {
         const close = src.indexOf(VM_END, i);
@@ -174,7 +180,7 @@ function read(src: string): VmScan {
       next.lastIndex = d.end;
     }
   }
-  return { directives, blocks, stray };
+  return { directives, blocks, stray, braced };
 }
 
 /** How `#end` is written where `d` is. */
@@ -182,7 +188,7 @@ export const endLike = (d: VmDirective): string => (d.form === 'comment' ? '<!--
 
 /** What Velocity would stop at: blocks that aren't closed or opened, and conditions it can't read. */
 export function velocityProblems(src: string): Diagnostic[] {
-  const { directives, blocks, stray } = scanVm(src);
+  const { directives, blocks, stray, braced = [] } = scanVm(src);
   const out: Diagnostic[] = [];
   const report = (at: { start: number; end: number }, code: string, message: string, fix?: Diagnostic['fix']) =>
     out.push({ severity: 'error', message, code: `velocity/${code}`, start: at.start, end: at.end, source: 'Velocity', ...(fix ? { fix } : {}) });
@@ -222,12 +228,37 @@ export function velocityProblems(src: string): Diagnostic[] {
     if (!text.trim()) report(d, 'empty', p.message);
     else report({ start: from + p.start, end: from + p.end }, 'malformed', p.message, p.fix ? { title: `Change to ${p.fix}`, text: p.fix } : undefined);
   }
+  for (const [start, end] of braced) {
+    const p = referenceProblem(src, start, end);
+    if (p) report(p, 'malformed', p.message, p.fix ? { title: `Change to ${p.fix}`, text: p.fix } : undefined);
+  }
   return out.sort((a, b) => a.start - b.start);
 }
 
 /** The block a directive opens, continues or closes. */
 export function blockOf(scan: VmScan, index: number): VmBlock | null {
   return scan.blocks.find((b) => b.open === index || b.close === index || b.mids.includes(index)) || null;
+}
+
+/** How many blocks are around each one: 0 for the outermost (its colour, depthColors.ts). */
+export function blockDepths(scan: VmScan): number[] {
+  const around: VmBlock[] = [];
+  return scan.blocks.map((b) => {
+    while (around.length && (around[around.length - 1].close ?? Infinity) < b.open) around.pop();
+    return around.push(b) - 1;
+  });
+}
+
+/** The parts of a directive in its block's colour: `#if`, `(` and `)`, as offsets in the source. */
+export function directiveMarks(d: VmDirective): { start: number; end: number }[] {
+  const name = /^#\{?@?\w+\}?/.exec(d.code)?.[0].length ?? 0;
+  if (!name) return [];
+  const at = (from: number, length: number) => ({ start: d.codeStart + from, end: d.codeStart + from + length });
+  const open = /^[ \t]*\(/.exec(d.code.slice(name));
+  if (!open) return [at(0, name)];
+  const paren = name + open[0].length - 1;
+  const close = matchParen(d.code, paren);
+  return [at(0, name), at(paren, 1), ...(close > 0 ? [at(close, 1)] : [])];
 }
 
 /** Short label for a block's opener (end-of-block hints): `#if($lead.Tier == "Gold")`. */

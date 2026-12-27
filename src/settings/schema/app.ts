@@ -1,9 +1,34 @@
 /** General, Appearance, Search and commands, Email editor. */
 import { DESKS, DESK_COLORS, DeskColorId, DeskId, applyDesk, applyDeskColor, currentDesk, currentDeskColor } from '../../ui/canvasDesk';
 import { isSpacingGuidesOn, setSpacingGuides } from '../../ui/canvasInspector';
+import { createDefaultEditorDockState, getActiveDockHost, getDockHost } from '../../ui/dock/host';
+import { type DockSide, type RailSide, setRailSide } from '../../ui/dock/model';
+import { DOCK_PANELS } from '../../ui/dock/presets';
+import { loadLayout, saveLayout } from '../../ui/dock/store';
 import { applyTheme, currentThemeId, followsSystem, listThemes } from '../../ui/theme';
 import { DiffStyleMode, readDiffStyle, storeDiffStyle } from '../../versions/diffStyle';
 import { Setting, fromPref as p, section } from './types';
+
+const RAIL_OPTIONS = [
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+  { value: 'top', label: 'Top' },
+  { value: 'bottom', label: 'Bottom' },
+];
+
+const readDockRail = (side: DockSide): RailSide => {
+  const host = getActiveDockHost();
+  if (host) return host.getRailSide(side);
+  const state = loadLayout({ surface: 'editor', validIds: DOCK_PANELS.editor, viewportWidth: 1600 }, createDefaultEditorDockState());
+  return state[side].railSide;
+};
+
+const writeDockRail = (side: DockSide, edge: RailSide, editor?: Parameters<Setting['set']>[1]) => {
+  const host = getDockHost(editor) ?? getActiveDockHost();
+  if (host) return host.setRailSide(side, edge);
+  const state = loadLayout({ surface: 'editor', validIds: DOCK_PANELS.editor, viewportWidth: 1600 }, createDefaultEditorDockState());
+  saveLayout('editor', null, setRailSide(state, side, edge));
+};
 
 const themes = (mode: 'dark' | 'light') =>
   listThemes()
@@ -66,6 +91,38 @@ export const appearance: Setting[] = section('appearance', {
     p('uiFocusRings', { label: 'Always outline the focus', hint: 'On clicks too, not only with the keyboard.', keywords: 'focus ring outline accessibility keyboard a11y' }),
     p('uiScrollbars', { label: 'Scrollbars', keywords: 'scrollbar width', options: { thin: 'Thin', normal: 'Normal', hidden: 'Hidden' } }),
   ],
+  'Panels and docks': [
+    {
+      id: 'dockRailLeft',
+      label: 'Left dock rail',
+      hint: 'Which edge the left dock’s Blender icon rail sits on.',
+      keywords: 'dock rail left panel icons edge side top bottom footer header',
+      control: { kind: 'choice', options: RAIL_OPTIONS },
+      def: 'left',
+      get: () => readDockRail('left'),
+      set: (v, editor) => writeDockRail('left', v as RailSide, editor),
+    },
+    {
+      id: 'dockRailRight',
+      label: 'Right dock rail',
+      hint: 'Which edge the right dock’s Blender icon rail sits on.',
+      keywords: 'dock rail right panel icons edge side top bottom footer header',
+      control: { kind: 'choice', options: RAIL_OPTIONS },
+      def: 'right',
+      get: () => readDockRail('right'),
+      set: (v, editor) => writeDockRail('right', v as RailSide, editor),
+    },
+    {
+      id: 'dockRailBottom',
+      label: 'Bottom dock rail',
+      hint: 'Which edge the bottom dock’s Blender icon rail sits on.',
+      keywords: 'dock rail bottom panel icons edge side top bottom footer header',
+      control: { kind: 'choice', options: RAIL_OPTIONS },
+      def: 'top',
+      get: () => readDockRail('bottom'),
+      set: (v, editor) => writeDockRail('bottom', v as RailSide, editor),
+    },
+  ],
   Canvas: [
     {
       id: 'desk',
@@ -122,6 +179,7 @@ export const canvas: Setting[] = section('canvas', {
     p('canvasCode', { label: 'Code sidebar', keywords: 'code view dock panel left start', options: { last: 'As I left it', open: 'Open', closed: 'Closed' } }),
     p('canvasDesign', { label: 'Design panel', keywords: 'inspector panel right start', options: { last: 'As I left it', open: 'Open', closed: 'Closed' } }),
     p('elementsView', { label: 'Elements panel', hint: 'Every element at once, pictures of your components, or groups that open over the canvas.', keywords: 'elements blocks components panel view compact gallery pictures shelf insert add', options: { compact: 'Compact', pictures: 'Pictures', shelf: 'Shelf' } }),
+    p('designRail', { label: 'Design panel rail', hint: 'Which edge its icons are on.', keywords: 'design inspector panel rail icons tabs categories position edge side left right top bottom footer header', options: { left: 'Left', right: 'Right', top: 'Top', bottom: 'Bottom' } }),
     p('canvasOutlines', { label: 'Element outlines', hint: 'Dashed lines around every block.', keywords: 'outline borders visibility canvas' }),
   ],
   'While editing': [

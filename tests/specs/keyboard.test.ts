@@ -7,6 +7,7 @@ import { setBodyAttrs, setHeadValue } from '../../src/mah/editor/emailSettings';
 import { headValue } from '../../src/mah/editor/head';
 import { readMah } from '../../src/mah/editor/source';
 import { setCovered } from '../../src/ui/cover';
+import { leave } from '../../src/ui/feel';
 import mountPopupKeys from '../../src/ui/popupKeys';
 
 const EMAIL = `<head><title>Hi</title><meta name="preheader" content="Say &quot;hi&quot;"></head>
@@ -146,5 +147,34 @@ describe('The keyboard', () => {
     host.querySelector('button')!.focus();
     expect(['ArrowDown', 'ArrowDown', 'End', 'Home', 'ArrowUp'].map(walk)).toEqual(['C', 'A', 'C', 'A', 'C']);
     host.remove();
+  });
+
+  // The popup, or a dialog's backdrop with it, is still in the page while it fades.
+  test.each(['the popup', 'what is behind it'])('Escape gives the focus back while %s still fades out', async (what) => {
+    mountPopupKeys();
+    const drawn = Element.prototype.getClientRects;
+    const animate = Element.prototype.animate;
+    Element.prototype.getClientRects = () => [{}] as any;
+    Element.prototype.animate = () => ({}) as Animation;
+    const host = document.body.appendChild(document.createElement('div'));
+    host.innerHTML = '<button>Open</button><div class="back"><div role="dialog"><button>In</button></div></div>';
+    const [opener, inside] = Array.from(host.querySelectorAll('button'));
+    const back = host.querySelector<HTMLElement>('.back')!;
+    try {
+      opener.focus();
+      // As a browser says it: jsdom leaves out where the focus came from.
+      inside.focus();
+      inside.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: opener }));
+      press('Escape', {}, inside);
+      leave(what === 'the popup' ? (back.firstElementChild as HTMLElement) : back, {});
+      inside.blur();
+      await wait(80);
+      expect(back.isConnected && !!back.parentElement!.querySelector('[data-leaving]')).toBe(true);
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      Element.prototype.getClientRects = drawn;
+      Element.prototype.animate = animate;
+      host.remove();
+    }
   });
 });

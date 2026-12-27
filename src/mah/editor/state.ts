@@ -12,6 +12,8 @@ import type { MahAttr, MahNode } from '../ast';
 export interface MahDocState {
   /** Project-relative path, e.g. `emails/Retirement.mah`. */
   path: string;
+  /** Which document this is, whatever else has the same path: its project and path (`docKey`), or one of its own. */
+  doc: string;
   /** Project text files by path: `components/*.mah`, `styles/*`, `emails/*.mah`. */
   files: Record<string, string>;
   /** Nodes before the canvas content (leading directives, `<head>`). */
@@ -36,6 +38,18 @@ export function setMahState(editor: Editor, state: MahDocState | undefined): voi
   if (state) states.set(editor, state);
   else states.delete(editor);
   editor.trigger(evMahState, state);
+}
+
+/** A project's file as a document: `project` tells it from the same path in another one. */
+export const docKey = (project: string, path: string) => `${project}/${path}`;
+
+/** Fired when a file got another name: the documents it was and is (`from`, `to`). */
+export const evDocRenamed = 'mah:doc:renamed';
+
+export function renameDoc(editor: Editor, from: string, to: string): void {
+  const state = states.get(editor);
+  if (state?.doc === from) state.doc = to;
+  editor.trigger(evDocRenamed, { from, to });
 }
 
 /** True while a .mah file is open. */

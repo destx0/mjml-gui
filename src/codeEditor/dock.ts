@@ -2,6 +2,7 @@ import type { Editor } from 'grapesjs';
 import { cmdCompatGuide } from '../core/contracts';
 import { lazy } from '../core/lazy';
 import { attachSplitter } from '../ui/splitter';
+import { type CodeViewsHost, buildActivityButton } from '../ui/dock/codeBridge';
 import { ensureUiStyles } from '../ui/styles';
 import { arrangeTabs, tabsDots } from '../ui/tabs';
 import { createBookmarks, Bookmarks } from './bookmarks';
@@ -10,6 +11,7 @@ import type { RuleAt } from './classLinks';
 import type { NameActionOptions } from './nameActions';
 import type { CompletionContext } from './completions';
 import { ensureEditorCss } from './editorCss';
+import { addDockKeys } from './editorActions';
 import { addEditorKeys, createEditorOps, EditorOps } from './editorOps';
 import type { ComponentRef } from './componentLinks';
 import { pace } from './pace';
@@ -19,12 +21,16 @@ import { closeProblemsList, isProblemsListOpen } from './problemsList';
 import { createSections, Sections } from './sections';
 import { createSpaceBack } from './spaceBack';
 import type { Diagnostic, ValidationError } from './diagnostics';
+import { createDockOwner } from './dockOwner';
+import { DOCK_WIDTH_DEFAULT, DOCK_WIDTH_MIN, ICONS, div, iconButton, readStoredWidth, storeWidth, tabButton } from './dockParts';
 import { isRuleOff } from '../compat/lintConfig';
 import type { CompatEditorHandle } from '../compat/monaco';
 import { onCompatSettings } from '../compat/settings';
 import type { CompatIssue } from '../compat/diagnose';
 import { ensureCompatStyles, issueCounts, openCompatPopover } from '../compat/ui';
 import { appPreferences, monacoPrefsOptions } from '../settings/preferences';
+
+export { DOCK_WIDTH_DEFAULT, DOCK_WIDTH_MIN, readStoredWidth };
 
 type MonacoFeatures = typeof import('./monacoFeatures');
 const loadMonacoFeatures = lazy(() => import('./monacoFeatures'));
@@ -49,8 +55,10 @@ export interface CodeDockDeps {
   readSource: () => string;
   /** Compile the source. Used for the HTML tab + Apply validation. */
   compile: (src: string) => { html: string; errors: any[] } | Promise<{ html: string; errors: any[] }>;
-  /** Write the source back to the canvas. */
-  writeSource: (src: string) => void;
+  /** The document on the canvas (`MahDocState.doc`); null when none is. */
+  openDoc?: () => string | null;
+  /** Write the source back to the canvas; `doc` is the document it was read from. */
+  writeSource: (src: string, doc: string | null) => void;
   /** Where to append the dock. Defaults to the `.gjs-editor` element. */
   mountTo?: () => HTMLElement | null;
   /**
@@ -81,6 +89,8 @@ export interface CodeDockDeps {
   validate?: (src: string) => ValidationError[] | Promise<ValidationError[]>;
   /** Canonical formatting of the source. */
   format: (src: string) => string;
+  /** External dock host for standalone side views (Files, Layers, Search, Changes, Graph). */
+  viewsHost?: CodeViewsHost;
 }
 
 /** The open project, as the code view needs it (the workspace gives it: `setProject`). */
@@ -119,6 +129,8 @@ export interface ApplyResult {
   errors: any[];
   /** Apply was refused because the canvas changed under unsaved edits. */
   conflict?: boolean;
+  /** Apply was refused because another email is open now: the code is kept for its own. */
+  moved?: boolean;
 }
 
 export interface StylesheetDiagnostic {
@@ -178,6 +190,10 @@ export interface CodeDockHandle {
   hasConflict: () => boolean;
   /** Tell the dock the canvas may have changed (debounced by the caller). */
   notifyCanvasChanged: () => void;
+  /** The code of what is on the canvas now; unapplied code of the same email stays. */
+  follow: () => void;
+  /** A file got another name (documents as in `openDoc`). */
+  renameDoc: (from: string, to: string) => void;
   /** The project's files or last version are other ones: the changed lines are marked again. */
   refreshChanges: () => void;
   getSource: () => string;
@@ -212,6 +228,8 @@ export interface CodeDockHandle {
   setViewBadge: (id: string, badge: string | number | null) => void;
   /** The sidebar view on screen, or null when the sidebar is hidden. */
   getView: () => string | null;
+  /** That view is on screen (with the app's docks, several can be, the code open or not). */
+  isViewShown: (id: string) => boolean;
   /** Show a sidebar view (`null` hides the sidebar). */
   setView: (id: string | null) => void;
   isSidebarOpen: () => boolean;
@@ -233,6 +251,8 @@ export interface CodeDockHandle {
   /** The source's sections: the Layers view (`sections.panel.el`), marking and stepping. */
   sections: Sections;
   bookmarks: Bookmarks;
+  /** Re-measure Monaco editors after a dock move or resize. */
+  layout: () => void;
   /** Counts the email's compatibility again. */
   paintCompat: () => void;
   destroy: () => void;
@@ -259,69 +279,6 @@ const SIDEBAR_WIDTH_KEY = 'mjml-code-sidebar-width';
 const SIDEBAR_DEFAULT_W = 232;
 const SIDEBAR_MIN_W = 160;
 const SIDEBAR_MAX_W = 420;
-
-export const DOCK_WIDTH_DEFAULT = 480;
-export const DOCK_WIDTH_MIN = 280;
-const DOCK_WIDTH_KEY = 'mjml-code-dock-width';
-
-/** Test seam: persisted dock width. */
-export function readStoredWidth(): number | null {
-  try {
-    const raw = globalThis.localStorage?.getItem(DOCK_WIDTH_KEY);
-    const parsed = raw ? parseInt(raw, 10) : NaN;
-    return Number.isFinite(parsed) && parsed >= DOCK_WIDTH_MIN ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function storeWidth(width: number | null) {
-  try {
-    if (width === null) globalThis.localStorage?.removeItem(DOCK_WIDTH_KEY);
-    else globalThis.localStorage?.setItem(DOCK_WIDTH_KEY, String(Math.round(width)));
-  } catch {
-    // storage unavailable (private mode, SSR) — width stays in memory
-  }
-}
-
-// Material Design icon paths (same family as the top-bar icons).
-const ICONS = {
-  files: 'M3,4H9L11,6H21A1,1 0 0,1 22,7V19A1,1 0 0,1 21,20H3A1,1 0 0,1 2,19V5A1,1 0 0,1 3,4M4,8V18H20V8H4Z',
-  refresh:
-    'M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z',
-  format: 'M3,3H21V5H3V3M7,7H17V9H7V7M3,11H21V13H3V11M7,15H17V17H7V15M3,19H21V21H3V19Z',
-  colors:
-    'M17.5,12A1.5,1.5 0 0,1 16,10.5A1.5,1.5 0 0,1 17.5,9A1.5,1.5 0 0,1 19,10.5A1.5,1.5 0 0,1 17.5,12M14.5,8A1.5,1.5 0 0,1 13,6.5A1.5,1.5 0 0,1 14.5,5A1.5,1.5 0 0,1 16,6.5A1.5,1.5 0 0,1 14.5,8M9.5,8A1.5,1.5 0 0,1 8,6.5A1.5,1.5 0 0,1 9.5,5A1.5,1.5 0 0,1 11,6.5A1.5,1.5 0 0,1 9.5,8M6.5,12A1.5,1.5 0 0,1 5,10.5A1.5,1.5 0 0,1 6.5,9A1.5,1.5 0 0,1 8,10.5A1.5,1.5 0 0,1 6.5,12M12,3A9,9 0 0,0 3,12A9,9 0 0,0 12,21A1.5,1.5 0 0,0 13.5,19.5C13.5,19.11 13.35,18.76 13.11,18.5C12.88,18.23 12.73,17.88 12.73,17.5A1.5,1.5 0 0,1 14.23,16H16A5,5 0 0,0 21,11C21,6.58 16.97,3 12,3Z',
-  copy: 'M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z',
-  fullscreen: 'M7,14H5V19H10V17H7V14M5,10H7V7H10V5H5V10M17,17H14V19H19V14H17V17M14,5V7H17V10H19V5H14Z',
-  'fullscreen-exit': 'M14,14H19V16H16V19H14V14M5,14H10V19H8V16H5V14M8,5H10V10H5V8H8V5M19,8V10H14V5H16V8H19Z',
-  close:
-    'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z',
-};
-
-function iconButton(icon: keyof typeof ICONS, title: string) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = `mjml-dock-icon mjml-dock-${icon}`;
-  btn.title = title;
-  btn.setAttribute('aria-label', title);
-  btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>`;
-  return btn;
-}
-
-function tabButton(label: string) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'mjml-dock-tab';
-  btn.textContent = label;
-  return btn;
-}
-
-function div(className: string) {
-  const el = document.createElement('div');
-  el.className = className;
-  return el;
-}
 
 const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
 
@@ -474,6 +431,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     before: () => {
       activeTab = 'source';
       paintTabs();
+      paintCompat();
     },
   });
   const problemsBtn = problems.el;
@@ -551,6 +509,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const toggleOn = (node: HTMLElement, on: boolean) => node.classList[on ? 'add' : 'remove']('is-on');
 
+  const closeCode = () => closeBtn.click();
   const activeEditor = () => (activeTab === 'style' ? styleEditor : activeTab === 'source' ? sourceEditor : htmlEditor);
 
   const spaceBack = createSpaceBack();
@@ -566,6 +525,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     fullBtn.setAttribute('aria-label', label);
     fullBtn.setAttribute('aria-pressed', String(on));
     fullBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[on ? 'fullscreen-exit' : 'fullscreen']}"/></svg>`;
+    layoutEditors();
+  };
+
+  const layoutEditors = () => {
     try {
       sourceEditor?.layout?.();
       htmlEditor?.layout?.();
@@ -687,11 +650,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         paintStatus();
         scheduleStyleCheck();
       });
-      styleEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-        saveActiveStylesheet();
-      });
-      styleEditor.addCommand?.(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => handle.format());
-      styleEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
+      addDockKeys(monaco, styleEditor, { close: closeCode, save: () => void saveActiveStylesheet(), format: () => handle.format() });
     } catch {
       styleEditor = null;
       return;
@@ -788,12 +747,18 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   const sections = createSections({
     code: () => ops,
     active: () => !!project?.current() && !!handle.getSource().trim(),
-    editable: showSource,
+    editable: () => {
+      if (!open) deps.onOpenRequest ? deps.onOpenRequest() : handle.open();
+      showSource();
+    },
     reveal: (n) => {
+      // The code is closed: its place on the canvas.
+      if (!open) return deps.onCursorOffset?.(n.headStart);
       showSource();
       ops.revealOffset(n.headStart, n.headEnd);
     },
-    shown: () => shownView()?.el.contains(sections.panel.el) ?? false,
+    shown: () => handle.isViewShown('layers'),
+    catchUp: () => open || handle.follow(),
     say: notice,
   });
   const fileOpen = () => project?.current() ?? null;
@@ -833,7 +798,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     const active = shownView();
     sidebarHost.hidden = !active;
     sidebarGrip.hidden = !active;
-    activity.hidden = !views.length;
+    if (!deps.viewsHost) activity.hidden = !views.length;
     views.forEach((v) => {
       v.el.hidden = v !== active;
       const on = open && v === active;
@@ -842,17 +807,13 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       v.btn.title = on ? `Hide ${v.label}` : v.title || v.label;
     });
     arranged?.paint();
-    if ((active?.id ?? null) !== lastShown) {
-      lastShown = active?.id ?? null;
-      active?.onShow?.();
+    // With the code closed nothing is on screen yet: it is shown when that opens.
+    const now = (open && active?.id) || null;
+    if (now !== lastShown) {
+      lastShown = now;
+      now && active?.onShow?.();
     }
-    try {
-      sourceEditor?.layout?.();
-      htmlEditor?.layout?.();
-      styleEditor?.layout?.();
-    } catch {
-      // best-effort
-    }
+    layoutEditors();
   };
 
   const saveActiveStylesheet = async () => {
@@ -909,7 +870,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     refreshBtn.hidden = showStyle;
     formatBtn.hidden = showStyle;
     problemsBtn.hidden = !lens || !showSource;
-    paintCompat();
     if (showStyle) {
       applyBtn.hidden = false;
       applyBtn.textContent = 'Save';
@@ -1043,6 +1003,36 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     }
   };
 
+  /** Whose code this is; what isn't applied is kept when another email opens. */
+  const owner = createDockOwner({
+    open: () => deps.openDoc?.() ?? null,
+    edits: () => (handle.getSource() === lastApplied ? null : { text: handle.getSource(), base: canvasSnapshot }),
+  });
+  const stashOnLeave = () => void owner.stash();
+  globalThis.addEventListener?.('pagehide', stashOnLeave);
+
+  /** The source was read with the code closed: the HTML tab still has the one before. */
+  let htmlBehind = false;
+  const compileNow = (src: string) => {
+    htmlBehind = false;
+    const seq = ++refreshSeq;
+    Promise.resolve()
+      .then(() => deps.compile(src))
+      .then(
+        ({ html, errors }) => {
+          if (destroyed || seq !== refreshSeq) return;
+          fallbackHtml.value = html;
+          setEditorValue(htmlEditor, html);
+          setMarkers([]);
+          paintStatus(errors);
+        },
+        () => {
+          if (destroyed || seq !== refreshSeq) return;
+          paintStatus();
+        },
+      );
+  };
+
   const handle: CodeDockHandle = {
     el,
     toolbar,
@@ -1061,14 +1051,14 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       el.classList.add('is-open');
       startMonaco();
       layoutDock();
-      handle.refresh();
+      handle.isDirty() ? handle.follow() : handle.refresh();
+      // Read while it was closed (for Layers): its HTML wasn't made yet.
+      if (htmlBehind) compileNow(deps.readSource());
+      layoutEditors();
       try {
-        sourceEditor?.layout?.();
-        htmlEditor?.layout?.();
-        styleEditor?.layout?.();
         activeEditor()?.focus?.();
       } catch {
-        // layout before visible — harmless
+        // focus before visible — harmless
       }
       paintSidebar();
     },
@@ -1076,10 +1066,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     close: () => {
       if (!open) return;
       closeProblemsList();
-      setFullscreen(false);
       open = false;
       el.classList.remove('is-open');
       layoutDock();
+      setFullscreen(false);
       paintSidebar();
     },
 
@@ -1107,7 +1097,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       paintStatus();
     },
 
-    isDirty: () => handle.getSource() !== lastApplied,
+    isDirty: () => owner.isOpen() && handle.getSource() !== lastApplied,
 
     hasConflict: () => conflict,
 
@@ -1167,39 +1157,32 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
     refresh: () => {
       hideBanner();
-      setConflict(false);
       const src = deps.readSource();
       // Display pretty-printed source — the formatter is idempotent, so
       // dirty-tracking (getSource() !== lastApplied) stays stable.
       const formatted = fmt(src);
+      const { kept, draft } = owner.enter();
       lastApplied = formatted;
       canvasSnapshot = formatted;
-      handle.setSource(formatted);
-      const seq = ++refreshSeq;
-      Promise.resolve()
-        .then(() => deps.compile(src))
-        .then(
-          ({ html, errors }) => {
-            if (destroyed || seq !== refreshSeq) return;
-            fallbackHtml.value = html;
-            setEditorValue(htmlEditor, html);
-            setMarkers([]);
-            paintStatus(errors);
-          },
-          () => {
-            if (destroyed || seq !== refreshSeq) return;
-            paintStatus();
-          },
-        );
+      handle.setSource(draft?.text ?? formatted);
+      setConflict(!!draft && draft.base !== formatted && handle.isDirty());
+      if (open) compileNow(src);
+      else htmlBehind = true;
       paintTabs();
       sourceReplaced();
+      kept && notice(`Unapplied code of ${kept} is kept: open it again to go on`);
       deps.onContentReset?.();
     },
 
     refreshChanges: changes.reset,
+    renameDoc: owner.rename,
     notifyCanvasChanged: () => {
-      // Closed: open() always reloads, nothing to track.
-      if (!open || destroyed) return;
+      // Closed, open() reloads by itself; Layers may be on screen without it.
+      if (open || handle.isViewShown('layers')) handle.follow();
+    },
+    follow: () => {
+      if (destroyed) return;
+      if (!owner.isOpen()) return handle.refresh();
       let current: string;
       try {
         current = fmt(deps.readSource());
@@ -1212,6 +1195,15 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     },
 
     apply: async ({ force = false } = {}) => {
+      const doc = owner.key();
+      /** Another email is open: this code isn't for it. */
+      const moved = () => {
+        if (owner.key() === doc && owner.isOpen()) return null;
+        handle.follow();
+        return { applied: false, errors: [], moved: true };
+      };
+      const gone = moved();
+      if (gone) return gone;
       if (conflict && !force) {
         setConflict(true);
         return { applied: false, errors: [], conflict: true };
@@ -1221,12 +1213,17 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       try {
         compiled = await deps.compile(src);
       } catch (err) {
+        const left = moved();
+        if (left) return left;
         showBanner([err]);
         paintStatus([err]);
         return { applied: false, errors: [err] };
       }
       // Error Lens: only real errors block (warnings show inline, never block).
       const blocking = lens ? await lensErrors() : (compiled.errors ?? []);
+      // It took a while: the email it was for may be closed.
+      const left = moved();
+      if (left) return left;
       if (blocking.length) {
         showBanner(blocking);
         if (lens) revealFirst(blocking);
@@ -1235,7 +1232,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         paintTabs();
         return { applied: false, errors: blocking };
       }
-      deps.writeSource(src);
+      deps.writeSource(src, doc);
       lastApplied = src;
       try {
         canvasSnapshot = fmt(deps.readSource());
@@ -1273,9 +1270,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         syncStyleEditorContent(target.path, target.content);
       }
       if (!open) handle.open();
-      paintTabs();
-      paintStatus();
-      emitStylesheetState();
+      paintSwitch();
       runStyleCheck();
       try {
         styleEditor?.layout?.();
@@ -1294,9 +1289,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       styleLastSaved = '';
       styleDiags = [];
       if (activeTab === 'style') activeTab = 'source';
-      paintTabs();
-      paintStatus();
-      emitStylesheetState();
+      paintSwitch();
     },
 
     rereadStylesheet: async (read) => {
@@ -1313,26 +1306,19 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       handle.mountViews(sidebarEl ? [{ id: 'files', label: 'Files', icon: `<svg viewBox="0 0 24 24"><path d="${ICONS.files}"/></svg>`, el: sidebarEl }] : []),
 
     mountViews: (list: CodeDockView[]) => {
+      if (deps.viewsHost) {
+        sidebarHost.hidden = true;
+        sidebarGrip.hidden = true;
+        deps.viewsHost.mountViews(list, activity);
+        return;
+      }
       sidebarHost.innerHTML = '';
       activity.innerHTML = '';
       views = list.map((v) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'mjml-dock-act';
-        btn.dataset.view = v.id;
-        btn.dataset.st = v.id;
-        btn.innerHTML = `<span class="mjml-dock-act-ico" aria-hidden="true">${v.icon}</span>`;
-        const label = document.createElement('span');
-        label.className = 'mjml-dock-act-label';
-        label.textContent = v.label;
-        const badge = document.createElement('span');
-        badge.className = 'mjml-dock-act-badge';
-        badge.hidden = true;
-        btn.append(label, badge);
+        const { btn, badge } = buildActivityButton(v.id, v.label, v.icon);
         btn.onclick = () => {
           const shown = open && shownView()?.id === v.id;
           handle.setView(shown ? null : v.id);
-          // The buttons stay in the app's bottom bar while the code is closed.
           open || (deps.onOpenRequest ? deps.onOpenRequest() : handle.open());
         };
         activity.appendChild(btn);
@@ -1352,6 +1338,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     },
 
     setViewBadge: (id: string, badge: string | number | null) => {
+      if (deps.viewsHost) return deps.viewsHost.setViewBadge(id, badge);
       const v = views.find((x) => x.id === id);
       if (!v) return;
       const text = badge === null || badge === 0 || badge === '' ? '' : String(badge);
@@ -1359,9 +1346,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       v.badge.hidden = !text;
     },
 
-    getView: () => shownView()?.id ?? null,
+    isViewShown: (id: string) => (deps.viewsHost ? deps.viewsHost.isShown(id) : open && shownView()?.id === id),
+    getView: () => (deps.viewsHost ? deps.viewsHost.getView() : shownView()?.id ?? null),
 
     setView: (id: string | null) => {
+      if (deps.viewsHost) return deps.viewsHost.setView(id);
       sidebarOpen = id !== null;
       if (id !== null) {
         currentView = id;
@@ -1371,9 +1360,10 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       paintSidebar();
     },
 
-    isSidebarOpen: () => !!shownView(),
+    isSidebarOpen: () => (deps.viewsHost ? deps.viewsHost.isSidebarOpen() : !!shownView()),
 
     setSidebarOpen: (on: boolean) => {
+      if (deps.viewsHost) return deps.viewsHost.setSidebarOpen(on);
       sidebarOpen = !!on;
       store(SIDEBAR_OPEN_KEY, sidebarOpen ? '1' : '0');
       paintSidebar();
@@ -1400,10 +1390,13 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     code: ops,
     sections,
     bookmarks,
+    layout: layoutEditors,
     paintCompat,
 
     destroy: () => {
+      stashOnLeave();
       destroyed = true;
+      globalThis.removeEventListener?.('pagehide', stashOnLeave);
       unsubAppPrefs();
       styleCheckTimer && clearTimeout(styleCheckTimer);
       closeProblemsList();
@@ -1455,24 +1448,24 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   };
 
   // Events
-  sourceTab.onclick = () => {
-    activeTab = 'source';
+  const paintSwitch = () => {
     paintTabs();
+    paintCompat();
     paintStatus();
     emitStylesheetState();
   };
+  sourceTab.onclick = () => {
+    activeTab = 'source';
+    paintSwitch();
+  };
   htmlTab.onclick = () => {
     activeTab = 'html';
-    paintTabs();
-    paintStatus();
-    emitStylesheetState();
+    paintSwitch();
   };
   styleTab.onclick = () => {
     if (!styleTarget) return;
     activeTab = 'style';
-    paintTabs();
-    paintStatus();
-    emitStylesheetState();
+    paintSwitch();
     try {
       styleEditor?.layout?.();
       styleEditor?.focus?.();
@@ -1604,13 +1597,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       onMove: (dx) => {
         sidebarWidth = Math.round(Math.max(SIDEBAR_MIN_W, Math.min(SIDEBAR_MAX_W, sidebarStartW + dx)));
         sidebarHost.style.width = `${sidebarWidth}px`;
-        try {
-          sourceEditor?.layout?.();
-          htmlEditor?.layout?.();
-          styleEditor?.layout?.();
-        } catch {
-          // best-effort
-        }
+        layoutEditors();
       },
       onEnd: () => store(SIDEBAR_WIDTH_KEY, String(sidebarWidth)),
       onReset: () => {
@@ -1619,7 +1606,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
         store(SIDEBAR_WIDTH_KEY, null);
       },
     },
-    { label: 'Resize sidebar' },
+    { label: 'Resize sidebar', range: () => ({ min: SIDEBAR_MIN_W, max: SIDEBAR_MAX_W, now: sidebarWidth }) },
   );
 
   if (side === 'left') mountParent.insertBefore(el, mountParent.firstChild);
@@ -1687,12 +1674,8 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
           onSectionStep: sections.step,
         });
         // Ctrl/⌘+S inside the editor: apply (and never the browser's Save page).
-        sourceEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-          handle.isDirty() && handle.apply();
-        });
-        // Ctrl/⌘+` inside the editor closes the dock (same key that opens it).
-        sourceEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
-        htmlEditor.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => closeBtn.click());
+        addDockKeys(monaco, sourceEditor, { close: closeCode, save: () => void (handle.isDirty() && handle.apply()) });
+        addDockKeys(monaco, htmlEditor, { close: closeCode });
         // Cursor moves by the user (not typing, not our own API calls) select on the canvas.
         sourceEditor.onDidChangeCursorPosition?.((e: any) => {
           sections.panel.setCursor(ops.getCursorOffset());
@@ -1811,6 +1794,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   // from the first paint (and stay if the CDN load fails).
   useFallback = true;
   paintTabs();
+  paintCompat();
   paintStatus();
 
   return handle;

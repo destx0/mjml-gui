@@ -1,9 +1,10 @@
 /**
  * Responsive editing for .mah documents:
  *
- * Desktop is the base tier (inline `style` / attributes, which Outlook shows).
- * Tablet and Mobile edits write plain `@media (max-width: Npx)` rules into the
- * email's own `<style>` block in `<head>` (never mutating shared `system.scss`).
+ * The base is inline `style` / attributes, which every client shows (Outlook on
+ * Windows nothing else). A device's own styles are `@media` rules in the email's
+ * `<style>` block in `<head>` (never mutating shared `system.scss`): from a
+ * width down for Tablet and Mobile, from a width up for Desktop.
  *
  * Breakpoints come from `tokens.scss` (`$bp-mobile`, `$bp-tablet`) when set,
  * else `<body stack-at>` and desktop-first defaults (768 / 992).
@@ -13,13 +14,16 @@ import { DARK_MARKER } from '../../darkMode';
 import {
   Breakpoints,
   DESKTOP_FIRST_BREAKPOINTS,
+  StyleScope,
+  TIERS,
   Tier,
   TierOverrides,
+  isDeviceScope,
   normalizeBreakpoints,
 } from '../../responsive/breakpoints';
 import { evResponsiveUpdate } from '../../responsive/props';
 import { MahElement, MahNode, el as mkEl, text as mkText } from '../ast';
-import { CssAtRule, CssItem, CssRule, parseCss, printCss } from '../css';
+import { CssAtRule, CssItem, CssRule, desktopFrom, desktopQuery, parseCss, printCss } from '../css';
 import { readAttr, setAttrs } from './attrs';
 import { applyCanvasCss, documentCss } from './canvas';
 import { MahDocState, getMahState } from './state';
@@ -51,6 +55,11 @@ export function tierMaxWidth(tier: 'mobile' | 'tablet', bp: Breakpoints): number
 function mediaMaxWidth(prelude: string): number | null {
   const m = /\(\s*max-width\s*:\s*(\d+)\s*px\s*\)/i.exec(prelude);
   return m ? Number(m[1]) : null;
+}
+
+/** Whether an `@media` prelude is the one a device's own styles are in. */
+export function isMediaOf(prelude: string, tier: Tier, bp: Breakpoints): boolean {
+  return tier === 'desktop' ? desktopFrom(prelude) === bp.desktop : mediaMaxWidth(prelude) === tierMaxWidth(tier, bp);
 }
 
 /** Raw text of the email's own `<head><style>` (non-dark), trimmed. */
@@ -185,7 +194,7 @@ export function targetClassOf(editor: Editor, cmp: Component, create = false, op
 
 /**
  * Read `@media` overrides for `cmp` from the email's own `<head><style>`,
- * keyed by tier (`tablet`, `mobile`) → `{ cssProp: value }`.
+ * keyed by tier (`desktop`, `tablet`, `mobile`) → `{ cssProp: value }`.
  */
 export function getMahOverrides(editor: Editor, cmp: Component): TierOverrides {
   const state = getMahState(editor);
@@ -195,15 +204,12 @@ export function getMahOverrides(editor: Editor, cmp: Component): TierOverrides {
   const css = readEmailStyleText(state);
   if (!css) return {};
   const bp = mahBreakpoints(editor);
-  const mobileMax = tierMaxWidth('mobile', bp);
-  const tabletMax = tierMaxWidth('tablet', bp);
   const sel = `.${cls}`;
   const out: TierOverrides = {};
 
   for (const it of parseCss(css)) {
     if (it.type !== 'at' || it.name !== 'media' || !it.rules) continue;
-    const w = mediaMaxWidth(it.prelude);
-    const tier: 'tablet' | 'mobile' | null = w === mobileMax ? 'mobile' : w === tabletMax ? 'tablet' : null;
+    const tier = TIERS.find((t) => isMediaOf(it.prelude, t, bp));
     if (!tier) continue;
     for (const r of it.rules) {
       if (r.type !== 'rule' || r.selector.trim() !== sel) continue;
@@ -218,7 +224,7 @@ export function getMahOverrides(editor: Editor, cmp: Component): TierOverrides {
  * Write (or remove: '') declarations of one rule in the email's own
  * `<head><style>`. Tag rules (`h2`) come before class rules.
  */
-export function writeEmailRule(editor: Editor, tier: Tier, sel: string, updates: Record<string, string>, opts: { avoidStore?: boolean } = {}): void {
+export function writeEmailRule(editor: Editor, tier: StyleScope, sel: string, updates: Record<string, string>, opts: { avoidStore?: boolean } = {}): void {
   const state = getMahState(editor);
   if (!state) return;
   const hasNonEmpty = Object.values(updates).some((v) => v !== '' && v !== undefined);
@@ -227,9 +233,15 @@ export function writeEmailRule(editor: Editor, tier: Tier, sel: string, updates:
   let media: CssAtRule | undefined;
   let rules = items;
   if (isMahOverrideTier(tier)) {
-    const maxW = tierMaxWidth(tier, mahBreakpoints(editor));
-    media = items.find((it): it is CssAtRule => it.type === 'at' && it.name === 'media' && mediaMaxWidth(it.prelude) === maxW);
-    if (!media && hasNonEmpty) {
+    const bp = mahBreakpoints(editor);
+    media = items.find((it): it is CssAtRule => it.type === 'at' && it.name === 'media' && isMediaOf(it.prelude, tier, bp));
+    if (!media && hasNonEmpty && tier === 'desktop') {
+      media = { type: 'at', name: 'media', prelude: desktopQuery(bp.desktop), rules: [] };
+      // The devices' blocks from wide to narrow.
+      const at = items.findIndex((it) => it.type === 'at' && it.name === 'media' && mediaMaxWidth(it.prelude) !== null);
+      items.splice(at >= 0 ? at : items.length, 0, media);
+    } else if (!media && hasNonEmpty && tier !== 'desktop') {
+      const maxW = tierMaxWidth(tier, bp);
       media = { type: 'at', name: 'media', prelude: `(max-width: ${maxW}px)`, rules: [] };
       // Keep max-width @media blocks sorted descending (larger width first, narrower last so mobile beats tablet).
       const insertAt = items.findIndex(
@@ -265,13 +277,13 @@ export function writeEmailRule(editor: Editor, tier: Tier, sel: string, updates:
 }
 
 /**
- * Write or remove CSS declarations for `cmp` at an override tier (`tablet` or `mobile`)
+ * Write or remove CSS declarations for `cmp` on one device,
  * in the email's own `<head><style>`.
  */
 export function setMahTierStyle(
   editor: Editor,
   cmp: Component,
-  tier: 'tablet' | 'mobile',
+  tier: Tier,
   updates: Record<string, string>,
   opts: { avoidStore?: boolean } = {},
 ): void {
@@ -284,17 +296,17 @@ export function setMahTierStyle(
   writeEmailRule(editor, tier, `.${cls}`, updates, opts);
 }
 
-/** Clear some properties of `cmp` on Tablet and Mobile. */
+/** Clear some properties of `cmp` on every device: the base's are left. */
 export function clearMahTierProps(editor: Editor, cmp: Component, props: string[]): void {
   const now = getMahOverrides(editor, cmp);
-  (['tablet', 'mobile'] as const).forEach((tier) => {
+  TIERS.forEach((tier) => {
     const set = props.filter((p) => now[tier]?.[p]);
     set.length && setMahTierStyle(editor, cmp, tier, Object.fromEntries(set.map((p) => [p, ''])));
   });
 }
 
 /** Clear all overrides for `cmp` at `tier`. */
-export function clearMahTierOverrides(editor: Editor, cmp: Component, tier: 'tablet' | 'mobile'): void {
+export function clearMahTierOverrides(editor: Editor, cmp: Component, tier: Tier): void {
   const current = getMahOverrides(editor, cmp)[tier];
   if (!current) return;
   const cleared: Record<string, string> = {};
@@ -302,5 +314,5 @@ export function clearMahTierOverrides(editor: Editor, cmp: Component, tier: 'tab
   setMahTierStyle(editor, cmp, tier, cleared);
 }
 
-/** True when `tier` is an override tier for `.mah` (desktop-first: tablet or mobile). */
-export const isMahOverrideTier = (tier: Tier): tier is 'tablet' | 'mobile' => tier === 'tablet' || tier === 'mobile';
+/** Whether styles for `scope` are a device's own, on top of the base. */
+export const isMahOverrideTier = isDeviceScope;

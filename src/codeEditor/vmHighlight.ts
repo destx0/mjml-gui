@@ -2,6 +2,7 @@
  * Velocity in the code view, as it is (`#if(…)`) or in a comment (`<!--[vm #if(…)]-->`):
  *
  * - a comment that is Velocity gets a faint tint and a mark in the scrollbar;
+ * - each block's directives have the colour of its depth, as its bracket beside the email does;
  * - the cursor on #if / #else / #end lights up the whole chain;
  * - a long block's `#end` comment says what it closes (`#if($lead.Tier == "Gold")`);
  * - hover tells what a directive does and where its block ends;
@@ -9,10 +10,12 @@
  * - `vm-if`, `vm-foreach`, `vm-set`… snippets.
  *
  * What is wrong with it is `velocityProblems` (vmBlocks.ts), shown by the Error Lens.
- * Token colors live in the Monarch grammar (mahLanguage.ts).
+ * Token colors live in the Monarch grammar (grammar/velocity.ts).
  */
 import { matchTagPairs, parseTagTokens } from './tagColorizer';
-import { VmScan, blockLabel, blockOf, endLike, scanVm } from './vmBlocks';
+import { DEPTHS, depthVar } from '../ui/depthColors';
+import { VELOCITY_RULER } from '../ui/monacoTheme';
+import { VmScan, blockDepths, blockLabel, blockOf, directiveMarks, endLike, scanVm } from './vmBlocks';
 
 const STYLE_ID = 'mjml-vm-style';
 /** Per-editor rules for end-of-block hints (CSS `::after`: works in every Monaco). */
@@ -20,10 +23,16 @@ let hintSeq = 0;
 /** Blocks this tall (lines) or more say what they close at `#end`. */
 const HINT_MIN_LINES = 4;
 
+/** The class of a directive whose block has `depth` blocks around it. */
+function depthClass(depth: number) {
+  return `mjml-vm-depth-${(depth % DEPTHS) + 1}`;
+}
+
 const CSS = `
 .mjml-vm-line { background: color-mix(in srgb, var(--mj-override, #d699b6) 8%, transparent); }
 .mjml-vm-active { background: color-mix(in srgb, var(--mj-override, #d699b6) 24%, transparent); border-radius: 3px; }
 .mjml-vm-hint::after { color: var(--mj-fg-3, #7a8478); font-style: italic; white-space: pre; pointer-events: none; }
+${Array.from({ length: DEPTHS }, (_, i) => `.${depthClass(i)} { color: var(${depthVar(i)}) !important; }`).join('\n')}
 `;
 
 function ensureStyles() {
@@ -175,8 +184,13 @@ export function enableVmHighlight(monaco: any, sourceEditor: any): () => void {
       const ruler = monaco.editor?.OverviewRulerLane?.Right ?? 4;
       const decos: any[] = scan.directives.filter((d) => d.form === 'comment').map((d) => ({
         range: range(d.start, d.end),
-        options: { isWholeLine: true, className: 'mjml-vm-line', overviewRuler: { color: 'rgba(214, 153, 182, 0.55)', position: ruler } },
+        options: { isWholeLine: true, className: 'mjml-vm-line', overviewRuler: { color: { id: VELOCITY_RULER }, position: ruler } },
       }));
+      const depths = blockDepths(scan);
+      scan.blocks.forEach((b, i) => {
+        const options = { inlineClassName: depthClass(depths[i]), stickiness: monaco.editor?.TrackedRangeStickiness?.NeverGrowsWhenTypingAtEdges };
+        [b.open, ...b.mids, ...(b.close == null ? [] : [b.close])].forEach((k) => directiveMarks(scan.directives[k]).forEach((m) => decos.push({ range: range(m.start, m.end), options })));
+      });
       const hintRules: string[] = [];
       scan.blocks.forEach((b) => {
         if (b.close == null) return;

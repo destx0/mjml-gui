@@ -29,7 +29,7 @@ import type { createLayoutController } from './layoutController';
 import type { createOutlineController } from './outlineController';
 import type { createPinsController } from './pinsController';
 import type { createPrefetcher } from './prefetch';
-import { Doc, DrawerView, GRID_STEPS, Prefs, REAL_IDS, VARIANTS, ZOOM_STEPS, isDirty, variantOf } from './types';
+import { DRAWER_RAILS, Doc, DrawerView, GRID_STEPS, Prefs, REAL_IDS, VARIANTS, ZOOM_STEPS, isDirty, variantOf } from './types';
 import { leaf } from '../../versions/types';
 import type { createStudioVersions } from './versionsController';
 import type { StudioSend } from './send.svelte';
@@ -64,6 +64,7 @@ export interface StudioParts {
   save: () => unknown;
   openDoc: (id: string, line?: number) => Promise<boolean>;
   close: () => void;
+  isActive?: () => boolean;
 }
 
 const OUTLINE_ICON: Partial<Record<OutlineNode['kind'], UiIconName>> = { if: 'logic', branch: 'logic', loop: 'loop', velocity: 'data', mso: 'desktop', style: 'style', head: 'settings', region: 'outline', component: 'component' };
@@ -205,16 +206,15 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
         return { id: `shown:${v.id}`, title: v.name, iconHtml: clientIcon(v), group: v.group, checked: on, value: on ? 'Shown' : 'Not shown', keep: true, run: () => clients.toggleShown(v.id) };
       }),
   });
-  const zoomNow = () => (settings.view === 'one' ? prefs.zoom : prefs.gridZoom);
   const zoomStep = (): PaletteStep => {
-    const now = zoomNow();
+    const now = s.zoom.currentZoom();
     const steps = settings.view === 'one' ? ZOOM_STEPS : GRID_STEPS;
     return askStep({
       title: 'Zoom',
       placeholder: 'A percentage, like 80',
       check: (t) => (/^\d{1,3}%?$/.test(t) && parseInt(t, 10) >= 20 && parseInt(t, 10) <= 300 ? '' : 'From 20 to 300'),
       run: (t) => s.zoom.setZoomTo(parseInt(t, 10) / 100),
-      extra: (settings.view === 'one' ? [{ id: 'zoom:fit', title: 'Fit', icon: 'shrink', checked: now === null, run: () => s.zoom.setZoomTo(null) } as PaletteItem] : []).concat(
+      extra: (settings.view === 'one' ? [{ id: 'zoom:fit', title: 'Fit the width', icon: 'shrink', value: percent(s.zoom.fitNow()), run: () => s.zoom.setZoomTo(null) } as PaletteItem] : []).concat(
         steps.map((z): PaletteItem => ({ id: `zoom:${z}`, title: percent(z), icon: 'search', checked: now === z, run: () => s.zoom.setZoomTo(z) })),
       ),
     });
@@ -278,6 +278,12 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'code.full': !!d && (() => layout.switchView()),
       'studio.left': flip(prefs.left, () => layout.toggleLeft()),
       'studio.right': flip(prefs.right && !prefs.codeFull, () => layout.toggleRight()),
+      'studio.clientsPlace': {
+        title: prefs.clientsPlace === 'right' ? 'Float inboxes card' : 'Dock inboxes panel',
+        icon: prefs.clientsPlace === 'right' ? 'external' : 'panelRight',
+        run: () => layout.toggleClientsPlace(),
+      },
+      ...Object.fromEntries(DRAWER_RAILS.map((edge) => [`studio.rail.${edge}`, flip(prefs.drawerRail === edge, () => layout.setRail(edge))])),
       'studio.drawer': flip(drawerOn, () => layout.toggleDrawer()),
       'studio.files': drawer('files'),
       'studio.tabs': !!tabsButton('studio') && (() => tabsButton('studio')?.click()),
@@ -288,7 +294,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.all': flip(settings.view === 'all', () => (layout.showPreview(), clients.setView(settings.view === 'all' ? 'one' : 'all'))),
       'studio.dark': flip(settings.dark, () => clients.toggleDark()),
       'studio.findings': !!d && settings.view === 'one' && (() => (layout.showPreview(), clients.toggleFindings())),
-      'studio.zoom': !!d && { value: zoomNow() === null ? 'Fit' : percent(zoomNow()!), step: zoomStep },
+      'studio.zoom': !!d && { value: percent(s.zoom.currentZoom()), step: zoomStep },
       'studio.zoomIn': !!d && { keep: true, run: () => s.zoom.stepZoom(1) },
       'studio.zoomOut': !!d && { keep: true, run: () => s.zoom.stepZoom(-1) },
       'studio.zoomFit': !!d && (() => s.zoom.setZoomTo(null)),
@@ -352,6 +358,6 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
     note();
     return folder.getDocs().filter((d) => d.id === trail[1])[0] || null;
   };
-  const off = providePlace({ id: 'studio', priority: 60, active: () => !isCompatGuideOpen(), commands, files, symbols, symbolsHint: 'Go to a section of this email', classes, classesHint: 'Find a class of this email: its rules, → its uses', text });
+  const off = providePlace({ id: 'studio', priority: 60, active: () => (!s.isActive || s.isActive()) && !isCompatGuideOpen(), commands, files, symbols, symbolsHint: 'Go to a section of this email', classes, classesHint: 'Find a class of this email: its rules, → its uses', text });
   return { note, off };
 }

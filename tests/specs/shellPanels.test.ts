@@ -126,6 +126,44 @@ describe('shell: code sidebar and Design panel toggles', () => {
     dock.setSource(was);
   });
 
+  test('code over the canvas lays nothing out: the email keeps its size, and where it was scrolled to', async () => {
+    window.innerWidth = 1280;
+    shell.setCodeOpen(false);
+    const { root } = getLayout(editor);
+    const sizes = () => ['--mjml-left-w', '--mjml-views-w'].map((v) => root.style.getPropertyValue(v)).join();
+    const before = sizes();
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => seen.push(sizes()));
+    const set = vi.spyOn(getLayout(editor), 'setLeftWidth');
+    watch.observe(root, { attributes: true, attributeFilter: ['style'] });
+    setCodeMode(editor, true);
+    await flush();
+    expect(shell.isCodeOpen() && isCodeMode(editor)).toBe(true);
+    expect(shell.isRightOpen()).toBe(true);
+    setCodeMode(editor, false);
+    await flush();
+    expect(shell.isCodeOpen() || isCodeMode(editor)).toBe(false);
+    expect(set).not.toHaveBeenCalled();
+    expect(seen.filter((s) => s !== before)).toEqual([]);
+
+    // The sidebar stays (edits to apply): only now does it take its room.
+    setCodeMode(editor, true);
+    const dock = getCodeDock(editor)!;
+    const was = dock.getSource();
+    dock.setSource(`${was}<p>edited</p>`);
+    expect(sizes()).toBe(before);
+    setCodeMode(editor, false);
+    expect(parseInt(sizes(), 10)).toBeGreaterThan(0);
+    expect(shell.isRightOpen()).toBe(false);
+    dock.setSource(was);
+    shell.setCodeOpen(false);
+    expect(shell.isRightOpen()).toBe(true);
+    watch.disconnect();
+    set.mockRestore();
+    window.innerWidth = 1600;
+    shell.setCodeOpen(true);
+  });
+
   /** The canvas menu's Pattern or Color list. */
   const desk = (label: string) => deskItems().filter((i) => !i.separator && ('swatch' in i) === (label === 'Color')) as { label: string; checked?: boolean; swatch?: string; run: () => void }[];
 

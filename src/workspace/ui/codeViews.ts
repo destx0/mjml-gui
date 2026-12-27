@@ -207,7 +207,6 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
   };
 
   const tree = createWorkspaceFileTree(editor, session, {
-    showHeader: true,
     ariaLabel: 'Code file explorer',
     onOpenLibrary: opts.onOpenLibrary,
     beforeTree: uses,

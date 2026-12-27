@@ -451,25 +451,10 @@ describe('registerMahLanguage', () => {
     expect((await provider.provideCompletionItems(model('<p>plain text</p>'), 8)).suggestions).toEqual([]);
   });
 
-  test('<style> opens a CSS tokenizer state closed by </style>', () => {
+  test('gives every language its own words, Velocity in them (highlight.test.ts reads them)', () => {
     const monaco = fakeMonaco();
     registerMahLanguage(monaco);
-    const grammar = (monaco.languages.setMonarchTokensProvider as Mock).mock.calls[0][1];
-    const states = Object.keys(grammar.tokenizer);
-
-    // <style> branches to CSS mode; generic tags are untouched.
-    expect(states).toEqual(expect.arrayContaining(['styleContent', 'styleTagBody', 'cssComment']));
-    const openTagSrc = grammar.tokenizer.openTag.map((r: any) => String(r[0])).join('\n');
-    expect(openTagSrc).toContain('style');
-
-    // CSS state tokenizes selectors, properties, braces and exits on close.
-    const styleSrc = grammar.tokenizer.styleContent.map((r: any) => String(r[0])).join('\n');
-    expect(styleSrc).toContain('style');
-    expect(styleSrc).toContain('[{}]');
-    const cssClose = grammar.tokenizer.styleContent[1];
-    expect(String(cssClose[0])).toContain('style');
-    // Opened from root → openTag → styleTagBody: one @pop would strand it.
-    expect(cssClose[1][3]).toMatchObject({ next: '@popall' });
+    expect((monaco.languages.setMonarchTokensProvider as Mock).mock.calls.map((c) => c[0])).toEqual(['mah', 'html', 'css', 'scss']);
   });
 
   test('formatting provider delegates to formatMah', () => {

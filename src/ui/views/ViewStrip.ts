@@ -1,0 +1,458 @@
+/**
+ * Top-bar Tab Strip + Workspace Set Switcher + `+` New View Menu.
+ *
+ * Mounts directly inside the existing 44 px top bar (both the editor top bar
+ * and `AppHeader.svelte` on full-screen pages) — never adds a second header row.
+ *
+ * Behavior:
+ *  - Workspace switcher pill appears at the left once >1 workspace exists.
+ *  - With 1 view, stays compact + clean `+` button (calling `onSingleView` so
+ *    the editor's compact file crumb shows cleanly when desired).
+ *  - With 2+ views, shows pinned icon-only tabs first, then unpinned tabs with
+ *    kind icon, disambiguated title, hover/active `×`, middle-click close with
+ *    Undo, drag-to-reorder (`dragOrder`), italic title + tooltip for unapplied
+ *    code (NO status dots!), and `N more` overflow menu when tight.
+ */
+import { SEP, type MenuItem, pointOf, titled } from '../../core/contextMenu';
+import { el } from '../../core/dom';
+import { uiIcon } from '../../icons';
+import { buildLayoutsMenuItems } from '../../layouts/LayoutsMenu';
+import { dragOrder } from '../tabs/dragOrder';
+import { type MenuAnchor, menu } from '../../workspace/ui/kit';
+import type { ViewController, ViewDirtyInfo } from '../../workspace/views/types';
+import { viewIcon } from '../../workspace/views/kinds';
+import {
+  WORKSPACE_COLORS,
+  type View,
+  type WorkspaceSet,
+  displayViewLabel,
+  partitionOverflow,
+} from '../../workspace/views/model';
+import { openWorkspaceSwitcher } from './SwitcherPanel';
+import { ensureViewsCss } from './viewsCss';
+
+export interface ViewStripOptions {
+  /** Positioned in the center slot of the GrapesJS editor topbar. */
+  inTopbar?: boolean;
+  /** The room the strip has in the bar, between what stands before and after it (screen pixels). */
+  room?: () => { left: number; right: number } | null;
+  /** What stands there: the room changes when they do. */
+  around?: (Element | undefined)[];
+  /** Called whenever tab count changes between compact (<=1) and multi-tab (>=2). */
+  onMultiChange?: (multi: boolean) => void;
+}
+
+export interface MountedViewStrip {
+  el: HTMLElement;
+  paint(): void;
+  destroy(): void;
+}
+
+const colorSwatch = (id: string | undefined) => WORKSPACE_COLORS.find((c) => c.id === id)?.swatch || 'var(--mj-accent)';
+
+export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}): MountedViewStrip {
+  ensureViewsCss();
+
+  const root = el('div', {
+    class: `mah-vstrip${opts.inTopbar ? ' mah-vstrip-in-topbar' : ''}`,
+    'data-view-strip': '',
+  });
+  const wsBtn = el('button', {
+    type: 'button',
+    class: 'mah-vstrip-ws',
+    'aria-haspopup': 'menu',
+    title: 'Switch or manage workspaces',
+    hidden: true,
+  }) as HTMLButtonElement;
+  const listEl = el('div', { class: 'mah-vstrip-list', role: 'tablist', 'aria-label': 'Open views' });
+  const moreBtn = el('button', {
+    type: 'button',
+    class: 'mah-vstrip-btn mah-vstrip-more',
+    'aria-haspopup': 'menu',
+    title: 'More open tabs',
+    hidden: true,
+  }) as HTMLButtonElement;
+  const addBtn = el('button', {
+    type: 'button',
+    class: 'mah-vstrip-btn mah-vstrip-add',
+    'aria-haspopup': 'menu',
+    'aria-label': 'New view',
+    title: 'New view',
+    html: uiIcon('plus'),
+  }) as HTMLButtonElement;
+
+  root.append(wsBtn, listEl, moreBtn, addBtn);
+
+  let overflowViews: View[] = [];
+  let lastMulti: boolean | null = null;
+
+  /* ---------------- Menus ---------------- */
+  const openWorkspaceMenu = (anchor: MenuAnchor) => {
+    const st = ctrl.getState();
+    const cur = ctrl.getActiveSet();
+    const items: MenuItem[] = [
+      titled('Workspaces', 'folder'),
+      ...st.sets.map(
+        (s): MenuItem => ({
+          label: s.name,
+          swatch: colorSwatch(s.color),
+          checked: s.id === st.current,
+          hint: `${s.views.length}`,
+          run: () => void ctrl.switchWorkspace(s.id),
+        }),
+      ),
+      SEP,
+      { label: 'New workspace…', icon: 'plus', run: () => void ctrl.createWorkspace() },
+      { label: 'Rename workspace…', icon: 'italic', run: () => void ctrl.renameWorkspace(cur.id) },
+      {
+        label: 'Workspace color',
+        icon: 'palette',
+        items: () =>
+          WORKSPACE_COLORS.map((c) => ({
+            label: c.label,
+            swatch: c.swatch,
+            checked: cur.color === c.id,
+            run: () => ctrl.recolorWorkspace(cur.id, c.id),
+          })),
+      },
+      {
+        label: 'Default layout',
+        icon: 'layout',
+        items: () =>
+          buildLayoutsMenuItems({
+            workspaceDefault: cur.layout,
+            onSetWorkspaceDefault: (layoutId) => ctrl.setWorkspaceLayout(cur.id, layoutId),
+          }),
+      },
+      { label: 'Duplicate workspace', icon: 'duplicate', run: () => void ctrl.duplicateWorkspace(cur.id) },
+      ...(st.sets.length > 1
+        ? [
+            SEP,
+            {
+              label: 'Delete workspace',
+              icon: 'trash' as const,
+              danger: true,
+              run: () => void ctrl.deleteWorkspace(cur.id),
+            },
+          ]
+        : []),
+    ];
+    menu(anchor, items);
+  };
+
+  const openNewViewMenu = (anchor: MenuAnchor) => {
+    const cur = ctrl.getActiveSet();
+    // <= 9 top-level items + More submenu for Send / Email checker / Layouts / Switcher.
+    const items: MenuItem[] = [
+      { label: 'Open email…', icon: 'mail', run: () => ctrl.openEmailPicker(addBtn) },
+      { label: 'New email', icon: 'plus', run: () => void ctrl.createNewEmail() },
+      { label: 'Open project…', icon: 'folder', run: () => void ctrl.openProjectFolder() },
+      SEP,
+      { label: 'Studio', icon: 'studio', run: () => void ctrl.openNewStudio() },
+      { label: 'Library', icon: 'layers', run: () => void ctrl.openTarget({ kind: 'library' }) },
+      { label: 'Compatibility', icon: 'guide', run: () => void ctrl.openTarget({ kind: 'compat', tab: 'features' }) },
+      { label: 'PNG fixer', icon: 'tImage', run: () => void ctrl.openTarget({ kind: 'png' }) },
+      { label: 'Release log', icon: 'release', run: () => void ctrl.openTarget({ kind: 'releases' }) },
+      SEP,
+      { label: 'New workspace…', icon: 'folder', run: () => void ctrl.createWorkspace() },
+      {
+        label: 'More',
+        icon: 'more',
+        items: () => [
+          { label: 'Send test', icon: 'send', run: () => void ctrl.openTarget({ kind: 'send' }) },
+          { label: 'Email checker', icon: 'inspect', run: () => void ctrl.openTarget({ kind: 'checker' }) },
+          SEP,
+          { label: 'Workspace switcher…', icon: 'layers', run: () => openWorkspaceSwitcher() },
+          {
+            label: 'Layouts',
+            icon: 'layout',
+            items: () =>
+              buildLayoutsMenuItems({
+                workspaceDefault: cur.layout,
+                onSetWorkspaceDefault: (layoutId) => ctrl.setWorkspaceLayout(cur.id, layoutId),
+              }),
+          },
+          ...(ctrl.canReopen() ? [SEP, { label: 'Reopen closed tab', icon: 'undo' as const, run: () => void ctrl.reopenClosed() }] : []),
+        ],
+      },
+    ];
+    menu(anchor, items);
+  };
+
+  const openTabContextMenu = (view: View, set: WorkspaceSet, anchor: MenuAnchor) => {
+    const st = ctrl.getState();
+    const idx = set.views.findIndex((v) => v.id === view.id);
+    const hasOthers = set.views.some((v) => v.id !== view.id && !v.pinned);
+    const hasRight = set.views.some((v, i) => i > idx && !v.pinned);
+
+    const items: MenuItem[] = [
+      { label: 'Close', icon: 'close', run: () => void ctrl.close(view.id) },
+      { label: 'Close others', icon: 'close', disabled: !hasOthers, run: () => void ctrl.closeOthers(view.id) },
+      { label: 'Close to the right', icon: 'arrowRight', disabled: !hasRight, run: () => void ctrl.closeToRight(view.id) },
+      SEP,
+      { label: view.pinned ? 'Unpin tab' : 'Pin tab', icon: 'pin', checked: !!view.pinned, run: () => ctrl.togglePin(view.id) },
+      { label: 'Rename tab…', icon: 'italic', run: () => void ctrl.renameTab(view.id) },
+      {
+        label: 'Move to workspace',
+        icon: 'folder',
+        items: () => [
+          ...st.sets
+            .filter((s) => s.id !== set.id)
+            .map((s) => ({
+              label: s.name,
+              swatch: colorSwatch(s.color),
+              run: () => void ctrl.moveToWorkspace(view.id, s.id),
+            })),
+          ...(st.sets.length > 1 ? [SEP] : []),
+          {
+            label: 'New workspace…',
+            icon: 'plus',
+            run: async () => {
+              await ctrl.createWorkspace(undefined, view.id);
+            },
+          },
+        ],
+      },
+      {
+        label: 'Layout',
+        icon: 'layout',
+        items: () =>
+          buildLayoutsMenuItems({
+            workspaceDefault: set.layout,
+            onSetWorkspaceDefault: (layoutId) => ctrl.setWorkspaceLayout(set.id, layoutId),
+          }),
+      },
+    ];
+    menu(anchor, items);
+  };
+
+  const openOverflowMenu = (anchor: MenuAnchor) => {
+    const set = ctrl.getActiveSet();
+    const items: MenuItem[] = [
+      titled('More open tabs', 'layers'),
+      ...overflowViews.map((v): MenuItem => {
+        const dirty = ctrl.dirtyInfo(v);
+        return {
+          label: displayViewLabel(v, set.views),
+          icon: viewIcon(v),
+          checked: set.active === v.id,
+          hint: dirty.dirty ? dirty.reason : v.pinned ? 'Pinned' : undefined,
+          run: () => void ctrl.activate(v.id),
+        };
+      }),
+    ];
+    menu(anchor, items);
+  };
+
+  wsBtn.addEventListener('click', () => openWorkspaceMenu(wsBtn));
+  addBtn.addEventListener('click', () => openNewViewMenu(addBtn));
+  moreBtn.addEventListener('click', () => openOverflowMenu(moreBtn));
+
+  /* ---------------- Overflow layout calculation ---------------- */
+  /** In the middle of the bar where it fits between its neighbours, else beside the first of them. */
+  const place = () => {
+    const room = root.classList.contains('mah-vstrip-in-topbar') ? opts.room?.() : null;
+    const bar = root.parentElement?.getBoundingClientRect();
+    if (!room || !bar?.width || room.right - room.left < 80) {
+      ['left', 'transform', 'max-width'].forEach((p) => root.style.removeProperty(p));
+      return;
+    }
+    const width = room.right - room.left;
+    const middle = bar.left + bar.width / 2;
+    const centred = 2 * Math.min(middle - room.left, room.right - middle);
+    const inMiddle = centred >= Math.min(560, width);
+    root.style.left = inMiddle ? '50%' : `${Math.round(room.left - bar.left)}px`;
+    root.style.transform = inMiddle ? 'translate(-50%, -50%)' : 'translateY(-50%)';
+    root.style.maxWidth = `${Math.floor(inMiddle ? centred : width)}px`;
+  };
+
+  const applyOverflow = () => {
+    place();
+    const set = ctrl.getActiveSet();
+    const tabEls = Array.from(listEl.querySelectorAll<HTMLElement>(':scope > .mah-vtab'));
+    if (tabEls.length <= 1) {
+      overflowViews = [];
+      moreBtn.hidden = true;
+      tabEls.forEach((t) => (t.hidden = false));
+      return;
+    }
+
+    // Unhide all briefly to measure natural widths.
+    tabEls.forEach((t) => (t.hidden = false));
+    // Measure available budget from the parent slot (or computed max-width when
+    // absolutely centered in the editor topbar) so shrink-wrapped tab width
+    // never triggers a false overflow loop.
+    const parentW = root.parentElement?.clientWidth || 0;
+    const maxWStr = getComputedStyle(root).maxWidth;
+    const maxW = maxWStr.endsWith('px') ? parseFloat(maxWStr) : NaN;
+    const budgetW =
+      Number.isFinite(maxW) && maxW > 0
+        ? parentW > 0
+          ? Math.min(parentW, maxW)
+          : maxW
+        : parentW || root.clientWidth;
+    if (budgetW <= 0) {
+      overflowViews = [];
+      moreBtn.hidden = true;
+      return;
+    }
+
+    const wsW = wsBtn.hidden ? 0 : wsBtn.offsetWidth + 4;
+    const addW = addBtn.offsetWidth + 4;
+    const available = Math.max(80, budgetW - wsW - addW);
+    const widths = tabEls.map((t) => t.offsetWidth || (t.classList.contains('mah-vtab-pinned') ? 28 : 112));
+    const activeIndex = set.views.findIndex((v) => v.id === set.active);
+    const { visible, overflow } = partitionOverflow(widths, available, activeIndex, 64, 2);
+
+    const visibleSet = new Set(visible);
+    tabEls.forEach((t, i) => {
+      t.hidden = !visibleSet.has(i);
+    });
+    overflowViews = overflow.map((i) => set.views[i]).filter(Boolean);
+    if (overflowViews.length > 0) {
+      moreBtn.hidden = false;
+      moreBtn.textContent = `${overflowViews.length} more`;
+      moreBtn.title = `${overflowViews.length} more open tab${overflowViews.length === 1 ? '' : 's'}`;
+    } else {
+      moreBtn.hidden = true;
+    }
+  };
+
+  /* ---------------- Paint ---------------- */
+  const tooltipOf = (v: View, label: string, dirty: ViewDirtyInfo) => (dirty.dirty ? `${label} — ${dirty.reason}` : v.pinned ? `${label} (Pinned)` : label);
+
+  /** Only what the tabs say of their edits: they stay as they are (one may be dragged). */
+  const paintEdits = () => {
+    const { views } = ctrl.getActiveSet();
+    listEl.querySelectorAll<HTMLElement>(':scope > .mah-vtab').forEach((tab) => {
+      const v = views.find((x) => x.id === tab.dataset.viewId);
+      if (!v) return;
+      const dirty = ctrl.dirtyInfo(v);
+      if (dirty.dirty) tab.dataset.dirty = 'true';
+      else delete tab.dataset.dirty;
+      tab.title = tooltipOf(v, displayViewLabel(v, views), dirty);
+    });
+  };
+  const paint = () => {
+    const st = ctrl.getState();
+    const set = ctrl.getActiveSet();
+    const multiWs = st.sets.length > 1;
+    const multiTabs = set.views.length >= 2;
+
+    if (multiTabs !== lastMulti) {
+      lastMulti = multiTabs;
+      opts.onMultiChange?.(multiTabs);
+    }
+
+    // Workspace switcher button shown once >1 workspace exists.
+    wsBtn.hidden = !multiWs;
+    if (multiWs) {
+      wsBtn.style.setProperty('--mah-ws-color', colorSwatch(set.color));
+      wsBtn.innerHTML = '';
+      wsBtn.append(
+        el('span', { class: 'mah-vstrip-ws-bar', 'aria-hidden': 'true' }),
+        el('span', { class: 'mah-vstrip-ws-name' }, set.name),
+        el('span', { html: uiIcon('chevron') }),
+      );
+      wsBtn.title = `Workspace: ${set.name} (${st.sets.length} workspaces)`;
+    }
+
+    listEl.innerHTML = '';
+    if (!multiTabs) {
+      // Compact single-view mode: only the workspace chip (if >1 ws) + `+` button.
+      overflowViews = [];
+      moreBtn.hidden = true;
+      return;
+    }
+
+    set.views.forEach((v) => {
+      const isSelected = set.active === v.id;
+      const label = displayViewLabel(v, set.views);
+      const dirty = ctrl.dirtyInfo(v);
+      const tooltip = tooltipOf(v, label, dirty);
+
+      const tab = el('div', {
+        class: `mah-vtab${v.pinned ? ' mah-vtab-pinned' : ''}`,
+        role: 'tab',
+        tabindex: isSelected ? '0' : '-1',
+        'aria-selected': String(isSelected),
+        'data-st': v.id,
+        'data-view-id': v.id,
+        ...(dirty.dirty ? { 'data-dirty': 'true' } : {}),
+        title: tooltip,
+      });
+
+      tab.append(el('span', { class: 'mah-vtab-ico', html: uiIcon(viewIcon(v)) }));
+      if (!v.pinned) {
+        tab.append(el('span', { class: 'mah-vtab-label' }, label));
+        const closeBtn = el('button', {
+          type: 'button',
+          class: 'mah-vtab-close',
+          title: `Close ${label}`,
+          'aria-label': `Close ${label}`,
+          html: uiIcon('close'),
+        });
+        closeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          void ctrl.close(v.id);
+        });
+        tab.append(closeBtn);
+      }
+
+      tab.addEventListener('click', () => void ctrl.activate(v.id));
+      tab.addEventListener('auxclick', (e) => {
+        if (e.button === 1) {
+          e.preventDefault();
+          void ctrl.close(v.id);
+        }
+      });
+      tab.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        openTabContextMenu(v, set, pointOf(e.clientX, e.clientY));
+      });
+      tab.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          void ctrl.activate(v.id);
+        } else if (e.key === 'Delete') {
+          e.preventDefault();
+          void ctrl.close(v.id);
+        }
+      });
+
+      listEl.append(tab);
+    });
+
+    applyOverflow();
+  };
+
+  const offDrag = dragOrder(listEl, {
+    axis: 'x',
+    move: (id, index) => ctrl.reorder(id, index),
+  });
+  const offSub = ctrl.subscribe(paint);
+  const offEdits = ctrl.onEdits(paintEdits);
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => applyOverflow()) : null;
+  // Observe parent container width once mounted so tab count changes never feed back into ResizeObserver.
+  const observeParent = () => {
+    if (!ro) return;
+    ro.disconnect();
+    if (root.parentElement) ro.observe(root.parentElement);
+    else ro.observe(root);
+    opts.around?.forEach((n) => n && ro.observe(n));
+  };
+  queueMicrotask(observeParent);
+  paint();
+
+  return {
+    el: root,
+    paint,
+    destroy: () => {
+      offDrag();
+      offSub();
+      offEdits();
+      ro?.disconnect();
+      root.remove();
+    },
+  };
+}

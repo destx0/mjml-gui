@@ -28,9 +28,9 @@ import { Module } from '../abstract';
 import EditorModel from '../editor/model/Editor';
 import defConfig, { UndoManagerConfig } from './config';
 import { EditorEvents } from '../editor/types';
-import History, { Trial, Version } from './history';
+import History, { ParkedSession, Trial, Version } from './history';
 
-export type { Trial, Version } from './history';
+export type { ParkedSession, Trial, Version } from './history';
 
 export enum UndoManagerEvents {
   addBefore = 'um:add:before',
@@ -334,6 +334,21 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
   /** mahMail: back to a version, as one undo step. False when it's from an email opened before. */
   restoreVersion(version: Version): boolean {
     return this.um.restore(version);
+  }
+
+  /** mahMail: park the current document & undo stack while another email uses the editor. */
+  park(): ParkedSession {
+    return this.um.park();
+  }
+
+  /** mahMail: restore a previously parked document & undo stack onto the live editor. */
+  adopt(session: ParkedSession): boolean {
+    return this.um.adopt(session);
+  }
+
+  /** mahMail: drop a parked session (LRU eviction) and prune models no longer referenced. */
+  discardParked(session: ParkedSession): void {
+    this.um.discardParked(session);
   }
 
   getGroupedStack(): UndoGroup[] {

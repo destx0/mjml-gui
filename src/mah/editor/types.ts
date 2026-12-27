@@ -7,6 +7,7 @@
 import type { Component, Editor } from 'grapesjs';
 import type { MahAttr } from '../ast';
 import { alignMark, parseDecls } from '../css';
+import { firstBranches } from '../cssVelocity';
 import { colCell, px, rowInfo, ROUNDED_ROW, hasRadius } from '../lower';
 import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude, refreshPrimitive } from './convert';
 import { fitBand, isOuter, isWide } from './container';
@@ -63,6 +64,8 @@ function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, strin
   attrsOf(m).forEach((a) => {
     if (a.name === 'id') return;
     out[a.name] = a.value === null ? '' : decodeEntities(a.value);
+    // One page shows one branch of a condition.
+    if (a.name === 'class' || a.name === 'style') out[a.name] = firstBranches(out[a.name]);
   });
   // Visibility shows through the canvas stylesheet (hiddenCss), not a raw attribute.
   if (out['hide-on'] !== undefined) {

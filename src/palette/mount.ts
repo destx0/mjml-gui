@@ -10,8 +10,10 @@ import { provideCompat } from './sources/compat';
 import { provideEmail } from './sources/email';
 import { provideFiles } from './sources/files';
 import { provideInboxes } from './sources/inboxes';
+import { provideLayouts } from './sources/layouts';
 import { provideCodeEditors } from './sources/monaco';
 import { createOpeners } from './sources/open';
+import { provideViews } from './sources/views';
 
 export interface AppPaletteParts {
   session: Session;
@@ -30,6 +32,8 @@ export function mountAppPalette(editor: Editor, { session, home, topbar, go }: A
     provideCodeEditors(),
     provideCompat(go, open.inEmail),
     provideInboxes(editor),
+    provideViews(),
+    provideLayouts(),
   ];
   return () => offs.forEach((off) => off());
 }

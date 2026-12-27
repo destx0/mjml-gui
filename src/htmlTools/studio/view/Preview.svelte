@@ -6,9 +6,10 @@
   import ClientsCard from './ClientsCard.svelte';
   import EmptyState from './EmptyState.svelte';
 
-  /** `under`: hidden under the full-page code, which leaves it the room right of this (px). */
-  let { ui, under = null }: { ui: StudioUi; under?: number | null } = $props();
+  /** `under`: hidden under the full-page code, which leaves it the room it had, between these (px). */
+  let { ui, under = null }: { ui: StudioUi; under?: { left: number; right: number } | null } = $props();
   const hidden = $derived(under !== null);
+  const floats = $derived(under ? !under.right : ui.clientsDock === null);
 
   // A click anywhere else closes the findings (their own button toggles them).
   const outside = (e: PointerEvent) => {
@@ -22,12 +23,12 @@
 <main
   class="mhw-center"
   style:position={hidden ? 'absolute' : undefined}
-  style:inset={hidden ? `0 0 0 ${under}px` : undefined}
+  style:inset={hidden ? `0 ${under!.right}px 0 ${under!.left}px` : undefined}
   style:visibility={hidden ? 'hidden' : undefined}
   inert={hidden}
   {@attach ui.el('center')}>
-  <!-- With the Clients card open the preview keeps clear of it: the card, its inset and a gap. -->
-  <div class="mhw-stage" style:padding-right={ui.prefs.right && !ui.empty ? 'calc(var(--mhw-card-w) + 36px)' : '20px'} {@attach ui.el('stage')}>
+  <!-- With the inboxes' card open the preview keeps clear of it: the card, its inset and a gap. Docked, they are beside it. -->
+  <div class="mhw-stage" style:padding-right={floats && ui.prefs.right && !ui.empty ? 'calc(var(--mhw-card-w) + 36px)' : '20px'} {@attach ui.el('stage')}>
     <!-- Shown by the renderer itself, so what it draws can be measured at once. -->
     <div class="mhw-stage-slots" hidden {@attach ui.el('slots')}></div>
     {#if ui.empty}<EmptyState {ui} />{/if}
@@ -52,5 +53,5 @@
     </div>
   {/if}
 
-  <ClientsCard {ui} />
+  {#if floats}<ClientsCard {ui} />{/if}
 </main>

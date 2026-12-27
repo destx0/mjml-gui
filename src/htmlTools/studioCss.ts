@@ -1,21 +1,24 @@
 /**
  * Styles for what draws itself in Studio (mhw-*): the code, the previews and
  * their tools, the file tree, the Inspector. The page around them is Svelte
- * (studio/view). Everything reads the `--mj-*` tokens, so it follows the theme.
+ * (studio/view). Everything reads the `--mj-*` tokens, so it follows the theme
+ * and the Look (ui/looks.ts); what only one Look has is at the end.
  */
 import { ensureEditorCss } from '../codeEditor/editorCss';
 
 const STYLE_ATTR = 'data-mhw-studio';
 
 const CSS = `
-.mhw [hidden] { display: none !important; }
+.mhw[hidden], .mhw [hidden] { display: none !important; }
 .mhw {
   --mhw-card-w: 264px;
   --mj-brand-yahoo: #a37bff;
+  --mhw-r: calc(var(--mj-r-xs, 3px) * 4 / 3); /* what you press */
+  --mhw-r-mark: min(2px, var(--mj-r-xs, 2px)); /* marks in code and on the email */
   position: fixed; inset: 0; z-index: 900;
-  display: grid; grid-template-rows: 44px minmax(0, 1fr) 26px;
+  display: grid; grid-template-rows: var(--mj-topbar-h, 44px) minmax(0, 1fr) 26px;
   background: var(--mj-bg); color: var(--mj-fg);
-  font: 12px/1.35 var(--mj-font, Inter, ui-sans-serif, system-ui, sans-serif);
+  font: 12px/1.35 var(--mj-font-ui, var(--mj-font, Inter, ui-sans-serif, system-ui, sans-serif));
   -webkit-font-smoothing: antialiased;
 }
 .mhw *, .mhw *::before, .mhw *::after { box-sizing: border-box; }
@@ -65,17 +68,59 @@ const CSS = `
 .mhw-fallback-output.is-nowrap { white-space: pre; word-break: normal; }
 .mhw-fallback-input[hidden], .mhw-fallback-output[hidden] { display: none; }
 /* Split's diff: what the tools removed (input) and added (output); spacing is ignored. */
-.mhw-diff-del { background: color-mix(in srgb, var(--mj-danger) 24%, transparent); border-radius: 2px; }
-.mhw-diff-add { background: color-mix(in srgb, var(--mj-success) 26%, transparent); border-radius: 2px; }
+.mhw-diff-del { background: color-mix(in srgb, var(--mj-danger) 24%, transparent); border-radius: var(--mhw-r-mark); }
+.mhw-diff-add { background: color-mix(in srgb, var(--mj-success) 26%, transparent); border-radius: var(--mhw-r-mark); }
 .mhw-sync-line { background: var(--mj-accent-soft) !important; }
 .mhw-sync-span {
   background: var(--mj-accent-soft) !important;
-  box-shadow: inset 0 0 0 1px rgba(127, 187, 179, 0.45);
-  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mj-accent) 45%, transparent);
+  border-radius: var(--mhw-r-mark);
 }
+
+/* ---------- The drawer: a rail of icons on one edge, the active one's tab running into the panel ---------- */
+.mhw-drawer { --mhw-panel: var(--mj-canvas); --mhw-rail: var(--mj-bg-2); display: flex; background: var(--mhw-panel); }
+.mhw-drawer[data-edge="right"] { flex-direction: row-reverse; }
+.mhw-drawer[data-edge="top"] { flex-direction: column; }
+.mhw-drawer[data-edge="bottom"] { flex-direction: column-reverse; }
+.mhw-rail, .mhw-rail-tabs { display: flex; min-width: 0; min-height: 0; }
+.mhw-rail { flex: none; background: var(--mhw-rail); user-select: none; }
+.mhw-rail-tabs { flex: 0 1 auto; gap: 2px; scrollbar-width: none; }
+.mhw .mhw-rail-tabs::-webkit-scrollbar { display: none; }
+.mhw-rail[aria-orientation="vertical"], [aria-orientation="vertical"] > .mhw-rail-tabs { flex-direction: column; }
+.mhw-rail[aria-orientation="vertical"] { width: 32px; }
+.mhw-rail[aria-orientation="horizontal"] { height: 32px; }
+[aria-orientation="vertical"] > .mhw-rail-tabs { overflow: hidden auto; }
+[aria-orientation="horizontal"] > .mhw-rail-tabs { overflow: auto hidden; }
+[data-edge="left"] > .mhw-rail { padding: 4px 0 4px 3px; }
+[data-edge="right"] > .mhw-rail { padding: 4px 3px 4px 0; }
+[data-edge="top"] > .mhw-rail { padding: 3px 4px 0; }
+[data-edge="bottom"] > .mhw-rail { padding: 0 4px 3px; }
+.mhw-rail-tab {
+  position: relative; flex: none; display: grid; place-items: center; width: 29px; height: 28px; padding: 0; border: 0;
+  background: none; color: var(--mj-fg-2); cursor: pointer; transition: color var(--mj-fast, .12s);
+}
+.mhw-rail[aria-orientation="horizontal"] .mhw-rail-tab { width: 32px; height: 29px; }
+[data-edge="left"] .mhw-rail-tab { border-radius: var(--mhw-r) 0 0 var(--mhw-r); }
+[data-edge="right"] .mhw-rail-tab { border-radius: 0 var(--mhw-r) var(--mhw-r) 0; }
+[data-edge="top"] .mhw-rail-tab { border-radius: var(--mhw-r) var(--mhw-r) 0 0; }
+[data-edge="bottom"] .mhw-rail-tab { border-radius: 0 0 var(--mhw-r) var(--mhw-r); }
+.mhw-rail-tab:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.mhw-rail-tab[aria-selected="true"] { background: var(--mhw-panel); color: var(--mj-accent); }
+.mhw-rail-tab:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
+.mhw-rail-tab[data-badge]::after {
+  content: attr(data-badge); position: absolute; right: 1px; bottom: 1px; padding: 0 1px; border-radius: var(--mj-r-xs, 3px); background: var(--mhw-rail); color: var(--mj-warn);
+  font: 600 10px/11px var(--mj-font-ui, var(--mj-font)); font-variant-numeric: tabular-nums;
+}
+.mhw-rail-tab[aria-selected="true"]::after { background: var(--mhw-panel); }
+.mhw-rail-more { flex: none; display: flex; align-items: center; gap: 2px; }
+.mhw-rail-more .mj-tabs-dots { width: 26px; height: 26px; border-radius: var(--mhw-r); color: var(--mj-fg-2); }
+.mhw-rail-more .mj-tabs-dots svg { width: 15px; height: 15px; }
+[aria-orientation="vertical"] > .mhw-rail-more { flex-direction: column; margin-top: auto; padding-top: 4px; }
+[aria-orientation="horizontal"] > .mhw-rail-more { margin-left: auto; padding-left: 4px; }
 
 /* ---------- The files: @pierre/trees (an email with test data is a folder: email, XML, derived.vm, cases/) ---------- */
 .mhw-tree {
+  --mhw-tree-tools: 62px; /* the buttons beside its filter */
   flex: 1; min-height: 0; position: relative; overflow: hidden;
   --trees-bg-override: var(--mj-canvas);
   --trees-bg-muted-override: var(--mj-hover);
@@ -92,7 +137,8 @@ const CSS = `
   --trees-search-fg-override: var(--mj-fg);
   --trees-scrollbar-thumb-override: var(--mj-scroll, rgba(211, 198, 170, .18));
   --trees-indent-guide-bg-override: var(--mj-line);
-  --trees-font-family-override: var(--mj-font);
+  --trees-font-family-override: var(--mj-font-ui, var(--mj-font));
+  --trees-border-radius-override: calc(var(--mj-r-xs, 3px) * 1.6); /* 6px, as compact as its rows */
   --trees-font-size-override: 11.5px;
   --trees-git-modified-color-override: var(--mj-warn);
   --trees-git-added-color-override: var(--mj-success);
@@ -109,7 +155,7 @@ const CSS = `
   background-size: 16px 16px; background-position: 8px 8px;
 }
 .mhw-stage {
-  flex: 1; min-height: 0; overflow: auto; position: relative;
+  flex: 1; min-height: 0; overflow: auto; position: relative; scrollbar-gutter: stable; /* a long email's scroll bar takes no width from what was fitted */
   padding: 14px 20px 44px; /* its right side makes room for the Clients card (Preview.svelte) */
 }
 .mhw-stage-slots { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 100%; }
@@ -120,8 +166,8 @@ const CSS = `
 .mhw .mhw-slot[hidden] { display: flex !important; position: absolute; top: 0; left: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .mhw-busy-card {
   display: inline-flex; align-items: center; gap: 8px;
-  padding: 10px 14px; border-radius: 8px;
-  background: var(--mj-bg); border: 1px solid var(--mj-line-2); box-shadow: var(--mj-shadow);
+  padding: 10px 14px; border-radius: var(--mj-r-md, 8px);
+  background: var(--mj-bg); border: 1px solid var(--mj-line-2); box-shadow: var(--mj-elevation-md, var(--mj-shadow));
   color: var(--mj-fg-2); font-size: 12px; white-space: nowrap;
   animation: mhw-card-in .14s ease-out;
 }
@@ -148,7 +194,7 @@ const CSS = `
 .mhw-card-well {
   zoom: var(--mhw-grid-zoom, 1);
   display: block; position: relative; overflow: hidden; max-height: 360px; min-height: 100px;
-  background: #fff; border-radius: 5px;
+  background: #fff; border-radius: var(--mj-r-sm, 5px);
   box-shadow: var(--mj-frame-shadow, 0 4px 18px rgba(0,0,0,.3));
   transition: box-shadow .12s;
 }
@@ -167,12 +213,12 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw * { scrollbar-width: thin; scrollbar-color: var(--mj-scroll, rgba(211, 198, 170, .18)) transparent; }
 .mhw ::-webkit-scrollbar { width: 8px; height: 8px; }
 .mhw ::-webkit-scrollbar-track, .mhw ::-webkit-scrollbar-corner { background: transparent; }
-.mhw ::-webkit-scrollbar-thumb { background: var(--mj-scroll, rgba(211, 198, 170, .18)); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+.mhw ::-webkit-scrollbar-thumb { background: var(--mj-scroll, rgba(211, 198, 170, .18)); border-radius: min(8px, calc(var(--mj-r-xs, 3px) * 3)); border: 2px solid transparent; background-clip: content-box; }
 .mhw ::-webkit-scrollbar-thumb:hover { background-color: var(--mj-fg-3); }
 /* The Inspector's and Compatibility's buttons, in the status bar. */
 .mhw-st-btn {
   display: inline-flex; align-items: center; gap: 4px;
-  height: 20px; padding: 0 5px; border: 0; border-radius: 4px;
+  height: 20px; padding: 0 5px; border: 0; border-radius: var(--mhw-r);
   background: transparent; color: var(--mj-fg-3); font: inherit; cursor: pointer;
 }
 .mhw-st-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
@@ -202,17 +248,17 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-insp-badge[hidden] { display: none; }
 .mhw-insp-btn {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px;
+  width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--mhw-r);
   background: transparent; color: var(--mj-fg-3); cursor: pointer;
 }
 .mhw-insp-btn:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mhw-insp-btn[aria-pressed="true"], .mhw-st-btn.mhw-insp-st[aria-pressed="true"] { background: var(--mj-accent-soft); color: var(--mj-accent); }
-.mhw-insp-badge { flex: none; padding: 1px 7px; border-radius: 9px; font-size: 11px; background: var(--mj-bg-2); color: var(--mj-fg-3); white-space: nowrap; }
+.mhw-insp-badge { flex: none; padding: 1px 7px; border-radius: min(9px, calc(var(--mj-r-xs, 3px) * 3)); font-size: 11px; background: var(--mj-bg-2); color: var(--mj-fg-3); white-space: nowrap; }
 .mhw-insp-badge[data-state="ok"] { color: var(--mj-success); }
 .mhw-insp-badge[data-state="real"] { color: var(--mj-warn); }
 .mhw-insp-crumb {
   display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 22px; padding: 0 6px;
-  border: 0; border-radius: 4px; background: transparent; color: var(--mj-fg-3); font: inherit; cursor: pointer;
+  border: 0; border-radius: var(--mhw-r); background: transparent; color: var(--mj-fg-3); font: inherit; cursor: pointer;
 }
 .mhw-insp-crumb[hidden] { display: none; }
 .mhw-insp-crumb:hover { background: var(--mj-hover); color: var(--mj-fg-2); }
@@ -232,7 +278,7 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 /* ---------- Over the previews ---------- */
 /* Where a jump from the outline landed in the preview, for a moment. */
 .mhw-flash {
-  position: absolute; z-index: 4; pointer-events: none; border-radius: 3px;
+  position: absolute; z-index: 4; pointer-events: none; border-radius: var(--mj-r-xs, 3px);
   box-shadow: 0 0 0 2px var(--mj-accent); background: color-mix(in srgb, var(--mj-accent) 14%, transparent);
   animation: mhw-flash 1.4s ease-out forwards;
 }
@@ -266,12 +312,12 @@ html.mhw-wg-dragging iframe { pointer-events: none; }
 .mhw-wg-guide.is-client { border-left-style: solid; border-left-color: color-mix(in srgb, var(--mj-fg) 22%, transparent); }
 .mhw-wg-guide.is-on { border-left-color: var(--mj-accent); }
 .mhw-wg-guide-label {
-  position: absolute; bottom: 10px; left: 4px; padding: 0 5px; border-radius: 3px; white-space: nowrap;
-  background: var(--mj-bg); color: var(--mj-fg-3); font: 600 11px/16px var(--mj-font); font-variant-numeric: tabular-nums;
+  position: absolute; bottom: 10px; left: 4px; padding: 0 5px; border-radius: var(--mj-r-xs, 3px); white-space: nowrap;
+  background: var(--mj-bg); color: var(--mj-fg-3); font: 600 11px/16px var(--mj-font-ui, var(--mj-font)); font-variant-numeric: tabular-nums;
 }
 .mhw-wg-guide.is-on .mhw-wg-guide-label { color: var(--mj-accent); }
 /* Measuring (Alt over the preview): box model, padding/margin numbers, distances. Fixed to the window. */
-.mhw-ms { position: fixed; inset: 0; z-index: 60; pointer-events: none; font: 11px var(--mj-font); }
+.mhw-ms { position: fixed; inset: 0; z-index: 60; pointer-events: none; font: 11px var(--mj-font-ui, var(--mj-font)); }
 .mhw-ms > *, .mhw-ms-marks > * { position: fixed; box-sizing: border-box; }
 .mhw-ms-marks { position: fixed; inset: 0; }
 .mhw-ms-catch { pointer-events: auto; cursor: crosshair; }
@@ -283,34 +329,69 @@ html.mhw-wg-dragging iframe { pointer-events: none; }
 .mhw-ms-ring.is-padding { border-color: rgba(147, 196, 125, .5); }
 .mhw-ms-content { background: rgba(111, 168, 220, .35); box-shadow: 0 0 0 1px rgba(111, 168, 220, .9); }
 .mhw-ms-num {
-  transform: translate(-50%, -50%); padding: 0 4px; border-radius: 3px;
-  font: 600 11px/14px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
+  transform: translate(-50%, -50%); padding: 0 4px; border-radius: var(--mj-r-xs, 3px);
+  font: 600 11px/14px var(--mj-font-ui, var(--mj-font)); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.mhw-ms-num.is-padding { background: #93c47d; color: #1d2a17; }
-.mhw-ms-num.is-margin { background: #f6b26b; color: #2e1d0b; }
-.mhw-ms-num.is-gap { background: #e67e80; color: #fff; }
+.mhw-ms-num.is-padding { background: var(--mj-pad); color: var(--mj-pad-fg); }
+.mhw-ms-num.is-margin { background: var(--mj-margin); color: var(--mj-margin-fg); }
+.mhw-ms-num.is-gap { background: var(--mj-measure); color: var(--mj-measure-fg); }
 .mhw-ms-tag {
-  display: flex; gap: 6px; padding: 1px 6px; border-radius: 3px; background: #2b3339; color: #d3c6aa;
-  font: 11px/16px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
+  display: flex; gap: 6px; padding: 1px 6px; border-radius: var(--mj-r-xs, 3px); background: var(--mj-tip-bg); color: var(--mj-tip-fg);
+  font: 11px/16px var(--mj-font-ui, var(--mj-font)); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.mhw-ms-tag b { color: #7fbbb3; font-weight: 600; }
-.mhw-ms-ref { border: 1px dashed #e67e80; }
+.mhw-ms-tag b { font-weight: 600; }
+.mhw-ms-ref { border: 1px dashed var(--mj-measure); }
 .mhw-ms-ref.is-picked { border-style: solid; }
-.mhw-ms-gap.is-h { height: 1px !important; background: #e67e80; }
-.mhw-ms-gap.is-v { width: 1px !important; background: #e67e80; }
+.mhw-ms-gap.is-h { height: 1px !important; background: var(--mj-measure); }
+.mhw-ms-gap.is-v { width: 1px !important; background: var(--mj-measure); }
 .mhw-ms-measure[hidden] { display: none; }
 .mhw-ms-measure { box-shadow: 0 0 0 1px var(--mj-accent); background: color-mix(in srgb, var(--mj-accent) 14%, transparent); }
 .mhw-ms-measure::after {
   content: attr(data-size); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  padding: 1px 6px; border-radius: 3px; background: var(--mj-accent); color: var(--mj-accent-fg);
-  font: 600 12px/16px var(--mj-font); white-space: nowrap; font-variant-numeric: tabular-nums;
+  padding: 1px 6px; border-radius: var(--mj-r-xs, 3px); background: var(--mj-accent); color: var(--mj-accent-fg);
+  font: 600 12px/16px var(--mj-font-ui, var(--mj-font)); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 /* The elements a hovered selector or class matches. */
 .mhw-matches { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 4; pointer-events: none; }
 .mhw-match {
-  position: absolute; border-radius: 2px;
+  position: absolute; border-radius: var(--mhw-r-mark);
   box-shadow: 0 0 0 1.5px var(--mj-accent); background: color-mix(in srgb, var(--mj-accent) 12%, transparent);
 }
+
+/* ---------- Looks: what the tokens alone don't say (Classic is all of the above) ---------- */
+/* Glass: what floats over the previews is frosted. */
+html[data-mah-look="glass"] .mhw :is(.mhw-busy-card, [data-clients-card], [data-findings], [data-conflict]) {
+  background: var(--mj-glass-bg); border-color: var(--mj-glass-rim);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25); backdrop-filter: blur(14px) saturate(1.25);
+}
+html[data-mah-look="glass"] .mhw-rail-tab[aria-selected="true"] { box-shadow: var(--mj-glass-spec); }
+
+/* Tactile: keys that stand up, and stay down while on; the previews lie in a well. */
+html[data-mah-look="tactile"] .mhw { --mhw-tree-field: var(--mj-tactile-well); }
+html[data-mah-look="tactile"] .mhw-rail { padding: 4px; }
+html[data-mah-look="tactile"] .mhw-rail[aria-orientation="vertical"] { width: 36px; }
+html[data-mah-look="tactile"] .mhw-rail[aria-orientation="horizontal"] { height: 36px; }
+html[data-mah-look="tactile"] .mhw .mhw-rail-tab { width: 28px; height: 28px; border-radius: var(--mhw-r); }
+html[data-mah-look="tactile"] .mhw-rail-tabs { margin: -1px; padding: 1px; gap: 4px; }
+html[data-mah-look="tactile"] .mhw-rail-tab[aria-selected="true"] {
+  background-image: linear-gradient(180deg, color-mix(in srgb, #fff 8%, transparent), rgb(0 0 0 / .05)); box-shadow: var(--mj-tactile-raise);
+}
+html[data-mah-look="tactile"] .mhw :is(.mhw-st-btn, .mhw-insp-btn)[aria-pressed="true"] { box-shadow: var(--mj-tactile-press); }
+html[data-mah-look="tactile"] .mhw-center { box-shadow: inset 0 2px 5px rgb(0 0 0 / .18); }
+
+/* Swiss and Terminal: flat. A sheet has an outline instead of a shadow. */
+html:is([data-mah-look="swiss"], [data-mah-look="terminal"]) .mhw { --mj-frame-shadow: 0 0 0 var(--mj-border-w) var(--mj-line-2); }
+html:is([data-mah-look="swiss"], [data-mah-look="terminal"]) .mhw-wg-grip::before { border-radius: var(--mj-r-xs); box-shadow: none; }
+
+/* Swiss: heavier rules, bold headings, the open tab underlined. */
+html[data-mah-look="swiss"] .mhw :is([aria-label="Code"], .mhw-drawer) { border-right-width: var(--mj-border-w); border-right-color: var(--mj-line-2); }
+html[data-mah-look="swiss"] .mhw :is([data-code-head], .mhw-out-sub) { border-bottom-width: var(--mj-border-w); border-bottom-color: var(--mj-line-2); }
+html[data-mah-look="swiss"] .mhw-insp { border-top-width: var(--mj-border-w); }
+html[data-mah-look="swiss"] .mhw :is(.mhw-out-sub, .mhw-card-name) { font-family: var(--mj-font-heading); font-weight: 700; letter-spacing: var(--mj-tracking); }
+html[data-mah-look="swiss"] .mhw-rail-tab[aria-selected="true"] { color: var(--mj-fg); box-shadow: inset 0 -2px 0 var(--mj-accent); }
+
+/* Terminal: the open tab in a hairline box. */
+html[data-mah-look="terminal"] .mhw-rail-tab[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--mj-line-2); }
 `;
 
 export function ensureStudioCss(): void {

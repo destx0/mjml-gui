@@ -53,7 +53,8 @@ export function createProjectVersions(editor: Editor, session: Session, shell?: 
     flush: () => session.flush(),
     reload: () => session.reload(),
     refresh: () => session.refreshStatus(0),
-    graphShown: () => shell?.getRightTab() === 'history' || (!!dock && dock.isOpen() && dock.getView() === 'graph'),
+    // In whichever dock they are, with the code open or not.
+    graphShown: () => !!shell?.dockHost.isPanelVisible('history') || !!dock?.isViewShown('graph'),
     isVisual: (path) => path.endsWith('.mah'),
     render: (oid, path) => renderAt(editor, session, oid, path),
     async open(path) {
@@ -84,9 +85,7 @@ export function createProjectVersions(editor: Editor, session: Session, shell?: 
   const follow = () => {
     versions.changed();
     const open = !!session.state.project;
-    const tab = shell?.right.querySelector<HTMLElement>('.mjf-tab[data-tab="history"]');
-    if (tab) tab.hidden = !open;
-    if (!open && shell?.getRightTab() === 'history') shell.setRightTab('design');
+    shell?.dockHost.setPanelAvailable('history', open);
   };
   editor.on(evState, follow);
   editor.on('destroy', () => {

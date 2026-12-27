@@ -1,10 +1,11 @@
 /**
- * Live diagnostics for the code view: compiler errors placed on their line,
- * and an offset-preserving CSS "shadow" of `<style>` blocks + inline
- * `style=""` for Monaco's CSS linter.
+ * Live diagnostics for the code view: compiler errors placed on their line.
+ * The CSS that Monaco's linter reads is `cssShadow.ts`.
  *
  * Everything here is pure (no Monaco): offsets in, offsets out.
  */
+
+export { cssShadow } from './cssShadow';
 
 /** `info`: worth knowing, not a fault (small text, a short button). */
 export type DiagSeverity = 'error' | 'warning' | 'info';
@@ -71,50 +72,6 @@ export function mapErrors(src: string, errors: ValidationError[]): Diagnostic[] 
     out.push({ severity, message, start: range.start, end: range.end, source: e?.source || '.mah', ...(e?.code ? { code: e.code } : {}) });
   });
   return out;
-}
-
-/** Same-length stand-in for template code inside CSS (`${x}` → `xxxx`). */
-const blankTemplates = (css: string) =>
-  css.replace(/\$!?\{[^}\n]*\}|\$!?[a-zA-Z_][\w.]*|\{\{[^}\n]*\}\}/g, (m) => 'x'.repeat(m.length));
-
-/**
- * A CSS document the same length (and line layout) as `src`: `<style>`
- * content verbatim, each inline `style="…"` as `x{…}`, everything else
- * blanked to spaces. Monaco CSS markers on it map 1:1 onto the source.
- */
-export function cssShadow(src: string): string {
-  const out = src.replace(/[^\n]/g, ' ').split('');
-  const copy = (from: number, to: number) => {
-    const text = blankTemplates(src.slice(from, to));
-    for (let i = 0; i < text.length; i++) out[from + i] = text[i];
-  };
-  const styleRanges: [number, number][] = [];
-  const styleRe = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi;
-  let st: RegExpExecArray | null;
-  while ((st = styleRe.exec(src))) {
-    const from = st.index + st[0].indexOf('>') + 1;
-    const to = from + st[1].length;
-    copy(from, to);
-    styleRanges.push([from, to]);
-  }
-  const re = /(\sstyle)(\s*=\s*)(["'])([\s\S]*?)\3/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(src))) {
-    const at = m.index;
-    if (styleRanges.some(([a, b]) => at >= a && at < b)) continue;
-    const before = src.lastIndexOf('<!--', at);
-    if (before >= 0 && src.indexOf('-->', before) > at) continue; // inside a comment
-    const eq = at + m[1].length;
-    const quote = eq + m[2].length;
-    const body = quote + 1;
-    const close = body + m[4].length;
-    if (!m[4].trim()) continue;
-    out[eq] = 'x';
-    out[quote] = '{';
-    copy(body, close);
-    out[close] = '}';
-  }
-  return out.join('');
 }
 
 /** CSS linter messages that are noise in email CSS. */

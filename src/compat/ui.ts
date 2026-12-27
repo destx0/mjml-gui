@@ -100,7 +100,7 @@ const CSS = `
 .mjc-count .is-n { color: var(--mj-danger, #e67e80); }
 .mjc-count .is-warn { color: var(--mj-warn, #dbbc7f); }
 .mjc-count .is-y { color: var(--mj-success, #a7c080); }
-.mjml-dock-compat { display: inline-flex; align-items: center; flex: none; height: 18px; margin-left: 4px; padding: 0 6px; border: 0; border-radius: 4px; background: none;
+.mjml-dock-compat { display: inline-flex; align-items: center; flex: none; height: 24px; margin-left: 4px; padding: 0 6px; border: 0; border-radius: 4px; background: none;
   color: var(--mj-fg-3); font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; }
 .mjml-dock-compat:hover { background: var(--mj-hover); color: var(--mj-fg); }
 .mjml-dock-compat[hidden] { display: none; }

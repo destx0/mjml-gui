@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Button from '../../../ui/kit/Button.svelte';
+  import { cmdReleases } from '../../../core/contracts';
+  import { APP_VERSION } from '../../../core/version';
   import TextInput from '../../../ui/kit/TextInput.svelte';
   import { canUpdateApp, checkForAppUpdate } from '../../../workspace/appUpdate';
   import { toast } from '../../../workspace/ui/kit';
@@ -65,6 +67,9 @@
 <Settings section="general" group="Messages" {ctx} />
 
 <Group title="Updates">
+  <Row id="version" label="mahMail v{APP_VERSION}" hint="What changed in this version and every one before it." keywords="release log changelog what's new version history about">
+    <Button icon="release" onclick={() => void ctx.editor.runCommand(cmdReleases)}>Release log</Button>
+  </Row>
   <Row label="This copy" hint={canUpdateApp() ? 'The portable copy on this PC updates in place.' : 'Hosted: always the latest version.'} keywords="update version check portable">
     {#if canUpdateApp()}
       <Button icon="import" onclick={() => void checkForAppUpdate()}>Check for updates</Button>

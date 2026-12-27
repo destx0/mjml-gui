@@ -4,10 +4,12 @@ import { cmdCompatGuide } from '../core/contracts';
 import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMenu';
 import type { UiIconName } from '../icons';
 import type { Binding } from '../inspector/binding';
+import { RAIL_EDGES } from '../inspector/rail';
+import { resetOf, setFold, soloFold } from '../inspector/sections';
 import { canReplaceWith, replaceWith } from '../mah/editor/arrange';
 import { STYLE_PREFIX, createMahBinding, readAttr, setAttrs } from '../mah/editor/binding';
 import { blockKindLabel } from '../mah/editor/blockDefaults';
-import { bodyBinding } from '../mah/editor/inspector';
+import { bodyBinding } from '../mah/editor/design/email';
 import { insertBlock } from '../mah/editor/keys';
 import { rootOf } from '../mah/variants';
 import { showVariants } from '../mah/editor/variants';
@@ -63,6 +65,12 @@ export function elementsItems(editor: Editor, at: MenuAt): MenuItem[] | null {
 
 /* ---------- Design ---------- */
 
+/** Which edge the Design panel's icons are on. */
+function railPosition(): MenuItem {
+  const now = appPreferences.get().designRail;
+  return { label: 'Rail position', icon: RAIL_EDGES.find((e) => e.id === now)?.icon, items: RAIL_EDGES.map((e) => ({ label: e.label, icon: e.icon, checked: e.id === now, run: () => void appPreferences.set({ designRail: e.id }) })) };
+}
+
 const REPEATED = /^(style:(?!background-image)|gap$|align$|valign$|hover-)/;
 /** The others of its kind that don't have this value. */
 function others(editor: Editor, cmp: Component, attr: string): Component[] {
@@ -95,15 +103,17 @@ async function pasteValue(binding: Binding, attr: string) {
 
 function valueItems(editor: Editor, at: MenuAt, row: Element): MenuItem[] {
   const cmp = editor.getSelected() as Component | undefined;
-  const attr = (row.getAttribute('data-attr') || '').replace(/:sides$/, '');
+  // One side of a padding: the padding.
+  const attr = (row.getAttribute('data-attr') || '').replace(/^(style:[\w-]+):.*$/, '$1');
   const writing = !!editableAt(at);
   const variable = writing && at.path.map((e) => e.querySelector<HTMLElement>(':scope > .mah-token-btn')).find(Boolean);
   const binding = !attr || attr.startsWith('mah:') ? null : cmp ? createMahBinding(editor, cmp) : getMahState(editor)?.body ? bodyBinding(editor) : null;
-  const got = binding?.get(attr);
-  const value = String(got?.value || '');
-  const reset = row.hasAttribute('data-overridden') ? row.querySelector<HTMLElement>('.mjf-reset') : null;
+  const value = String(binding?.get(attr).value || '');
+  const line = row.closest('.mjf-row');
+  const reset = resetOf(line);
+  const own = !!line?.querySelector('[data-overridden]');
   const prop = attr.startsWith(STYLE_PREFIX) ? attr.slice(STYLE_PREFIX.length) : '';
-  const same = cmp && value && binding?.tier === 'desktop' && REPEATED.test(attr) && blockKindLabel(cmp) ? others(editor, cmp, attr) : [];
+  const same = cmp && value && binding?.tier === 'base' && REPEATED.test(attr) && blockKindLabel(cmp) ? others(editor, cmp, attr) : [];
   return tidy([
     titled(labelOf(row), 'settings', readable(value)),
     variable && { label: 'Add variable…', icon: 'data', run: () => variable.click() },
@@ -111,7 +121,7 @@ function valueItems(editor: Editor, at: MenuAt, row: Element): MenuItem[] {
     !writing && !!binding && { label: 'Paste a value', icon: 'paste', run: () => pasteValue(binding, attr) },
     SEP,
     same.length > 0 && { label: `Same on all ${blockKindLabel(cmp!)}`, icon: 'check', hint: String(same.length + 1), run: () => editor.UndoManager.group(() => same.forEach((c) => setAttrs(c, { [attr]: value }))) },
-    reset ? { label: 'Back to the inherited value', icon: 'reset', run: () => reset.click() } : !!value && !got?.inherited && !!binding && !!prop && { label: 'Clear it', icon: 'reset', run: () => binding.set({ [attr]: '' }) },
+    !!reset && (own || (!!line?.querySelector('[data-set]') && !attr.startsWith('mah:'))) && { label: own ? 'Back to the inherited value' : 'Clear it', icon: 'reset', run: reset },
     SEP,
     !!prop && { label: 'See which inboxes support it', icon: 'guide', run: () => editor.runCommand(cmdCompatGuide, { query: prop }) },
     ...commandItems([['view.find.design', 'Search the Design panel']]),
@@ -131,18 +141,23 @@ export function fieldItems(editor: Editor, at: MenuAt): MenuItem[] {
 export function designItems(editor: Editor, at: MenuAt): MenuItem[] | null {
   const panel = at.path.find((e) => e.classList.contains('mjf-panel'));
   if (!panel || at.frame || editableAt(at)) return null;
+  if (at.path.some((e) => e.classList.contains('mjf-rail'))) {
+    const tab = at.path.find((e) => e.classList.contains('mjf-cat')) as HTMLElement | undefined;
+    const name = tab?.getAttribute('aria-label') || 'Settings';
+    return tidy([titled(name, 'settings', 'design'), !!tab && { label: 'Go to it', icon: 'target', hint: 'Click', run: () => tab.click() }, SEP, railPosition(), ...commandItems([['view.find.design', 'Search the Design panel']])]);
+  }
   const row = at.path.find((e) => e.hasAttribute('data-attr')) || at.path.find((e) => e.classList.contains('mjf-row'))?.querySelector('[data-attr]');
   if (row) return valueItems(editor, at, row);
   const cmp = editor.getSelected() as Component | undefined;
   const find = commandItems([['view.find.design', 'Search the Design panel']]);
   const groups = Array.from(panel.querySelectorAll<HTMLElement>('.mjf-sec-collapsible'));
-  const toggle = (open: boolean) => groups.forEach((g) => g.hasAttribute('data-open') !== open && g.querySelector<HTMLElement>('.mjf-sec-head')?.click());
+  const toggle = (open: boolean) => groups.forEach((g) => setFold(g, open));
   const all = groups.length > 1 ? [{ label: 'Open every group', icon: 'fullscreen' as const, run: () => toggle(true) }, { label: 'Close every group', icon: 'shrink' as const, run: () => toggle(false) }] : [];
   const head = at.path.find((e) => e.classList.contains('mjf-sec-head')) as HTMLElement | undefined;
   if (head) {
-    const group = head.closest('.mjf-sec-collapsible');
-    const name = head.querySelector('.mjf-sec-title')?.textContent?.trim() || 'Group';
-    return tidy([titled(name, 'settings'), !!group && { label: group.hasAttribute('data-open') ? 'Close it' : 'Open it', icon: group.hasAttribute('data-open') ? 'shrink' : 'fullscreen', run: () => head.click() }, SEP, ...all, SEP, ...find]);
+    const group = head.closest<HTMLElement>('.mjf-sec-collapsible');
+    const name = head.querySelector('.mjf-sec-title')?.firstChild?.textContent?.trim() || 'Group';
+    return tidy([titled(name, 'settings'), !!group && { label: group.hasAttribute('data-open') ? 'Close it' : 'Open it', icon: group.hasAttribute('data-open') ? 'shrink' : 'fullscreen', run: () => head.click() }, groups.length > 1 && !!group && { label: 'Only this one', icon: 'target', hint: 'Ctrl+Click', run: () => soloFold(group) }, SEP, ...all, SEP, railPosition(), ...find]);
   }
   const several = editor.getSelectedAll().length;
   return tidy([
@@ -151,5 +166,7 @@ export function designItems(editor: Editor, at: MenuAt): MenuItem[] | null {
     SEP,
     ...find,
     ...all,
+    SEP,
+    railPosition(),
   ]);
 }

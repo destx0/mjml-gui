@@ -7,9 +7,8 @@
  * snaps to them and to the client's own width (Shift: 10px steps). Nothing
  * floats over the email: the width and the @media that apply show in the
  * status bar. Double-click a grip to go back to the client's own width.
- * Wider than the pane, the frame is scaled down to fit (at fitted zoom): a
- * drag measures from where it started, at the scale it started with, so the
- * width follows the pointer instead of running away as the scale changes.
+ * Wider than the pane, the frame scrolls: the zoom is only ever the user's. A
+ * drag measures from where it started, so the width follows the pointer.
  */
 import type { CssIndex } from '../codeEditor/cssClasses';
 

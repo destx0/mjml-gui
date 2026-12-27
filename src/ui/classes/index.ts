@@ -18,7 +18,7 @@ export default function loadClasses(editor: Editor): void {
   mountClassLight(editor);
   const mount = (shell: Shell) => {
     const panel = h('div', { class: 'mjf-tabpanel', 'aria-label': 'Classes' });
-    const shown = () => shell.isRightOpen() && shell.getRightTab() === 'classes';
+    const shown = () => shell.isPanelVisible('classes');
     const remove = async (names: string[]) => {
       const many = names.length > 1;
       if (many && !(await confirm(`Delete ${names.length} unused classes?`, `Nothing in the project names them: ${names.slice(0, 12).map((n) => `.${n}`).join(', ')}${names.length > 12 ? '…' : ''}`, 'Delete them', true))) return;

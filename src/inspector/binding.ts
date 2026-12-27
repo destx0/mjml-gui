@@ -1,9 +1,9 @@
 /**
  * What a Design panel field reads and writes through: one component's
- * values on the current tier (see `mah/editor/binding.ts`).
+ * values in the base or on one device (see `mah/editor/binding.ts`).
  */
 import type { Component, Editor } from 'grapesjs';
-import type { Tier } from '../responsive/breakpoints';
+import type { StyleScope } from '../responsive/breakpoints';
 
 export interface FieldValue {
   /** Effective value (override, inherited or base). */
@@ -12,7 +12,7 @@ export interface FieldValue {
   inherited: boolean;
   /** An override exists on the current tier. */
   overridden: boolean;
-  /** Writes go to the base attributes even on Tablet/Desktop. */
+  /** Writes go to the base whatever device is being edited. */
   baseOnly: boolean;
   /** The shown (inherited) value comes from this preset / text style. */
   from?: string;
@@ -28,14 +28,15 @@ export interface SetOptions {
 export interface Binding {
   editor: Editor;
   cmp: Component;
-  tier: Tier;
+  /** What its styles are for: every device (`base`), or one's own. */
+  tier: StyleScope;
   type: string;
   get(attr: string): FieldValue;
-  /** Base attribute value (Mobile). */
+  /** The base's value. */
   base(attr: string): string;
   /** Set attributes (`''` clears). */
   set(attrs: Record<string, string>, opts?: SetOptions): void;
-  /** Remove this tier's override for `attrs`. */
+  /** Remove this device's own for `attrs`. */
   reset(attrs: string[]): void;
   isOverrideTier(): boolean;
   canOverride(attr: string): boolean;
@@ -48,4 +49,6 @@ export interface Binding {
   setEach?(make: (b: Binding) => Record<string, string>, opts?: SetOptions): void;
   /** Take back what transient edits did. */
   restore?(): void;
+  /** Transient edits were taken back for it: what it kept to do that itself goes. */
+  forget?(): void;
 }

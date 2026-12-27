@@ -8,7 +8,9 @@ import { withoutMark } from '../../mah/variants';
 import type { Editor } from 'grapesjs';
 import { MahElement, isComponentUse } from '../../mah/ast';
 import { componentProps, componentTarget } from '../../mah/include';
-import { MAH_BLOCK_PREFIX, blockWords, isBlockForFormat } from '../../mah/editor/blocks';
+import { best } from '../../core/fuzzy';
+import { blockWords } from '../../mah/editor/blockWords';
+import { MAH_BLOCK_PREFIX, isBlockForFormat } from '../../mah/editor/blocks';
 import { getMahState } from '../../mah/editor/state';
 import { parseMah } from '../../mah/parse';
 
@@ -53,6 +55,7 @@ export interface ElementItem {
   /** A column layout. */
   shape?: boolean;
   component?: ComponentInfo;
+  /** Never shown: what it is for, in other words (blockWords.ts). */
   words: string;
   /** The block's own icon or wireframe. */
   media: string;
@@ -169,4 +172,34 @@ export function listElements(editor: Editor): ElementItem[] {
     return n < 0 ? PLACES.length : n;
   };
   return items.sort((a, b) => at(a) - at(b) || a.label.localeCompare(b.label));
+}
+
+/** What a search finds, best first: by name, then by what an element is for. */
+export const searchElements = (items: ElementItem[], query: string): ElementItem[] =>
+  best(
+    items,
+    query.replace(/[-_:#]+/g, ' '),
+    (i) => ({ title: i.short === i.label ? i.label : `${i.short} ${i.label}`, category: GROUPS.find((g) => g.id === i.group)?.label, keywords: i.words }),
+    { starts: true },
+  );
+
+export interface ShownGroup {
+  id: GroupId;
+  label: string;
+  title?: string;
+  items: ElementItem[];
+  shapes: ElementItem[];
+  drawings: ElementItem[];
+  /** The column layouts come first: one of them fits best. */
+  shapesFirst: boolean;
+}
+
+/** The items by group: in `order`, or while searching, the group of the best match first. */
+export function groupElements(items: ElementItem[], order: GroupId[], searching: boolean): ShownGroup[] {
+  const ids = searching ? [...new Set(items.map((i) => i.group))] : order;
+  return ids.flatMap((id) => {
+    const own = items.filter((i) => i.group === id);
+    if (!own.length) return [];
+    return { ...GROUPS.find((g) => g.id === id)!, items: own, shapes: own.filter((i) => i.shape), drawings: own.filter((i) => !i.shape), shapesFirst: searching && !!own[0].shape };
+  });
 }

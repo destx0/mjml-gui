@@ -1,8 +1,8 @@
 /**
  * The Design panel's `Binding` over a .mah component: plain names read and
  * write attributes (`gap`, `href`, `width`…, in source order), `style:prop`
- * names read and write inline `style` on Desktop (the base tier) and
- * `@media (max-width)` rules in the email's `<head><style>` on Tablet / Mobile.
+ * names read and write inline `style` in the base, and `@media` rules in the
+ * email's `<head><style>` for one device's own (`getScope`).
  */
 import type { Component, Editor } from 'grapesjs';
 import type { Binding, FieldValue, SetOptions } from '../../inspector/binding';
@@ -14,7 +14,7 @@ export { STYLE_PREFIX, getAttrs, readAttr, setAttrs, withValues };
 
 export function createMahBinding(editor: Editor, cmp: Component): Binding {
   const ctrl = getResponsive(editor);
-  const currentTier = () => ctrl.getTier();
+  const currentTier = () => ctrl.getScope();
 
   const readBase = (attr: string) => String(readAttr(cmp, attr) ?? '');
 

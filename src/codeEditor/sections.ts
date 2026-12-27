@@ -15,25 +15,35 @@ export type Say = (msg: string, level?: '' | 'ok' | 'error') => void;
 /** The class prefix of the editor's own parts (editorCss.ts). */
 export const EDITOR_CLS = 'mhw';
 
+/** The outline waits this long after typing: reading it goes through the whole file. */
+const OUTLINE_MS = 150;
+
 export interface SectionsOptions {
   code: () => EditorOps;
   /** The open file has sections (its source is on screen, not data or its output). */
   active: () => boolean;
-  /** The code is in sight and can be edited; called before a section is made. */
+  /** The code is in sight and can be edited; called before a section is made or moved. */
   editable?: () => void;
   /** Go to a block (default: the code scrolls to it and marks it). */
   reveal?: (node: OutlineNode) => void;
   /** The Layers view is on screen. */
   shown: () => boolean;
+  /** Before the Layers view is read: the text may be behind the email (the code was never open). */
+  catchUp?: () => void;
   say: Say;
 }
 
 export function createSections(opts: SectionsOptions) {
   const { code, active, say } = opts;
-  const nodes = (): OutlineNode[] | null => (active() ? outlineOf(code().getInputValue()) : null);
+  /** The outline as last read, for what asks on every scroll; undefined: read it. */
+  let last: OutlineNode[] | null | undefined;
+  /** Read from the text as it is now. */
+  const nodes = (): OutlineNode[] | null => (last = active() ? outlineOf(code().getInputValue()) : null);
+  const lastNodes = () => (last === undefined ? nodes() : active() ? last : null);
   const reveal = opts.reveal ?? ((n: OutlineNode) => code().revealOffset(n.headStart, n.headEnd));
 
   const move = (n: OutlineNode, target: OutlineNode, where: 'before' | 'after') => {
+    opts.editable?.();
     const text = code().getInputValue();
     const r = moveBlock(text, n, target, where);
     if (!r) return say('Only a whole block (its tags and #end inside it) can move, and not into itself', 'error');
@@ -94,10 +104,11 @@ export function createSections(opts: SectionsOptions) {
   };
 
   const paintLines = () => {
-    if (!active()) return code().setSectionLines([]);
+    const found = nodes();
+    if (!found) return code().setSectionLines([]);
     const lineOf = lineIndex(code().getInputValue());
     const marks: SectionLine[] = [];
-    for (const n of flatten(nodes()!)) {
+    for (const n of flatten(found)) {
       if (n.kind !== 'region') continue;
       marks.push({ line: lineOf(n.headStart), kind: 'open', label: n.label });
       if (n.whole) marks.push({ line: lineOf(Math.max(n.headStart, n.end - 1)), kind: 'close', label: n.label });
@@ -106,19 +117,22 @@ export function createSections(opts: SectionsOptions) {
   };
 
   let timer = 0;
-  /** The text changed: a moment later, the marks and the Layers view. */
+  /** The text changed: a moment later, the outline is read again, and with it the marks, the pinned header and the Layers view. */
   const refreshSoon = () => {
     clearTimeout(timer);
     timer = window.setTimeout(() => {
+      timer = 0;
       paintLines();
+      paintStickySoon();
       if (!opts.shown()) return;
       panel.refresh();
       syncView();
-    }, 250);
+    }, OUTLINE_MS);
   };
 
   /** The Layers view came on screen. */
   const show = () => {
+    opts.catchUp?.();
     panel.refresh();
     if (active()) panel.setCursor(code().getCursorOffset());
     syncView();
@@ -129,7 +143,7 @@ export function createSections(opts: SectionsOptions) {
     sticky = createStickyHeader({
       cls: EDITOR_CLS,
       host,
-      outline: () => (on() ? nodes() : null),
+      outline: () => (on() ? lastNodes() : null),
       topLine: () => code().getTopLine(),
       lineOf: (o) => code().lineOfOffset(o),
       offsetOf: (l) => code().offsetOfLine(l),
@@ -141,7 +155,8 @@ export function createSections(opts: SectionsOptions) {
   let stickyFrame = 0;
   const paintStickySoon = () => {
     cancelAnimationFrame(stickyFrame);
-    stickyFrame = requestAnimationFrame(() => sticky?.paint());
+    // Just typed: it is painted once the outline is read again.
+    stickyFrame = requestAnimationFrame(() => timer || sticky?.paint());
   };
   const scrolled = () => {
     paintStickySoon();
@@ -158,7 +173,11 @@ export function createSections(opts: SectionsOptions) {
     scrolled,
     mountSticky,
     paintStickySoon,
-    resetSticky: () => sticky?.reset(),
+    /** Another text is on screen. */
+    resetSticky: () => {
+      last = undefined;
+      sticky?.reset();
+    },
     dispose() {
       clearTimeout(timer);
       cancelAnimationFrame(viewFrame);

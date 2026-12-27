@@ -1,9 +1,7 @@
 /**
  * Reusable `@pierre/trees`-backed workspace file explorer.
  *
- * Used in two places:
- *   1. The top-bar file switcher (`pages.ts`), replacing the old flat list.
- *   2. The collapsible file explorer sidebar inside the Code tab (`dock.ts`).
+ * Used in the top-bar file switcher (`pages.ts`) and the sidebar of the Code tab (`dock.ts`).
  *
  * Shows project `emails/`, `components/`, `styles/` and the shared `library/`
  * (global `styles/` + shared `components/`), with live git status, search,
@@ -23,6 +21,7 @@ import { lazy } from '../../core/lazy';
 import type { UiIconName } from '../../icons';
 import { evCodeStylesheet, getCodeDock } from '../../codeEditor/toggleCodeDock';
 import { evFiles, evRenamed, evState, OpenFile, Session } from '../session';
+import { createTreeFilter } from '../../ui/treeFilter';
 import { renameInTrail } from '../trail';
 import { isMahName } from '../workspace';
 import { confirm, dialog, el, icon, menu, MenuItem, prompt, toast, undoToast, W } from './kit';
@@ -52,6 +51,8 @@ const MAH_ICON_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:
 </svg>`;
 
 const TREE_UNSAFE_CSS = `
+[data-file-tree-search-container] { display: flex; padding: 7px 8px 5px; box-sizing: border-box; padding-right: 38px; }
+[data-file-tree-search-input] { flex: 1; min-width: 0; width: auto; margin: 0; box-sizing: border-box; }
 [data-type="item"][data-active-file="true"] {
   font-weight: 600;
   color: var(--trees-accent-override, #7fbbb3);
@@ -61,8 +62,6 @@ const TREE_UNSAFE_CSS = `
 export interface WorkspaceTreeOptions {
   /** Called after the user opens a file from the tree (e.g. close the top-bar dropdown). */
   onPicked?: () => void;
-  /** Show the compact header strip (Files label + search + `+` new button). Default true. */
-  showHeader?: boolean;
   /** Optional accessible label for the tree container. */
   ariaLabel?: string;
   /** Optional callback to open the shared Library project itself. */
@@ -455,7 +454,6 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
 
 /** Mount a live-synced `@pierre/trees` explorer for the open workspace project + shared library. */
 export function createWorkspaceFileTree(editor: Editor, session: Session, opts: WorkspaceTreeOptions = {}): WorkspaceTreeHandle {
-  const showHeader = opts.showHeader !== false;
   const wrap = el('div', { class: `${W}-tree-wrap`, 'aria-label': opts.ariaLabel || 'Project files' });
   const treeMount = el('div', { class: `${W}-tree-host` });
 
@@ -476,38 +474,34 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     await refresh();
   });
 
-  if (showHeader) {
-    const bar = el('div', { class: `${W}-tree-bar` });
-    const heading = el('span', { class: `${W}-tree-heading` }, 'Files');
-    const addBtn = el(
-      'button',
-      { type: 'button', class: `${W}-icon-btn ${W}-icon-btn-sm`, title: 'New file or import', 'aria-label': 'New file or import' },
-      icon('plus'),
-    );
-    addBtn.addEventListener('click', () => {
-      const isLib = !!session.state.project?.isLibrary;
-      const items: MenuItem[] = isLib
-        ? [
-            { label: 'New shared component…', icon: 'component', run: () => actions.newComponent() },
-            { label: 'New shared stylesheet…', icon: 'palette', hint: 'All projects', run: () => actions.newStylesheet('library') },
-          ]
-        : [
-            { label: 'Blank email', icon: 'mail', run: () => actions.newEmail() },
-            { label: 'Demo email', icon: 'layout', hint: 'Nest', run: () => actions.newMahDemo() },
-            { label: 'New component…', icon: 'component', run: () => actions.newComponent() },
-            { separator: true, label: '' },
-            { label: 'New project stylesheet…', icon: 'palette', hint: 'styles/', run: () => actions.newStylesheet('project') },
-            { label: 'New shared library stylesheet…', icon: 'palette', hint: 'All projects', run: () => actions.newStylesheet('library') },
-            { separator: true, label: '' },
-            { label: 'Import file…', icon: 'import', hint: '.mah .vm', run: () => actions.pickFiles() },
-            { label: 'Paste .mah…', icon: 'code', run: () => actions.pasteEmail() },
-          ];
-      menu(addBtn, items, { align: 'right' });
-    });
-    bar.append(heading, addBtn);
-    wrap.append(bar);
-  }
+  const addBtn = el(
+    'button',
+    { type: 'button', class: `${W}-icon-btn ${W}-tree-add`, title: 'New file or import', 'aria-label': 'New file or import' },
+    icon('plus'),
+  );
+  addBtn.addEventListener('click', () => {
+    const isLib = !!session.state.project?.isLibrary;
+    const items: MenuItem[] = isLib
+      ? [
+          { label: 'New shared component…', icon: 'component', run: () => actions.newComponent() },
+          { label: 'New shared stylesheet…', icon: 'palette', hint: 'All projects', run: () => actions.newStylesheet('library') },
+        ]
+      : [
+          { label: 'Blank email', icon: 'mail', run: () => actions.newEmail() },
+          { label: 'Demo email', icon: 'layout', hint: 'Nest', run: () => actions.newMahDemo() },
+          { label: 'New component…', icon: 'component', run: () => actions.newComponent() },
+          { separator: true, label: '' },
+          { label: 'New project stylesheet…', icon: 'palette', hint: 'styles/', run: () => actions.newStylesheet('project') },
+          { label: 'New shared library stylesheet…', icon: 'palette', hint: 'All projects', run: () => actions.newStylesheet('library') },
+          { separator: true, label: '' },
+          { label: 'Import file…', icon: 'import', hint: '.mah .vm', run: () => actions.pickFiles() },
+          { label: 'Paste .mah…', icon: 'code', run: () => actions.pasteEmail() },
+        ];
+    menu(addBtn, items, { align: 'right' });
+  });
   opts.beforeTree && wrap.append(opts.beforeTree);
+  // Beside the tree's own filter (its field leaves the room: TREE_UNSAFE_CSS).
+  treeMount.append(addBtn);
   wrap.append(treeMount);
 
   const openEntry = async (entry: TreeEntry) => {
@@ -721,13 +715,10 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
         sort: compareWorkspaceTreeEntries,
         density: 'compact',
         search: true,
-        fileTreeSearchMode: 'hide-non-matches',
+        fileTreeSearchMode: 'expand-matches',
         searchBlurBehavior: 'keep',
-        labels: {
-          searchPlaceholder: 'Filter files…',
-          searchAriaLabel: 'Filter workspace files',
-          contextMenuTrigger: 'Actions',
-        },
+        onSearchChange: () => treeFilter.onSearchChange(),
+        labels: { searchPlaceholder: 'Filter files…', searchAriaLabel: 'Filter workspace files', contextMenuTrigger: 'Actions' },
         icons: {
           set: 'complete',
           colored: true,
@@ -780,6 +771,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     }));
   };
 
+  const treeFilter = createTreeFilter(() => tree, () => syncActiveSelection());
   const syncActiveSelection = () => {
     const project = session.state.project;
     if (!project) {
@@ -814,7 +806,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     const project = session.state.project;
     if (!project || destroyed) {
       treeData = { paths: [], entries: new Map(), gitStatus: [], overriddenStylePaths: new Set(), initialExpandedPaths: [] };
-      if (hasMountedTree && tree) tree.resetPaths([]);
+      if (hasMountedTree) treeFilter.resetPaths([]);
       return;
     }
 
@@ -843,7 +835,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
 
     if (destroyed || mine !== refreshSeq) return;
 
-    const prevExpanded = hasMountedTree && lastProjectId === project.id ? treeInst.getExpandedPaths() : null;
+    const prevExpanded = hasMountedTree && lastProjectId === project.id ? treeFilter.openPaths() : null;
     lastProjectId = project.id;
 
     treeData = buildWorkspaceTreeData({
@@ -867,7 +859,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     const expanded = prevExpanded && prevExpanded.length ? prevExpanded : treeData.initialExpandedPaths;
     syncingSelection = true;
     try {
-      treeInst.resetPaths(treeData.paths, { initialExpandedPaths: expanded });
+      treeFilter.resetPaths(treeData.paths, { initialExpandedPaths: [...expanded] });
       treeInst.setGitStatus(treeData.gitStatus);
     } finally {
       syncingSelection = false;
@@ -894,7 +886,10 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     if (hasMountedTree) void refresh();
   };
   const onState = () => {
-    if (!hasMountedTree) return;
+    if (!hasMountedTree) {
+      if (refreshSeq && session.state.project) void refresh();
+      return;
+    }
     // Project switched → full reload; same project → update git status + active highlight.
     const id = session.state.project?.id || '';
     if (id !== lastProjectId) {

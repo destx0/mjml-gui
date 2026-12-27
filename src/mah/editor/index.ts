@@ -96,7 +96,12 @@ export interface OpenMahOptions {
   files: Record<string, string>;
   /** The open file again, changed: undo still knows the files changed before. */
   again?: boolean;
+  /** The document it is (`docKey`), for a project's file. */
+  doc?: string;
 }
+
+/** Documents without a project: each its own. */
+let loose = 0;
 
 const MAH_BODY_NAME = blockName('body');
 
@@ -107,11 +112,11 @@ export async function openMah(editor: Editor, opts: OpenMahOptions): Promise<voi
 }
 
 /** Synchronous part of `openMah` (Sass must be registered). */
-export function loadMahSource(editor: Editor, { path, src, files, again }: OpenMahOptions): void {
+export function loadMahSource(editor: Editor, { path, src, files, again, doc: key }: OpenMahOptions): void {
   const { doc } = parseMah(src, { file: path });
   const split = splitDocument(doc.children);
-  const next: MahDocState = { path, files: { ...files, [path]: src }, prefix: split.prefix, body: split.body, bodyBlank: split.bodyBlank, suffix: split.suffix };
   const now = again ? getMahState(editor) : undefined;
+  const next: MahDocState = { path, doc: key ?? (now?.path === path ? now.doc : `#${++loose}/${path}`), files: { ...files, [path]: src }, prefix: split.prefix, body: split.body, bodyBlank: split.bodyBlank, suffix: split.suffix };
   const state = now?.path === path ? Object.assign(now, next) : next;
   setMahState(editor, state);
   editor.select(undefined as any);

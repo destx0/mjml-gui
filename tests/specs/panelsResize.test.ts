@@ -3,9 +3,35 @@ import { mountViewsResize, readStoredViewsWidth, VIEWS_WIDTH_KEY, VIEWS_WIDTH_MI
 import { CANVAS_MIN_WIDTH, getLayout, LEFT_DEFAULT_WIDTH, VIEWS_DEFAULT_WIDTH } from '../../src/ui/layout';
 import { attachSplitter, DRAGGING_CLASS } from '../../src/ui/splitter';
 import { UI_CSS } from '../../src/ui/styles';
+import { mountComponent } from '../../src/ui/kit/mount';
+import StudioSplitter from '../../src/htmlTools/studio/view/Splitter.svelte';
 
 const pointer = (type: string, clientX: number, target: EventTarget = document) =>
   target.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, button: 0 }));
+
+describe('Studio’s splitter', () => {
+  test('is a separator the keys move: arrows, Shift, Home, End, and Enter for the default', () => {
+    const onmove = vi.fn();
+    const ondone = vi.fn();
+    const m = mountComponent(StudioSplitter, { at: 236, label: 'Resize the files', range: [160, 520], onmove, ondone }, document.body);
+    const line = document.querySelector<HTMLElement>('[role="separator"][aria-label="Resize the files"]')!;
+    expect([line.tabIndex, ...['orientation', 'valuenow', 'valuemin', 'valuemax'].map((a) => line.getAttribute(`aria-${a}`))]).toEqual([0, 'vertical', '236', '160', '520']);
+    const press = (key: string, init: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+      line.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect([press('ArrowLeft'), press('ArrowRight'), press('ArrowRight', { shiftKey: true }), press('Home'), press('End')]).toEqual([true, true, true, true, true]);
+    expect(onmove.mock.calls).toEqual([[236, -16], [236, 16], [236, 64], [236, -76], [236, 284]]);
+    expect(ondone).toHaveBeenCalledTimes(5);
+    press('Enter');
+    line.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(ondone.mock.calls.slice(5)).toEqual([[true], [true]]);
+    expect([press('Tab'), press('ArrowLeft', { altKey: true })]).toEqual([false, false]);
+    expect(onmove).toHaveBeenCalledTimes(5);
+    m.destroy();
+  });
+});
 
 describe('attachSplitter', () => {
   let handle: HTMLElement;
@@ -55,6 +81,8 @@ describe('attachSplitter', () => {
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }));
     expect(onReset).toHaveBeenCalledTimes(1);
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(onReset).toHaveBeenCalledTimes(2);
     expect(moves).toEqual([-16, 64]);
     expect(handle.getAttribute('role')).toBe('separator');
   });

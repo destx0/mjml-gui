@@ -5,6 +5,7 @@
  * change. Preview (the top bar's switch) is the same with nothing around it.
  */
 import type { Editor } from 'grapesjs';
+import { syncCanvasCovered } from '../ui/canvasCover';
 import { isClientPreview, setClientPreview } from '../clientPreview';
 import { isCodeMode, setCodeMode } from '../codeEditor/toggleCodeDock';
 import { cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evPreview } from '../core/contracts';
@@ -210,6 +211,7 @@ export default function mountDataPreview(editor: Editor) {
     const on = isPreviewVisible();
     if (overlay.hidden === !on) return;
     overlay.hidden = !on;
+    syncCanvasCovered();
     follow?.disconnect();
     const under = on && canvasFrame();
     under && follow?.observe(under);
@@ -325,6 +327,8 @@ export default function mountDataPreview(editor: Editor) {
     follow?.disconnect();
     testData.dispose();
     mounted.destroy();
+    overlay.remove();
+    syncCanvasCovered();
   });
 
   let mountedShell: Shell | null = null;
@@ -338,6 +342,7 @@ export default function mountDataPreview(editor: Editor) {
   const showAlone = (on: boolean) => {
     alone = on;
     layout.root.classList.toggle('mjml-preview', on);
+    syncCanvasCovered();
     document[on ? 'addEventListener' : 'removeEventListener']('keydown', onEsc as EventListener, true);
     syncOverlay();
     layout.refresh();

@@ -4,6 +4,7 @@
  * click does. The code, the previews, the file tree and the Inspector draw
  * themselves: their elements are in `els`, or handed over to be put in place.
  */
+import { untrack } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
 import type { CodePaneMode } from '../../codeEditor/codePane';
 import type { SummaryInfo } from '../renderCache';
@@ -11,6 +12,7 @@ import type { PageSettings } from '../store';
 import type { ToolId } from '../toolsInfo';
 import type { Pane } from './dataController';
 import type { Versions } from '../../versions/controller';
+import { type PaneId, clientsDock } from './panes';
 import type { DrawerView, Prefs } from './types';
 
 /** Everything a button of the page does. */
@@ -48,6 +50,8 @@ export interface StudioActs {
   emulatorSettings: (setting?: string) => void;
   checkWorker: () => void;
   toggleRight: () => void;
+  /** The inboxes: a card over the preview, or a panel at its right. */
+  toggleClientsPlace: () => void;
   toggleLeft: () => void;
   toggleDrawer: () => void;
   zoom: (dir: 1 | -1) => void;
@@ -63,8 +67,8 @@ export interface StudioActs {
   findings: () => void;
   scrollSync: () => void;
   widthRuler: () => void;
-  resize: (what: 'left' | 'drawer', from: number, dx: number) => void;
-  resized: (what: 'left' | 'drawer', reset?: boolean) => void;
+  resize: (what: PaneId, from: number, by: number) => void;
+  resized: (what: PaneId, reset?: boolean) => void;
 }
 
 export interface ClientRow {
@@ -150,6 +154,14 @@ export class StudioUi {
   empty = $state(true);
   dragging = $state(false);
   clients = $state.raw<ClientRow[]>([]);
+  /** The window's width. */
+  room = $state(globalThis.innerWidth || 1280);
+  /** How wide the inboxes are at the right; null: they aren't there (`panes.ts`). */
+  get clientsDock() {
+    return this.prefs.codeFull ? null : clientsDock(this, this.room);
+  }
+  /** Where one was in the inboxes, the same in the card and the panel: a brand looked at, what is unfolded, how far down. */
+  clientsAt = $state<{ browsed: { group: string; from: string } | null; chars: boolean; top: number }>({ browsed: null, chars: false, top: 0 });
   summary = $state.raw<SummaryInfo | null>(null);
   findings = $state.raw<{ client: string; list: HTMLElement } | null>(null);
   worker = $state.raw({ state: 'unknown', text: '', title: '', busy: false });
@@ -179,4 +191,14 @@ export const holds =
   (child: HTMLElement | undefined): Attachment<HTMLElement> =>
   (node) => {
     if (child) node.append(child);
+  };
+
+/** The inboxes' scroller: as far down as the one before it was (the card, the panel). */
+export const keepsPlace =
+  (ui: StudioUi): Attachment<HTMLElement> =>
+  (node) => {
+    node.scrollTop = untrack(() => ui.clientsAt.top);
+    const note = () => void (ui.clientsAt.top = node.scrollTop);
+    node.addEventListener('scroll', note, { passive: true });
+    return () => node.removeEventListener('scroll', note);
   };

@@ -20,7 +20,7 @@ import {
   renderRealOutlook, setOutlookEngine, showRender,
 } from './realOutlook';
 import { previewHtml } from './source';
-import { capturedChecks, clientList, ensureClientPreviewStyles, findingsList, fitScale, markCurrent, statusOf } from './ui';
+import { capturedChecks, clientList, destroyClientList, ensureClientPreviewStyles, findingsList, fitScale, markCurrent, statusOf } from './ui';
 
 export interface PageOptions {
   layout?: 'one' | 'grid';
@@ -270,6 +270,7 @@ export function openClientPreviewPage(editor: Editor, opts: PageOptions = {}) {
     drawOne();
     redrawOne = drawOne;
     cleanupLayout = () => {
+      destroyClientList(list);
       ro?.disconnect();
       abort?.abort();
       show(null);

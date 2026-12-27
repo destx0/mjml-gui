@@ -130,7 +130,7 @@ export function listField(editor: Editor, cmp: Component, list: ComponentListSpe
     };
     return {
       ...base,
-      tier: 'desktop' as Binding['tier'],
+      tier: 'base',
       get: (attr) => ({ value: read(attr), inherited: false, overridden: false, baseOnly: true }),
       base: read,
       set: (values, opts) => !opts?.transient && write(values),

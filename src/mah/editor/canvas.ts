@@ -8,6 +8,7 @@ import { DARK_MARKER } from '../../darkMode';
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, getAttr } from '../ast';
 import { BASE_CSS, BODY_TEXT_MIN, PHONE_WIDTH, ownColors } from '../compile';
+import { firstBranches } from '../cssVelocity';
 import { CssItem, alignMark, deviceClasses, importantInMedia, longhands, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from '../css';
 import { fitBand } from './container';
 import { resolvePath } from '../include';
@@ -189,7 +190,7 @@ export function documentCss(state: MahDocState, canvas = false): string {
   const diagnostics: any[] = [];
   const items: CssItem[] = [];
   list.forEach((s) => {
-    if (s.css !== undefined) items.push(...markTextStyles(parseCss(s.css)));
+    if (s.css !== undefined) items.push(...markTextStyles(parseCss(firstBranches(s.css))));
     else if (s.href) items.push(...parseCss(compileStylesheet(s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href), host, diagnostics)));
   });
   // As in the compiled email: media rules win over inline (layout) styles.
@@ -367,10 +368,10 @@ export function paintRoot(editor: Editor): void {
   const body = state.body || [];
   const prevClass = el.getAttribute('data-mah-class-applied');
   prevClass && prevClass.split(/\s+/).forEach((c) => c && el.classList.remove(c));
-  const cls = String(body.find((a) => a.name === 'class')?.value || '');
+  const cls = firstBranches(String(body.find((a) => a.name === 'class')?.value || ''));
   cls.split(/\s+/).forEach((c) => c && el.classList.add(c));
   el.setAttribute('data-mah-class-applied', cls);
-  const style = body.find((a) => a.name === 'style')?.value;
+  const style = firstBranches(body.find((a) => a.name === 'style')?.value || '');
   if (style) {
     const mark = alignMark(parseDecls(style));
     el.setAttribute('style', `${el.getAttribute('style') || ''};${style}${mark ? `;${mark.prop}:${mark.value}` : ''}`);

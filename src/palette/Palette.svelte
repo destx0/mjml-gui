@@ -480,7 +480,7 @@
     <div class="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-line px-4">
       {#if levels.length}
         {#each levels as lv, n (n)}
-          <button type="button" tabindex="-1" class="truncate-1 max-w-[240px] shrink-0 rounded-md bg-raised-2 px-2 py-0.5 text-base text-fg-2 hover:text-fg" title="Back (Esc)" onclick={back}>{lv.step.title}</button>
+          <button type="button" tabindex="-1" class="truncate-1 max-w-[240px] shrink-0 rounded-md bg-raised-2 px-2 py-0.5 text-base text-fg hover:bg-hover" title="Back (Esc)" onclick={back}>{lv.step.title}</button>
         {/each}
       {:else}
         <Icon name="search" size={18} class="text-fg-3" />

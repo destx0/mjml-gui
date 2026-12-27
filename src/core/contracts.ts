@@ -12,6 +12,9 @@ export const evStudio = 'mah:studio';
 export const cmdPngFixer = 'mah-png-fixer';
 export const evPngFixer = 'mah:png-fixer';
 
+export const cmdReleases = 'mah-releases';
+export const evReleases = 'mah:releases';
+
 export const cmdSendPanel = 'mjml-send-panel';
 export const evSendPanel = 'mjml:send-panel';
 

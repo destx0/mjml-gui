@@ -6,7 +6,8 @@
  * Data: caniemail.com (https://www.caniemail.com) by Rémi Parmentier and
  * contributors, MIT. Rebuild with `node tools/build-compat-data.js`.
  */
-import { keep } from '../core/fuzzy';
+import { cssWords } from '../core/cssWords';
+import { best } from '../core/fuzzy';
 
 export type SupportCode = 'y' | 'a' | 'n' | 'u';
 
@@ -277,7 +278,10 @@ export function breaksIn(f: CompatFeature, family: string, targets: Target[] = K
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
-/** Features matching words (title, slug, keywords, description), best first. */
+/** What people call it: "round" for border-radius. */
+const wordsFor = (f: CompatFeature) => ` ${cssWords(f.slug.replace(/^css-/, ''))}`;
+
+/** Features matching words (title, slug, keywords, description, other names), best first. */
 export function searchFeatures(query: string, features: CompatFeature[] = data?.features || []): CompatFeature[] {
   const q = norm(query);
   if (!q) return features.slice();
@@ -295,12 +299,13 @@ export function searchFeatures(query: string, features: CompatFeature[] = data?.
     words.forEach((w) => {
       if (title.includes(w) || f.slug.includes(w)) s += 10;
       else if (hay.includes(w)) s += 3;
+      else if (wordsFor(f).includes(` ${w}`)) s += 2;
       else all = false;
     });
     if (s && all) scored.push([s, f]);
   });
-  // A slip: "border-raduis".
-  if (!scored.length) return keep(features, q, (f) => [f.title, f.slug, ...(f.keywords || [])].join(' '));
+  // A slip or letters left out: "border-raduis", "brdr".
+  if (!scored.length) return best(features, q, (f) => ({ title: f.title, detail: f.slug, keywords: `${(f.keywords || []).join(' ')}${wordsFor(f)}` }));
   return scored.sort((a, b) => b[0] - a[0] || a[1].title.localeCompare(b[1].title)).map(([, f]) => f);
 }
 

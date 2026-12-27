@@ -231,8 +231,11 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
     const dock = getCodeDock(editor);
     const shell = getShell(editor);
     const view = (id: string) => () => {
-      shell?.setCodeOpen(true);
-      dock?.setView(id);
+      if (shell?.dockHost?.hasPanel(id)) shell.dockHost.activatePanel(id);
+      else {
+        shell?.setCodeOpen(true);
+        dock?.setView(id);
+      }
     };
     const style = showing ? dock?.getOpenStylesheet() : null;
     const prev = before;

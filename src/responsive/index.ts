@@ -3,8 +3,10 @@
  * base styles (inline, what Outlook shows); Tablet and Mobile edits become
  * `@media (max-width)` rules (see `mah/editor/responsive.ts`).
  *
- * The tier being edited is the canvas width's tier; breakpoints come from
- * the email (`tokens.scss` `$bp-mobile` / `$bp-tablet`, or `<body stack-at>`).
+ * What is edited (`getScope`) is chosen in the Design panel and starts as the
+ * base; the canvas width's tier (`getTier`) is only what is looked at.
+ * Breakpoints come from the email (`tokens.scss` `$bp-mobile` / `$bp-tablet`,
+ * or `<body stack-at>`).
  */
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
@@ -13,6 +15,7 @@ import {
   DESKTOP_FIRST_BREAKPOINTS,
   ResponsiveMode,
   TIERS,
+  StyleScope,
   Tier,
   baseTierOf,
   cascadeFor,
@@ -22,7 +25,7 @@ import {
   tierForWidth,
 } from './breakpoints';
 import { evResponsiveUpdate } from './props';
-import { evMahState, isMahActive } from '../mah/editor/state';
+import { evMahState, getMahState, isMahActive } from '../mah/editor/state';
 import { mahBreakpoints } from '../mah/editor/responsive';
 
 export * from './breakpoints';
@@ -68,7 +71,40 @@ function createController(editor: Editor) {
     return tierForWidth(parsePx(device?.get('width')), getBreakpoints());
   };
 
+  let scope: StyleScope = 'base';
+  /** The tier shown before a device was chosen to edit, to go back to. */
+  let shownBefore: Tier | undefined;
+
+  const setTier = (tier: Tier) => {
+    const { id, name } = TIER_DEVICES[tier];
+    const device = editor.Devices.get(id) || editor.Devices.get(name);
+    device ? editor.Devices.select(device) : editor.setDevice(name);
+  };
+
   return {
+    /** What the Design panel's styles are for. Showing another device doesn't change it. */
+    getScope: (): StyleScope => scope,
+    /** Edit the styles of every device (`base`), or one device's own; the canvas goes there with it. */
+    setScope(next: StyleScope) {
+      if (next === scope) return;
+      const from = scope;
+      scope = next;
+      const shown = getTier();
+      if (next !== 'base') {
+        if (from === 'base') shownBefore = shown;
+        if (shown !== next) setTier(next);
+      } else {
+        // Still where the device brought it: back to what was looked at.
+        if (shownBefore && shown === from && shownBefore !== shown) setTier(shownBefore);
+        shownBefore = undefined;
+      }
+      editor.trigger(evResponsiveUpdate);
+    },
+    /** Another email starts in the base. */
+    resetScope() {
+      scope = 'base';
+      shownBefore = undefined;
+    },
     getTier,
     getBreakpoints,
     getMode,
@@ -82,11 +118,7 @@ function createController(editor: Editor) {
     cascadeFor: (tier: Tier) => cascadeFor(tier, MODE),
 
     /** Switch the canvas to the device that previews `tier`. */
-    setTier(tier: Tier) {
-      const { id, name } = TIER_DEVICES[tier];
-      const device = editor.Devices.get(id) || editor.Devices.get(name);
-      device ? editor.Devices.select(device) : editor.setDevice(name);
-    },
+    setTier,
 
     /** Fit the tier preview devices inside the current breakpoints. */
     syncDevices() {
@@ -104,7 +136,11 @@ export default function loadResponsive(editor: Editor, opts: RequiredPluginOptio
   const ctrl = getResponsive(editor);
 
   // Breakpoints arrive with each email: the tier preview devices follow.
+  let doc = '';
   const onBreakpoints = () => {
+    const now = getMahState(editor)?.doc ?? '';
+    if (now !== doc) ctrl.resetScope();
+    doc = now;
     ctrl.syncDevices();
     ctrl.trigger();
   };

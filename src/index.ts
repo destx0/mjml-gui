@@ -13,6 +13,8 @@ import loadShell from './ui/shell';
 import mountPopupKeys from './ui/popupKeys';
 import mountTooltips from './ui/tooltip';
 import { applyTheme, readThemeMode, watchSystemTheme } from './ui/theme';
+import { applyLook, readLook } from './ui/looks';
+import { applyIconPack, readIconPack } from './icons';
 import { applyUiPrefs } from './ui/uiPrefs';
 import { onPref, pref } from './settings/preferences';
 import { setTemplateLanguage } from './templating';
@@ -80,6 +82,8 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   // Figma-like light/dark theme (tokens on <html>, see ui/theme.ts).
   if (opts.useCustomTheme && typeof window !== 'undefined') {
     applyTheme(readThemeMode(opts.theme || 'dark'));
+    applyLook(readLook());
+    applyIconPack(readIconPack());
     watchSystemTheme();
     applyUiPrefs();
   }

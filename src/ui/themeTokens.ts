@@ -6,9 +6,13 @@
  * Everforest (dark) and Everforest Light keep their exact hand-tuned tokens;
  * every other Omarchy theme derives contrast-checked tokens automatically.
  */
+import { bestTextOn, contrastRatio, ensureContrast, mixHex, readable, relativeLuminance, rgba } from './colorMath';
+import { depthVars } from './depthColors';
+import { monacoThemeOf } from './monacoTheme';
 import { OMARCHY_THEMES, OmarchyThemePalette } from './themesData';
 
 export { OMARCHY_THEMES };
+export { contrastRatio, mixHex };
 export type { OmarchyThemePalette };
 
 export interface ResolvedThemeTokens {
@@ -24,75 +28,6 @@ export interface ResolvedThemeTokens {
   /** Pre-boot canvas background and `<meta name="theme-color">`. */
   readonly canvasBg: string;
   readonly themeColor: string;
-}
-
-/* ---------------- color math ---------------- */
-
-export function hexToRgb(hex: string): [number, number, number] {
-  let h = hex.replace(/^#/, '').trim();
-  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-  const n = parseInt(h.slice(0, 6), 16);
-  if (Number.isNaN(n)) return [0, 0, 0];
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-export function rgbToHex(r: number, g: number, b: number): string {
-  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-  return `#${c(r)}${c(g)}${c(b)}`;
-}
-
-export function mixHex(a: string, b: string, t: number): string {
-  const [r1, g1, b1] = hexToRgb(a);
-  const [r2, g2, b2] = hexToRgb(b);
-  return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
-}
-
-export function rgba(hex: string, alpha: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  const a = Math.round(alpha * 1000) / 1000;
-  return `rgba(${r}, ${g}, ${b}, ${a})`;
-}
-
-export function hexAlpha(hex: string, alpha: number): string {
-  const clean = hex.replace(/^#/, '').slice(0, 6);
-  const aa = Math.max(0, Math.min(255, Math.round(alpha * 255))).toString(16).padStart(2, '0');
-  return `#${clean}${aa}`;
-}
-
-export function relativeLuminance(hex: string): number {
-  const [r, g, b] = hexToRgb(hex).map((v) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-export function contrastRatio(a: string, b: string): number {
-  const l1 = relativeLuminance(a);
-  const l2 = relativeLuminance(b);
-  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-}
-
-/** Pick dark or light text for highest contrast against `bg`. */
-export function bestTextOn(bg: string, darkPref = '#14171a', lightPref = '#ffffff'): string {
-  const cDark = contrastRatio(darkPref, bg);
-  const cLight = contrastRatio(lightPref, bg);
-  if (cDark >= cLight) return cDark >= 4.5 ? darkPref : '#000000';
-  return cLight >= 4.5 ? lightPref : '#ffffff';
-}
-
-/** Nudge `fg` away from `bg` until contrast meets `minRatio` (preserving hue). */
-export function ensureContrast(fg: string, bg: string, minRatio: number): string {
-  if (contrastRatio(fg, bg) >= minRatio) return fg;
-  const target = relativeLuminance(bg) < 0.35 ? '#ffffff' : '#000000';
-  let lo = 0;
-  let hi = 1;
-  for (let i = 0; i < 10; i++) {
-    const mid = (lo + hi) / 2;
-    if (contrastRatio(mixHex(fg, target, mid), bg) >= minRatio) hi = mid;
-    else lo = mid;
-  }
-  return mixHex(fg, target, hi);
 }
 
 /* ---------------- exact Everforest overrides ---------------- */
@@ -159,16 +94,16 @@ const EVERFOREST_LIGHT_VARS: Record<string, string> = {
   '--mj-input': '#f4f0d9',
   '--mj-input-hover': '#efebd4',
   '--mj-thumb': '#fffbef',
-  '--mj-accent': '#2f7fae',
-  '--mj-accent-2': '#286f99',
+  '--mj-accent': '#296f99',
+  '--mj-accent-2': '#235f84',
   '--mj-accent-fg': '#ffffff',
   '--mj-accent-soft': 'rgba(58, 148, 197, 0.13)',
   '--mj-accent-soft-2': 'rgba(58, 148, 197, 0.28)',
-  '--mj-override': '#b8478f',
+  '--mj-override': '#aa4284',
   '--mj-override-soft': 'rgba(223, 105, 186, 0.14)',
-  '--mj-warn': '#a36200',
-  '--mj-danger': '#c9393c',
-  '--mj-success': '#6f8a00',
+  '--mj-warn': '#985b00',
+  '--mj-danger': '#c03739',
+  '--mj-success': '#5b7100',
   '--mj-shadow': '0 0 0 1px rgba(92, 106, 114, 0.1), 0 6px 16px rgba(92, 80, 50, 0.12), 0 18px 40px -12px rgba(92, 80, 50, 0.18)',
   '--mj-frame-shadow': '0 0 0 1px rgba(92, 106, 114, 0.1), 0 4px 18px rgba(92, 80, 50, 0.1)',
   '--mj-dot': 'rgba(92, 106, 114, 0.08)',
@@ -195,7 +130,8 @@ const EVERFOREST_LIGHT_VARS: Record<string, string> = {
 
 function diffVars(vars: Record<string, string>, p: OmarchyThemePalette): Record<string, string> {
   // Code is small text: every syntax color reads at 4.5:1, whatever the palette (light ones are pale).
-  const onCode = (hex: string) => ensureContrast(hex, vars['--mj-code-bg'], 4.5);
+  // The file icons are drawn in them too, on the canvas colour.
+  const onCode = (hex: string) => readable(hex, [vars['--mj-code-bg'], vars['--mj-canvas']]);
   const red = onCode(p.red);
   const yellow = onCode(p.yellow);
   const orange = onCode(p.orange);
@@ -282,15 +218,17 @@ export function deriveThemeTokens(p: OmarchyThemePalette): ResolvedThemeTokens {
       bg,
       3.1,
     );
-    const accent = ensureContrast(p.accent, bg, 3.2);
+    const codeBg = mixHex(bg, canvas, 0.35);
+    // Each is a text colour too: links, states, messages, counts.
+    const surfaces = [bg, bg2, codeBg, canvas];
+    const accent = readable(p.accent, surfaces);
     const accent2 = mixHex(accent, '#ffffff', 0.14);
     const accentFg = bestTextOn(accent, canvas, '#ffffff');
-    const override = ensureContrast(p.magenta, bg, 3.2);
-    const warn = ensureContrast(p.yellow, bg, 3.5);
-    const danger = ensureContrast(p.red, bg, 3.5);
-    const success = ensureContrast(p.green, bg, 3.5);
+    const override = readable(p.magenta, surfaces);
+    const warn = readable(p.yellow, surfaces);
+    const danger = readable(p.red, surfaces);
+    const success = readable(p.green, surfaces);
     const pad = ensureContrast(p.cyan, bg, 3.2);
-    const codeBg = mixHex(bg, canvas, 0.35);
     const codeSel = mixHex(bg3, accent, 0.25);
 
     core = {
@@ -364,15 +302,16 @@ export function deriveThemeTokens(p: OmarchyThemePalette): ResolvedThemeTokens {
       bg,
       3.3,
     );
-    const accent = ensureContrast(p.accent, bg, 3.6);
+    const codeBg = bg;
+    const surfaces = [bg, bg2, codeBg, canvas];
+    const accent = readable(p.accent, surfaces);
     const accent2 = mixHex(accent, '#000000', 0.14);
     const accentFg = bestTextOn(accent, '#14171a', '#ffffff');
-    const override = ensureContrast(p.magenta, bg, 3.5);
-    const warn = ensureContrast(p.yellow, bg, 3.5);
-    const danger = ensureContrast(p.red, bg, 3.8);
-    const success = ensureContrast(p.green, bg, 3.5);
+    const override = readable(p.magenta, surfaces);
+    const warn = readable(p.yellow, surfaces);
+    const danger = readable(p.red, surfaces);
+    const success = readable(p.green, surfaces);
     const pad = ensureContrast(p.cyan, bg, 3.5);
-    const codeBg = bg;
     const codeSel = mixHex(bg, accent, 0.2);
 
     core = {
@@ -431,6 +370,7 @@ export function deriveThemeTokens(p: OmarchyThemePalette): ResolvedThemeTokens {
   }
 
   const vars: Record<string, string> = { ...core, ...diffVars(core, p) };
+  Object.assign(vars, depthVars(vars, p.mode));
   const pageVars = pageVarsFor(vars, p);
 
   return {
@@ -473,147 +413,14 @@ export function allThemeTokens(): ResolvedThemeTokens[] {
   return OMARCHY_THEMES.map((p) => getThemeTokens(p.id));
 }
 
+/** Monaco's theme (`IStandaloneThemeData`) for any Omarchy theme. */
+export const buildMonacoThemeData = (id: string) => monacoThemeOf(getThemeTokens(id));
+
 /** Serialize a theme's CSS custom properties into a declaration block. */
 export function themeCssDeclarations(tokens: ResolvedThemeTokens): string {
   const lines = Object.entries(tokens.vars).map(([k, v]) => `  ${k}: ${v};`);
   lines.push(`  color-scheme: ${tokens.mode};`);
   return lines.join('\n');
-}
-
-/** Build a Monaco `IStandaloneThemeData` for any Omarchy theme. */
-export function buildMonacoThemeData(id: string) {
-  const p = getThemePalette(id) ?? OMARCHY_THEMES[0];
-  const t = getThemeTokens(p.id);
-  const strip = (hex: string) => hex.replace(/^#/, '');
-  const dark = t.mode === 'dark';
-  const bg = t.vars['--mj-code-bg'];
-  const fg = t.vars['--mj-fg'];
-  const fg2 = t.vars['--mj-fg-2'];
-  const fg3 = t.vars['--mj-fg-3'];
-  const red = t.vars['--mj-red'];
-  const yellow = t.vars['--mj-yellow'];
-  const orange = t.vars['--mj-orange'];
-  const green = t.vars['--mj-green'];
-  const cyan = t.vars['--mj-cyan'];
-  const blue = t.vars['--mj-blue'];
-  const magenta = t.vars['--mj-magenta'];
-  const vmMuted = mixHex(magenta, fg3, 0.5);
-
-  return {
-    base: dark ? ('vs-dark' as const) : ('vs' as const),
-    // Never inherit: VS Code's own rules are more specific than ours (`attribute.value.html`,
-    // `metatag.html`, `attribute.value.number.css`…) and would win over the palette.
-    inherit: false,
-    rules: [
-      { token: '', foreground: strip(fg), background: strip(bg) },
-      { token: 'comment', foreground: strip(fg3), fontStyle: 'italic' },
-      { token: 'invalid', foreground: strip(t.vars['--mj-danger']) },
-      { token: 'emphasis', fontStyle: 'italic' },
-      { token: 'strong', fontStyle: 'bold' },
-      // Markup
-      { token: 'tag', foreground: strip(red) },
-      { token: 'metatag', foreground: strip(magenta) },
-      { token: 'metatag.content', foreground: strip(yellow) },
-      { token: 'attribute.name', foreground: strip(yellow) },
-      { token: 'attribute.value', foreground: strip(green) },
-      { token: 'delimiter', foreground: strip(fg3) },
-      // CSS / SCSS
-      { token: 'attribute.value.number', foreground: strip(orange) },
-      { token: 'attribute.value.unit', foreground: strip(orange) },
-      { token: 'attribute.value.hex', foreground: strip(cyan) },
-      { token: 'meta', foreground: strip(magenta) },
-      // Scripts, JSON, `.mah` styles
-      { token: 'string', foreground: strip(green) },
-      { token: 'string.escape', foreground: strip(cyan) },
-      { token: 'string.key', foreground: strip(yellow) },
-      { token: 'keyword', foreground: strip(magenta) },
-      { token: 'keyword.json', foreground: strip(orange) },
-      { token: 'number', foreground: strip(orange) },
-      { token: 'number.hex', foreground: strip(cyan) },
-      { token: 'constant', foreground: strip(orange) },
-      { token: 'regexp', foreground: strip(cyan) },
-      { token: 'type', foreground: strip(blue) },
-      { token: 'variable', foreground: strip(cyan) },
-      { token: 'predefined', foreground: strip(blue) },
-      { token: 'annotation', foreground: strip(blue) },
-      { token: 'operator', foreground: strip(fg2) },
-      { token: 'key', foreground: strip(yellow) },
-      // Velocity
-      { token: 'keyword.vtl', foreground: strip(magenta), fontStyle: 'bold' },
-      { token: 'variable.vtl', foreground: strip(cyan) },
-      { token: 'comment.vtl', foreground: strip(fg3), fontStyle: 'italic' },
-      { token: 'comment.vm', foreground: strip(vmMuted), fontStyle: '' },
-      { token: 'comment.vm.keyword', foreground: strip(magenta), fontStyle: 'bold' },
-      { token: 'comment.vm.set', foreground: strip(orange), fontStyle: 'bold' },
-      { token: 'comment.vm.variable', foreground: strip(cyan), fontStyle: '' },
-      { token: 'comment.vm.string', foreground: strip(yellow), fontStyle: '' },
-      { token: 'comment.vm.number', foreground: strip(orange), fontStyle: '' },
-      { token: 'comment.vm.operator', foreground: strip(blue), fontStyle: '' },
-      { token: 'comment.vm.punct', foreground: strip(fg2), fontStyle: '' },
-      { token: 'comment.vm.ident', foreground: strip(fg), fontStyle: '' },
-      { token: 'comment.vm.note', foreground: strip(fg3), fontStyle: 'italic' },
-    ],
-    colors: {
-      'editor.background': bg,
-      'editor.foreground': fg,
-      // Bracket pairs, by depth (Monaco's defaults are gold / pink / blue).
-      'editorBracketHighlight.foreground1': yellow,
-      'editorBracketHighlight.foreground2': magenta,
-      'editorBracketHighlight.foreground3': blue,
-      'editorBracketHighlight.unexpectedBracket.foreground': t.vars['--mj-danger'],
-      'editorLink.activeForeground': t.vars['--mj-accent'],
-      'editorLineNumber.foreground': dark ? mixHex(bg, fg, 0.3) : mixHex(bg, fg, 0.32),
-      'editorLineNumber.activeForeground': fg2,
-      'editor.lineHighlightBackground': hexAlpha(t.vars['--mj-bg-2'], 0.5),
-      'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': t.vars['--mj-code-sel'],
-      'editor.inactiveSelectionBackground': mixHex(t.vars['--mj-code-sel'], bg, 0.35),
-      'editor.selectionHighlightBackground': hexAlpha(t.vars['--mj-code-sel'], 0.45),
-      'editor.wordHighlightBackground': hexAlpha(t.vars['--mj-bg-3'], 0.65),
-      'editorError.foreground': t.vars['--mj-danger'],
-      'editorWarning.foreground': t.vars['--mj-warn'],
-      'editorOverviewRuler.errorForeground': t.vars['--mj-danger'],
-      'editorOverviewRuler.warningForeground': t.vars['--mj-warn'],
-      'editorCursor.foreground': fg,
-      'editorIndentGuide.background1': t.vars['--mj-bg-2'],
-      'editorIndentGuide.activeBackground1': t.vars['--mj-bg-3'],
-      'editorWhitespace.foreground': t.vars['--mj-bg-3'],
-      'editorGutter.background': bg,
-      'scrollbarSlider.background': hexAlpha(fg, 0.14),
-      'scrollbarSlider.hoverBackground': hexAlpha(fg, 0.22),
-      'editorWidget.background': t.vars['--mj-bg-2'],
-      'editorWidget.border': t.vars['--mj-bg-3'],
-      // Every use of a name (Shift+F12)
-      'peekView.border': t.vars['--mj-accent'],
-      'peekViewTitle.background': t.vars['--mj-bg-2'],
-      'peekViewTitleLabel.foreground': fg,
-      'peekViewTitleDescription.foreground': fg2,
-      'peekViewEditor.background': t.vars['--mj-bg'],
-      'peekViewEditorGutter.background': t.vars['--mj-bg'],
-      'peekViewEditor.matchHighlightBackground': hexAlpha(yellow, 0.25),
-      'peekViewResult.background': t.vars['--mj-bg-2'],
-      'peekViewResult.fileForeground': fg,
-      'peekViewResult.lineForeground': fg2,
-      'peekViewResult.matchHighlightBackground': hexAlpha(yellow, 0.25),
-      'peekViewResult.selectionBackground': hexAlpha(t.vars['--mj-accent'], 0.22),
-      'peekViewResult.selectionForeground': fg,
-      // Changes between two versions
-      'diffEditor.insertedLineBackground': hexAlpha(t.vars['--mj-success'], 0.1),
-      'diffEditor.removedLineBackground': hexAlpha(t.vars['--mj-danger'], 0.1),
-      'diffEditor.insertedTextBackground': hexAlpha(t.vars['--mj-success'], 0.16),
-      'diffEditor.removedTextBackground': hexAlpha(t.vars['--mj-danger'], 0.2),
-      'diffEditorGutter.insertedLineBackground': hexAlpha(t.vars['--mj-success'], 0.16),
-      'diffEditorGutter.removedLineBackground': hexAlpha(t.vars['--mj-danger'], 0.16),
-      'diffEditorOverview.insertedForeground': hexAlpha(t.vars['--mj-success'], 0.7),
-      'diffEditorOverview.removedForeground': hexAlpha(t.vars['--mj-danger'], 0.7),
-      'diffEditor.diagonalFill': hexAlpha(fg, 0.07),
-      'diffEditor.border': mixHex(bg, fg, 0.12),
-      'diffEditor.unchangedRegionBackground': t.vars['--mj-bg'],
-      'diffEditor.unchangedRegionForeground': fg2,
-      'diffEditor.unchangedRegionShadow': '#00000000',
-      'diffEditor.unchangedCodeBackground': '#00000000',
-    },
-  };
 }
 
 /**

@@ -49,7 +49,7 @@ describe('text styles in the editor', () => {
     editor.getWrapper()!.onAll((c) => void (c.get('mahTag') === tag && out.push(c)));
     return out[n];
   };
-  const tier = (t: 'desktop' | 'tablet' | 'mobile') => getResponsive(editor).setTier(t);
+  const tier = (t: 'base' | 'desktop' | 'tablet' | 'mobile') => getResponsive(editor).setScope(t);
   beforeEach(() => new Promise<void>((done) => {
     localStorage.clear();
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
@@ -81,7 +81,7 @@ describe('text styles in the editor', () => {
     tier('mobile');
     b.set({ 'style:font-size': '16px' });
     expect(source()).toMatch(/@media \(max-width: 600px\) \{\s*p, li \{ font-size: 16px; line-height: 24px; \}/);
-    tier('desktop');
+    tier('base');
     expect(b.get('style:font-size').value).toBe('18px');
     expect(textStyleAt(editor, 'p', 'mobile', 'font-size')).toBe('16px');
     // Only the canvas needs that: nothing of it for the email or its checks.

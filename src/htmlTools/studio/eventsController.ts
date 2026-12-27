@@ -18,6 +18,7 @@ import type { StudioUi } from './ui.svelte';
 
 export interface EventsControllerDeps {
   ui: StudioUi;
+  isActive?: () => boolean;
   runs: Map<string, { key: string; run: ToolRun }>;
   cache: SessionRenderCache;
   getCode: () => CodePaneHandle;
@@ -65,6 +66,7 @@ export interface EventsControllerDeps {
 export function createEventsController(deps: EventsControllerDeps) {
   const {
     ui,
+    isActive,
     runs,
     cache,
     getCode,
@@ -271,7 +273,9 @@ export function createEventsController(deps: EventsControllerDeps) {
   };
 
   /* ================= global listeners ================= */
+  const active = () => !isActive || isActive();
   const onKey = (ev: KeyboardEvent) => {
+    if (!active()) return;
     const k = ev.key.toLowerCase();
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && k === 's') {
       ev.preventDefault();
@@ -301,6 +305,7 @@ export function createEventsController(deps: EventsControllerDeps) {
   document.addEventListener('keydown', onKey, true);
 
   const onPaste = (ev: ClipboardEvent) => {
+    if (!active()) return;
     const t = ev.target as HTMLElement | null;
     const current = getCurrent();
     if (isSendOpen() || !current) return;
@@ -315,7 +320,7 @@ export function createEventsController(deps: EventsControllerDeps) {
   const hasFiles = (ev: DragEvent) => Array.from(ev.dataTransfer?.types || []).includes('Files');
   let dragTimer = 0;
   const onDragOver = (ev: DragEvent) => {
-    if (!hasFiles(ev)) return;
+    if (!active() || !hasFiles(ev)) return;
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
     ui.dragging = true;
@@ -323,7 +328,7 @@ export function createEventsController(deps: EventsControllerDeps) {
     dragTimer = window.setTimeout(() => (ui.dragging = false), 250);
   };
   const onDrop = (ev: DragEvent) => {
-    if (!hasFiles(ev)) return;
+    if (!active() || !hasFiles(ev)) return;
     ev.preventDefault();
     ui.dragging = false;
     const files = Array.from(ev.dataTransfer?.files || []);

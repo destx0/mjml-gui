@@ -1,30 +1,25 @@
 /**
- * Figma-like editor shell:
+ * VS Code / Blender-inspired 3-dock editor shell:
  *
  *   ┌──────────────────────────── top bar ────────────────────────────┐
  *   │                            brand                     ↶ ↷ … Export │
  *   ├──────────┬───────────────────────────────────────┬──────────────┤
- *   │ code     │                                       │ Design |     │
- *   │          │               canvas                  │ Elements |…  │
- *   ├──────────┼───────────────────────────────────────┼──────────────┤
- *   │▯ branch  │  viewport: device, width, scale · ✉ ☾ │ ● 0 ◆ 0 ✓   ▯│
- *   └──────────┴──────────── status bar ─────────────────┴──────────────┘
+ *   │ [rail]   │                                       │     [rail]   │
+ *   │ left     │               canvas                  │  right dock  │
+ *   │ dock /   │            (min 320 px)               │  (Design, …) │
+ *   │ code     ├───────────────────────────────────────┤              │
+ *   │          │  [rail] bottom dock (collapsed def.)  │              │
+ *   ├──────────┴───────────────────────────────────────┴──────────────┤
+ *   │▯ views · branch │ viewport · ✉ ☾       │ ● 0 ◆ 0 ✓  [bot] [rgt] │
+ *   └─────────────────┴────── status bar ────┴────────────────────────┘
  *
- * Left: the code view (its first row: the code tabs and actions). Right:
- * the Design panel (`inspector/`), Elements (blocks) and, with the
- * workspace, History. Both sides can be hidden from the status bar: the
- * sidebar toggle at its far left, the Design panel toggle at its far
- * right. Bottom: one full-width status bar, split along the panes above
- * it: the branch under the left panel, the viewport and the preview lenses
- * (clients, dark) centred under the canvas, the code view's status
- * (problems, compatibility) and the Design panel toggle under the right
- * panel. The open file and the files you came from sit in the top bar's
- * centre. Core panels still provide the
- * top bar buttons; the old right-hand views panel is hidden.
+ * Every dock (Left, Right, Bottom) has a unified 4-edge Blender-style icon
+ * rail (`left | right | top | bottom`), drag-and-drop panel reparenting,
+ * right-click context menus, presets, and browser persistence via `DockHost`.
  */
 import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
-import { uiIcon, UiIconName } from '../icons';
+import { UiIconName, onIconPackChange, uiIcon } from '../icons';
 import { cmdCodeDock } from '../core/contracts';
 import { createDesignPanel, typeMeta } from '../inspector';
 import { h } from '../inspector/fields';
@@ -35,16 +30,19 @@ import { mountElements } from './elements';
 import mountCanvasToolbar from './canvasToolbar';
 import { editTogether } from '../mah/editor/textsTogether';
 import { attachSplitter } from './splitter';
-import { readStoredViewsWidth } from '../panelsResize';
+import { VIEWS_WIDTH_KEY, readStoredViewsWidth } from '../panelsResize';
 import { ensureUiStyles } from './styles';
-import { arrangeTabs, tabsDots } from './tabs';
 import { pref } from '../settings/preferences';
 import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
+import { DockHost, PanelDef, createDockHost } from './dock/host';
+import { onLayoutStored } from './dock/store';
+import { type DockSide, SIZE_LIMITS } from './dock/model';
 
 /** 'open' when the code sidebar was open; closed otherwise. */
 export const LEFT_TAB_KEY = 'mjml-left-tab';
 /** 'closed' when the Design panel was hidden; open otherwise. */
 export const RIGHT_OPEN_KEY = 'mjml-right-open';
+const LEFT_SIDE_SPLIT_KEY = 'mjml-left-side-w';
 const isMac = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '');
 
 const read = (key: string) => {
@@ -106,12 +104,10 @@ function addShortcuts(editor: Editor) {
     () => {
       const sel = selected();
       if (!sel || editTogether(editor)) return;
-      // Text-like: start editing; containers: select the first child.
       if (sel.get('editable')) {
         editor.once('rte:enable', (view: any) => view?.model === sel && caretToEnd(view.el));
         sel.trigger('active');
-      }
-      else {
+      } else {
         const first = sel.components().at(0);
         first && editor.select(first);
       }
@@ -122,7 +118,7 @@ function addShortcuts(editor: Editor) {
 }
 
 const shells = new WeakMap<Editor, Shell>();
-/** The mounted shell (left/right panels), for modules that add to it. */
+/** The mounted shell (left/right/bottom docks), for modules that add to it. */
 export const getShell = (editor: Editor) => shells.get(editor);
 export const evShellReady = 'mjml:shell:ready';
 
@@ -134,114 +130,91 @@ const CODE_MIN = 320;
 /** Narrower than this, the code and the Design panel together leave the email too small to read. */
 const TWO_PANELS = 1400;
 
+const PANEL_ICONS: Record<string, UiIconName> = {
+  design: 'settings',
+  elements: 'blocks',
+  history: 'history',
+  data: 'data',
+  classes: 'style',
+  inspector: 'inspect',
+  problems: 'alert',
+  files: 'folder',
+  layers: 'layers',
+  outline: 'layers',
+  search: 'search',
+  changes: 'branch',
+  graph: 'history',
+};
+
+const PANEL_HOME: Record<string, DockSide> = {
+  files: 'left',
+  layers: 'left',
+  outline: 'left',
+  search: 'left',
+  changes: 'left',
+  graph: 'left',
+  inspector: 'bottom',
+  problems: 'bottom',
+};
+
 export interface RightTabOptions {
   onHide?: () => void;
-  /** Display order in the right tab strip (Design=0, Elements=1, History=2, Data=3, Inspector=4). */
+  /** Display order in the panel strip (Design=0, Elements=1, History=2, Data=3, Inspector=4, Classes=5). */
   order?: number;
   /** Shows what is selected itself: selecting on the canvas doesn't lead to Design. */
   followsSelection?: boolean;
+  /** Optional icon override for the Blender rail. */
+  icon?: UiIconName;
+  /** Optional default dock side override. */
+  home?: DockSide;
 }
 
 export interface Shell {
   left: HTMLElement;
   right: HTMLElement;
-  /** The left panel's body: the code view mounts here. */
+  bottom: HTMLElement;
+  /** Unified 3-dock host (Left, Right, Bottom + 4-edge Blender icon rails). */
+  dockHost: DockHost;
+  /** Register any movable panel directly into the 3-dock workbench. */
+  registerPanel(def: PanelDef): () => void;
+  /** Whether a registered panel is currently visible in any dock. */
+  isPanelVisible(id: string): boolean;
+  /** The left panel's code body: the code view mounts here. */
   codeHost: HTMLElement;
+  /** The dockable Problems panel host (default home: bottom dock). */
+  problemsHost: HTMLElement;
   /** Show or hide the code sidebar (runs the code view command). */
   setCodeOpen(open: boolean): void;
   /** Called by the code view as it opens and closes. */
   showCode(open: boolean): void;
-  /** Put the code view's tabs and actions in a row at the top of the left panel. */
+  /** Put the code view's tabs and actions in a row at the top of the code pane. */
   mountCodeToolbar(el: HTMLElement): void;
   /** Code over the whole editor below the top bar. */
   setCodeFullscreen(on: boolean): void;
   /**
-   * The full-width bottom bar, split along the panes above it. Under the
-   * left panel: `views` (the code sidebar's view buttons, by its toggle)
-   * and `left` (the branch). Under the canvas, centred: `canvas`
-   * (viewport), then `lenses` (preview lenses: clients, dark). At the
-   * right end: `code` (the code view's status).
+   * The full-width bottom bar, split along the panes above it.
    */
   status: { el: HTMLElement; left: HTMLElement; views: HTMLElement; code: HTMLElement; canvas: HTMLElement; lenses: HTMLElement };
   isCodeOpen(): boolean;
-  /** Show or hide the right (Design) panel. */
+  /** How wide the code pane is, remembered; `null`: as it comes. */
+  setCodeWidth(px: number | null): void;
+  /** On a laptop, with the code open: the right dock out of its way until it closes. */
+  fitBesideCode(): void;
+  /** Show or hide the right dock. */
   setRightOpen(open: boolean): void;
   isRightOpen(): boolean;
+  /** Show or hide the bottom dock. */
+  setBottomOpen(open: boolean): void;
+  isBottomOpen(): boolean;
+  /** Activate a panel by id (opens whichever dock currently hosts it). */
   setRightTab(id: string): void;
   /** Put the cursor in the Design panel's search. */
   searchDesign(): void;
   getRightTab(): string;
-  /** Add a tab to the right panel (Design | Elements | History | Data | Inspector). */
+  /** Backwards-compatible wrapper over `registerPanel` for Design/Elements/History/Data/Classes/Inspector/plugins. */
   addRightTab(id: string, label: string, panel: HTMLElement, onShow?: () => void, opts?: RightTabOptions): void;
-  /** A button before the right panel's tabs. */
+  /** A panel's own tool on its dock's rail (the Inspector's element picker). */
   addRightAction(button: HTMLElement): void;
-}
-
-/** Tab strip helper: buttons + panels, one visible. */
-function tabStrip(host: HTMLElement, onChange: (id: string) => void) {
-  const bar = h('div', { class: 'mjf-tablist', role: 'tablist' });
-  const head = h('div', { class: 'mjf-tabs' });
-  head.append(bar);
-  host.appendChild(head);
-  const tabs: { id: string; label: string; btn: HTMLElement; panel: HTMLElement; order: number; onShow?: () => void; onHide?: () => void; followsSelection?: boolean }[] = [];
-  let active = '';
-  const select = (id: string) => {
-    const tab = tabs.find((t) => t.id === id);
-    if (!tab) return;
-    const prev = active && active !== id ? tabs.find((t) => t.id === active) : undefined;
-    active = id;
-    prev?.onHide?.();
-    tabs.forEach((t) => {
-      t.btn.setAttribute('aria-selected', String(t.id === id));
-      t.btn.tabIndex = t.id === id ? 0 : -1;
-      t.panel.hidden = t.id !== id;
-    });
-    tab.onShow?.();
-    arranged.paint();
-  };
-  const dots = tabsDots('right');
-  head.append(dots);
-  const arranged = arrangeTabs(
-    'right',
-    bar,
-    { tabs: () => tabs.filter((t) => !t.btn.hidden).map(({ id, label }) => ({ id, label })), active: () => active, go: onChange },
-    () => {
-      const others = Array.from(head.children).reduce((n, c) => n + (c === bar ? 0 : (c as HTMLElement).offsetWidth), 0);
-      return head.clientWidth - 6 - others;
-    },
-  );
-  // Another width, a tab that comes with a project: other tabs fit.
-  const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => arranged.paint());
-  watch?.observe(head);
-  watch?.observe(bar);
-  const add = (id: string, label: string, panel: HTMLElement, onShow?: () => void, opts?: RightTabOptions) => {
-    const order = opts?.order ?? tabs.length;
-    const btn = h('button', { type: 'button', role: 'tab', class: 'mjf-tab', 'aria-selected': 'false', 'data-tab': id, 'data-st': id }, label);
-    btn.addEventListener('click', () => onChange(id));
-    btn.addEventListener('keydown', (e: KeyboardEvent) => {
-      const seen = Array.from(bar.children).flatMap((b) => tabs.filter((t) => t.btn === b && !b.hasAttribute('data-off') && !t.btn.hidden));
-      const i = seen.findIndex((t) => t.id === active);
-      const to = { ArrowRight: i + 1, ArrowLeft: i - 1 + seen.length, Home: 0, End: seen.length - 1 }[e.key];
-      if (to === undefined) return;
-      e.preventDefault();
-      const next = seen[to % seen.length];
-      onChange(next.id);
-      next.btn.focus();
-    });
-    panel.setAttribute('role', 'tabpanel');
-    panel.hidden = true;
-    const before = tabs.find((t) => t.order > order);
-    if (before) bar.insertBefore(btn, before.btn);
-    else bar.appendChild(btn);
-    host.appendChild(panel);
-    const entry = { id, label, btn, panel, order, onShow, onHide: opts?.onHide, followsSelection: opts?.followsSelection };
-    const idx = before ? tabs.indexOf(before) : tabs.length;
-    tabs.splice(idx, 0, entry);
-    if (!active) select(id);
-    arranged.paint();
-  };
-  const destroy = () => (watch?.disconnect(), arranged.destroy());
-  return { head, add, select, destroy, paint: arranged.paint, active: () => active, followsSelection: () => active === 'design' || !!tabs.find((t) => t.id === active)?.followsSelection, has: (id: string) => tabs.some((t) => t.id === id) };
 }
 
 export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell {
@@ -249,156 +222,385 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const layout = getLayout(editor);
   const { editorEl } = layout;
 
-  // --- Left panel: the code view -------------------------------------------
-  const left = h('div', { class: 'mjf-panel-host mjf-left', 'aria-label': 'Code', hidden: '' });
+  // --- Left container: Left dock slot + split grip + Code pane -------------
+  const left = h('div', { class: 'mjf-panel-host mjf-left', 'aria-label': 'Code and project panels', hidden: '' });
+  const leftSplitGrip = h('div', { class: 'mj-left-split-grip', hidden: '' });
+  const codeWrap = h('div', { class: 'mjf-codewrap', hidden: '' });
   const codeHost = h('div', { class: 'mjf-codepanel' });
-  // Code tabs and actions (the code view mounts them): the left panel's first row.
   const codeHead = h('div', { class: 'mjf-codehead' });
-  left.append(codeHead, codeHost);
+  codeWrap.append(codeHead, codeHost);
+  left.append(leftSplitGrip, codeWrap);
+
   let codeOpen = false;
-  // The code view closes as the editor is torn down: don't remember that as hidden.
   let tearingDown = false;
   editor.on('destroy', () => (tearingDown = true));
 
-  // --- Right panel: Design | Elements (| History, added by the workspace) ----
-  const right = h('div', { class: 'mjf-panel-host mjf-right', 'aria-label': 'Design and elements' });
-  const designHost = h('div', { class: 'mjf-design-host' });
-  const elementsPanel = h('div', { class: 'mjf-tabpanel mjf-insert' });
-  const rightTabs = tabStrip(right, (id) => setRightTab(id));
+  // --- Right container & Bottom container ----------------------------------
+  const right = h('div', { class: 'mjf-panel-host mjf-right', 'aria-label': 'Design and tools' });
+  const bottom = h('div', { class: 'mjf-panel-host mjf-bottom', 'aria-label': 'Bottom panel', hidden: '' });
 
-  editor.on('destroy', rightTabs.destroy);
-
-  const elements = mountElements(editor, elementsPanel);
-
-  rightTabs.add('design', 'Design', designHost, undefined, { order: 0 });
-  rightTabs.add('elements', 'Elements', elementsPanel, elements.show, { order: 1, onHide: elements.hide });
-
-  function setRightTab(id: string) {
-    if (!rightTabs.has(id)) return;
-    rightTabs.select(id);
-    write(RIGHT_TAB_KEY, id);
-  }
-
-  // --- Bottom: one status bar across the whole editor -------------------------
+  // --- Bottom status bar ---------------------------------------------------
   const statusEl = h('footer', { class: 'mjf-status', 'aria-label': 'Status bar' });
   const statusLeft = h('div', { class: 'mjf-status-left' });
   const statusCode = h('div', { class: 'mjf-status-code' });
-  // Panel toggles at the bar's two ends, under the panels they show and hide.
-  const panelToggle = (icon: UiIconName, onClick: () => void) => {
-    const btn = h('button', { type: 'button', class: 'mjf-status-toggle', 'aria-pressed': 'false' }, uiIcon(icon));
+  const panelToggle = (icon: UiIconName, cls: string, onClick: () => void) => {
+    const btn = h('button', { type: 'button', class: cls, 'aria-pressed': 'false' }, uiIcon(icon));
     btn.addEventListener('click', onClick);
     return btn;
   };
-  const codeToggle = panelToggle('panelLeft', () => setCodeOpen(!codeOpen));
-  const rightToggle = panelToggle('panelRight', () => setRightOpen(!rightOpen));
+  const codeToggle = panelToggle('panelLeft', 'mjf-status-toggle', () => setCodeOpen(!codeOpen));
+  const bottomToggle = panelToggle('panelBottom', 'mjf-status-bottom-toggle', () => setBottomOpen(!isBottomOpen()));
+  const rightToggle = panelToggle('panelRight', 'mjf-status-toggle', () => setRightOpen(!isRightOpen()));
   const statusPaneL = h('div', { class: 'mjf-status-pane mjf-status-pane-l' });
-  // The code sidebar's views (Files, Changes, Graph) right by its toggle.
   const statusViews = h('div', { class: 'mjf-status-views' });
   statusPaneL.append(codeToggle, statusViews, statusLeft);
-  // Under the canvas, centred: the viewport, then the preview lenses.
   const statusPaneC = h('div', { class: 'mjf-status-pane mjf-status-canvas' });
   const statusCanvas = h('div', { class: 'mjf-status-slot mjf-status-viewport' });
   const statusLenses = h('div', { class: 'mjf-status-slot mjf-status-lens' });
   statusPaneC.append(statusCanvas, statusLenses);
   const statusPaneR = h('div', { class: 'mjf-status-pane mjf-status-lenses' });
-  // The code view's status (sync, problems, compatibility) at the bar's right end.
-  statusPaneR.append(h('div', { class: 'mjf-status-spacer' }), statusCode, rightToggle);
+  statusPaneR.append(h('div', { class: 'mjf-status-spacer' }), statusCode, bottomToggle, rightToggle);
   statusEl.append(statusPaneL, statusPaneC, statusPaneR);
   layout.root.classList.add('mjf-has-status');
 
-  editorEl.append(left, right, statusEl);
-  const design = createDesignPanel(editor, designHost);
-  // Selecting something on the canvas (or dropping an element) means designing.
-  editor.on('component:toggled', () => editor.getSelected() && !rightTabs.followsSelection() && setRightTab('design'));
+  const offStatusIcons = onIconPackChange(() => {
+    codeToggle.innerHTML = uiIcon('panelLeft');
+    bottomToggle.innerHTML = uiIcon('panelBottom');
+    rightToggle.innerHTML = uiIcon('panelRight');
+  });
 
-  // --- Right panel shown or hidden (status bar toggle) -------------------------
-  let rightOpen = true;
-  /** Hidden to give the canvas room beside the code (a laptop); back when the code closes. */
-  let madeRoom = false;
-  function setRightOpen(open: boolean, forRoom = false) {
-    if (open === rightOpen) return;
-    rightOpen = open;
-    madeRoom = forRoom && !open;
-    right.hidden = !open;
-    editorEl.classList.toggle('mjf-right-off', !open);
-    statusEl.classList.toggle('mjf-status-right-off', !open);
-    rightToggle.setAttribute('aria-pressed', String(open));
-    rightToggle.title = open ? 'Hide Design panel' : 'Show Design panel';
-    layout.setViewsWidth(open ? readStoredViewsWidth() : 0);
-    forRoom || write(RIGHT_OPEN_KEY, open ? null : 'closed');
-  }
-  rightToggle.setAttribute('aria-pressed', 'true');
-  rightToggle.title = 'Hide Design panel';
-  const rightAtStart = pref('canvasDesign');
-  if (rightAtStart === 'closed' || (rightAtStart === 'last' && read(RIGHT_OPEN_KEY) === 'closed')) setTimeout(() => setRightOpen(false));
+  editorEl.append(left, right, bottom, statusEl);
 
-  // --- Code sidebar width ------------------------------------------------------
-  const storedWidth = () => {
+  // --- Splitters (Left outer, Left inner side-vs-code, Bottom vertical) ----
+  const grip = h('div', { class: 'mjml-left-resize', hidden: '' });
+  const bottomGrip = h('div', { class: 'mjml-bottom-resize', hidden: '' });
+  editorEl.append(grip, bottomGrip);
+
+  /** True when full-screen code covers the canvas (skip canvas relayouts). */
+  let covered = false;
+  let lastLeftW: number | null = null;
+  let lastRightW: number | null = null;
+  let lastBottomH = 0;
+
+  const storedCodeWidth = () => {
     const px = parseInt(read(LEFT_CODE_WIDTH_KEY) || '', 10);
     return px >= CODE_MIN ? px : null;
   };
-  const applyWidth = () => layout.setLeftWidth(codeOpen ? storedWidth() ?? codeDefaultWidth() : 0);
-  applyWidth();
-  const grip = h('div', { class: 'mjml-left-resize', hidden: '' });
-  editorEl.appendChild(grip);
-  let startW = 0;
-  attachSplitter(
+
+  const applyLeftSideSplit = (px: number) => {
+    const clamped = Math.round(Math.max(170, Math.min(420, px)));
+    left.style.setProperty('--mj-left-side-w', `${clamped}px`);
+    return clamped;
+  };
+  const savedSideSplit = parseInt(read(LEFT_SIDE_SPLIT_KEY) || '', 10);
+  if (Number.isFinite(savedSideSplit) && savedSideSplit >= 170) applyLeftSideSplit(savedSideSplit);
+
+  const syncShellLayout = () => {
+    const leftDockOpen = dockHost.isSideOpen('left');
+    const rightOpen = dockHost.isSideOpen('right');
+    const bottomOpen = dockHost.isSideOpen('bottom');
+    const leftVisible = codeOpen || leftDockOpen;
+
+    left.hidden = !leftVisible;
+    codeWrap.hidden = !codeOpen;
+    left.classList.toggle('has-both', codeOpen && leftDockOpen);
+    leftSplitGrip.hidden = !(codeOpen && leftDockOpen);
+    grip.hidden = !leftVisible || covered;
+    statusEl.classList.toggle('mjf-status-code-on', leftVisible);
+    codeToggle.setAttribute('aria-pressed', String(codeOpen));
+    const leftAutoHidden = dockHost.isAutoHidden('left');
+    codeToggle.dataset.reopen = String(leftAutoHidden);
+
+    right.hidden = !rightOpen;
+    editorEl.classList.toggle('mjf-right-off', !rightOpen);
+    statusEl.classList.toggle('mjf-status-right-off', !rightOpen);
+    rightToggle.setAttribute('aria-pressed', String(rightOpen));
+    const rightAutoHidden = dockHost.isAutoHidden('right');
+    rightToggle.dataset.reopen = String(rightAutoHidden);
+    rightToggle.title = rightAutoHidden ? 'Reopen Right panel (hidden to fit canvas)' : rightOpen ? 'Hide Design panel' : 'Show Design panel';
+
+    bottom.hidden = !bottomOpen;
+    bottomGrip.hidden = !bottomOpen || covered;
+    bottomToggle.setAttribute('aria-pressed', String(bottomOpen));
+    bottomToggle.title = bottomOpen ? 'Hide Bottom dock' : 'Show Bottom dock';
+
+    if (covered) return;
+
+    const targetLeftW = codeOpen
+      ? storedCodeWidth() ?? codeDefaultWidth()
+      : leftDockOpen
+        ? dockHost.getSideSize('left')
+        : 0;
+    if (targetLeftW !== lastLeftW) {
+      lastLeftW = targetLeftW;
+      layout.setLeftWidth(targetLeftW);
+    }
+
+    const targetRightW = rightOpen ? dockHost.getSideSize('right') : 0;
+    // Room that comes free first, so the left one isn't held to what is left beside the old width.
+    if (targetRightW < layout.getViewsWidth()) lastRightW = layout.setViewsWidth(targetRightW);
+    if (targetRightW !== lastRightW) {
+      lastRightW = targetRightW;
+      layout.setViewsWidth(targetRightW);
+    }
+
+    const targetBottomH = bottomOpen ? dockHost.getSideSize('bottom') : 0;
+    if (targetBottomH !== lastBottomH) {
+      lastBottomH = targetBottomH;
+      layout.setBottomHeight(targetBottomH);
+    }
+  };
+
+  const dockHost = createDockHost({
+    editor,
+    containers: { left, right, bottom, overlayHost: editorEl },
+  });
+  // The width from before the docks came.
+  const oldRightWidth = readStoredViewsWidth();
+  if (oldRightWidth && !dockHost.hasStoredLayout()) dockHost.syncSideSize('right', oldRightWidth, false);
+  dockHost.onChange(syncShellLayout);
+  syncShellLayout();
+  // The canvas took its room in a smaller window: the panels are as wide as they were again.
+  const onWindowResize = () => {
+    lastLeftW = lastRightW = null;
+    lastBottomH = -1;
+    syncShellLayout();
+  };
+  globalThis.addEventListener?.('resize', onWindowResize);
+  // Back to how it starts: what was kept beside the layout goes too.
+  const offReset = onLayoutStored((surface, _workspace, state) => {
+    if (surface !== 'editor' || state) return;
+    [VIEWS_WIDTH_KEY, RIGHT_OPEN_KEY, RIGHT_TAB_KEY, LEFT_CODE_WIDTH_KEY, LEFT_SIDE_SPLIT_KEY].forEach((key) => write(key, null));
+    left.style.removeProperty('--mj-left-side-w');
+  });
+
+  // --- Core editor panels (Design, Elements, Problems) ---------------------
+  const designHost = h('div', { class: 'mjf-design-host' });
+  const elementsPanel = h('div', { class: 'mjf-tabpanel mjf-insert' });
+  const problemsHost = h('div', { class: 'mj-problems-panel', 'aria-label': 'Problems' });
+
+  const elements = mountElements(editor, elementsPanel);
+  const design = createDesignPanel(editor, designHost);
+
+  dockHost.registerPanel({
+    id: 'design',
+    label: 'Design',
+    icon: 'settings',
+    el: designHost,
+    home: 'right',
+    order: 0,
+    shortcut: `${isMac() ? '⌘' : 'Ctrl'}+Alt+P`,
+    followsSelection: true,
+  });
+  dockHost.registerPanel({
+    id: 'elements',
+    label: 'Elements',
+    icon: 'blocks',
+    el: elementsPanel,
+    home: 'right',
+    order: 1,
+    onShow: elements.show,
+    onHide: elements.hide,
+  });
+  dockHost.registerPanel({
+    id: 'problems',
+    label: 'Problems',
+    icon: 'alert',
+    el: problemsHost,
+    home: 'bottom',
+    order: 1,
+  });
+
+  // Selecting something on the canvas switches the right dock back to Design unless the active panel follows selection.
+  editor.on('component:toggled', () => {
+    if (!editor.getSelected() || dockHost.followsSelection('right')) return;
+    if (dockHost.getPanelSide('design') === 'right' && dockHost.isSideOpen('right')) {
+      setRightTab('design');
+    }
+  });
+
+  // --- Splitters wiring ----------------------------------------------------
+  let startLeftW = 0;
+  const offLeftGrip = attachSplitter(
     grip,
     {
-      onStart: () => (startW = layout.getLeftWidth()),
-      onMove: (dx) => layout.setLeftWidth(Math.max(CODE_MIN, Math.min(startW + dx, layout.maxLeftWidth()))),
-      onEnd: () => write(LEFT_CODE_WIDTH_KEY, String(layout.getLeftWidth())),
+      onStart: () => (startLeftW = layout.getLeftWidth()),
+      onMove: (dx) => {
+        const minW = codeOpen ? CODE_MIN : SIZE_LIMITS.left.min;
+        const next = Math.max(minW, Math.min(startLeftW + dx, layout.maxLeftWidth()));
+        lastLeftW = layout.setLeftWidth(next);
+        if (!codeOpen && lastLeftW !== null) dockHost.syncSideSize('left', lastLeftW, false);
+      },
+      onEnd: () => {
+        const w = layout.getLeftWidth();
+        if (codeOpen) write(LEFT_CODE_WIDTH_KEY, String(w));
+        else dockHost.syncSideSize('left', w, true);
+      },
       onReset: () => {
-        write(LEFT_CODE_WIDTH_KEY, null);
-        applyWidth();
+        if (codeOpen) {
+          write(LEFT_CODE_WIDTH_KEY, null);
+          lastLeftW = layout.setLeftWidth(codeDefaultWidth());
+        } else {
+          const defW = dockHost.getDefaultSize('left');
+          lastLeftW = layout.setLeftWidth(defW);
+          dockHost.syncSideSize('left', defW, true);
+        }
       },
     },
-    { label: 'Resize code sidebar' },
+    { label: 'Resize left dock', range: () => ({ min: codeOpen ? CODE_MIN : SIZE_LIMITS.left.min, max: Math.max(CODE_MIN, layout.maxLeftWidth()), now: layout.getLeftWidth(), grows: 1 }) },
   );
 
+  let startInnerSideW = 224;
+  const offInnerGrip = attachSplitter(
+    leftSplitGrip,
+    {
+      onStart: () => (startInnerSideW = dockHost.getSlotEl('left').offsetWidth || 224),
+      onMove: (dx) => {
+        applyLeftSideSplit(startInnerSideW + dx);
+        layout.refresh();
+      },
+      onEnd: () => write(LEFT_SIDE_SPLIT_KEY, String(dockHost.getSlotEl('left').offsetWidth || 224)),
+      onReset: () => {
+        write(LEFT_SIDE_SPLIT_KEY, null);
+        left.style.removeProperty('--mj-left-side-w');
+        layout.refresh();
+      },
+    },
+    { label: 'Resize project panel' },
+  );
+
+  let startBottomH = 0;
+  const offBottomGrip = attachSplitter(
+    bottomGrip,
+    {
+      onStart: () => (startBottomH = layout.getBottomHeight() || dockHost.getSideSize('bottom')),
+      onMove: (dy) => {
+        const maxH = Math.max(SIZE_LIMITS.bottom.min, layout.maxBottomHeight());
+        const next = Math.max(SIZE_LIMITS.bottom.min, Math.min(startBottomH - dy, maxH));
+        lastBottomH = layout.setBottomHeight(next);
+        dockHost.syncSideSize('bottom', lastBottomH, false);
+      },
+      onEnd: () => dockHost.syncSideSize('bottom', layout.getBottomHeight(), true),
+      onReset: () => {
+        const defH = dockHost.getDefaultSize('bottom');
+        lastBottomH = layout.setBottomHeight(defH);
+        dockHost.syncSideSize('bottom', defH, true);
+      },
+    },
+    {
+      axis: 'vertical',
+      label: 'Resize bottom dock',
+      range: () => ({ min: SIZE_LIMITS.bottom.min, max: Math.max(SIZE_LIMITS.bottom.min, layout.maxBottomHeight()), now: layout.getBottomHeight(), grows: -1 }),
+    },
+  );
+
+  // --- Right & Bottom dock open/close helpers ------------------------------
+  function isRightOpen() {
+    return dockHost.isSideOpen('right');
+  }
+  function setRightOpen(open: boolean, forRoom = false) {
+    if (open === isRightOpen()) return;
+    dockHost.setSideOpen('right', open, forRoom);
+    forRoom || write(RIGHT_OPEN_KEY, open ? null : 'closed');
+  }
+
+  function isBottomOpen() {
+    return dockHost.isSideOpen('bottom');
+  }
+  function setBottomOpen(open: boolean) {
+    dockHost.setSideOpen('bottom', open);
+  }
+
+  function setRightTab(id: string) {
+    if (!dockHost.hasPanel(id)) return;
+    dockHost.activatePanel(id);
+    if (dockHost.getPanelSide(id) === 'right') write(RIGHT_TAB_KEY, id);
+  }
+
+  // --- Code pane layout & fullscreen handling ------------------------------
+  let laidFor = false;
+  function layPanes() {
+    if (codeOpen === laidFor) return;
+    laidFor = codeOpen;
+    fitBesideCode();
+    syncShellLayout();
+  }
+  /** On a laptop the code takes the right dock's room, until it closes; the saved layout keeps the dock open. */
+  function fitBesideCode() {
+    if (codeOpen && innerWidth < TWO_PANELS) setRightOpen(false, true);
+    else if (!codeOpen && dockHost.isAutoHidden('right')) dockHost.setSideOpen('right', true);
+  }
+
   function setCodeFullscreen(on: boolean) {
+    covered = on;
     left.classList.toggle('mjf-left-full', on);
     statusEl.classList.toggle('mjf-status-full', on);
-    grip.hidden = on || !codeOpen;
-    // The code lies over it: Tab doesn't go there.
+    grip.hidden = on || !(codeOpen || dockHost.isSideOpen('left'));
+    bottomGrip.hidden = on || !dockHost.isSideOpen('bottom');
     right.inert = on;
+    bottom.inert = on;
+    on || layPanes();
   }
 
   const codeKeys = `${isMac() ? '⌘' : 'Ctrl'}+\``;
-  /** The code view opened or closed: show or hide the sidebar (no command). */
   function showCode(open: boolean) {
     codeOpen = open;
-    left.hidden = !open;
-    grip.hidden = !open || left.classList.contains('mjf-left-full');
-    statusEl.classList.toggle('mjf-status-code-on', open);
     codeToggle.setAttribute('aria-pressed', String(open));
     codeToggle.title = `${open ? 'Hide' : 'Show'} code sidebar (${codeKeys})`;
     tearingDown || write(LEFT_TAB_KEY, open ? 'open' : null);
-    if (open && innerWidth < TWO_PANELS) setRightOpen(false, true);
-    else if (!open && madeRoom) setRightOpen(true, true);
-    applyWidth();
+    if (covered) {
+      left.hidden = !open && !dockHost.isSideOpen('left');
+      codeWrap.hidden = !open;
+      grip.hidden = true;
+      statusEl.classList.toggle('mjf-status-code-on', open || dockHost.isSideOpen('left'));
+      return;
+    }
+    layPanes();
   }
   codeToggle.title = `Show code sidebar (${codeKeys})`;
 
-  /** The code view command drives the sidebar (toolbar, shortcut and menu stay in sync). */
   function setCodeOpen(open: boolean) {
     if (open) !editor.Commands.isActive(cmdCodeDock) ? editor.runCommand(cmdCodeDock) : showCode(true);
     else editor.Commands.isActive(cmdCodeDock) ? editor.stopCommand(cmdCodeDock) : showCode(false);
   }
 
-  const storedRight = read(RIGHT_TAB_KEY);
-  storedRight && storedRight !== 'design' && setTimeout(() => setRightTab(storedRight));
-  // The canvas has the room until the code is asked for; then the code comes back as it was left.
+  // --- Restore preferences on startup --------------------------------------
+  setTimeout(() => {
+    if (tearingDown) return;
+    const at = pref('canvasDesign');
+    const kept = dockHost.hasStoredLayout();
+    // From before the docks came: the tab that was open, and whether the panel was.
+    const [oldTab, wasClosed] = [read(RIGHT_TAB_KEY), read(RIGHT_OPEN_KEY) === 'closed'];
+    if (!kept && oldTab && dockHost.getPanelSide(oldTab) === 'right') setRightTab(oldTab);
+    if (at === 'closed' || (at === 'last' && !kept && wasClosed)) setRightOpen(false);
+    else if (at === 'open') setRightOpen(true);
+  });
+
   const codeAtStart = pref('canvasCode');
   if (codeAtStart === 'open' || (codeAtStart === 'last' && read(LEFT_TAB_KEY) === 'open')) setTimeout(() => tearingDown || setCodeOpen(true));
 
+  editor.on('destroy', () => {
+    offStatusIcons();
+    offLeftGrip();
+    offInnerGrip();
+    offBottomGrip();
+    offReset();
+    globalThis.removeEventListener?.('resize', onWindowResize);
+    dockHost.destroy();
+  });
+
   addShortcuts(editor);
-  // Canvas instruments: box model and Alt distances.
   mountCanvasInspector(editor);
+
   const shell: Shell = {
     left,
     right,
+    bottom,
+    dockHost,
+    registerPanel: (def) => dockHost.registerPanel(def),
+    isPanelVisible: (id) => dockHost.isPanelVisible(id),
     codeHost,
+    problemsHost,
     setCodeOpen,
     showCode,
     mountCodeToolbar: (el) => {
@@ -408,16 +610,34 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     setCodeFullscreen,
     status: { el: statusEl, left: statusLeft, views: statusViews, code: statusCode, canvas: statusCanvas, lenses: statusLenses },
     isCodeOpen: () => codeOpen,
+    setCodeWidth: (px) => {
+      write(LEFT_CODE_WIDTH_KEY, px === null ? null : String(Math.max(CODE_MIN, Math.round(px))));
+      syncShellLayout();
+    },
+    fitBesideCode,
     setRightOpen: (open) => setRightOpen(open),
-    isRightOpen: () => rightOpen,
+    isRightOpen,
+    setBottomOpen,
+    isBottomOpen,
     setRightTab,
-    searchDesign: () => design.search(),
-    addRightAction: (button) => rightTabs.head.prepend(button),
-    getRightTab: () => rightTabs.active(),
+    searchDesign: () => {
+      dockHost.activatePanel('design');
+      design.search();
+    },
+    addRightAction: (button) => dockHost.addRailAction(button, 'inspector'),
+    getRightTab: () => dockHost.getActivePanel('right') || '',
     addRightTab: (id, label, panel, onShow, opts) => {
-      rightTabs.add(id, label, panel, onShow, opts);
-      // A tab added later may be the one remembered.
-      read(RIGHT_TAB_KEY) === id && setRightTab(id);
+      dockHost.registerPanel({
+        id,
+        label,
+        icon: opts?.icon ?? PANEL_ICONS[id] ?? 'panelRight',
+        el: panel,
+        home: opts?.home ?? PANEL_HOME[id] ?? 'right',
+        order: opts?.order,
+        followsSelection: opts?.followsSelection,
+        onShow,
+        onHide: opts?.onHide,
+      });
     },
   };
   shells.set(editor, shell);
@@ -426,19 +646,15 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
 }
 
 export default function loadShell(editor: Editor, opts: RequiredPluginOptions) {
-  // Canvas affordances (selection color…) — read by frames when they load.
   const config = editor.getConfig() as any;
   config.canvasCss = `${config.canvasCss || ''}${CANVAS_THEME_CSS}`;
   setLayerIcons(editor);
-  // Toolbar icons must be in place before components build their toolbars.
   mountCanvasToolbar(editor);
-  // Canvas outlines follow the editor accent (frames can't read our tokens).
   const syncAccent = () => syncFrameAccent(editor.Canvas.getDocument?.());
   editor.on('canvas:frame:load', ({ window: win }: { window?: Window } = {}) => syncFrameAccent(win?.document));
   if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
     const themeObserver = new MutationObserver(syncAccent);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
-    // A destroyed editor has no Canvas left to sync.
     editor.on('destroy', () => themeObserver.disconnect());
   }
   editor.onReady(() => {

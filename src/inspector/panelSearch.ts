@@ -1,36 +1,35 @@
 /**
  * Search in the Design panel: type a property ("radius", "letter spacing",
- * "padding-top", "hover") and only its fields stay, from every section,
- * folded ones too. CSS properties without a field of their own get one
- * under "More CSS".
+ * "padding-top", "hover"), or what people call it ("round", "bg"), and only
+ * its fields stay, from every section, folded ones too. They keep their place;
+ * Enter goes to the one that fits best. CSS properties without a field of
+ * their own get one under "More CSS".
  */
-import { says } from '../core/fuzzy';
+import { cssWords } from '../core/cssWords';
+import { type Fields, type Match, match, says } from '../core/fuzzy';
 import type { Binding } from './binding';
 import { CSS_PROPS } from '../mah/cssProps';
 import { uiIcon } from '../icons';
-import { CLS, DRAG_HINT, Field, colorField, escapeHtml, h, textField } from './fields';
+import { CLS, DRAG_HINT, type Field, colorField, h, escapeHtml, textField } from './fields';
+import { RESET_HINT, rowOf, section } from './sections';
 
 /** Other names for the settings that aren't CSS. */
 const WORDS: Record<string, string> = {
-  href: 'url address',
-  gap: 'gutter spacing between',
-  valign: 'vertical align position',
-  align: 'horizontal position',
-  height: 'min-height tall size',
-  width: 'size wide',
+  href: 'url address link to destination web page',
+  height: 'min-height',
   'stack-at': 'breakpoint mobile responsive',
   'stack-on': 'stack under beside side by side columns mobile tablet desktop responsive layout',
   'full-at': 'mobile responsive full width',
   'hide-on': 'hide visibility mobile desktop responsive',
-  'mah:show-when': 'show when condition if velocity hide personalise',
+  'mah:show-when': 'show when condition if velocity hide visible personalise dynamic logic',
   'mah:defaults': 'default preset new',
   'phone-text': 'mobile font size minimum 16px',
   'link-underline': 'text-decoration link',
   'link-hover': 'link color rollover',
   'link-color': 'link colour',
   id: 'anchor id',
-  alt: 'alternative text accessibility',
-  src: 'image picture url',
+  alt: 'alternative text accessibility description screen reader',
+  src: 'image picture photo file url source cid',
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/colour/g, 'color').replace(/centre/g, 'center').replace(/[-_:]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -41,18 +40,31 @@ export const matchesWords = (text: string, words: string[], loose = false) => {
   return words.every((w) => t.includes(` ${w}`) || (loose && says([w], t, true)));
 };
 
-function wordsOf(row: Element): string {
-  const out: string[] = [row.querySelector(`.${CLS}-row-lab`)?.textContent || '', row.getAttribute('title') || ''];
+const hidden = (attr: string) => {
+  const name = attr.replace(/^style:/, '');
+  return `${name} ${CSS_PROPS[name]?.words || ''} ${cssWords(name)} ${WORDS[attr] || WORDS[name] || ''}`;
+};
+
+/** What a search looks in for a row: its label, its section, and everything else it is about. */
+function rowFields(row: Element, section: string): Fields {
+  const title = row.querySelector(`.${CLS}-row-lab`)?.textContent || '';
+  const out: string[] = [row.getAttribute('title') || ''];
   row.querySelectorAll('[aria-label], [title], [placeholder]').forEach((n) => out.push(n.getAttribute('aria-label') || '', n.getAttribute('title') || ''));
   row.querySelectorAll(`.${CLS}-toggle-lab, .${CLS}-btn, option, .mah-chip`).forEach((n) => out.push(n.textContent || ''));
-  row.querySelectorAll('[data-attr]').forEach((n) => {
-    const raw = n.getAttribute('data-attr') || '';
-    const name = raw.replace(/^style:/, '');
-    out.push(name, CSS_PROPS[name]?.words || '', WORDS[raw] || WORDS[name] || '');
-  });
+  row.querySelectorAll('[data-attr]').forEach((n) => out.push(hidden(n.getAttribute('data-attr') || '')));
   // What can be done with a number says nothing about which it is.
-  return out.join(' ').split(DRAG_HINT).join(' ');
+  return { title: norm(title), category: norm(section), keywords: norm([DRAG_HINT, RESET_HINT].reduce((all, hint) => all.split(hint).join(' '), out.join(' '))) };
 }
+
+/** A CSS property as a search sees it. */
+export const propFields = (name: string): Fields => ({ title: norm(name), keywords: norm(hidden(`style:${name}`)) });
+
+/** How forgiving: words start words; are inside one; have letters missing or slipped. Each only when the one before finds nothing. */
+type Reach = 0 | 1 | 2;
+export const findIn = (f: Fields, words: string[], reach: Reach): Match | null => {
+  const m = match(words, f, reach < 2);
+  return m && (m.far ?? 0) <= reach ? m : null;
+};
 
 export interface PanelSearch {
   el: HTMLElement;
@@ -61,12 +73,16 @@ export interface PanelSearch {
   /** Values changed: refresh the fields search added. */
   update(): void;
   focus(): void;
+  /** What is searched for. */
+  query(): string;
+  /** Everything shows again. */
+  clear(): void;
 }
 
 export function createPanelSearch(onChange: () => void): PanelSearch {
-  const el = h('div', { class: `mjf-search ${CLS}-find` });
+  const el = h('div', { class: 'mjf-search' });
   const box = h('label', { class: `${CLS}-input` });
-  const input = h('input', { type: 'search', placeholder: 'Search any property', 'aria-label': 'Search properties', spellcheck: 'false' });
+  const input = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search properties', spellcheck: 'false' });
   box.append(h('span', { class: `${CLS}-lab ${CLS}-lab-static` }, uiIcon('search')), input);
   el.appendChild(box);
   let scroller: HTMLElement | null = null;
@@ -75,22 +91,26 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
 
   const clear = (root: HTMLElement) => {
     root.removeAttribute('data-finding');
-    root.querySelectorAll('[data-miss], [data-hit]').forEach((n) => (n.removeAttribute('data-miss'), n.removeAttribute('data-hit')));
+    root.querySelectorAll('[data-miss], [data-hit]').forEach((n) => ['data-miss', 'data-hit', 'data-best'].forEach((a) => n.removeAttribute(a)));
     extra?.el.remove();
     extra = null;
     none.remove();
   };
 
   /** Fields for the CSS properties that match and have none in the panel. */
-  const paintExtra = (root: HTMLElement, words: string[], query: string, binding: Binding | null, loose: boolean) => {
+  const paintExtra = (root: HTMLElement, words: string[], query: string, binding: Binding | null, reach: Reach) => {
     const has = new Set(Array.from(root.querySelectorAll('[data-attr^="style:"]')).filter((n) => !extra?.el.contains(n)).map((n) => n.getAttribute('data-attr')!.slice(6)));
     const typed = query.trim().toLowerCase();
     const names = !binding
       ? []
       : Object.keys(CSS_PROPS)
-          .filter((p) => !has.has(p) && matchesWords(`${p} ${CSS_PROPS[p].words || ''}`, words, loose))
-          .sort((a, b) => Number(!norm(a).startsWith(words[0])) - Number(!norm(b).startsWith(words[0])) || a.length - b.length)
-          .slice(0, 8);
+          .flatMap((p) => {
+            const m = has.has(p) ? null : findIn(propFields(p), words, reach);
+            return m ? [{ p, score: m.score }] : [];
+          })
+          .sort((a, b) => b.score - a.score || a.p.length - b.p.length)
+          .slice(0, 8)
+          .map(({ p }) => p);
     // A property we don't list, typed in full.
     if (binding && !names.length && !has.has(typed) && /^-?[a-z]+(-[a-z]+)+$/.test(typed)) names.push(typed);
     const key = names.join();
@@ -98,9 +118,9 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
     extra?.el.remove();
     extra = null;
     if (!names.length) return 0;
-    const sec = h('section', { class: `${CLS}-sec`, 'data-hit': '' }, `<div class="${CLS}-sec-head"><span class="${CLS}-sec-title">${uiIcon('code')}More CSS</span></div>`);
-    const body = h('div', { class: `${CLS}-sec-body` });
-    const fields = names.map((p) => {
+    const { el: sec, content } = section('More CSS');
+    const fields: Field[] = [];
+    names.forEach((p) => {
       const spec = CSS_PROPS[p] || {};
       const f = spec.color ? colorField(binding!, { attr: `style:${p}`, title: p, placeholder: 'None' }) : textField(binding!, { attr: `style:${p}`, title: p, placeholder: 'None', mono: true });
       if (spec.values && !spec.color) {
@@ -108,18 +128,19 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
         f.el.querySelector('input')?.setAttribute('list', id);
         f.el.appendChild(h('datalist', { id }, spec.values.map((v) => `<option value="${escapeHtml(v)}"></option>`).join('')));
       }
-      const row = h('div', { class: `${CLS}-row ${CLS}-row-css`, 'data-hit': '' });
-      row.append(h('div', { class: `${CLS}-row-lab ${CLS}-mono`, title: p }, escapeHtml(p)), f.el);
-      body.appendChild(row);
-      return f;
+      const row = rowOf(p, fields, f);
+      row.classList.add(`${CLS}-row-css`);
+      row.firstElementChild!.classList.add(`${CLS}-mono`);
+      row.setAttribute('data-hit', '');
+      content.appendChild(row);
     });
-    sec.appendChild(body);
+    sec.setAttribute('data-hit', '');
     root.appendChild(sec);
     extra = { el: sec, key, fields };
     return names.length;
   };
 
-  const apply = (root: HTMLElement | null, binding: Binding | null, loose = false): void => {
+  const apply = (root: HTMLElement | null, binding: Binding | null, reach: Reach = 0): void => {
     scroller = root;
     if (!root) return;
     const words = searchWords(input.value);
@@ -128,6 +149,7 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
     const mark = (n: Element, hit: boolean) => (n.toggleAttribute('data-hit', hit), n.toggleAttribute('data-miss', !hit));
     const own = (n: Element) => !!extra?.el.contains(n);
     let hits = 0;
+    let top: { row: Element; score: number } | null = null;
     const sections = Array.from(root.querySelectorAll(`.${CLS}-sec`)).filter((s) => !own(s));
     // Innermost first: a section shows when something in it does.
     sections.reverse().forEach((sec) => {
@@ -135,18 +157,23 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
       const rows = Array.from(sec.querySelectorAll(`.${CLS}-row`)).filter((r) => r.closest(`.${CLS}-sec`) === sec && !r.parentElement?.closest(`.${CLS}-row`));
       let any = false;
       rows.forEach((r) => {
-        const hit = matchesWords(`${title} ${wordsOf(r)}`, words, loose);
-        mark(r, hit);
-        any = any || hit;
+        const m = findIn(rowFields(r, title), words, reach);
+        mark(r, !!m);
+        r.removeAttribute('data-best');
+        if (!m) return;
+        any = true;
+        // Sections come last first: of two alike, the upper one.
+        if (!top || m.score >= top.score) top = { row: r, score: m.score };
       });
       // Sections drawn another way (checks, client preview): all or nothing.
-      if (!rows.length) any = matchesWords(sec.textContent || '', words, loose);
+      if (!rows.length) any = matchesWords(sec.textContent || '', words, reach > 0);
       any = any || !!sec.querySelector(`.${CLS}-sec[data-hit]`);
       mark(sec, any);
       if (any) hits++;
     });
-    hits += paintExtra(root, words, input.value, binding, loose);
-    if (!hits && !loose) return apply(root, binding, true);
+    (top as { row: Element } | null)?.row.setAttribute('data-best', '');
+    hits += paintExtra(root, words, input.value, binding, reach);
+    if (!hits && reach < 2) return apply(root, binding, (reach + 1) as Reach);
     if (hits) none.remove();
     else {
       none.textContent = `Nothing here is called “${input.value.trim()}”`;
@@ -154,17 +181,21 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
     }
   };
 
+  const reset = () => {
+    input.value = '';
+    onChange();
+  };
   input.addEventListener('input', onChange);
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Escape') {
       if (!input.value) return input.blur();
-      input.value = '';
-      onChange();
+      reset();
     } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
       e.preventDefault();
-      const field = Array.from(scroller?.querySelectorAll<HTMLElement>(`.${CLS}-row[data-hit] :is(input:not([type=color]):not([tabindex="-1"]), select, textarea, button)`) || []).find((f) => f.offsetParent !== null);
-      field?.focus();
+      const field = (row: string) =>
+        Array.from(scroller?.querySelectorAll<HTMLElement>(`.${CLS}-row${row} :is(input:not([type=color]):not([tabindex="-1"]), select, textarea, button)`) || []).find((f) => f.offsetParent !== null);
+      (field('[data-best]') ?? field('[data-hit]'))?.focus();
     }
   });
 
@@ -173,12 +204,14 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
     apply,
     update: () => extra?.fields.forEach((f) => f.update()),
     focus: () => (input.focus(), input.select()),
+    query: () => input.value.trim(),
+    clear: () => void (input.value && reset()),
   };
 }
 
 export const PANEL_SEARCH_CSS = `
-.${CLS}-find { position: static; padding: 8px 12px; border-bottom: 1px solid var(--mj-line); }
 [data-finding] [data-miss] { display: none !important; }
 [data-finding] .${CLS}-sec-collapsible[data-hit] > .${CLS}-sec-body { display: grid; }
-.${CLS}-row-css { grid-template-columns: minmax(64px, 40%) minmax(0, 1fr); }
+[data-finding] .${CLS}-sec-collapsible[data-hit] > .${CLS}-sec-head > .${CLS}-sec-chev { rotate: none; }
+[data-finding] .${CLS}-row[data-hit] > .${CLS}-row-lab { color: var(--mj-fg); }
 `;

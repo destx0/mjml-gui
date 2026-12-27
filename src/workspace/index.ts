@@ -21,7 +21,7 @@ import { Route, createRouter } from './router';
 import { mountAppContextMenu } from '../contextMenu/app';
 import { mountPathBar } from '../ui/pathBar';
 import { mountAppPalette } from '../palette/mount';
-import { cmdCompatGuide, cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../core/contracts';
+import { cmdCompatGuide, cmdPngFixer, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../core/contracts';
 import { leaveCompatGuide } from '../compat/guideState';
 import { Home, createHome } from './ui/home';
 import { confirm, toast } from './ui/kit';
@@ -31,6 +31,8 @@ import { LIBRARY_ID } from './workspace';
 import { openFromHere } from './trail';
 import { ensureWorkspaceStyles } from './ui/styles';
 import { createTopbar } from './ui/topbar';
+import { createViewController } from './views/activate';
+import { setActiveViewController } from '../ui/views/bridge';
 import { pref } from '../settings/preferences';
 
 export interface WorkspacePluginOptions {
@@ -88,7 +90,18 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
           onOpenLibrary: () => void session.library().then(() => session.openProject(LIBRARY_ID)),
         });
       editor.on('destroy', () => codeViews?.destroy());
-      const topbar = createTopbar(editor, session, versions, () => home.show(), (anchor) => pages.toggle(anchor));
+      const viewCtrl = createViewController({
+        editor,
+        session,
+        home,
+        onOpenEmailPicker: (anchor) => (anchor && session.state.project ? pages.toggle(anchor) : void home.show()),
+      });
+      setActiveViewController(viewCtrl);
+      editor.on('destroy', () => {
+        setActiveViewController(null);
+        viewCtrl.destroy();
+      });
+      const topbar = createTopbar(editor, session, versions, () => home.show(), (anchor) => pages.toggle(anchor), viewCtrl);
       createComponentBlocks(editor, session);
       bindProjectAssets(editor, session);
       const offPalette = mountAppPalette(editor, { session, home, topbar, go: router?.open ?? plainGo(editor, home) });
@@ -113,7 +126,7 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
 
 /** Goes to a place of an app that keeps no addresses. */
 function plainGo(editor: Editor, home: Home) {
-  const pages: Partial<Record<Route['view'], string>> = { studio: cmdStudio, png: cmdPngFixer, send: cmdSendPanel, settings: cmdSettings, guide: cmdCompatGuide };
+  const pages: Partial<Record<Route['view'], string>> = { studio: cmdStudio, png: cmdPngFixer, releases: cmdReleases, send: cmdSendPanel, settings: cmdSettings, guide: cmdCompatGuide };
   return (route: Route): unknown => {
     leaveCompatGuide();
     Object.keys(pages).forEach((view) => {

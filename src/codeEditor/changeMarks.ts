@@ -6,6 +6,7 @@
  */
 import { type LineChange, lineChanges, splitLines } from '../core/lineDiff';
 import { appPreferences, pref } from '../settings/preferences';
+import { editorActions } from './editorActions';
 
 export type ChangeKind = 'added' | 'modified' | 'deleted';
 
@@ -162,9 +163,11 @@ export function createChangeMarks(o: ChangeMarksOptions): ChangeMarks {
   };
 }
 
-/** The keys of the marks in an editor (VS Code's), and its menu's way to them. */
-export function addChangeKeys(monaco: any, ed: any, marks: ChangeMarks) {
+/** The keys of the marks in an editor (VS Code's), and its menu's way to them. What it returns takes them away. */
+export function addChangeKeys(monaco: any, ed: any, marks: ChangeMarks): () => void {
   byEditor.set(ed, marks);
-  ed.addAction?.({ id: 'mah.change.next', label: 'Next Change', keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.F3], run: () => marks.step(1) });
-  ed.addAction?.({ id: 'mah.change.prev', label: 'Previous Change', keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.F3], run: () => marks.step(-1) });
+  const { add, dispose } = editorActions(ed);
+  add({ id: 'mah.change.next', label: 'Next Change', keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.F3], run: () => marks.step(1) });
+  add({ id: 'mah.change.prev', label: 'Previous Change', keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.F3], run: () => marks.step(-1) });
+  return dispose;
 }

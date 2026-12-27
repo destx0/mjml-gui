@@ -78,6 +78,10 @@ export function severalBinding(list: Binding[]): Binding {
       before = undefined;
       from && batch(() => from.forEach((values, b) => b.set(values, { transient: true })));
     },
+    forget() {
+      before = undefined;
+      list.forEach((b) => b.forget?.());
+    },
     reset: (attrs) => together(() => list.forEach((b) => b.reset(attrs))),
     isOverrideTier: () => first.isOverrideTier(),
     canOverride: (attr) => list.every((b) => b.canOverride(attr)),

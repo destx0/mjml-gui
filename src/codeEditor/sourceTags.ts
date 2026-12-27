@@ -6,6 +6,7 @@
  * Pure: offsets in, offsets out.
  */
 import { VOID_TAGS } from '../mah/ast';
+import { closingQuote } from '../mah/velocityText';
 
 export interface SourceAttr {
   name: string;
@@ -76,7 +77,7 @@ export function sourceTags(src: string): SourceTag[] {
       while (/\s/.test(src[k] || '')) k++;
       const quote = src[k];
       if (quote === '"' || quote === "'") {
-        const close = src.indexOf(quote, k + 1);
+        const close = closingQuote(src, quote, k + 1);
         const stop = close < 0 ? size : close;
         Object.assign(attr, { value: src.slice(k + 1, stop), valueFrom: k + 1, valueTo: stop, to: Math.min(size, stop + 1) });
       } else {

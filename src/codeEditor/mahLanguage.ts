@@ -1,13 +1,15 @@
 /**
- * Monaco `mah` language: Monarch highlighting, indentation rules,
+ * Monaco `mah` language: highlighting (grammar/), indentation rules,
  * completions (completions.ts) and a document formatter (`formatMah`).
  */
 
 import { formatMah } from '../mah/format';
 import { CompletionKind, completionsAt, mayComplete } from './completions';
+import { stylesheetGrammar } from './grammar/css';
+import { markupGrammar } from './grammar/markup';
 import { contextOf, setCompletionContext } from './projectContext';
 import { registerTagHelp } from './tagHover';
-import { currentThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME } from '../ui/theme';
+import { currentThemeId, onThemeChange, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME } from '../ui/theme';
 import { OMARCHY_THEMES, buildMonacoThemeData } from '../ui/themeTokens';
 import { registerVmLanguageFeatures } from './vmHighlight';
 
@@ -108,107 +110,11 @@ export function registerMahLanguage(monaco: any) {
     },
   });
 
-  L.setMonarchTokensProvider(MAH_LANGUAGE, {
-    tokenizer: {
-      root: [
-        // VM comments: Velocity directives between elements, `<!--[vm #if(…)]-->`.
-        [/<!--\[vm\b/, 'comment.vm', '@vm'],
-        [/<!--/, 'comment', '@comment'],
-        ['<', { token: 'delimiter', next: '@openTag' }],
-        // Template code (Velocity) in text.
-        [/##.*$/, 'comment.vtl'],
-        [/#\*/, 'comment.vtl', '@vtlComment'],
-        [/#\{?(?:if|elseif|else|end|foreach|set|macro|parse|include|evaluate|define|stop|break)\b\}?/, 'keyword.vtl'],
-        [/\$!?\{[^}\n]*\}/, 'variable.vtl'],
-        [/\$!?[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*(?:\([^)\n]*\))?)*/, 'variable.vtl'],
-        [/\{\{[^}\n]+\}\}/, 'variable.vtl'],
-        [/[^<#${]+/, ''],
-        [/[#${]/, ''],
-      ],
-      vtlComment: [[/\*#/, 'comment.vtl', '@pop'], [/[^*]+/, 'comment.vtl'], [/\*/, 'comment.vtl']],
-      // Every token here is a comment to Monaco: `>` / `(` in conditions never pair with tags.
-      vm: [
-        [/\]-->/, 'comment.vm', '@pop'],
-        [/##.*?(?=\]-->|$)/, 'comment.vm.note'],
-        [/#\{?(?:if|elseif|else|end|foreach|macro|define)\b\}?/, 'comment.vm.keyword'],
-        [/#\{?(?:set|parse|include|evaluate|stop|break)\b\}?/, 'comment.vm.set'],
-        [/#@?[a-zA-Z_]\w*/, 'comment.vm.set'],
-        [/\$!?\{[^}\n]*\}/, 'comment.vm.variable'],
-        [/\$!?[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*/, 'comment.vm.variable'],
-        [/\{\{[^}\n]+\}\}/, 'comment.vm.variable'],
-        [/"(?:[^"\\]|\\.)*"/, 'comment.vm.string'],
-        [/'(?:[^'\\]|\\.)*'/, 'comment.vm.string'],
-        [/\b\d+(?:\.\d+)?\b/, 'comment.vm.number'],
-        [/\b(?:in|true|false|null|and|or|not|eq|ne|lt|gt|le|ge)\b/, 'comment.vm.operator'],
-        [/==|!=|<=|>=|&&|\|\||[<>!=+\-*/%]/, 'comment.vm.operator'],
-        [/[()[\]{},.]/, 'comment.vm.punct'],
-        [/\s+/, 'comment.vm.ident'],
-        [/[a-zA-Z_]\w*/, 'comment.vm.ident'],
-        [/./, 'comment.vm.ident'],
-      ],
-      comment: [[/-->/, 'comment', '@pop'], [/-+(?!>)/, 'comment'], [/[^\\-]+/, 'comment']],
-      openTag: [
-        [/\s+/, 'white'],
-        // <style> opens CSS mode (attributes still tokenized in styleTagBody).
-        // Closing </style> falls through to the generic rule → back to root.
-        [/style(?=[\s/>])/, 'tag', '@styleTagBody'],
-        // `next` must sit on the last group's action — a third array item is ignored.
-        // switchTo: tagBody's closing `>` then pops straight back to root.
-        [/(\/?)([a-zA-Z][\w-]*)/, ['delimiter', { token: 'tag', switchTo: '@tagBody' }]],
-        [/./, 'delimiter', '@pop'],
-      ],
-      tagBody: [
-        [/\s+/, 'white'],
-        [/[a-zA-Z_:][\w:.-]*/, 'attribute.name'],
-        [/=/, 'delimiter'],
-        [/"/, 'attribute.value', '@stringDq'],
-        [/'/, 'attribute.value', '@stringSq'],
-        [/\/?>/, 'delimiter', '@pop'],
-      ],
-      stringDq: [
-        [/\$!?\{[^}"]*\}|\$!?[a-zA-Z_][\w.]*|\{\{[^}"]+\}\}/, 'variable.vtl'],
-        [/#\{?(?:if|elseif|else|end|foreach|set)\b\}?/, 'keyword.vtl'],
-        [/[^"$#{]+/, 'attribute.value'],
-        [/[$#{]/, 'attribute.value'],
-        [/"/, 'attribute.value', '@pop'],
-      ],
-      stringSq: [
-        [/\$!?\{[^}']*\}|\$!?[a-zA-Z_][\w.]*|\{\{[^}']+\}\}/, 'variable.vtl'],
-        [/#\{?(?:if|elseif|else|end|foreach|set)\b\}?/, 'keyword.vtl'],
-        [/[^'$#{]+/, 'attribute.value'],
-        [/[$#{]/, 'attribute.value'],
-        [/'/, 'attribute.value', '@pop'],
-      ],
-      // Same as tagBody, but the closing `>` enters CSS mode instead of root.
-      styleTagBody: [
-        [/\s+/, 'white'],
-        [/[a-zA-Z_:][\w:.-]*/, 'attribute.name'],
-        [/=/, 'delimiter'],
-        [/"/, 'attribute.value', '@stringDq'],
-        [/'/, 'attribute.value', '@stringSq'],
-        [/\/?>/, 'delimiter', '@styleContent'],
-      ],
-      // CSS inside <style> … </style>.
-      styleContent: [
-        [/\/\*/, 'comment', '@cssComment'],
-        // root → openTag → styleTagBody → here: back to root in one go.
-        [/(<\/)(style)(\s*)(>)/, ['delimiter', 'tag', 'white', { token: 'delimiter', next: '@popall' }]],
-        [/\s+/, 'white'],
-        [/@[\w-]+/, 'keyword'],
-        [/[{}]/, 'delimiter.bracket'],
-        [/[()]/, 'delimiter.parenthesis'],
-        [/[;:,]/, 'delimiter'],
-        [/#[0-9a-fA-F]+/, 'number.hex'],
-        [/(?<![\w#.-])[0-9]+(\.[0-9]+)?(px|em|rem|%|pt|vh|vw)?/, 'number'],
-        [/[.#][\w-]+/, 'tag'],
-        [/[a-zA-Z-]+(?=\s*:)/, 'attribute.name'],
-        [/[a-zA-Z-]+/, 'attribute.value'],
-        // Safety hatch: CSS never contains `<` — bail to root on malformed input.
-        [/</, 'delimiter', '@popall'],
-      ],
-      cssComment: [[/\*\//, 'comment', '@pop'], [/[^*]+/, 'comment'], [/\*/, 'comment']],
-    },
-  });
+  // One grammar for every place a language is in, in place of Monaco's own: Velocity can be anywhere.
+  L.setMonarchTokensProvider(MAH_LANGUAGE, markupGrammar());
+  L.setMonarchTokensProvider('html', markupGrammar());
+  L.setMonarchTokensProvider('css', stylesheetGrammar({ sass: false }));
+  L.setMonarchTokensProvider('scss', stylesheetGrammar({ sass: true }));
 
   registerCompletions(monaco, MAH_LANGUAGE, completionsAt);
   registerVmLanguageFeatures(monaco);
@@ -228,7 +134,9 @@ export function monacoThemeName(id: string = currentThemeId()): string {
   return `mah-${id}`;
 }
 
-/** Register Monaco themes for every bundled Omarchy palette (plus `mah-dark` / `mah-light` aliases). */
+const following = new WeakSet<object>();
+
+/** Register Monaco themes for every bundled Omarchy palette (plus `mah-dark` / `mah-light` aliases), and follow the app's theme. */
 export function defineMahTheme(monaco: any) {
   if (!monaco?.editor?.defineTheme) return;
   for (const t of OMARCHY_THEMES) {
@@ -237,4 +145,8 @@ export function defineMahTheme(monaco: any) {
   // Backward-compatible aliases.
   monaco.editor.defineTheme('mah-dark', buildMonacoThemeData(DEFAULT_DARK_THEME));
   monaco.editor.defineTheme('mah-light', buildMonacoThemeData(DEFAULT_LIGHT_THEME));
+  // Monaco has one theme for all its editors: once followed, every one of them goes along.
+  if (following.has(monaco)) return;
+  following.add(monaco);
+  onThemeChange((t) => monaco.editor.setTheme?.(monacoThemeName(t.id)));
 }

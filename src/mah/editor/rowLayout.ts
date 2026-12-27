@@ -3,7 +3,7 @@ import type { Component, Editor } from 'grapesjs';
 import { getResponsive } from '../../responsive';
 import { TABLET_AT, rowInfo } from '../lower';
 import { getAttrs, setAttrs } from './attrs';
-import { isMahOverrideTier, mahBreakpoints, tierMaxWidth } from './responsive';
+import { mahBreakpoints, tierMaxWidth } from './responsive';
 import { docStackAt } from './types';
 import type { Tier } from './visibility';
 
@@ -36,5 +36,5 @@ export function setStackedOn(editor: Editor, row: Component, on: Tier[]): void {
 /** Put side by side on a smaller device: from there down. The wider ones stay one under the other. Undefined on desktop. */
 export function besideFromHere(editor: Editor): Record<string, string | null> | undefined {
   const tier = getResponsive(editor).getTier();
-  return isMahOverrideTier(tier) ? stackAttrs(editor, tier === 'tablet' ? ['desktop'] : ['desktop', 'tablet']) : undefined;
+  return tier === 'desktop' ? undefined : stackAttrs(editor, tier === 'tablet' ? ['desktop'] : ['desktop', 'tablet']);
 }

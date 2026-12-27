@@ -380,6 +380,7 @@ export function imageSizeBinding(editor: Editor, cmp: Component, base: Binding):
       return b.tier;
     },
     set,
+    forget: () => void (was = undefined),
     commit(values, before) {
       b.set(was ?? before, { transient: true });
       was = undefined;

@@ -16,37 +16,40 @@ import { branchPart } from './drag/branch';
 import { emailWidth } from './drag/place';
 import { evMahDrag, previewOf } from './drag/session';
 import { setSideMarks } from '../../canvasResize';
+import { CANVAS_COVERED } from '../../ui/canvasCover';
+import { depthVar } from '../../ui/depthColors';
 import { directiveBlock } from './logic';
 import { evMahState, isMahActive } from './state';
 
+/* --d: the colour of its depth, from the theme (depthColors.ts). */
 const CSS = `
 .mah-lg { position: fixed; pointer-events: none; z-index: 4; overflow: hidden; }
 .mah-lg-line {
-  position: absolute; box-sizing: border-box; width: 7px; border: 1.5px solid #7fa89e; border-right: 0; border-radius: 4px 0 0 4px;
+  position: absolute; box-sizing: border-box; width: 7px; border: 1.5px solid var(--d); border-right: 0; border-radius: 4px 0 0 4px;
   pointer-events: auto; cursor: grab; transition: border-color .12s, box-shadow .12s;
 }
 /* Easier to hit than it is wide. */
 .mah-lg-line::before { content: ""; position: absolute; inset: 0 -5px 0 -5px; }
 .mah-lg-code {
-  position: absolute; box-sizing: border-box; padding: 1px 6px; border-radius: 4px; background: #e4efec; color: #24544b;
+  position: absolute; box-sizing: border-box; padding: 1px 6px; border-radius: 4px; background: var(--mj-code-bg); color: var(--mj-fg);
   font: 500 11px/15px var(--mj-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-ligatures: none;
   overflow-wrap: anywhere; pointer-events: auto; cursor: grab; user-select: none; transition: background-color .12s, color .12s;
 }
 .mah-lg-code span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); overflow: hidden; }
-.mah-lg-code b { font-weight: 500; color: #8a3f63; }
-.mah-lg-code:hover { z-index: 2; max-width: 520px !important; background: #d3e6e0; box-shadow: 0 2px 8px rgba(0, 0, 0, .28); }
+.mah-lg-code b { font-weight: 500; color: var(--d); }
+.mah-lg-code:hover { z-index: 2; max-width: 520px !important; box-shadow: 0 0 0 1px var(--d), 0 2px 8px rgba(0, 0, 0, .28); }
 .mah-lg-code:hover span { -webkit-line-clamp: none; }
-.mah-lg-code[data-on] { background: #24544b; color: #eef6f3; }
-.mah-lg-code[data-on] b { color: #f0c3d7; }
-.mah-lg-line[data-on] { border-color: #24544b; border-width: 2px; border-right: 0; }
+.mah-lg-code[data-on] { background: var(--d); color: var(--mj-code-bg); }
+.mah-lg-code[data-on] b { color: inherit; }
+.mah-lg-line[data-on] { border-width: 2.5px; border-right: 0; }
 /* Preview, an email client's view, the test data. */
-html:has(.mjml-preview, .mjcp-stage, .mjtplp:not([hidden])) .mah-lg { display: none; }
+html.${CANVAS_COVERED} .mah-lg { display: none; }
 .mah-lg-code[data-narrow] { font-size: 10px; padding: 1px 4px; }
 body[data-mah-dragging] .mah-lg * { pointer-events: none; }
 /* What a press here would move, and the branch a drop goes into. */
-.mah-lg-line:is([data-grab], [data-into]) { border-color: #24866f; box-shadow: -2px 0 0 #24866f; }
-.mah-lg-code:is([data-grab], [data-into]) { background: #24866f; color: #fff; }
-.mah-lg-code:is([data-grab], [data-into]) b { color: #fff; }
+.mah-lg-line:is([data-grab], [data-into]) { border-color: var(--mj-accent); box-shadow: -2px 0 0 var(--mj-accent); }
+.mah-lg-code:is([data-grab], [data-into]) { background: var(--mj-accent); color: var(--mj-accent-fg); }
+.mah-lg-code:is([data-grab], [data-into]) b { color: inherit; }
 `;
 
 /** From one bracket to the next one out. */
@@ -67,6 +70,8 @@ export interface Mark {
   blocks: Component[];
   /** How many brackets there are inside it. */
   level: number;
+  /** How many blocks are around it: its colour, the same as in the code. */
+  depth: number;
   /** Has a bracket. */
   opens: boolean;
 }
@@ -78,12 +83,12 @@ const codeOf = (c: Component) => String(c.get('mahValue') || '').trim();
 export function logicMarks(root: Component | undefined): Mark[] {
   const out: Mark[] = [];
   /** @returns the most brackets inside each other in there. */
-  const visit = (parent: Component): number => {
+  const visit = (parent: Component, around: number): number => {
     const open: { marks: Mark[]; inside: number }[] = [];
     let most = 0;
     const deepest = (level: number) => {
-      const around = open[open.length - 1];
-      if (around) around.inside = Math.max(around.inside, level);
+      const last = open[open.length - 1];
+      if (last) last.inside = Math.max(last.inside, level);
       else most = Math.max(most, level);
     };
     const close = () => {
@@ -95,14 +100,14 @@ export function logicMarks(root: Component | undefined): Mark[] {
     parent.components().forEach((c: Component) => {
       if (!isDirective(c)) {
         open.forEach((o) => o.marks[o.marks.length - 1].blocks.push(c));
-        return deepest(visit(c));
+        return deepest(visit(c, around + open.length));
       }
       const code = codeOf(c);
       const kind = directiveKind(code);
       if (kind === 'end') return close();
       const starts = kind === 'if' || kind === 'foreach' || /^#\{?(macro|define)\b/i.test(code);
       const next = (kind === 'elseif' || kind === 'else') && open.length > 0;
-      const mark: Mark = { cmp: c, code, blocks: [], level: 0, opens: starts || next };
+      const mark: Mark = { cmp: c, code, blocks: [], level: 0, depth: around + open.length - (next ? 1 : 0), opens: starts || next };
       out.push(mark);
       if (starts) open.push({ marks: [mark], inside: 0 });
       else if (next) open[open.length - 1].marks.push(mark);
@@ -111,7 +116,7 @@ export function logicMarks(root: Component | undefined): Mark[] {
     while (open.length) close();
     return most;
   };
-  root && visit(root);
+  root && visit(root, 0);
   return out;
 }
 
@@ -293,6 +298,7 @@ export default function loadLogicMarks(editor: Editor): void {
       const name = nameOfCondition(conditions, m.code);
       label.title = name || '';
       label.dataset.kind = directiveKind(m.code);
+      [label, line].forEach((x) => x?.style.setProperty('--d', `var(${m.opens ? depthVar(m.depth) : '--mj-orange'})`));
       if (line) Object.assign(line.style, { left: `${x}px`, top: `${top + 1}px`, height: `${Math.max(8, bottom - top - 2)}px` });
       const at = Math.max(y, free);
       const next = wanted[i + 1];

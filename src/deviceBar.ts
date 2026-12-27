@@ -17,7 +17,6 @@ import {
   CANVAS_SCALE_PRESETS,
   evCanvasFit,
   getCanvasScale,
-  getCanvasScaleMode,
   getCurrentCanvasWidth,
   getFitScale,
   setCanvasScale,
@@ -25,7 +24,7 @@ import {
 } from './canvasResize';
 import { cmdSettings } from './core/contracts';
 import { cmdClientPreview, evClientPreview, evClientFindings, getClientPreview, lastClientId, setClientPreview } from './clientPreview';
-import { clientList, markCurrent } from './clientPreview/ui';
+import { clientList, destroyClientList, markCurrent } from './clientPreview/ui';
 import { evDarkChange, getDarkSettings, isDarkPreview, setDarkPreview } from './darkMode';
 import { getMahOverrides } from './mah/editor/responsive';
 
@@ -87,7 +86,6 @@ const STYLES = `
 .${CLS}-pill-unit { font-weight: 400; color: var(--mj-fg-3, #7a8478); margin-left: 1px; }
 .${CLS}-pill-scale { font-weight: 500; color: var(--mj-fg-3, #7a8478); font-variant-numeric: tabular-nums; margin-left: 4px; }
 .${CLS}-scale-input { width: 30px; }
-.${CLS}-scale-chip[data-fit] .${CLS}-scale-input { color: var(--mj-fg-2, #9da9a0); }
 .${CLS}-pop-scale { min-width: 170px; }
 .${CLS}-pop-scale .${CLS}-preset { grid-template-columns: 16px 1fr auto; }
 .${CLS}-pop-scale .${CLS}-preset svg { width: 14px; height: 14px; opacity: 0; }
@@ -213,9 +211,9 @@ const STYLES = `
 .${CLS}-inline svg { width: 13px; height: 13px; }
 .${CLS}-inline .${CLS}-seg { padding: 0; gap: 1px; background: none; box-shadow: none; }
 .${CLS}-inline .${CLS}-thumb { top: 0; bottom: 0; border-radius: 5px; background: var(--mj-active); box-shadow: none; }
-.${CLS}-inline .${CLS}-tier { width: 24px; height: 22px; border-radius: 5px; }
+.${CLS}-inline .${CLS}-tier { width: 24px; height: 24px; border-radius: 5px; }
 .${CLS}-inline .${CLS}-dot { top: 3px; right: 4px; width: 4px; height: 4px; }
-.${CLS}-inline .${CLS}-chip { height: 22px; padding: 0 6px; gap: 0; border-radius: 5px; background: none; box-shadow: none; cursor: text; }
+.${CLS}-inline .${CLS}-chip { height: 24px; padding: 0 6px; gap: 0; border-radius: 5px; background: none; box-shadow: none; cursor: text; }
 .${CLS}-inline .${CLS}-chip:hover, .${CLS}-inline .${CLS}-chip:focus-within { background: var(--mj-hover); }
 .${CLS}-inline .${CLS}-chip:focus-within { outline: 0; box-shadow: inset 0 0 0 1px var(--mj-accent); }
 .${CLS}-inline .${CLS}-width { width: auto; min-width: 2ch; field-sizing: content; text-align: left; font-weight: 500; color: var(--mj-fg); }
@@ -226,9 +224,8 @@ const STYLES = `
 .${CLS}-inline .${CLS}-chip .${CLS}-icon-btn[aria-expanded="true"] { opacity: .85; }
 .${CLS}-inline .${CLS}-scale-chip .${CLS}-unit { margin-left: 0; }
 .${CLS}-inline .${CLS}-chip .${CLS}-icon-btn svg { width: 11px; height: 11px; }
-.${CLS}-inline .${CLS}-scale-chip[data-fit] .${CLS}-scale-input, .${CLS}-inline .${CLS}-scale-chip[data-fit] .${CLS}-unit { color: var(--mj-fg-2); }
-.${CLS}-inline .${CLS}-icon-btn { width: 24px; height: 22px; border-radius: 5px; }
-.${CLS}-inline .${CLS}-toggle { width: auto; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 5px; font-size: 12px; font-weight: 500; }
+.${CLS}-inline .${CLS}-icon-btn { width: 24px; height: 24px; border-radius: 5px; }
+.${CLS}-inline .${CLS}-toggle { width: auto; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 5px; font-size: 12px; font-weight: 500; }
 .${CLS}-inline .${CLS}-toggle > span { font-weight: 500; }
 .${CLS}-inline .${CLS}-client-btn .${CLS}-client-caret { display: none; }
 .${CLS}-lenses { flex: 1; min-width: 0; }
@@ -269,8 +266,6 @@ interface RenderState {
   width: number | null;
   /** Canvas scale (1 = actual size). */
   scale: number;
-  /** Scale chosen by hand (not Fit). */
-  manual: boolean;
   /** The client previewed over the canvas (its name), or null. */
   client: string | null;
   dark: boolean;
@@ -343,10 +338,10 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   ) as HTMLButtonElement;
   chip.append(input, h('span', { class: `${CLS}-unit` }, 'px'), presetsBtn);
 
-  // --- Scale chip: Fit (follows the canvas) or a manual zoom ---
+  // --- Scale chip: the zoom, whatever the width; Fit sets it once ---
   const scaleChip = h('div', {
     class: `${CLS}-chip ${CLS}-scale-chip`,
-    title: 'Canvas scale. Fit shrinks wide viewports to the canvas; type a % or pick one to set it yourself. Ctrl/⌘ + scroll zooms, Space + drag pans.',
+    title: 'Canvas scale: type a % or pick one. Fit to canvas shows all of the width now. Ctrl/⌘ + scroll zooms, Shift + scroll or Space + drag pans.',
   });
   const scaleInput = h('input', {
     class: `${CLS}-width ${CLS}-scale-input`,
@@ -440,7 +435,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   const scaleItem = (label: string, value: 'fit' | number) => {
     const btn = h(
       'button',
-      { type: 'button', role: 'menuitemradio', class: `${CLS}-preset`, 'aria-checked': 'false' },
+      { type: 'button', role: value === 'fit' ? 'menuitem' : 'menuitemradio', class: `${CLS}-preset` },
       `${uiIcon('check')}<span class="${CLS}-preset-name">${label}</span><span class="${CLS}-preset-px"></span>`,
     ) as HTMLButtonElement;
     btn.addEventListener('click', () => {
@@ -452,7 +447,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
   };
   const fitItem = scaleItem('Fit to canvas', 'fit');
   scalePop.appendChild(h('div', { class: `${CLS}-pop-sep`, role: 'separator' }));
-  const scaleItems = [fitItem, ...CANVAS_SCALE_PRESETS.map((v) => scaleItem(pct(v), v))];
+  const scaleItems = CANVAS_SCALE_PRESETS.map((v) => scaleItem(pct(v), v));
 
   // Client previews: the editable canvas, each client, and the full-screen views.
   const clientsPop = h('div', { class: `${CLS}-pop ${CLS}-pop-clients ${pfx}two-color`, role: 'menu', hidden: '', 'aria-label': 'Inbox previews' });
@@ -567,7 +562,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
       btn.title = override
         ? t('tierOverride', { tier: tierName(btnTier), px: btnTier === 'mobile' ? bp.tablet : bp[btnTier], range: tierRange(btnTier, bp, ctrl.getMode()) })
         : t('tierBase', { tier: tierName(btnTier), px: bp.tablet - 1 });
-      toggleAttr(btn, 'data-overridden', override && !!overrides[btnTier]);
+      toggleAttr(btn, 'data-overridden', !!overrides[btnTier]);
     });
     moveThumb(tierBtns[tier]);
     // Animate only after the first placement.
@@ -575,10 +570,8 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
 
     if (document.activeElement !== input) input.value = width ? String(Math.round(width)) : '';
     const scale = getCanvasScale(editor);
-    const mode = getCanvasScaleMode(editor);
     if (document.activeElement !== scaleInput) scaleInput.value = String(Math.round(scale * 100));
-    toggleAttr(scaleChip, 'data-fit', mode === 'fit');
-    scaleItems.forEach(({ btn, value }) => btn.setAttribute('aria-checked', String(value === mode)));
+    scaleItems.forEach(({ btn, value }) => btn.setAttribute('aria-checked', String(value === scale)));
     (fitItem.btn.querySelector(`.${CLS}-preset-px`) as HTMLElement).textContent = pct(getFitScale(editor));
 
     presetBtns.forEach((btn) => {
@@ -612,7 +605,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
           : scheme === 'light'
             ? 'Dark mode: this email asks inboxes to keep it light'
             : 'Preview dark mode, roughly as inboxes darken this email. Pick your own dark colors in Design (nothing selected) → Dark mode.';
-    hooks.onRender?.({ tier, width, scale, manual: mode !== 'fit', client: client?.name ?? null, dark });
+    hooks.onRender?.({ tier, width, scale, client: client?.name ?? null, dark });
   }
 
   const events = `device:select device:update ${evCanvasFit} ${evResponsiveUpdate} ${evClientPreview} ${evClientFindings} ${evDarkChange} component:toggled canvas:frame:load frame:updated`;
@@ -629,6 +622,7 @@ export function createDeviceBar(editor: Editor, opts: RequiredPluginOptions): De
     snapThumb: () => thumb.setAttribute('data-instant', ''),
     onChange: (cb) => Object.assign(hooks, cb),
     destroy() {
+      destroyClientList(clientsList);
       editor.off(events, render);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('mousedown', onDocDown);
@@ -764,9 +758,9 @@ export function mountDeviceBar(editor: Editor, opts: RequiredPluginOptions, host
     pinBtn.title = pinned ? 'Pinned open — click to auto-hide' : 'Pin viewport dock open';
   };
 
-  const paintPill = ({ tier, width, scale, manual, client, dark }: RenderState) => {
+  const paintPill = ({ tier, width, scale, client, dark }: RenderState) => {
     pillIco.innerHTML = uiIcon(tier);
-    const scaled = scale === 1 && !manual ? '' : `<span class="${CLS}-pill-scale" title="Canvas scale">${pct(scale)}</span>`;
+    const scaled = scale === 1 ? '' : `<span class="${CLS}-pill-scale" title="Canvas scale">${pct(scale)}</span>`;
     pillPx.innerHTML = width ? `${Math.round(width)}<span class="${CLS}-pill-unit">px</span>${scaled}` : tier;
     const badges: string[] = [];
     if (client) badges.push(`<span class="${CLS}-pill-badge">${uiIcon('mail')}${client.replace(/[&<>]/g, '')}</span>`);

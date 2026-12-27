@@ -1,5 +1,6 @@
 /** To a setting of the selected block: the Design panel opens, its group too, and the field has the cursor. */
 import type { Editor } from 'grapesjs';
+import { reveal } from '../inspector/sections';
 import { getShell } from './shell';
 
 const fieldIn = (attr: string) =>
@@ -17,8 +18,7 @@ export async function showField(editor: Editor, attr: string, { focus = true }: 
     field = fieldIn(attr);
   }
   if (!field) return false;
-  const group = field.closest('.mjf-sec-collapsible');
-  if (group && !group.hasAttribute('data-open')) group.querySelector<HTMLElement>('.mjf-sec-head')?.click();
+  reveal(field);
   const row = field.closest<HTMLElement>('.mjf-row') || field;
   row.setAttribute('data-shown', '');
   row.scrollIntoView?.({ block: 'nearest' });

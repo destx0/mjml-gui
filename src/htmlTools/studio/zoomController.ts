@@ -1,5 +1,9 @@
 /**
  * Studio preview zoom, pinch-to-zoom (stage + preview iframes), and slot scaling controller.
+ *
+ * Only the user changes the zoom, as on the canvas: a preview opens fitted to
+ * the width (`prefs.zoom` null), and stays that size when a panel or the
+ * window does not. What no longer fits scrolls. Fit fits it again, once.
  */
 import { WINDOW, grow } from '../../clientPreview/draw';
 import { fitScale } from '../../clientPreview/ui';
@@ -24,19 +28,30 @@ export function createZoomController(deps: ZoomControllerDeps) {
     return stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
   };
 
-  const oneScale = (w: number) => prefs.zoom ?? fitScale(w, stageWidth());
+  /** The scale an email opened with, from its first drawing on; null: Fit has yet to be worked out. */
+  let held: number | null = null;
+  const oneScale = (w: number) => prefs.zoom ?? held ?? fitScale(w, stageWidth());
   const shownWidth = () => Math.max(overWidth() ?? 0, variantOf(settings.current)?.width || 600);
   const currentZoom = () => (settings.view === 'one' ? oneScale(shownWidth()) : prefs.gridZoom);
+
+  /** What Fit would give now. */
+  const fitNow = () => fitScale(shownWidth(), stageWidth());
+  /** It fits the width as it is, to the percent. */
+  const fits = () => settings.view === 'one' && Math.abs(currentZoom() - fitNow()) < 0.005;
+  const fitOnce = () => {
+    prefs.zoom = null;
+    held = null;
+  };
 
   const paintZoom = () => {
     stage.style.setProperty('--mhw-grid-zoom', String(prefs.gridZoom / GRID_SCALE));
     const one = settings.view === 'one';
-    const scale = one ? oneScale(shownWidth()) : prefs.gridZoom;
+    const scale = currentZoom();
     const steps = one ? ZOOM_STEPS : GRID_STEPS;
-    const fit = one && prefs.zoom === null;
+    const fit = fits();
     ui.zoom = getCurrent() && {
       label: `${Math.round(scale * 100)}%`,
-      title: !one ? 'Thumbnail size · click to reset' : fit ? 'Fitted to the width · click for actual size' : 'Click to fit the width',
+      title: !one ? 'Thumbnail size · click to reset' : fit ? 'Fits the width · click for actual size' : 'Click to fit the width',
       fit,
       out: scale > steps[0] + 1e-6,
       in: scale < steps[steps.length - 1] - 1e-6,
@@ -50,7 +65,7 @@ export function createZoomController(deps: ZoomControllerDeps) {
   const zoomTo = (target: number, clientX: number, clientY: number) => {
     const one = settings.view === 'one';
     const steps = one ? ZOOM_STEPS : GRID_STEPS;
-    const old = one ? oneScale(shownWidth()) : prefs.gridZoom;
+    const old = currentZoom();
     const next = Math.min(steps[steps.length - 1], Math.max(steps[0], target));
     if (Math.abs(next - old) < 1e-4) return;
     const r = stage.getBoundingClientRect();
@@ -130,6 +145,8 @@ export function createZoomController(deps: ZoomControllerDeps) {
       grow(frame as HTMLIFrameElement);
     }
     slot.dataset.width = String(w);
+    // Drawn, and on screen: this is the size it opens at.
+    if (frame && prefs.zoom === null && held === null && stageWidth() > 0) held = fitScale(Math.max(w, own), stageWidth());
     const s = oneScale(Math.max(w, own));
     sheet.style.width = `${Math.round(w * s)}px`;
     hookPinch(slot);
@@ -157,7 +174,7 @@ export function createZoomController(deps: ZoomControllerDeps) {
     setZoom(() => {
       const one = settings.view === 'one';
       const steps = one ? ZOOM_STEPS : GRID_STEPS;
-      const now = one ? oneScale(shownWidth()) : prefs.gridZoom;
+      const now = currentZoom();
       const next = dir > 0 ? steps.find((z) => z > now + 1e-6) : steps.slice().reverse().find((z) => z < now - 1e-6);
       if (next === undefined) return;
       if (one) prefs.zoom = next;
@@ -166,17 +183,20 @@ export function createZoomController(deps: ZoomControllerDeps) {
 
   const resetZoom = () =>
     setZoom(() => {
-      if (settings.view === 'one') prefs.zoom = prefs.zoom === null ? 1 : null;
-      else prefs.gridZoom = GRID_SCALE;
+      if (settings.view !== 'one') prefs.gridZoom = GRID_SCALE;
+      else if (fits()) prefs.zoom = 1;
+      else fitOnce();
     });
 
-  /** This zoom (null: fit) for what is shown. */
+  /** This zoom for what is shown; null: fit it to the width as it is now. */
   const setZoomTo = (z: number | null) =>
     setZoom(() => {
-      if (settings.view === 'one') prefs.zoom = z;
-      else prefs.gridZoom = z ?? GRID_SCALE;
+      if (settings.view !== 'one') prefs.gridZoom = z ?? GRID_SCALE;
+      else if (z === null) fitOnce();
+      else prefs.zoom = z;
     });
 
+  // The stage has another size: the grips follow it, the zoom doesn't.
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitVisible()) : null;
   ro?.observe(stage);
   const onScroll = () => requestAnimationFrame(() => paintWidthGrips());
@@ -184,6 +204,8 @@ export function createZoomController(deps: ZoomControllerDeps) {
 
   return {
     oneScale,
+    currentZoom,
+    fitNow,
     paintZoom,
     stepZoom,
     resetZoom,

@@ -49,7 +49,7 @@
   const group = useGroup();
   const id = Symbol('setting');
 
-  const hit = $derived((!search.changedOnly || changed) && search.matches(`${label} ${hint} ${keywords} ${section?.text || ''}`));
+  const hit = $derived((!search.changedOnly || changed) && search.matches(`${label} ${hint} ${keywords} ${section?.text || ''}`, label));
 
   $effect(() => {
     search.report(id, hit);

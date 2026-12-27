@@ -4,7 +4,9 @@
  */
 import type { Editor } from 'grapesjs';
 import { cmdCompatGuide } from '../core/contracts';
+import { whenIdle } from '../core/idle';
 import { lazy } from '../core/lazy';
+import { evMahState, isMahActive } from '../mah/editor/state';
 import { toast } from '../workspace/ui/kit';
 import { loadCompat } from './data';
 import { GuideOptions, openGuide } from './guideState';
@@ -35,6 +37,16 @@ export default (editor: Editor) => {
       return undefined;
     }
   });
-  // Fetch the data in the background so panel and export checks have it.
-  editor.onReady(() => typeof window !== 'undefined' && !isTest() && setTimeout(() => loadCompat().catch(() => undefined), 1200));
+  // Once an email is open its panel and export checks want the data: in the
+  // background. The other pages never load it (the Compatibility page asks itself).
+  if (isTest()) return;
+  let off: (() => void) | undefined;
+  const preload = () => {
+    if (off || !isMahActive(editor)) return;
+    editor.off(evMahState, preload);
+    off = whenIdle(() => void loadCompat().catch(() => undefined), 5000);
+  };
+  editor.on(evMahState, preload);
+  editor.on('destroy', () => off?.());
+  preload();
 };

@@ -1,0 +1,207 @@
+/**
+ * Multi-instance Studio pool: keeps up to 4 live Studio instances (2 on
+ * low-power machines) mounted so switching between two Studio folders/projects
+ * preserves independent Monaco undo stacks, scroll, and open files.
+ *
+ * Inactive instances stay hidden + inert (`setVisible(false)`) and their
+ * global key/paste/drop listeners are gated by `isActive()`.
+ */
+import type { Editor } from 'grapesjs';
+import { lazy } from '../../core/lazy';
+import { toast } from '../ui/kit';
+import type { Studio, StudioOptions } from '../../htmlTools/studio';
+
+const loadStudio = lazy(() => import('../../htmlTools/studio'));
+
+const LOW_POWER = (() => {
+  const nav = (typeof navigator !== 'undefined' ? navigator : {}) as Navigator & { deviceMemory?: number };
+  return (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory || 8) <= 4;
+})();
+
+export const MAX_LIVE_STUDIOS = LOW_POWER ? 2 : 4;
+
+interface PoolEntry {
+  id: string;
+  studio: Studio | null;
+  loading: boolean;
+  closed: boolean;
+  pendingMode?: StudioOptions['mode'];
+  blank?: HTMLElement;
+  usedAt: number;
+}
+
+export interface StudioPool {
+  /** Open or reveal a Studio instance by `id` (defaults to `'default'`). */
+  open(id?: string, opts?: StudioOptions): Promise<Studio | null>;
+  /** Hide the currently visible Studio instance without destroying it (for switching to email/other tab). */
+  parkAll(): void;
+  /** Permanently close one Studio instance (when its tab is closed). */
+  closeInstance(id: string): void;
+  /** Permanently close all pooled Studio instances. */
+  closeAll(): void;
+  /** Currently visible Studio instance id, or null when Studio is hidden. */
+  activeId(): string | null;
+  /** Live Studio instance count. */
+  size(): number;
+  /** State of a live Studio instance (folder, doc, dirty) if mounted. */
+  getViewState(id: string): { folder?: string; doc?: string; dirty: boolean } | null;
+  /** Flush pending saves on all live Studio instances. */
+  flushAll(): Promise<void>;
+}
+
+const pools = new WeakMap<Editor, StudioPool>();
+
+export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPool {
+  const existing = pools.get(editor);
+  if (existing) return existing;
+
+  const entries = new Map<string, PoolEntry>();
+  let visibleId: string | null = null;
+
+  const evictIfNeeded = (keepId: string) => {
+    while (entries.size >= MAX_LIVE_STUDIOS) {
+      let oldest: PoolEntry | null = null;
+      for (const e of entries.values()) {
+        if (e.id === keepId) continue;
+        if (!oldest || e.usedAt < oldest.usedAt) oldest = e;
+      }
+      if (!oldest) break;
+      closeInstance(oldest.id);
+    }
+  };
+
+  const hideAllExcept = (keepId: string | null) => {
+    entries.forEach((entry) => {
+      if (entry.id !== keepId) {
+        entry.studio?.setVisible?.(false);
+        if (entry.blank) entry.blank.hidden = true;
+      }
+    });
+  };
+
+  const closeInstance = (id: string) => {
+    const entry = entries.get(id);
+    if (!entry) return;
+    entry.closed = true;
+    entry.blank?.remove();
+    entries.delete(id);
+    if (visibleId === id) visibleId = null;
+    entry.studio?.close();
+    if (!visibleId) onCloseAll?.();
+  };
+
+  const parkAll = () => {
+    visibleId = null;
+    hideAllExcept(null);
+  };
+
+  const closeAll = () => {
+    visibleId = null;
+    Array.from(entries.keys()).forEach((id) => {
+      const entry = entries.get(id);
+      if (!entry) return;
+      entry.closed = true;
+      entry.blank?.remove();
+      entries.delete(id);
+      entry.studio?.close();
+    });
+  };
+
+  const open = async (id = 'default', opts: StudioOptions = {}): Promise<Studio | null> => {
+    const existingEntry = entries.get(id);
+    if (existingEntry && !existingEntry.closed) {
+      existingEntry.usedAt = Date.now();
+      visibleId = id;
+      hideAllExcept(id);
+      if (existingEntry.studio) {
+        existingEntry.studio.setVisible?.(true);
+        if (opts.mode) existingEntry.studio.setMode(opts.mode);
+        return existingEntry.studio;
+      }
+      if (opts.mode) existingEntry.pendingMode = opts.mode;
+      if (existingEntry.blank) existingEntry.blank.hidden = false;
+      return null;
+    }
+
+    evictIfNeeded(id);
+    visibleId = id;
+    hideAllExcept(id);
+
+    const blank = document.createElement('div');
+    blank.className = 'ui page-overlay';
+    blank.setAttribute('aria-busy', 'true');
+    document.body.append(blank);
+
+    const entry: PoolEntry = {
+      id,
+      studio: null,
+      loading: true,
+      closed: false,
+      pendingMode: opts.mode,
+      blank,
+      usedAt: Date.now(),
+    };
+    entries.set(id, entry);
+
+    try {
+      const { openStudio } = await loadStudio();
+      if (entry.closed) {
+        blank.remove();
+        return null;
+      }
+      blank.remove();
+      entry.blank = undefined;
+      entry.loading = false;
+      const studio = openStudio(
+        editor,
+        {
+          mode: entry.pendingMode,
+          viewId: id,
+          isActive: () => visibleId === id,
+        },
+        () => {
+          if (!entry.closed) {
+            entry.closed = true;
+            entries.delete(id);
+            if (visibleId === id) {
+              visibleId = null;
+              onCloseAll?.();
+            }
+          }
+        },
+      );
+      entry.studio = studio;
+      studio.setVisible?.(visibleId === id);
+      return studio;
+    } catch {
+      blank.remove();
+      entry.closed = true;
+      entries.delete(id);
+      if (visibleId === id) {
+        visibleId = null;
+        onCloseAll?.();
+      }
+      toast('Studio didn’t load. Reload the page and try again.', { kind: 'error' });
+      return null;
+    }
+  };
+
+  const pool: StudioPool = {
+    open,
+    parkAll,
+    closeInstance,
+    closeAll,
+    activeId: () => visibleId,
+    size: () => entries.size,
+    getViewState: (id) => entries.get(id)?.studio?.getViewState?.() ?? null,
+    flushAll: async () => {
+      await Promise.all(
+        Array.from(entries.values()).map((e) => e.studio?.flushSaves?.().catch(() => undefined)),
+      );
+    },
+  };
+
+  pools.set(editor, pool);
+  editor.on('destroy', () => closeAll());
+  return pool;
+}

@@ -3,10 +3,10 @@
  * stylesheet, a `$variable` the test data doesn't give. Only when the project
  * knows its classes or its data, and never for what Velocity makes up. Pure.
  */
-import { lexVelocity } from '../templating/velocity';
+import { classWords } from '../mah/cssVelocity';
 import type { CompletionContext } from './completions';
 import type { Diagnostic } from './diagnostics';
-import { type KnownNames, madeVariables, ownClassNames } from './knownNames';
+import { type KnownNames, madeVariables, ownClassNames, ownClassStarts } from './knownNames';
 import { type SourceTag, sourceTags } from './sourceTags';
 import { meant } from './tagActions';
 import { scanVm } from './vmBlocks';
@@ -15,25 +15,22 @@ import { scanVm } from './vmBlocks';
 
 function classHints(tags: SourceTag[], src: string, known: KnownNames, ctx: CompletionContext): Diagnostic[] {
   const own = new Set(ownClassNames(src));
-  const has = (name: string) => known.classes!.has(name) || own.has(name) || !!known.classStarts?.some((s) => name.startsWith(s));
+  const starts = [...(known.classStarts ?? []), ...ownClassStarts(src)];
+  const has = (name: string) => known.classes!.has(name) || own.has(name) || starts.some((s) => name.startsWith(s));
   const out: Diagnostic[] = [];
   let names: string[] | undefined;
   for (const tag of tags) {
     if (tag.closing) continue;
     for (const a of tag.attrs) {
       if (a.name !== 'class' || !a.value || a.valueFrom === undefined) continue;
-      // Velocity's own words out of the way; a word it touches is half a name.
-      const code = lexVelocity(a.value).filter((t) => t.kind !== 'text');
-      for (const m of a.value.matchAll(/[^\s]+/g)) {
-        const from = m.index;
-        const to = from + m[0].length;
-        if (code.some((t) => t.start <= to && t.end >= from) || !/^-?[A-Za-z_][\w-]*$/.test(m[0]) || has(m[0])) continue;
+      for (const { name, start: at } of classWords(a.value)) {
+        if (!/^-?[A-Za-z_][\w-]*$/.test(name) || has(name)) continue;
         names ??= [...new Set([...(ctx.classes ?? []).map((c) => c.name), ...own])];
-        const fix = m[0].length > 3 ? meant(m[0], names) : undefined;
-        const start = a.valueFrom + from;
+        const fix = name.length > 3 ? meant(name, names) : undefined;
+        const start = a.valueFrom + at;
         out.push({
-          severity: 'info', code: 'mah/unknown-class', source: '.mah', start, end: start + m[0].length,
-          message: `No stylesheet has .${m[0]}${fix ? `. Did you mean ${fix}?` : ''}`,
+          severity: 'info', code: 'mah/unknown-class', source: '.mah', start, end: start + name.length,
+          message: `No stylesheet has .${name}${fix ? `. Did you mean ${fix}?` : ''}`,
           ...(fix ? { fix: { title: `Change to ${fix}`, text: fix } } : {}),
         });
       }

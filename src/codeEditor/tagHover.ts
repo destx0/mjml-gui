@@ -4,6 +4,7 @@
  * what a tag takes (Alt+Enter), and both names of a pair changing together.
  * What they say and do is in tagHelp.ts and tagActions.ts.
  */
+import { editorActions } from './editorActions';
 import { contextOf } from './projectContext';
 import { type CodeChange, sourceTags, tagAround } from './sourceTags';
 import { type LinkMaker, escapeHtml, helpAt, listAttrs } from './tagHelp';
@@ -148,8 +149,9 @@ export function registerTagHelp(monaco: any, language: string): void {
 }
 
 /** Per editor: Alt+Enter lists what the tag at the cursor takes; the notes beside the suggestions start open. */
-export function attachTagHelp(monaco: any, ed: any): void {
-  ed.addAction?.({
+export function attachTagHelp(monaco: any, ed: any): () => void {
+  const { add, dispose } = editorActions(ed);
+  add({
     id: 'mah.addAttribute',
     label: 'Add an attribute to this tag',
     keybindings: monaco.KeyMod && [monaco.KeyMod.Alt | monaco.KeyCode.Enter],
@@ -166,5 +168,6 @@ export function attachTagHelp(monaco: any, ed: any): void {
   } catch {
     // a Monaco without it: Ctrl+Space opens them
   }
+  return dispose;
 }
 

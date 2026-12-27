@@ -111,7 +111,8 @@ export function findingsList(findings: Findings | null, checks: CapturedCheck[] 
   return box;
 }
 
-const repaints = new WeakMap<HTMLElement, (id: string | null) => void>();
+/** What a list made by clientList() can be told. */
+const lists = new WeakMap<HTMLElement, { mark: (id: string | null) => void; destroy: () => void }>();
 
 /**
  * The clients: a brand icon each (a click shows that brand's first client),
@@ -166,23 +167,23 @@ export function clientList(opts: { className?: string; current?: string | null; 
     if (focused) list.querySelector<HTMLElement>(focused.id ? `[data-id="${focused.id}"]` : `[data-group="${focused.group}"]`)?.focus();
   };
   paint();
-  repaints.set(list, (id) => {
-    if (id === current) return;
-    current = id;
-    paint();
-  });
   // Reordered or hidden in Settings: the open list follows.
-  let seen = false;
-  const off = onEmulators(() => {
-    if (seen && !list.isConnected) return off();
-    seen = seen || list.isConnected;
-    paint();
+  const off = onEmulators(paint);
+  lists.set(list, {
+    mark: (id) => {
+      if (id === current) return;
+      current = id;
+      paint();
+    },
+    destroy: off,
   });
   return list;
 }
 
 /** Mark `id` as the current client in a list made by clientList(). */
-export const markCurrent = (list: HTMLElement, id: string | null) => repaints.get(list)?.(id);
+export const markCurrent = (list: HTMLElement, id: string | null) => lists.get(list)?.mark(id);
+/** The list is gone: it stops following Settings. */
+export const destroyClientList = (list: HTMLElement) => lists.get(list)?.destroy();
 
 const CSS = `
 .mjcp-stage {

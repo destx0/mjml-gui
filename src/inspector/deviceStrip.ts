@@ -1,14 +1,16 @@
 /**
- * The devices at the top of the Design panel: which one is being edited, how
- * much each has of its own, and a click to go there. Properties that differ on
- * another device say so beside their name; a click goes to that value.
+ * What the Design panel's styles are for, beside its search: every device
+ * (Base), or the Desktop's, Tablet's or Mobile's own on top, with how much each
+ * has. Chosen here only: looking at another width leaves it as it is.
+ * Properties that differ on a device say so beside their name; a click goes to
+ * that value.
  */
 import type { Editor } from 'grapesjs';
-import { uiIcon } from '../icons';
-import { TIERS, Tier, getResponsive } from '../responsive';
+import { type UiIconName, uiIcon } from '../icons';
+import { SCOPES, type StyleScope, TIERS, type Tier, getResponsive, isDeviceScope } from '../responsive';
 import { CLS, h } from './fields';
+import { reveal } from './sections';
 
-export type NarrowTier = 'tablet' | 'mobile';
 /** A value of a device's own. */
 export interface TierValue {
   /** CSS property, or the name of the field for it. */
@@ -19,10 +21,14 @@ export interface TierValue {
   /** Not on show in the panel now (another kind of text): counted, not marked. */
   away?: boolean;
 }
-export type TierValues = Record<NarrowTier, TierValue[]>;
+export type TierValues = Record<Tier, TierValue[]>;
+export const noTierValues = (): TierValues => ({ desktop: [], tablet: [], mobile: [] });
 
 export interface DeviceStrip {
+  /** The four choices. */
   el: HTMLElement;
+  /** Under them while a device's own styles are edited: which, and the way back. */
+  note: HTMLElement;
   /** Read the values again; `rows` holds the panel's properties. */
   update(rows: HTMLElement): void;
 }
@@ -30,8 +36,9 @@ export interface DeviceStrip {
 /** Other values are on show: mark them again. */
 export const evDeviceValues = 'mah:device-values';
 
-const NARROW: NarrowTier[] = ['tablet', 'mobile'];
-const NAMES: Record<Tier, string> = { mobile: 'Mobile', tablet: 'Tablet', desktop: 'Desktop' };
+export const SCOPE_NAMES: Record<StyleScope, string> = { base: 'Base', desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile' };
+export const SCOPE_ICONS: Record<StyleScope, UiIconName> = { base: 'base', desktop: 'desktop', tablet: 'tablet', mobile: 'mobile' };
+
 /** `padding-left` is on the row of `padding`. */
 const names = (prop: string) => {
   const parts = prop.split('-');
@@ -53,9 +60,10 @@ const labelOf = (row: Element | null | undefined) => row?.querySelector(`.${CLS}
 /** The field to go to once the panel shows the other device. */
 const goingTo = new WeakMap<Editor, string>();
 
-export function goToDevice(editor: Editor, tier: Tier, attr?: string): void {
+/** Edit the styles of every device, or one's own; `attr`: at this field. */
+export function goToScope(editor: Editor, scope: StyleScope, attr?: string): void {
   attr ? goingTo.set(editor, attr) : goingTo.delete(editor);
-  getResponsive(editor).setTier(tier);
+  getResponsive(editor).setScope(scope);
   // The email is laid out anew: the block may be out of sight now.
   const cmp = editor.getSelected();
   cmp && setTimeout(() => cmp.getEl()?.isConnected && editor.getSelected() === cmp && editor.Canvas.scrollTo(cmp, { behavior: 'instant', block: 'nearest' } as any), 350);
@@ -67,47 +75,63 @@ export function arrive(editor: Editor, rows: HTMLElement): void {
   if (!attr) return;
   goingTo.delete(editor);
   const field = Array.from(rows.querySelectorAll<HTMLElement>('[data-attr]')).find((f) => f.dataset.attr === attr);
-  field?.closest(`.${CLS}-row`)?.scrollIntoView?.({ block: 'nearest' });
-  field?.querySelector<HTMLElement>('input:not([type="color"]), select, button')?.focus({ preventScroll: true });
+  if (!field) return;
+  reveal(field);
+  field.closest(`.${CLS}-row`)?.scrollIntoView?.({ block: 'nearest' });
+  field.querySelector<HTMLElement>('input:not([type="color"]), select, button')?.focus({ preventScroll: true });
 }
 
-export function createDeviceStrip(editor: Editor, o: { values: () => TierValues; clear?: (tier: NarrowTier) => void; notes: Record<Tier, string> }): DeviceStrip {
+export function createDeviceStrip(editor: Editor, o: { values: () => TierValues; clear?: (tier: Tier) => void; notes: () => Record<StyleScope, string> }): DeviceStrip {
   const ctrl = getResponsive(editor);
-  const now = ctrl.getTier();
-  const el = h('div', { class: `${CLS}-devices` });
-  const seg = h('div', { class: `${CLS}-seg`, role: 'radiogroup', 'aria-label': 'Device being edited' });
-  const buttons = TIERS.map((tier) => {
-    const on = tier === now;
+  const now = ctrl.getScope();
+  const el = h('div', { class: `${CLS}-seg ${CLS}-devices`, role: 'radiogroup', 'aria-label': 'Styles for' });
+  const buttons = SCOPES.map((scope) => {
+    const on = scope === now;
     const btn = h(
       'button',
-      { type: 'button', role: 'radio', class: `${CLS}-seg-btn`, 'data-device': tier, 'aria-checked': String(on), tabindex: on ? '0' : '-1' },
-      `${uiIcon(tier)}<span class="${CLS}-devices-count"></span>`,
+      { type: 'button', role: 'radio', class: `${CLS}-seg-btn`, 'data-device': scope, 'aria-checked': String(on), tabindex: on ? '0' : '-1' },
+      `${uiIcon(SCOPE_ICONS[scope])}<span class="${CLS}-devices-count"></span>`,
     );
-    btn.addEventListener('click', () => tier !== ctrl.getTier() && goToDevice(editor, tier));
-    seg.appendChild(btn);
+    btn.addEventListener('click', () => scope !== ctrl.getScope() && goToScope(editor, scope));
+    el.appendChild(btn);
     return btn;
   });
-  seg.addEventListener('keydown', (e) => {
+  el.addEventListener('keydown', (e) => {
     const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
     if (!step) return;
     e.preventDefault();
     e.stopPropagation();
-    goToDevice(editor, TIERS[(TIERS.indexOf(ctrl.getTier()) + step + TIERS.length) % TIERS.length]);
+    goToScope(editor, SCOPES[(SCOPES.indexOf(ctrl.getScope()) + step + SCOPES.length) % SCOPES.length]);
   });
-  const clear = h('button', { type: 'button', class: `${CLS}-icon-btn ${CLS}-devices-clear`, title: `Clear everything set for ${NAMES[now]}`, 'aria-label': `Clear everything set for ${NAMES[now]}` }, uiIcon('reset'));
-  if (now !== 'desktop') {
-    el.appendChild(h('span', { class: `${CLS}-devices-warn`, title: 'Outlook on Windows ignores this and shows the Desktop values' }, uiIcon('alert')));
-    o.clear && el.appendChild(clear);
-    clear.addEventListener('click', () => o.clear!(now as NarrowTier));
+
+  const note = h('div', { class: `${CLS}-scope`, role: 'status' });
+  note.hidden = !isDeviceScope(now);
+  let clear: HTMLButtonElement | undefined;
+  let look: HTMLButtonElement | undefined;
+  if (isDeviceScope(now)) {
+    const name = SCOPE_NAMES[now];
+    const act = (cls: string, icon: UiIconName, title: string, run: () => void) => {
+      const b = h('button', { type: 'button', class: `${CLS}-icon-btn ${cls}`, title, 'aria-label': title }, uiIcon(icon));
+      b.addEventListener('click', run);
+      return b;
+    };
+    const back = h('button', { type: 'button', class: `${CLS}-link ${CLS}-scope-back`, title: 'Edit the styles of every device again' }, 'Back to Base');
+    back.addEventListener('click', () => goToScope(editor, 'base'));
+    look = act(`${CLS}-scope-look`, 'eye', `Show ${name} on the canvas`, () => ctrl.setTier(now));
+    note.append(h('span', { class: `${CLS}-scope-name`, title: 'Outlook on Windows ignores these and shows the Base values' }, `Editing ${name} overrides`), h('span', { 'aria-hidden': 'true' }, '·'), back, look);
+    if (o.clear) {
+      clear = act(`${CLS}-devices-clear`, 'reset', `Clear everything set for ${name}`, () => o.clear!(now));
+      note.append(clear);
+    }
   }
-  // Last, at the panel's edge: it stays under the pointer.
-  el.appendChild(seg);
 
   const update = (rows: HTMLElement) => {
     rows.querySelectorAll(`.${CLS}-devs`).forEach((n) => n.remove());
     const values = o.values();
-    const marks = new Map<HTMLElement, { tier: NarrowTier; attr: string; says: string[] }[]>();
-    NARROW.forEach((tier) => {
+    const notes = o.notes();
+    if (look) look.hidden = ctrl.getTier() === now;
+    const marks = new Map<HTMLElement, { tier: Tier; attr: string; says: string[] }[]>();
+    TIERS.forEach((tier) => {
       const said = new Map<string, string[]>();
       values[tier].forEach(({ prop, value, of, away }) => {
         const field = fieldOf(rows, prop);
@@ -122,26 +146,28 @@ export function createDeviceStrip(editor: Editor, o: { values: () => TierValues;
         mark ? mark.says.push(text) : list.push({ tier, attr: field.dataset.attr!, says: [text] });
         marks.set(row, list);
       });
-      const btn = buttons[TIERS.indexOf(tier)];
+      const btn = buttons[SCOPES.indexOf(tier)];
       btn.querySelector(`.${CLS}-devices-count`)!.textContent = said.size ? String(said.size) : '';
-      btn.title = [NAMES[tier], ...Array.from(said, ([name, all]) => `${name}: ${all.join(', ')}`), ...(said.size ? [] : ['Nothing of its own']), '', o.notes[tier]].join('\n');
-      btn.setAttribute('aria-label', said.size ? `${NAMES[tier]}, ${said.size} of its own` : NAMES[tier]);
-      if (tier === now) clear.hidden = !said.size;
+      btn.title = [SCOPE_NAMES[tier], ...Array.from(said, ([name, all]) => `${name}: ${all.join(', ')}`), ...(said.size ? [] : ['Nothing of its own']), '', notes[tier]].join('\n');
+      btn.setAttribute('aria-label', said.size ? `${SCOPE_NAMES[tier]}, ${said.size} of its own` : SCOPE_NAMES[tier]);
+      if (tier === now && clear) clear.hidden = !said.size;
     });
-    const base = buttons[TIERS.indexOf('desktop')];
-    base.title = `${NAMES.desktop}\n${o.notes.desktop}`;
-    base.setAttribute('aria-label', NAMES.desktop);
+    const base = buttons[SCOPES.indexOf('base')];
+    base.title = `${SCOPE_NAMES.base}\n${notes.base}`;
+    base.setAttribute('aria-label', SCOPE_NAMES.base);
 
-    const folded = new Map<HTMLElement, Set<NarrowTier>>();
+    const folded = new Map<HTMLElement, Set<Tier>>();
     marks.forEach((list, row) => {
       const others = list.filter((m) => m.tier !== now);
       const lab = row.querySelector<HTMLElement>(`.${CLS}-row-lab`);
       if (!others.length || !lab) return;
       const box = h('span', { class: `${CLS}-devs` });
       others.forEach((m) => {
-        const title = `${NAMES[m.tier]}: ${m.says.join(', ')}`;
+        const title = `${SCOPE_NAMES[m.tier]}: ${m.says.join(', ')}`;
         const btn = h('button', { type: 'button', class: `${CLS}-dev`, title: `${title}\nClick to edit it`, 'aria-label': `${labelOf(row)} on ${title}` }, uiIcon(m.tier));
-        btn.addEventListener('click', () => goToDevice(editor, m.tier, m.attr));
+        // Its row's name is for dragging.
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('click', () => goToScope(editor, m.tier, m.attr));
         box.appendChild(btn);
       });
       for (let sec = row.closest<HTMLElement>(`.${CLS}-sec-collapsible`); sec; sec = sec.parentElement!.closest(`.${CLS}-sec-collapsible`)) {
@@ -153,9 +179,9 @@ export function createDeviceStrip(editor: Editor, o: { values: () => TierValues;
     });
     // On a folded section, as long as it is: what is in it.
     folded.forEach((tiers, sec) => {
-      const where = Array.from(tiers, (t) => NAMES[t]).join(' and ');
+      const where = Array.from(tiers, (t) => SCOPE_NAMES[t]).join(' and ');
       sec.querySelector(`.${CLS}-sec-title`)?.appendChild(h('span', { class: `${CLS}-devs ${CLS}-devs-in`, title: `Something in here differs on ${where}` }, Array.from(tiers, (t) => uiIcon(t)).join('')));
     });
   };
-  return { el, update };
+  return { el, note, update };
 }

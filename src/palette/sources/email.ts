@@ -3,7 +3,7 @@ import { keep } from '../../core/fuzzy';
 import { cmdCut } from '../../mah/editor/logicEdit';
 import type { Component, Editor } from 'grapesjs';
 import { projectSettings } from '../../library/projectSettings';
-import { CANVAS_SCALE_PRESETS, getCanvasScaleMode, getCurrentCanvasWidth, setCanvasScale, setCustomWidth } from '../../canvasResize';
+import { CANVAS_SCALE_PRESETS, getCanvasScale, getCurrentCanvasWidth, setCanvasScale, setCustomWidth } from '../../canvasResize';
 import { clientIcon } from '../../clientPreview/clientIcons';
 import { CLIENT_VARIANTS, getClientPreview, setClientPreview } from '../../clientPreview';
 import { arrange } from '../../clientPreview/emulators';
@@ -18,7 +18,10 @@ import { UiIconName, uiIcon } from '../../icons';
 import { getMahState, isMahActive } from '../../mah/editor/state';
 import { readAttr, setAttrs } from '../../mah/editor/attrs';
 import { T } from '../../mah/editor/convert';
-import { getResponsive } from '../../responsive';
+import { goToScope } from '../../inspector/deviceStrip';
+import { RAIL_EDGES } from '../../inspector/rail';
+import { SCOPES, getResponsive } from '../../responsive';
+import { appPreferences, pref } from '../../settings/preferences';
 import { openConditions } from '../../mah/editor/conditions';
 import { compareFlags, textFlags } from '../../mah/editor/textFlags';
 import { tagOfFile } from '../../mah/variants';
@@ -37,8 +40,8 @@ import { getTemplateDataStore } from '../../templating';
 import { parseScenarios } from '../../templating/scenarios';
 import { insertVariable, newVariableRow, variableMenuItems } from '../../templating/tokens';
 import { getShell } from '../../ui/shell';
-import { tabsButton } from '../../ui/tabs';
 import { openSwitcher } from '../../ui/switcher';
+import { buildWorkspaceSwitcherOptions } from '../../ui/views/SwitcherPanel';
 import type { Session } from '../../workspace/session';
 import { lastFound, openFind } from '../../ui/find';
 import { toast } from '../../workspace/ui/kit';
@@ -125,7 +128,20 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     getCodeDock(editor)?.dropSpace();
     const canvas = { id: 'canvas', label: 'Canvas', icon: 'mail' as const };
     const code = { id: 'code', label: 'Code', icon: 'code' as const };
-    openSwitcher(on ? [code, canvas] : [canvas, code], (id) => setCodeMode(editor, id === 'code'));
+    const preview = { id: 'preview', label: 'Preview', icon: 'eye' as const };
+    const rich = buildWorkspaceSwitcherOptions();
+    const modes = on ? [code, canvas, preview] : [canvas, code, preview];
+    openSwitcher(
+      rich ? modes : on ? [code, canvas] : [canvas, code],
+      (id) => {
+        if (id === 'preview') editor.runCommand(cmdPreview);
+        else {
+          if (editor.Commands.isActive(cmdPreview)) editor.stopCommand(cmdPreview);
+          setCodeMode(editor, id === 'code');
+        }
+      },
+      rich,
+    );
   };
 
   /** Where a variable goes: the text being typed (canvas or code), else the selected text, else the clipboard. */
@@ -321,7 +337,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
   const scaleStep = (): PaletteStep => ({
     title: 'Canvas zoom',
     items: () =>
-      (['fit', ...CANVAS_SCALE_PRESETS] as ('fit' | number)[]).map((m) => ({ id: `scale:${m}`, title: scaleText(m), icon: 'search' as const, checked: getCanvasScaleMode(editor) === m, run: () => setCanvasScale(editor, m) })),
+      (['fit', ...CANVAS_SCALE_PRESETS] as ('fit' | number)[]).map((m) => ({ id: `scale:${m}`, title: scaleText(m), icon: 'search' as const, checked: getCanvasScale(editor) === m, run: () => setCanvasScale(editor, m) })),
   });
 
   const scenarioStep = (): PaletteStep => ({
@@ -350,8 +366,11 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     const dock = getCodeDock(editor);
     const um = editor.UndoManager;
     const tab = (id: string) => () => {
-      shell?.setRightOpen(true);
-      shell?.setRightTab(id);
+      if (shell?.dockHost?.hasPanel(id)) shell.dockHost.activatePanel(id);
+      else {
+        shell?.setRightOpen(true);
+        shell?.setRightTab(id);
+      }
     };
     const code = (fn: () => unknown) => () => {
       shell?.setCodeOpen(true);
@@ -372,7 +391,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     const onCanvas = () => !dock?.el.contains(document.activeElement);
     const outlines = editor.Commands.isActive('sw-visibility');
     const alone = editor.Commands.isActive(cmdPreview);
-    const dataOn = shell?.getRightTab() === 'data' && shell.isRightOpen();
+    const dataOn = !!shell?.isPanelVisible('data');
     const parent = el?.parent();
     const sibling = el && parent ? parent.components().models[el.index() + 1] : null;
     return bind({
@@ -424,15 +443,17 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'edit.unwrap': !!block && (block.branches.length < 2 ? () => unwrapMahBlock(editor, el!) : { step: keepStep }),
       'view.code': !!shell && flip(shell.isCodeOpen(), () => shell.setCodeOpen(!shell.isCodeOpen())),
       'view.design': !!shell && flip(shell.isRightOpen(), () => shell.setRightOpen(!shell.isRightOpen())),
-      'view.tabs': !!shell && (() => (shell.setRightOpen(true), tabsButton('right')?.click())),
-      'view.tabsLeft': !!tabsButton('left') && (() => tabsButton('left')?.click()),
+      'view.tabs': !!shell && (() => shell.dockHost.openTabs('right')),
+      'view.tabsLeft': !!shell?.dockHost.getPanels().some((p) => shell.dockHost.getPanelSide(p.id) === 'left') && (() => shell.dockHost.openTabs('left')),
       'view.tab.design': !!shell && tab('design'),
       'view.tab.elements': !!shell && tab('elements'),
       'view.find.design': !!shell && (() => (tab('design')(), shell.searchDesign())),
       'view.find.elements': !!shell && tab('elements'),
+      ...Object.fromEntries(RAIL_EDGES.map(({ id }) => [`design.rail.${id}`, flip(pref('designRail') === id, () => void appPreferences.set({ designRail: id }))])),
+      ...Object.fromEntries(SCOPES.map((scope) => [`design.scope.${scope}`, flip(getResponsive(editor).getScope() === scope, () => (tab('design')(), goToScope(editor, scope)))])),
       'view.tab.data': !!shell && tab('data'),
       'view.tab.classes': !!shell && tab('classes'),
-      'view.tab.inspector': !!shell && (() => (shell.isRightOpen() && shell.getRightTab() === 'inspector' ? shell.setRightTab('design') : tab('inspector')())),
+      'view.tab.inspector': !!shell && (() => (shell.isPanelVisible('inspector') ? shell.dockHost.togglePanel('inspector') : tab('inspector')())),
       'view.inspect': !!shell && run(cmdInspectPick),
       'view.preview': flip(alone, () => (alone ? editor.stopCommand(cmdPreview) : editor.runCommand(cmdPreview))),
       'view.outlines': flip(outlines, () => (outlines ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility'))),
@@ -443,7 +464,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'view.scenarioPrev': () => editor.runCommand('mjml-template-preview', { step: -1, force: true }),
       'view.dataImport': () => editor.runCommand(cmdImportCases, { force: true }),
       'view.width': { value: `${getCurrentCanvasWidth(editor) || '?'} px`, step: widthStep },
-      'view.scale': { value: scaleText(getCanvasScaleMode(editor)), step: scaleStep },
+      'view.scale': { value: scaleText(getCanvasScale(editor)), step: scaleStep },
       'view.mobile': () => getResponsive(editor).setTier('mobile'),
       'view.tablet': () => getResponsive(editor).setTier('tablet'),
       'view.desktop': () => getResponsive(editor).setTier('desktop'),

@@ -9,6 +9,11 @@ import {
   canvasSnapTargets,
   clampCanvasWidth,
   resolveMaxWidth,
+  layoutCanvas,
+  watchCanvasFit,
+  setCanvasScale,
+  getCanvasScale,
+  getFitScale,
   fitScaleFor,
   readStoredCanvasScale,
   CANVAS_SCALE_KEY,
@@ -87,11 +92,11 @@ describe('canvasResize helpers', () => {
     expect(fitScaleFor(1920, 100)).toBe(0.1);
   });
 
-  test('stored canvas scale: fit by default, clamped when manual', () => {
+  test('stored canvas scale: none by default, clamped', () => {
     global.localStorage.removeItem(CANVAS_SCALE_KEY);
-    expect(readStoredCanvasScale()).toBe('fit');
+    expect(readStoredCanvasScale()).toBeNull();
     global.localStorage.setItem(CANVAS_SCALE_KEY, 'junk');
-    expect(readStoredCanvasScale()).toBe('fit');
+    expect(readStoredCanvasScale()).toBeNull();
     global.localStorage.setItem(CANVAS_SCALE_KEY, '0.75');
     expect(readStoredCanvasScale()).toBe(0.75);
     global.localStorage.setItem(CANVAS_SCALE_KEY, '9');
@@ -215,7 +220,7 @@ describe('canvasResize editor wiring', () => {
     expect(wrap.classList.contains('mjml-frame-resizing')).toBe(true);
     expect(elRight.getAttribute('aria-valuenow')).toBe('768');
     expect(elRight.getAttribute('aria-valuemin')).toBe(String(CANVAS_WIDTH_MIN));
-    expect(elRight.getAttribute('aria-valuemax')).toBe('1200');
+    expect(elRight.getAttribute('aria-valuemax')).toBe('1024'); // the window, with no canvas laid out
 
     move(983, { altKey: true });
     expect(wrap.querySelector('.mjml-frame-size')?.textContent).toBe('766 px');
@@ -232,6 +237,88 @@ describe('canvasResize editor wiring', () => {
     elRight.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(getCurrentCanvasWidth(editor)).toBe(802);
     wrap.remove();
+  });
+
+  describe('width and zoom are separate', () => {
+    let canvasWidth = 0;
+    beforeEach(() => {
+      global.localStorage.removeItem(CANVAS_SCALE_KEY);
+      canvasWidth = 748; // 700 between the gutters
+      Object.defineProperty(editor.Canvas.getElement(), 'clientWidth', { configurable: true, get: () => canvasWidth });
+      layoutCanvas(editor);
+    });
+    afterEach(() => global.localStorage.removeItem(CANVAS_SCALE_KEY));
+
+    const rightGrip = () => {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = `<div data-frame-right></div>`;
+      const elRight = wrap.querySelector('[data-frame-right]') as HTMLElement;
+      document.body.appendChild(wrap);
+      decorateFrameWrapper(editor, { elRight });
+      return elRight;
+    };
+    const drag = (grip: HTMLElement, dx: number) => {
+      pointer('pointerdown', 0, grip);
+      pointer('pointermove', dx);
+      pointer('pointerup', dx);
+    };
+
+    test('a grip dragged past the sidebars stops there, at the same zoom', () => {
+      setCanvasScale(editor, 1);
+      setCustomWidth(editor, 600);
+      const grip = rightGrip();
+      drag(grip, 400);
+      expect(getCurrentCanvasWidth(editor)).toBe(700);
+      expect(getCanvasScale(editor)).toBe(1);
+      expect(editor.Canvas.getZoom()).toBe(100);
+      // Zoomed out there is room for more px.
+      setCanvasScale(editor, 0.5);
+      drag(grip, 1000);
+      expect(getCurrentCanvasWidth(editor)).toBe(1400);
+      expect(getCanvasScale(editor)).toBe(0.5);
+      grip.parentElement!.remove();
+    });
+
+    test('a wider typed width overflows; a drag from there never makes it wider', () => {
+      setCanvasScale(editor, 1);
+      setCustomWidth(editor, 1024);
+      expect(getCanvasScale(editor)).toBe(1);
+      expect(editor.Canvas.getElement().classList.contains('mjml-canvas-overflow')).toBe(true);
+      const grip = rightGrip();
+      drag(grip, 100);
+      expect(getCurrentCanvasWidth(editor)).toBe(1024);
+      drag(grip, -100);
+      expect(getCurrentCanvasWidth(editor)).toBe(824);
+      grip.parentElement!.remove();
+    });
+
+    test('Fit is done once: width and sidebars leave the zoom alone after it', () => {
+      setCustomWidth(editor, 1000);
+      setCanvasScale(editor, 'fit');
+      expect(getCanvasScale(editor)).toBe(0.7);
+      setCustomWidth(editor, 1400);
+      expect(getCanvasScale(editor)).toBe(0.7);
+      canvasWidth = 448;
+      layoutCanvas(editor);
+      expect(getCanvasScale(editor)).toBe(0.7);
+      expect(getFitScale(editor)).toBe(0.285);
+      setCustomWidth(editor, 320);
+      expect(getCanvasScale(editor)).toBe(0.7);
+    });
+
+    test('an email opens fitted, until the first thing the user does', () => {
+      const stop = watchCanvasFit(editor);
+      // Desktop (1024) as it opened, in 700, then with a sidebar less.
+      expect(getCanvasScale(editor)).toBe(0.683);
+      canvasWidth = 948;
+      layoutCanvas(editor);
+      expect(getCanvasScale(editor)).toBe(0.878);
+      globalThis.dispatchEvent(new Event('pointerdown'));
+      canvasWidth = 748;
+      layoutCanvas(editor);
+      expect(getCanvasScale(editor)).toBe(0.878);
+      stop();
+    });
   });
 
   test('double-click on a frame grip goes back to Desktop', () => {

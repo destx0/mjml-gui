@@ -15,8 +15,18 @@ const FONTS: Record<AppPreferences['uiFont'], string> = {
 export function uiPrefsCss(p: AppPreferences): string {
   const out: string[] = [];
   const root: string[] = [];
-  if (FONTS[p.uiFont]) root.push(`--mj-font: ${FONTS[p.uiFont]} !important;`);
-  if (p.uiContrast) root.push('--mj-fg-3: color-mix(in srgb, var(--mj-fg-2) 82%, var(--mj-fg)) !important;', '--mj-line-2: color-mix(in srgb, var(--mj-fg) 26%, transparent) !important;');
+  if (FONTS[p.uiFont])
+    root.push(
+      `--mj-font: ${FONTS[p.uiFont]} !important;`,
+      `--mj-font-ui: ${FONTS[p.uiFont]} !important;`,
+      `--mj-font-heading: ${FONTS[p.uiFont]} !important;`,
+    );
+  if (p.uiContrast)
+    root.push(
+      '--mj-fg-3: color-mix(in srgb, var(--mj-fg-2) 82%, var(--mj-fg)) !important;',
+      '--mj-line-2: color-mix(in srgb, var(--mj-fg) 26%, transparent) !important;',
+      '--mj-glass-alpha: 100% !important;',
+    );
   if (root.length) out.push(`html[data-mjml-palette] { ${root.join(' ')} }`);
   if (!p.uiMotion)
     out.push('*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: .001ms !important; animation-delay: 0s !important; scroll-behavior: auto !important; }');

@@ -14,6 +14,7 @@
  *   worker, realOutlook.ts) where the server has one.
  */
 import type { Editor } from 'grapesjs';
+import { syncCanvasCovered } from '../ui/canvasCover';
 import { evDarkChange, isDarkPreview } from '../darkMode';
 import { uiIcon } from '../icons';
 import { CLIENT_VARIANTS, ClientVariant, DEFAULT_VARIANT, variantById } from './clients';
@@ -146,6 +147,7 @@ function mountStage(editor: Editor, state: State): Stage {
   const scroll = root.querySelector('.mjcp-scroll') as HTMLElement;
   const sheet = root.querySelector('.mjcp-sheet') as HTMLElement;
   (canvasEl || document.body).appendChild(root);
+  syncCanvasCovered();
   editor.trigger('mjml:layout');
 
   // Classic Outlook: Model · Word · Outlook (real renders, when the server has a worker).
@@ -354,6 +356,7 @@ function mountStage(editor: Editor, state: State): Stage {
       editor.off(evDarkChange, onDark);
       document.removeEventListener('keydown', onKey);
       root.remove();
+      syncCanvasCovered();
       editor.trigger('mjml:layout');
     },
   };

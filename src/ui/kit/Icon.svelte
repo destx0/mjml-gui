@@ -1,19 +1,33 @@
-<!-- One UI icon from the app's set (src/icons.ts): stroke, currentColor, sized by `size`. -->
+<!-- One UI icon from the app's active icon pack (src/icons/): reactive to live pack switches. -->
 <script lang="ts">
-  import { iconBody, type UiIconName } from '../../icons';
+  import { currentIconPack, iconBody, onIconPackChange, packSvgAttrs, type IconPackId, type UiIconName } from '../../icons';
+  import { fromStore } from './store';
 
-  let { name, size = 16, class: cls = '' }: { name: UiIconName; size?: number; class?: string } = $props();
+  let {
+    name,
+    size = 16,
+    class: cls = '',
+    pack: forcedPack,
+  }: { name: UiIconName; size?: number; class?: string; pack?: IconPackId } = $props();
+
+  const livePack = fromStore(currentIconPack, onIconPackChange);
+  const resolved = $derived(forcedPack ?? livePack.current);
+  const attrs = $derived(packSvgAttrs(resolved));
 </script>
 
 <svg
   data-i={name}
+  data-pack={resolved}
+  data-svelte-icon=""
+  data-pack-preview={forcedPack ? '' : undefined}
   class="shrink-0 {cls}"
   width={size}
   height={size}
   viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="1.8"
-  stroke-linecap="round"
-  stroke-linejoin="round"
-  aria-hidden="true">{@html iconBody(name)}</svg>
+  fill={attrs.fill}
+  style={attrs.style}
+  stroke={attrs.stroke}
+  stroke-width={attrs.strokeWidth}
+  stroke-linecap={attrs.strokeLinecap}
+  stroke-linejoin={attrs.strokeLinejoin}
+  aria-hidden="true">{@html iconBody(name, resolved)}</svg>

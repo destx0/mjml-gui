@@ -60,7 +60,8 @@ export async function backTo(editor: Editor, session: Session, i: number): Promi
   }
 }
 
-/** Keep the trail's names right after a rename. */
+/** Keep the trail's names right after a rename, and the code view's. */
 export function renameInTrail(session: Session, kind: OpenFile['kind'], from: string, to: string): void {
+  session.renamed({ kind, from, to });
   session.state.trail = session.state.trail.map((t) => (t.kind === kind && t.name === from ? { ...t, name: to } : t));
 }

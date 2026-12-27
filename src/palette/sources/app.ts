@@ -1,16 +1,21 @@
 /** What works everywhere: pages, themes, every setting, updates. */
 import type { Editor } from 'grapesjs';
-import { cmdPngFixer, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { cmdPngFixer, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { PaletteItem, PaletteStep, openPalette, providePlace } from '../../core/palette';
 import { isCompatGuideOpen } from '../../compat/guideState';
 import { exportSettings, pickSettingsFile, resetEverything } from '../../settings/snapshot';
+import { ICON_PACKS, applyIconPack, currentIconPack, getIconPackInfo, readIconPack } from '../../icons';
+import { getDockHost } from '../../ui/dock/host';
+import { DOCK_SIDES, type DockSide, RAIL_SIDES, type RailSide } from '../../ui/dock/model';
+import { DOCK_PRESETS } from '../../ui/dock/presets';
+import { LOOKS, applyLook, currentLook, currentLookInfo, readLook } from '../../ui/looks';
 import { applyTheme, currentThemeId, currentThemeInfo, listThemes, readThemeMode } from '../../ui/theme';
 import { openThemePicker } from '../../ui/themePicker';
 import { canUpdateApp, checkForAppUpdate } from '../../workspace/appUpdate';
 import type { Route } from '../../workspace/router';
 import type { Session } from '../../workspace/session';
 import { LIBRARY_ID } from '../../workspace/workspace';
-import { bind } from '../catalog';
+import { bind, flip } from '../catalog';
 import { lastSearch } from '../recents';
 import { revealSetting, settingCommands, settingPages } from './settings';
 
@@ -48,7 +53,51 @@ export function themeStep(): PaletteStep {
   };
 }
 
-export const isPageOpen = (editor: Editor) => isCompatGuideOpen() || [cmdStudio, cmdPngFixer, cmdSendPanel, cmdSettings].some((c) => editor.Commands.isActive(c));
+export function lookStep(): PaletteStep {
+  const was = readLook();
+  return {
+    title: 'Look',
+    placeholder: 'Classic, Studio Glass, Tactile, Swiss, Terminal…',
+    items: () =>
+      LOOKS.map(
+        (l): PaletteItem => ({
+          id: `look:${l.id}`,
+          title: l.name,
+          detail: l.tagline,
+          icon: 'look',
+          keywords: l.keywords,
+          checked: l.id === currentLook(),
+          preview: () => void applyLook(l.id, false),
+          run: () => void applyLook(l.id, true),
+        }),
+      ),
+    cancel: () => void applyLook(was, false),
+  };
+}
+
+export function iconPackStep(): PaletteStep {
+  const was = readIconPack();
+  return {
+    title: 'Icon pack',
+    placeholder: 'Duotone, Line, Solid, Sharp…',
+    items: () =>
+      ICON_PACKS.map(
+        (p): PaletteItem => ({
+          id: `iconPack:${p.id}`,
+          title: p.name,
+          detail: p.tagline,
+          icon: 'shapes',
+          keywords: p.keywords,
+          checked: p.id === currentIconPack(),
+          preview: () => void applyIconPack(p.id, false),
+          run: () => void applyIconPack(p.id, true),
+        }),
+      ),
+    cancel: () => void applyIconPack(was, false),
+  };
+}
+
+export const isPageOpen = (editor: Editor) => isCompatGuideOpen() || [cmdStudio, cmdPngFixer, cmdSendPanel, cmdSettings, cmdReleases].some((c) => editor.Commands.isActive(c));
 
 export function provideApp({ editor, session, go, isHome }: AppPlaces): () => void {
   const reveal = revealSetting(editor);
@@ -57,7 +106,67 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
     const { project, file, workspace } = session.state;
     const covered = isPageOpen(editor);
     const inEmail = !!project && !isHome();
+    const dockHost = getDockHost(editor);
+    const moveStep = (target: DockSide): PaletteStep => ({
+      title: `Move panel to ${target[0].toUpperCase()}${target.slice(1)}`,
+      placeholder: 'Design, Elements, History, Files, Changes, Classes…',
+      items: () => {
+        if (!dockHost) return [];
+        const all = dockHost.getPanels();
+        // Active panels first so Enter moves the current active panel in one keystroke.
+        return all
+          .slice()
+          .sort((a, b) => Number(dockHost.isPanelVisible(b.id)) - Number(dockHost.isPanelVisible(a.id)))
+          .map((p): PaletteItem => {
+            const cur = dockHost.getPanelSide(p.id);
+            return {
+              id: `dock:move:${target}:${p.id}`,
+              title: p.label,
+              detail: cur ? `Currently on ${cur}` : undefined,
+              icon: p.icon,
+              checked: cur === target,
+              run: () => dockHost.movePanel(p.id, target),
+            };
+          });
+      },
+    });
+    const presetStep = (): PaletteStep => ({
+      title: 'Dock preset',
+      placeholder: 'Default, Code focus, Design focus, Review, Focus…',
+      items: () =>
+        DOCK_PRESETS.map(
+          (p): PaletteItem => ({
+            id: `dock:preset:${p.id}`,
+            title: p.label,
+            detail: p.title,
+            icon: p.icon,
+            run: () => dockHost?.applyPreset(p.id),
+          }),
+        ),
+    });
+    const railCmds = dockHost
+      ? Object.fromEntries(
+          DOCK_SIDES.flatMap((side) =>
+            RAIL_SIDES.map((edge: RailSide) => [
+              `dock.rail.${side}.${edge}`,
+              flip(dockHost.getRailSide(side) === edge, () => dockHost.setRailSide(side, edge)),
+            ]),
+          ),
+        )
+      : {};
     const main = bind({
+      'view.bottom': !!dockHost && flip(dockHost.isSideOpen('bottom'), () => dockHost.setSideOpen('bottom', !dockHost.isSideOpen('bottom'))),
+      'dock.move.left': !!dockHost && { step: () => moveStep('left') },
+      'dock.move.right': !!dockHost && { step: () => moveStep('right') },
+      'dock.move.bottom': !!dockHost && { step: () => moveStep('bottom') },
+      ...railCmds,
+      'dock.preset': !!dockHost && { step: presetStep },
+      'dock.preset.default': !!dockHost && (() => dockHost.applyPreset('default')),
+      'dock.preset.code': !!dockHost && (() => dockHost.applyPreset('code')),
+      'dock.preset.design': !!dockHost && (() => dockHost.applyPreset('design')),
+      'dock.preset.review': !!dockHost && (() => dockHost.applyPreset('review')),
+      'dock.preset.zen': !!dockHost && (() => dockHost.applyPreset('zen')),
+      'dock.reset': !!dockHost && (() => dockHost.resetLayout()),
       'palette.files': () => openPalette(''),
       'palette.commands': null,
       'palette.symbols': () => openPalette('@'),
@@ -73,11 +182,23 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
       'go.png': !on(cmdPngFixer) && (() => go({ view: 'png' })),
       'go.compat': !isCompatGuideOpen() && (() => go({ view: 'guide', slug: '', tab: 'features', query: '' })),
       'go.settings': !on(cmdSettings) && (() => go({ view: 'settings' })),
+      'go.releases': !on(cmdReleases) && { detail: 'All releases and what’s new', run: () => go({ view: 'releases' }) },
       'go.shortcuts': () => reveal('shortcuts'),
       'go.library': !!workspace && project?.id !== LIBRARY_ID && (() => go({ view: 'project', project: LIBRARY_ID })),
       'go.install': () => void window.open('/install', '_blank', 'noopener'),
       'app.theme': { value: currentThemeInfo().name, deep: true, step: themeStep },
       'app.themeWindow': () => void openThemePicker(),
+      'app.look': { value: currentLookInfo().name, step: lookStep },
+      'app.look.classic': { checked: currentLook() === 'classic', run: () => void applyLook('classic', true) },
+      'app.look.glass': { checked: currentLook() === 'glass', run: () => void applyLook('glass', true) },
+      'app.look.tactile': { checked: currentLook() === 'tactile', run: () => void applyLook('tactile', true) },
+      'app.look.swiss': { checked: currentLook() === 'swiss', run: () => void applyLook('swiss', true) },
+      'app.look.terminal': { checked: currentLook() === 'terminal', run: () => void applyLook('terminal', true) },
+      'app.iconPack': { value: getIconPackInfo(currentIconPack()).name, step: iconPackStep },
+      'app.iconPack.duotone': { checked: currentIconPack() === 'duotone', run: () => void applyIconPack('duotone', true) },
+      'app.iconPack.line': { checked: currentIconPack() === 'line', run: () => void applyIconPack('line', true) },
+      'app.iconPack.solid': { checked: currentIconPack() === 'solid', run: () => void applyIconPack('solid', true) },
+      'app.iconPack.sharp': { checked: currentIconPack() === 'sharp', run: () => void applyIconPack('sharp', true) },
       'app.update': canUpdateApp() && (() => checkForAppUpdate()),
       'view.fullscreen': !!document.documentElement.requestFullscreen && {
         checked: !!document.fullscreenElement,

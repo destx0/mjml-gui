@@ -282,6 +282,11 @@ export class EmailDocument {
     return this.nodes.has(id);
   }
 
+  /** mahMail: whether the live model for `id` is still retained (active or parked). */
+  hasModel(id: string) {
+    return this.models.has(id);
+  }
+
   /** The current value of `keys` (without those that have their default). */
   valuesOf(id: string, keys: string[]): Props {
     const data = this.nodes.get(id)!.props.data;
@@ -613,11 +618,13 @@ export class EmailDocument {
     keep.forEach((op) => {
       if (op.kind !== 'list') return;
       Object.values(op.nodes).forEach(walk);
+      if (op.later) Object.values(op.later).forEach(walk);
       ids(op.before);
       ids(op.after);
     });
     versions.forEach((v) => {
       Object.values(v.trees).forEach(walk);
+      Object.values(v.records).forEach(walk);
       Object.values(v.lists).forEach(ids);
     });
     this.nodes.forEach((node) => ids(node.classes));

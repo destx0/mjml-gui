@@ -1,72 +1,55 @@
 /**
- * Studio (/studio): lazy command wrapper so Studio's controllers, Svelte page
- * and `@pierre/trees` stay out of the main bundle until first opened.
+ * Studio (/studio): lazy command wrapper backed by the multi-instance Studio
+ * pool (`studioPool.ts`) so multiple Studio views stay live (hidden + inert
+ * when inactive) while keeping `@pierre/trees` and Studio controllers out of
+ * the main bundle until first opened.
  */
 import type { Editor } from 'grapesjs';
 import { cmdStudio, evStudio } from '../core/contracts';
-import { lazy } from '../core/lazy';
-import { toast } from '../workspace/ui/kit';
-import type { Studio, StudioOptions } from './studio';
+import { getStudioPool } from '../workspace/views/studioPool';
+import type { StudioOptions } from './studio';
 
 export { cmdStudio, evStudio };
 
-const loadStudio = lazy(() => import('./studio'));
-
 export default function registerStudio(editor: Editor) {
-  let active: { close: () => void; setMode: (m: NonNullable<StudioOptions['mode']>) => void } | null = null;
+  let shown = false;
+
+  const pool = getStudioPool(editor, () => {
+    if (!shown) return;
+    shown = false;
+    editor.stopCommand(cmdStudio);
+    editor.trigger(evStudio, false);
+  });
 
   editor.Commands.add(cmdStudio, {
-    run(_ed: Editor, _sender: unknown, opts: StudioOptions = {}) {
-      if (active) {
-        opts.mode && active.setMode(opts.mode);
-        return active;
-      }
-      let closed = false;
-      let page: Studio | null = null;
-      let pendingMode = opts.mode;
-
-      const blank = document.createElement('div');
-      blank.className = 'ui page-overlay';
-      blank.setAttribute('aria-busy', 'true');
-      document.body.append(blank);
-
-      const close = () => {
-        if (closed) return;
-        closed = true;
-        blank.remove();
-        if (active === handle) active = null;
-        page?.close();
-        editor.stopCommand(cmdStudio);
-        editor.trigger(evStudio, false);
-      };
-
-      const handle = {
-        close,
-        setMode(m: NonNullable<StudioOptions['mode']>) {
-          pendingMode = m;
-          page?.setMode(m);
+    run(_ed: Editor, _sender: unknown, opts: StudioOptions & { parkOnly?: boolean } = {}) {
+      const id = opts.viewId || pool.activeId() || 'default';
+      const wasShown = shown;
+      shown = true;
+      void pool.open(id, opts);
+      if (!wasShown) editor.trigger(evStudio, true);
+      return {
+        close: () => {
+          pool.closeInstance(id);
+        },
+        setMode: (m: NonNullable<StudioOptions['mode']>) => {
+          void pool.open(id, { ...opts, mode: m });
         },
       };
-      active = handle;
-      editor.trigger(evStudio, true);
-
-      void loadStudio().then(
-        ({ openStudio }) => {
-          if (closed) return;
-          blank.remove();
-          page = openStudio(editor, { mode: pendingMode }, close);
-        },
-        () => {
-          if (closed) return;
-          close();
-          toast('Studio didn’t load. Reload the page and try again.', { kind: 'error' });
-        },
-      );
-      return handle;
     },
-    stop() {
-      active?.close();
+    stop(_ed: Editor, _sender: unknown, opts: { park?: boolean } = {}) {
+      if (!shown) return;
+      shown = false;
+      if (opts?.park) {
+        pool.parkAll();
+      } else {
+        const id = pool.activeId();
+        if (id) pool.closeInstance(id);
+        else pool.parkAll();
+      }
+      editor.trigger(evStudio, false);
     },
   });
-  editor.on('destroy', () => active?.close());
+
+  editor.on('destroy', () => pool.closeAll());
 }

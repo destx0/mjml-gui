@@ -10,6 +10,9 @@ import { type MenuAt, type MenuItem, titled } from '../core/contextMenu';
 import { type PaletteItem, activePlaces, availableCommands } from '../core/palette';
 import type { UiIconName } from '../icons';
 import { type CommandId } from '../palette/catalog';
+import { getActiveDockHost } from '../ui/dock/host';
+import { RAIL_ICONS, RAIL_LABELS, SIDE_ICONS, SIDE_LABELS } from '../ui/dock/dockMenus';
+import { DOCK_SIDES, type DockSide, RAIL_SIDES } from '../ui/dock/model';
 import { type TabBarId, hideTab, tabsButton } from '../ui/tabs';
 import { ALL_COMMANDS, type Entry, choicesOf, commandItems } from './commands';
 import { copyText } from './text';
@@ -35,7 +38,7 @@ const choices = (id: CommandId, now: PaletteItem[]): MenuItem[] => {
   return Array.isArray(got) ? got : [];
 };
 
-const PAGES: Entry[] = ['go.editor', 'go.projects', 'go.studio', 'go.send', 'go.png', 'go.compat', 'go.settings', 'go.shortcuts', 'go.library'];
+const PAGES: Entry[] = ['go.editor', 'go.projects', 'go.studio', 'go.send', 'go.png', 'go.compat', 'go.settings', 'go.releases', 'go.shortcuts', 'go.library'];
 const GO: Entry = { sub: 'Go to', icon: 'arrowLeft', list: PAGES };
 const tail = (): Entry[] => ['-', ALL_COMMANDS(), GO];
 
@@ -68,6 +71,8 @@ const STUDIO_VIEWS: Record<string, [string, Entry[]]> = {
   graph: VIEWS.graph,
 };
 const viewIcon: Record<string, UiIconName> = { files: 'folder', layers: 'layers', outline: 'layers', search: 'search', changes: 'compare', graph: 'branch' };
+/** Which edge of Studio's side panel its icons are on. */
+const STUDIO_RAIL: Entry = { sub: 'Rail position', icon: 'panelLeft', list: [['studio.rail.left', 'Left'], ['studio.rail.right', 'Right'], ['studio.rail.top', 'Top'], ['studio.rail.bottom', 'Bottom']] };
 const viewPart = (at: string, bar: TabBarId, views: Record<string, [string, Entry[]]>): Part[] => Object.entries(views).map(([id, [name, list]]) => ({ at: `${at}[data-view="${id}"]`, name, icon: viewIcon[id], list: (el) => [...list, ...tabsRows(bar, el)] }));
 
 /** Its 3-dot menu, and out of sight without opening that. */
@@ -75,7 +80,27 @@ const tabsRows = (bar: TabBarId, el: HTMLElement): Entry[] => [
   '-',
   { label: 'Hide this tab', icon: 'close', run: () => hideTab(bar, el.dataset.st!) },
   { label: 'Show, hide and reorder tabs…', icon: 'more', run: () => tabsButton(bar)?.click() },
+  bar === 'studio' && STUDIO_RAIL,
 ];
+
+/** An editor panel's place: which dock, that dock's rail, off the rail. */
+const dockRows = (panel: string): Entry[] => {
+  const host = getActiveDockHost();
+  const side = host?.getPanelSide(panel);
+  if (!host || !side) return [];
+  const edge = host.getRailSide(side);
+  return [
+    '-',
+    ...DOCK_SIDES.map((s): Entry => ({ label: `Move to ${SIDE_LABELS[s]}`, icon: SIDE_ICONS[s], checked: s === side || undefined, run: () => host.movePanel(panel, s) })),
+    { sub: 'Rail position', icon: RAIL_ICONS[edge], list: RAIL_SIDES.map((e): Entry => ({ label: RAIL_LABELS[e], icon: RAIL_ICONS[e], checked: e === edge || undefined, run: () => host.setRailSide(side, e) })) },
+    '-',
+    !host.isPanelHidden(panel) && { label: 'Hide panel', icon: 'close', run: () => host.hidePanel(panel) },
+    { label: 'Show, hide and reorder…', icon: 'more', run: () => host.openTabs(side) },
+    ['dock.reset', 'Reset layout'],
+  ];
+};
+/** Between a dock's icons, and on the rail's end: the panel that is open there. */
+const dockAt = (el: Element) => (el.closest<HTMLElement>('[data-dock-side]')?.dataset.dockSide ?? 'right') as DockSide;
 
 const RIGHT_TABS: [string, string, UiIconName, Entries][] = [
   ['design', 'Design', 'settings', [['view.find.design', 'Search it'], '-', 'edit.class', 'edit.replace']],
@@ -111,14 +136,17 @@ const EDITOR: Part[] = [
   { at: '.mjml-more-btn', name: 'View', icon: 'more', list: ['view.preview', 'view.fullscreen', 'view.outlines', '-', ['file.vscode', 'Open in VS Code'], 'project.vscode'] },
   { at: '.gjs-pn-commands, .gjs-pn-options', name: 'mahMail', icon: 'mail', list: [...PANELS, 'view.preview', '-', ...PAGE] },
 
-  // The right panel.
-  ...RIGHT_TABS.map(([id, name, icon, list]): Part => ({ at: `.mjf-tab[data-tab="${id}"]`, name, icon, list: (el) => [...(list as Entry[]), ...tabsRows('right', el), '-', ['view.design', 'Panel open']] })),
+  // The right & bottom docks.
+  ...RIGHT_TABS.map(([id, name, icon, list]): Part => ({ at: `.mj-dock-rail-btn[data-panel="${id}"]`, name, icon, list: () => [...(list as Entry[]), ...dockRows(id)] })),
+  ...Object.entries(VIEWS).map(([id, [name, list]]): Part => ({ at: `:is(.mj-dock-rail-btn[data-panel="${id}"], .mjml-dock-act[data-view="${id}"])`, name, icon: viewIcon[id], list: () => [...list, ...dockRows(id)] })),
+  { at: '.mj-dock-rail-btn', name: nameOf, icon: 'panelRight', list: (el) => dockRows(el.dataset.panel || '') },
+  { at: '.mj-dock-rail', name: (el) => `${SIDE_LABELS[dockAt(el)]} dock`, icon: 'panelBottom', list: (el) => dockRows(getActiveDockHost()?.getActivePanel(dockAt(el)) || '') },
   { at: '.mjf-tabs-act', name: 'Pick an element to inspect', icon: 'inspect', list: ['view.tab.inspector'] },
   { at: '[data-test-data]', name: 'Test data', icon: 'data', list: ['view.data', 'view.scenario', 'view.scenarioNext', 'view.scenarioPrev', '-', 'view.dataImport', '-', 'export.eml', 'export.emlAll'] },
-  { at: '.mjf-right', name: 'Side panel', icon: 'panelRight', list: ['view.tab.design', 'view.tab.elements', 'version.history', 'view.tab.data', 'view.tab.inspector', 'view.tab.classes', '-', ['view.design', 'Panel open']] },
+  { at: '.mjf-bottom', name: 'Bottom dock', icon: 'panelBottom', list: [['view.bottom', 'Panel open'], 'dock.reset'] },
+  { at: '.mjf-right', name: 'Side panel', icon: 'panelRight', list: ['view.tab.design', 'view.tab.elements', 'version.history', 'view.tab.data', 'view.tab.inspector', 'view.tab.classes', '-', ['view.design', 'Panel open'], 'dock.reset'] },
 
   // The status bar.
-  ...viewPart('.mjml-dock-act', 'left', VIEWS),
   { at: '.mjf-status-pane-l .mjf-status-toggle', name: 'Code sidebar', icon: 'panelLeft', list: ['code.full', '-', 'code.source', 'code.html', '-', 'code.files', 'code.layers'] },
   { at: '.mjf-status-toggle', name: 'Design panel', icon: 'panelRight', list: ['view.tab.design', 'view.tab.elements', 'view.tab.data', 'view.tab.inspector'] },
   { at: '.mjd-tier', name: (el) => textOf(el), icon: 'mobile', list: [['view.width', 'Another width…'], 'view.scale', '-', ['view.client', 'See it in an inbox']] },
@@ -154,14 +182,15 @@ const SHARED: Part[] = [
 const STUDIO: Part[] = [
   { at: '[data-top] [data-file]', name: textOf, icon: 'mail', list: [['palette.files', 'Go to another file…'], 'studio.recent', '-', 'studio.save', 'studio.copy', 'studio.download', 'studio.send', '-', 'version.file', '-', 'studio.remove'] },
   { at: '[data-top] [data-version-save]', name: 'Version', icon: 'branch', list: ['version.changes', 'version.file', 'version.graph', '-', ...BRANCH.slice(0, 3)] },
-  { at: '[data-top] [data-clients]', name: 'Inboxes and tools', icon: 'panelRight', list: ['studio.left', 'studio.drawer'] },
+  { at: '[data-top] [data-clients]', name: 'Inboxes and tools', icon: 'panelRight', list: ['studio.clientsPlace', '-', 'studio.left', 'studio.drawer'] },
   { at: '[data-top] [aria-label^="Copy the output"]', name: 'Copy', icon: 'copy', list: ['studio.output', 'studio.tools'] },
   { at: '[data-top] [aria-label^="Download the output"]', name: 'Download', icon: 'export', list: ['studio.zip', '-', 'studio.eml', 'studio.emlAll'] },
   { at: '[data-top]', name: 'Studio', icon: 'studio', list: ['studio.left', 'studio.right', 'studio.drawer', '-', ...PAGE] },
   ...viewPart('[data-drawer] ', 'studio', STUDIO_VIEWS),
   { at: '[data-drawer] [data-add]', name: 'New', icon: 'plus', list: ['studio.new', 'studio.add', '-', 'studio.dataAdd'] },
   { at: '.mhw-tree', name: 'Files', icon: 'folder', list: STUDIO_FILES },
-  { at: '[data-drawer]', name: 'Side panel', icon: 'panelLeft', list: ['studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', 'studio.drawer'] },
+  { at: '[data-drawer] [data-rail]', name: 'Side panel', icon: 'panelLeft', list: [STUDIO_RAIL, 'studio.tabs', '-', 'studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', ['studio.drawer', 'Panel open']] },
+  { at: '[data-drawer]', name: 'Side panel', icon: 'panelLeft', list: ['studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', STUDIO_RAIL, 'studio.drawer'] },
   { at: '[data-code-head]', name: 'Code', icon: 'code', list: ['studio.input', 'studio.output', 'studio.split', '-', 'studio.format', 'studio.wrap', 'studio.problems', '-', 'studio.sync.scroll', 'studio.left'] },
   { at: '.mhw-out-sub', name: 'Output', icon: 'code', list: ['studio.copy', 'studio.download', '-', 'studio.tools', 'studio.split'] },
   { at: '[data-case-view]', name: 'Test data', icon: 'data', list: STUDIO_CASE },
@@ -182,7 +211,7 @@ const STUDIO: Part[] = [
   },
   { at: '[data-tools]', name: 'Tools', icon: 'settings', list: ['studio.tools', '-', 'studio.output', 'studio.copy', 'studio.download'] },
   { at: '[data-clients-card] [role="tab"]', name: nameOf, icon: 'inbox', list: ['emu.shown', 'emu.order', 'emu.reset'] },
-  { at: '[data-clients-card]', name: 'Inboxes', icon: 'inbox', list: ['studio.all', 'studio.clients', 'studio.dark', 'studio.rerender', '-', 'emu.shown', 'emu.order', 'emu.reset', '-', ['studio.right', 'Panel open']] },
+  { at: '[data-clients-card]', name: 'Inboxes', icon: 'inbox', list: ['studio.all', 'studio.clients', 'studio.dark', 'studio.rerender', '-', 'emu.shown', 'emu.order', 'emu.reset', '-', 'studio.clientsPlace', ['studio.right', 'Panel open']] },
 ];
 
 const SEND: Part[] = [
@@ -218,6 +247,8 @@ const COMPAT: Part[] = [
   { at: '[data-page="compat"] header', name: 'Compatibility', icon: 'guide', list: PAGE },
 ];
 
+const RELEASES: Part[] = [{ at: '[data-page="releases"] header', name: 'Release log', icon: 'release', list: PAGE }];
+
 const PROJECTS: Part[] = [
   { at: '.mjws-home header [aria-label*="Search"]', name: 'Search', icon: 'search', list: ['palette.text'] },
   { at: '.mjws-home [title="Workspace folder"]', name: textOf, icon: 'folder', list: [['workspace.folder', 'Switch folder…'], ['workspace.vscode', 'Open it in VS Code']] },
@@ -225,7 +256,7 @@ const PROJECTS: Part[] = [
   { at: '.mjws-home header', name: 'Projects', icon: 'folder', list: ['project.new', '-', ...PAGE] },
 ];
 
-const PARTS: Part[] = [...HEADER, ...EDITOR, ...SHARED, ...STUDIO, ...SEND, ...PNG, ...SETTINGS, ...COMPAT, ...PROJECTS];
+const PARTS: Part[] = [...HEADER, ...EDITOR, ...SHARED, ...STUDIO, ...SEND, ...PNG, ...SETTINGS, ...COMPAT, ...RELEASES, ...PROJECTS];
 
 /* ---------- the pages: where nothing smaller is ---------- */
 
@@ -246,6 +277,7 @@ const PLACES: Record<string, { name: string; icon: UiIconName; list: Entry[] }> 
   png: { name: 'Image', icon: 'tImage', list: ['png.copy', 'png.download', '-', { sub: 'Place it', icon: 'fullscreen', list: [['png.fit', 'Fit inside'], ['png.fill', 'Fill'], 'png.align'] }, { sub: 'Turn and flip', icon: 'redo', list: ['png.left', 'png.right', 'png.flipH', 'png.flipV'] }, 'png.applyAll', 'png.reset', '-', 'png.grid', '-', 'png.add', 'png.remove'] },
   send: { name: 'Send', icon: 'send', list: ['send.go', 'send.to', '-', 'send.view', '-', 'send.add', 'send.folder', 'send.refresh'] },
   'settings-page': { name: 'Settings', icon: 'settings', list: ['app.changed', 'go.shortcuts', '-', 'app.settingsExport', 'app.settingsImport', 'app.update', '-', 'app.settingsReset'] },
+  'releases-page': { name: 'Release log', icon: 'release', list: [['palette.symbols', 'Go to a version…'], '-', 'app.update'] },
   'compat-page': { name: 'Compatibility', icon: 'guide', list: ['compat.feature', '-', 'compat.email', 'compat.all', '-', 'compat.level', 'compat.rules'] },
 };
 

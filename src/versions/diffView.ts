@@ -82,15 +82,12 @@ export async function createDiff(host: HTMLElement, input: DiffInput): Promise<D
       editor.revealFirstDiff();
     });
   }
-  const theme = new MutationObserver(() => monaco.editor.setTheme(monacoThemeName()));
-  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
   const prefs = appPreferences.subscribe(() => editor.updateOptions(looks()));
 
   return {
     setDiffStyle: (style) => oneSided || editor.updateOptions(sideBySide(style)),
     go: (to) => oneSided || editor.goToDiff(to),
     destroy() {
-      theme.disconnect();
       prefs();
       editor.dispose();
       models.forEach((m) => m.dispose());

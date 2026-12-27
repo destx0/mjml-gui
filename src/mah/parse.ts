@@ -11,6 +11,9 @@
  * - Errors are reported with line and column, and parsing recovers.
  */
 import { MahAttr, MahDiagnostic, MahDocument, MahElement, MahNode, RAW_TEXT_TAGS, VOID_TAGS, isComponentTag, lineCol } from './ast';
+import { closingQuote, matchDirective, matchParen } from './velocityText';
+
+export { matchDirective, matchParen };
 
 export interface ParseOptions {
   /** File name for diagnostics. */
@@ -32,48 +35,6 @@ export const nodePositions = new WeakMap<object, NodePos>();
 export interface ParseResult {
   doc: MahDocument;
   diagnostics: MahDiagnostic[];
-}
-
-const PAREN_DIRECTIVE = /^#\{?(if|elseif|foreach|set|macro|define|evaluate|parse|include)\}?[ \t]*\(/;
-const BARE_DIRECTIVE = /^#\{?(else|end|break|stop)\}?(?![A-Za-z0-9_])/;
-
-/** Index after the `)` matching the `(` at `open`, skipping quoted strings; -1 if unbalanced on this line set. */
-export function matchParen(src: string, open: number): number {
-  let depth = 0;
-  let quote = '';
-  for (let i = open; i < src.length; i++) {
-    const c = src[i];
-    if (quote) {
-      if (c === '\\') i++;
-      else if (c === quote) quote = '';
-      continue;
-    }
-    if (c === '"' || c === "'") quote = c;
-    else if (c === '(') depth++;
-    else if (c === ')') {
-      depth--;
-      if (!depth) return i + 1;
-    }
-  }
-  return -1;
-}
-
-/** End offset of a Velocity directive starting at `i`, or -1. */
-export function matchDirective(src: string, i: number): number {
-  if (src[i] !== '#') return -1;
-  if (src.startsWith('##', i)) {
-    const nl = src.indexOf('\n', i);
-    return nl < 0 ? src.length : nl;
-  }
-  if (src.startsWith('#*', i)) {
-    const close = src.indexOf('*#', i + 2);
-    return close < 0 ? -1 : close + 2;
-  }
-  const rest = src.slice(i, i + 40);
-  const p = PAREN_DIRECTIVE.exec(rest);
-  if (p) return matchParen(src, i + p[0].length - 1);
-  const b = BARE_DIRECTIVE.exec(rest);
-  return b ? i + b[0].length : -1;
 }
 
 /** True when only spaces/tabs separate `i` from the previous newline (or the file start). */
@@ -274,7 +235,7 @@ export function parseMah(src: string, opts: ParseOptions = {}): ParseResult {
         while (k < src.length && /\s/.test(src[k])) k++;
         const q = src[k];
         if (q === '"' || q === "'") {
-          const endQ = src.indexOf(q, k + 1);
+          const endQ = closingQuote(src, q, k + 1);
           if (endQ < 0) {
             report('error', 'mah/unclosed-attr', `Attribute ${an[0]} on <${name}> has no closing quote.`, k);
             attrs.push({ name: an[0], value: src.slice(k + 1) });

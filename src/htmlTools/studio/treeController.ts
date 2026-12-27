@@ -4,14 +4,16 @@
  */
 import { FileTree, type FileTreeRowAttributes, type FileTreeRowDecoration, type FileTreeRowDecorationContext } from '@pierre/trees';
 import { tidy, titled } from '../../core/contextMenu';
-import type { UiIconName } from '../../icons';
+import { onIconPackChange, type UiIconName } from '../../icons';
 import { keyHint as mod, plural } from '../../core/dom';
 import { menu, type MenuItem } from '../../workspace/ui/kit';
 import type { FileState } from '../../workspace/git';
 import { DataSet } from '../../testData/dataSet';
 import { supportsFolderPicker } from '../folderSync';
 import { CID_MAP_NAME, CID_MAP_PATH, IMAGES_FOLDER, ImageIndex, LibImage, CidMap, brokenCidMappings, cidsForImage, missingCids } from '../imageLibrary';
-import { FOLDER_ICON_CSS, TREE_SPRITE } from '../studioIcons';
+import { FOLDER_ICON_CSS, folderIconVars, treeSprite } from '../studioIcons';
+import { currentThemeInfo, onThemeChange } from '../../ui/theme';
+import { createTreeFilter } from '../../ui/treeFilter';
 import { DERIVED_NAME, StudioTree, buildStudioTree, compareByRank, entryAt } from '../studioTree';
 import { createTreeOpenState } from './treeOpenState';
 import { Doc, DocData, isDirty } from './types';
@@ -33,8 +35,8 @@ const TREE_CSS = `
 [data-type="item"]:not([data-folder]) > [data-item-section="icon"] { margin-left: var(--trees-icon-width); }
 [data-type="item"][data-case-row="true"] [data-item-section="icon"] { display: none; }
 [data-type="item"][data-case-row="true"] [data-item-section="content"] { margin-left: calc(2 * var(--trees-icon-width) + var(--icon-gap)); }
-[data-file-tree-search-container] { display: flex; padding: 7px 8px 5px; box-sizing: border-box; }
-[data-file-tree-search-input] { flex: 1; min-width: 0; width: auto; margin: 0; box-sizing: border-box; }
+[data-file-tree-search-container] { display: flex; padding: 7px var(--mhw-tree-tools, 8px) 5px 8px; box-sizing: border-box; }
+[data-file-tree-search-input] { flex: 1; min-width: 0; width: auto; margin: 0; box-sizing: border-box; box-shadow: var(--mhw-tree-field, none); }
 ${FOLDER_ICON_CSS}
 `;
 
@@ -160,7 +162,7 @@ export function createTreeController(deps: TreeControllerDeps) {
   let scope = '';
 
   const recordOpen = () => {
-    const open = new Set(tree.getExpandedPaths().map((p) => (p.endsWith('/') ? p : `${p}/`)));
+    const open = new Set(treeFilter.openPaths().map((p) => (p.endsWith('/') ? p : `${p}/`)));
     openState.record(scope, treeModel.paths.filter((p) => p.endsWith('/')), (p) => open.has(p));
   };
 
@@ -393,16 +395,24 @@ export function createTreeController(deps: TreeControllerDeps) {
     return null;
   };
 
+  const paintFolders = (theme = currentThemeInfo()) => Object.entries(folderIconVars(theme)).forEach(([name, value]) => ui.els.tree?.style.setProperty(name, value));
+  const offTheme = onThemeChange(paintFolders);
+  const offPack = onIconPackChange(() => {
+    paintFolders();
+    tree.setIcons(iconsFor(treeModel));
+  });
+
   const tree = new FileTree({
     paths: [],
     flattenEmptyDirectories: false,
     sort: (a, b) => sortFn(a, b),
     density: 'compact',
     search: true,
-    fileTreeSearchMode: 'hide-non-matches',
+    fileTreeSearchMode: 'expand-matches',
     searchBlurBehavior: 'keep',
+    onSearchChange: () => treeFilter.onSearchChange(),
     labels: TREE_LABELS,
-    icons: { set: 'complete', colored: true, spriteSheet: TREE_SPRITE },
+    icons: { set: 'complete', colored: true, spriteSheet: treeSprite() },
     unsafeCSS: TREE_CSS,
     getRowAttributes: (row) => {
       const e = entryAt(treeModel, row.path);
@@ -455,6 +465,8 @@ export function createTreeController(deps: TreeControllerDeps) {
     },
   });
 
+  const treeFilter = createTreeFilter(() => tree, () => syncTreeActive());
+
   /** An email with test data: its name opens the email, its chevron the data under it. */
   const onRowClick = (ev: MouseEvent) => {
     if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
@@ -482,7 +494,7 @@ export function createTreeController(deps: TreeControllerDeps) {
     t.derivedPath.forEach((p) => (byPath[p] = 'mhw-ico-derived'));
     if (t.cidMapPath) byPath[t.cidMapPath] = 'mhw-ico-map';
     t.imagePaths.forEach((p) => (byPath[p] = 'mhw-ico-image'));
-    return { set: 'complete' as const, colored: true, spriteSheet: TREE_SPRITE, byPath };
+    return { set: 'complete' as const, colored: true, spriteSheet: treeSprite(), byPath };
   };
 
   const selectOnly = (path: string) => {
@@ -578,6 +590,7 @@ export function createTreeController(deps: TreeControllerDeps) {
     scope = folder ? folderName() : '';
     if (treeSig === null) {
       ui.els.tree.addEventListener('click', onRowClick, true);
+      paintFolders();
       tree.render({ containerWrapper: ui.els.tree });
     }
     syncingSel = true;
@@ -595,9 +608,9 @@ export function createTreeController(deps: TreeControllerDeps) {
         setRevealImages(false);
         treeSig = sig;
         tree.setIcons(iconsFor(treeModel));
-        tree.resetPaths(treeModel.paths, { initialExpandedPaths: open });
+        treeFilter.resetPaths(treeModel.paths, { initialExpandedPaths: open });
         // resetPaths also opens the parents of an open folder: close those again.
-        tree.setExpandedPaths(open);
+        if (!treeFilter.isNarrowed()) tree.setExpandedPaths(open);
         selectedFor = null;
       }
       const marks = new Map<string, 'added' | 'modified'>();
@@ -676,6 +689,10 @@ export function createTreeController(deps: TreeControllerDeps) {
     openAddMenu,
     paintDrawer,
     revealCasePath,
-    dispose: () => tree.cleanUp(),
+    dispose: () => {
+      offTheme();
+      offPack();
+      tree.cleanUp();
+    },
   };
 }

@@ -8,10 +8,10 @@
  * Saved links live in the project's `project.json` (`links`).
  */
 import type { Editor } from 'grapesjs';
-import { uiIcon } from '../icons';
+import { type UiIconName, uiIcon } from '../icons';
 import { getLibraryActions } from '../library/context';
 import type { Binding } from './binding';
-import { CLS, Field, escapeHtml, h } from './fields';
+import { CLS, type Field, escapeHtml, h, resetValue } from './fields';
 import { openVariableMenu } from '../templating/tokens';
 
 export interface SavedLink {
@@ -152,9 +152,14 @@ export function linkField(binding: Binding, o: LinkFieldOptions = {}): Field {
   const editor = binding.editor;
   const attr = o.attr || 'href';
   const el = h('div', { class: `${CLS}-full mah-link`, 'data-attr': attr });
-  const kinds = h('div', { class: `${CLS}-seg ${CLS}-full mah-link-kinds`, role: 'radiogroup', 'aria-label': 'Link kind' });
-  const body = h('div', { class: 'mah-link-body' });
-  el.append(kinds, body);
+  const line = h('div', { class: 'mah-link-line' });
+  const kinds = h('label', { class: `${CLS}-input ${CLS}-select`, title: 'What the link does' });
+  const kindSelect = h('select', { 'aria-label': 'Link kind' }, KINDS.map((k) => `<option value="${k.kind}" title="${escapeHtml(k.title)}">${escapeHtml(k.label)}</option>`).join(''));
+  kinds.append(kindSelect, h('span', { class: `${CLS}-chev` }, uiIcon('chevron')));
+  const actions = h('span', { class: 'mah-link-actions' });
+  line.append(kinds, actions);
+  const body = h('div', { class: `mah-link-body ${CLS}-stack` });
+  el.append(line, body);
   let kind: LinkKind = 'url';
   let draft: ParsedLink = { kind: 'url', value: '' };
 
@@ -164,18 +169,12 @@ export function linkField(binding: Binding, o: LinkFieldOptions = {}): Field {
     binding.set({ [attr]: buildLink(p, savedLinks(editor)) });
   };
 
-  const buttons = KINDS.map((k) => {
-    const b = h('button', { type: 'button', role: 'radio', class: `${CLS}-seg-btn`, title: k.title, 'data-value': k.kind }, `<span>${escapeHtml(k.label)}</span>`);
-    b.addEventListener('click', () => {
-      if (kind === k.kind) return;
-      kind = k.kind;
-      draft = { kind, value: kind === 'url' ? 'https://' : kind === 'saved' ? savedLinks(editor)[0]?.name || '' : '' };
-      // Saved links and web addresses are links already; the others wait for a value.
-      if (kind === 'saved' || kind === 'url') write(draft);
-      paint();
-    });
-    kinds.appendChild(b);
-    return b;
+  kindSelect.addEventListener('change', () => {
+    kind = kindSelect.value as LinkKind;
+    draft = { kind, value: kind === 'url' ? 'https://' : kind === 'saved' ? savedLinks(editor)[0]?.name || '' : '' };
+    // Saved links and web addresses are links already; the others wait for a value.
+    if (kind === 'saved' || kind === 'url') write(draft);
+    paint();
   });
 
   const input = (label: string, value: string, placeholder: string, onChange: (v: string) => void, opts: { mono?: boolean; area?: boolean; tokens?: boolean } = {}) => {
@@ -189,9 +188,8 @@ export function linkField(binding: Binding, o: LinkFieldOptions = {}): Field {
     field.addEventListener('keydown', (e) => (e as KeyboardEvent).key === 'Enter' && !opts.area && (field as HTMLInputElement).blur());
     wrap.appendChild(field);
     if (opts.tokens === false) return wrap;
-    const row = h('div', { class: 'mah-field-wrap' });
-    row.append(wrap, variableButton(editor, field));
-    return row;
+    wrap.appendChild(variableButton(editor, field));
+    return wrap;
   };
 
   const select = (label: string, options: string[], value: string, onChange: (v: string) => void, empty: string) => {
@@ -205,17 +203,53 @@ export function linkField(binding: Binding, o: LinkFieldOptions = {}): Field {
     return wrap;
   };
 
-  const tab = h('label', { class: `${CLS}-toggle ${CLS}-full mah-link-tab` });
-  const tabInput = h('input', { type: 'checkbox', role: 'switch' }) as HTMLInputElement;
-  tab.append(tabInput, h('span', { class: `${CLS}-switch` }), h('span', { class: `${CLS}-toggle-lab` }, 'Open in a new tab'));
-  tabInput.addEventListener('change', () => {
+  const action = (icon: UiIconName, title: string, run: () => void) => {
+    const btn = h('button', { type: 'button', class: `${CLS}-icon-btn`, title, 'aria-label': title }, uiIcon(icon));
+    btn.addEventListener('click', run);
+    actions.appendChild(btn);
+    return btn;
+  };
+  const isTab = () => binding.get('target').value === '_blank';
+  const switchTab = () => {
+    const on = !isTab();
     const rel = (binding.get('rel').value || '').split(/\s+/).filter((r) => r && r !== 'noopener');
-    binding.set({ target: tabInput.checked ? '_blank' : '', rel: (tabInput.checked ? [...rel, 'noopener'] : rel).join(' ') });
-  });
+    binding.set({ target: on ? '_blank' : '', rel: (on ? [...rel, 'noopener'] : rel).join(' ') });
+    paint();
+    actions.querySelector<HTMLElement>('[aria-pressed]')?.focus();
+  };
+  /** Its name is asked for where the link was. */
+  const askName = () => {
+    const wrap = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full`, title: 'Name for this link' });
+    const field = h('input', { type: 'text', placeholder: 'Name (Enter saves)', 'aria-label': 'Name for this link' });
+    wrap.appendChild(field);
+    body.replaceChildren(wrap);
+    field.focus();
+    let over = false;
+    const commit = () => {
+      if (over) return;
+      over = true;
+      const name = field.value.trim();
+      if (name) {
+        void saveLinks(editor, [...savedLinks(editor).filter((l) => l.name !== name), { name, url: binding.get(attr).value }]);
+        kind = 'saved';
+        draft = { kind, value: name };
+      }
+      paint();
+    };
+    field.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') commit();
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      over = true;
+      paint();
+    });
+    field.addEventListener('blur', commit);
+  };
 
   const paint = () => {
-    buttons.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === kind)));
-    body.innerHTML = '';
+    kindSelect.value = kind;
+    kinds.title = KINDS.find((k) => k.kind === kind)!.title;
+    body.innerHTML = actions.innerHTML = '';
     const p = draft.kind === kind ? draft : { kind, value: '' };
     if (kind === 'url') body.appendChild(input('Address', p.value, o.placeholder || 'https://', (v) => write({ kind, value: v }), { mono: true }));
     if (kind === 'email') {
@@ -236,44 +270,11 @@ export function linkField(binding: Binding, o: LinkFieldOptions = {}): Field {
       const links = savedLinks(editor);
       body.appendChild(select('Saved link', links.map((l) => l.name), p.value, (v) => write({ kind, value: v }), 'Choose a saved link'));
       const url = links.find((l) => l.name === p.value)?.url;
-      url && body.appendChild(h('div', { class: `${CLS}-mono mah-path`, title: url }, escapeHtml(url)));
+      if (url) (body.lastElementChild as HTMLElement).title = url;
     }
-    const actions = h('div', { class: 'mah-link-actions' });
-    if (kind !== 'saved' && binding.get(attr).value) {
-      const save = h('button', { type: 'button', class: `${CLS}-link`, title: 'Keep this link to use again (saved with the project)' }, 'Save link');
-      save.addEventListener('click', () => {
-        const nameWrap = h('label', { class: `${CLS}-input ${CLS}-text ${CLS}-full`, title: 'Name for this link' });
-        const nameInput = h('input', { type: 'text', placeholder: 'Name (Enter saves)', 'aria-label': 'Name for this link' }) as HTMLInputElement;
-        nameWrap.appendChild(nameInput);
-        actions.replaceWith(nameWrap);
-        nameInput.focus();
-        const commit = () => {
-          const name = nameInput.value.trim();
-          if (!name) return paint();
-          const list = savedLinks(editor).filter((l) => l.name !== name);
-          saveLinks(editor, [...list, { name, url: binding.get(attr).value }]);
-          kind = 'saved';
-          draft = { kind, value: name };
-          paint();
-        };
-        nameInput.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') paint();
-        });
-        nameInput.addEventListener('blur', commit);
-      });
-      actions.appendChild(save);
-    }
-    if (kind === 'saved') {
-      const manage = h('button', { type: 'button', class: `${CLS}-link`, title: 'Edit the saved links' }, 'Edit saved links');
-      manage.addEventListener('click', () => openSavedLinks(editor, paint));
-      actions.appendChild(manage);
-    }
-    actions.childNodes.length && body.appendChild(actions);
-    if (o.newTab !== false) {
-      body.appendChild(tab);
-      tabInput.checked = binding.get('target').value === '_blank';
-    }
+    if (kind === 'saved') action('settings', 'Edit the saved links', () => openSavedLinks(editor, paint));
+    else if (binding.get(attr).value) action('star', 'Keep this link to use again (saved with the project)', askName);
+    if (o.newTab !== false) action('external', 'Open in a new tab', switchTab).setAttribute('aria-pressed', String(isTab()));
   };
 
   const update = () => {
@@ -287,7 +288,7 @@ export function linkField(binding: Binding, o: LinkFieldOptions = {}): Field {
     paint();
   };
   update();
-  return { el, update };
+  return { el, update, reset: () => resetValue(binding, [attr]) };
 }
 
 /** A small editor for the saved links (name + address rows). */
@@ -325,13 +326,13 @@ export function openSavedLinks(editor: Editor, onDone?: () => void): void {
 }
 
 export const LINK_CSS = `
-.mah-link { display: grid; gap: 6px; }
-/* Two rows of three in a narrow panel. */
-.mah-link-kinds.${CLS}-seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
-.mah-link-kinds .${CLS}-seg-btn { padding: 0 4px; }
-.mah-link-body { display: grid; gap: 6px; }
-.mah-link-actions { display: flex; gap: 10px; }
-.mah-link-tab { margin-top: 2px; }
+.mah-link { display: grid; gap: 2px; min-width: 0; }
+.mah-link-line { display: flex; gap: 2px; min-width: 0; }
+.mah-link-line > .${CLS}-select { flex: 1; min-width: 0; }
+.mah-link-actions { display: flex; flex: none; }
+.mah-link-actions .${CLS}-icon-btn { width: 24px; height: var(--mjf-field, 26px); }
+.mah-link-actions .${CLS}-icon-btn[aria-pressed="true"] { background: none; color: var(--mj-accent); }
+.mah-link .mah-token-btn { width: 22px; height: 24px; }
 .mah-saved-links { display: grid; gap: 10px; min-width: 420px; font: 12px var(--mj-font, sans-serif); }
 .mah-saved-rows { display: grid; gap: 6px; }
 .mah-saved-row { display: grid; grid-template-columns: 140px 1fr 24px; gap: 6px; align-items: center; }

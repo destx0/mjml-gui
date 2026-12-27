@@ -6,6 +6,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { createPrefStore } from '../../core/storage';
+import { onIconPackChange } from '../../icons';
 import { T } from '../../mah/editor/convert';
 import { componentTargetOf } from '../../mah/editor/extract';
 import { evMahState, getMahState } from '../../mah/editor/state';
@@ -74,6 +75,7 @@ export function mountElements(editor: Editor, host: HTMLElement): ElementsPanelH
   editor.on(evMahState, soon);
   (editor.Blocks.getAll() as any).on?.('add remove reset', soon);
   editor.on('component:add component:remove', recount);
+  const offIcons = onIconPackChange(soon);
   soon();
 
   // Around the panel, so its own keys (Enter in the search) come first.
@@ -83,6 +85,7 @@ export function mountElements(editor: Editor, host: HTMLElement): ElementsPanelH
     if (gone) return;
     gone = true;
     clearTimeout(timer);
+    offIcons();
     panel.destroy();
     release();
   };

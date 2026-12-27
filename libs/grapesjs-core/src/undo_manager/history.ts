@@ -42,6 +42,17 @@ export interface Version {
   readonly session: number;
 }
 
+/** mahMail: a parked document + undo session, kept alive while another email uses the editor. */
+export interface ParkedSession {
+  readonly doc: DocSnapshot;
+  readonly stack: HistoryItem[];
+  readonly pointer: number;
+  readonly waiting: Map<string, Op>;
+  readonly group: number;
+  readonly session: number;
+  readonly trimmed: number;
+}
+
 /** Not the final change (`avoidStore`, `partial`), or told to nobody: part of the next one. */
 const isPending = (opts: any) => !!(opts?.avoidStore || opts?.partial || opts?.silent);
 
@@ -80,6 +91,8 @@ export default class History implements Store {
   /** Components this step brought in: what happens to them is part of that. */
   private fresh = new Set<string>();
   private versions = new Set<WeakRef<Version>>();
+  /** mahMail: parked sessions whose snapshots & ops keep their models alive during `prune()`. */
+  private parked = new Set<WeakRef<ParkedSession>>();
   private tracking = true;
   private replaying = false;
   private group = 0;
@@ -238,16 +251,31 @@ export default class History implements Store {
   }
 
   private prune() {
+    const parkedSessions: ParkedSession[] = [];
+    const liveSessions = new Set<number>([this.session]);
+    this.parked.forEach((ref) => {
+      const p = ref.deref();
+      if (p) {
+        parkedSessions.push(p);
+        liveSessions.add(p.session);
+      } else {
+        this.parked.delete(ref);
+      }
+    });
     const versions: Version[] = [];
     this.versions.forEach((ref) => {
       const version = ref.deref();
-      if (version?.session === this.session) versions.push(version);
+      if (version && liveSessions.has(version.session)) versions.push(version);
       else this.versions.delete(ref);
     });
-    const gone = this.doc.prune(
-      [...this.stack.map((item) => item.attributes.op), ...this.waiting.values()],
-      versions.map((v) => v.doc),
-    );
+    const keepOps: Op[] = [...this.stack.map((item) => item.attributes.op), ...this.waiting.values()];
+    const versionDocs: DocSnapshot[] = versions.map((v) => v.doc);
+    parkedSessions.forEach((p) => {
+      versionDocs.push(p.doc);
+      p.stack.forEach((item) => keepOps.push(item.attributes.op));
+      p.waiting.forEach((op) => keepOps.push(op));
+    });
+    const gone = this.doc.prune(keepOps, versionDocs);
     gone.length && this.onForget(gone);
   }
 
@@ -404,5 +432,69 @@ export default class History implements Store {
     this.runGroup(() => ops.forEach((op) => this.push('restore', null, op, { action: 'restore' }, this.group)));
     this.onReplay('undo');
     return true;
+  }
+
+  /**
+   * mahMail: park the current document snapshot and undo/redo stack so another
+   * email can use the editor without losing this one's history.
+   */
+  park(): ParkedSession {
+    const parked: ParkedSession = {
+      doc: this.doc.snapshot(),
+      stack: this.stack.slice(),
+      pointer: this.stack.pointer,
+      waiting: new Map(this.waiting),
+      group: this.group,
+      session: this.session,
+      trimmed: this.trimmed,
+    };
+    this.parked.add(new WeakRef(parked));
+    this.stack.length = 0;
+    this.stack.pointer = -1;
+    this.trimmed = 0;
+    this.session++;
+    this.waiting.clear();
+    this.fresh.clear();
+    this.grouped = false;
+    return parked;
+  }
+
+  /**
+   * mahMail: restore a previously parked session onto the live editor models
+   * and reinstate its undo/redo stack verbatim. Returns false if models were cleared.
+   */
+  adopt(parked: ParkedSession): boolean {
+    const rootIds = Object.keys(parked.doc.trees);
+    if (rootIds.some((id) => !this.doc.hasModel(id))) return false;
+    // Remove from parked set before restoring; caller may re-park later.
+    this.parked.forEach((ref) => {
+      const v = ref.deref();
+      if (!v || v === parked) this.parked.delete(ref);
+    });
+    this.replaying = true;
+    try {
+      batch(() => this.doc.restore(parked.doc));
+    } finally {
+      this.replaying = false;
+    }
+    this.stack.length = 0;
+    this.stack.push(...parked.stack);
+    this.stack.pointer = parked.pointer;
+    this.waiting = new Map(parked.waiting);
+    this.fresh.clear();
+    this.group = Math.max(this.group, parked.group);
+    this.grouped = false;
+    this.trimmed = parked.trimmed;
+    this.session = parked.session;
+    return true;
+  }
+
+  /** mahMail: release a parked session (e.g. evicted from LRU cache) and prune unused models. */
+  discardParked(parked: ParkedSession): void {
+    this.parked.forEach((ref) => {
+      const v = ref.deref();
+      if (!v || v === parked) this.parked.delete(ref);
+    });
+    this.prune();
   }
 }

@@ -18,7 +18,7 @@ const CSS = `
 #${ID} .mj-hint-keys { display: flex; gap: 3px; }
 /* A message there moves up for it. */
 .mjws-toasts { transition: translate var(--mj-mid, .18s) var(--mj-ease, ease-out); }
-body:has(#${ID}) .mjws-toasts:not([data-place="top"]) { translate: 0 -42px; }
+body.${ID}-on .mjws-toasts:not([data-place="top"]) { translate: 0 -42px; }
 `;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,6 +45,11 @@ export function showHint(text: string, { keys = [], ms = 1400 }: { keys?: string
     keys.forEach((k) => (box.appendChild(document.createElement('kbd')).textContent = k));
   }
   (document.fullscreenElement || document.body).appendChild(el);
+  const { body } = document;
+  body.classList.add(`${ID}-on`);
   clearTimeout(timer);
-  timer = setTimeout(() => leave(el, { transform: 'translateY(4px)' }, 140), ms);
+  timer = setTimeout(() => {
+    leave(el, { transform: 'translateY(4px)' }, 140);
+    body.classList.remove(`${ID}-on`);
+  }, ms);
 }

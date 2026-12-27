@@ -14,7 +14,7 @@ import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { keepReplacedAssets, writeBrotli, writeServiceWorker } from './tools/vite-offline.mjs';
-import { copyDevtools, slimDeps } from './tools/vite-slim.mjs';
+import { copyDevtools, copyFontAwesome, slimDeps } from './tools/vite-slim.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(ROOT, 'dist-app');
@@ -188,9 +188,8 @@ function buildExtras() {
       fs.cpSync(EMAIL_CLIENT_FONTS, path.resolve(OUT, 'email-client-fonts'), { recursive: true });
       // …and the models' own licence, which travels with the bundled package.
       fs.copyFileSync(path.resolve(path.dirname(require.resolve('@hyper-elements/email-client-models')), '../LICENSE'), path.resolve(OUT, 'email-client-models-LICENSE.txt'));
-      // Font Awesome (GrapesJS's toolbar icons): the stylesheet, its fonts and licence notes.
-      for (const dir of ['css', 'fonts']) fs.cpSync(path.join(FONT_AWESOME, dir), path.resolve(OUT, 'vendor', 'font-awesome', dir), { recursive: true, filter: (src) => !/\.(eot|svg|otf)$/i.test(src) });
-      fs.copyFileSync(path.join(FONT_AWESOME, 'README.md'), path.resolve(OUT, 'vendor', 'font-awesome', 'README.md'));
+      // Font Awesome (GrapesJS's toolbar icons): the stylesheet, its font and licence notes.
+      copyFontAwesome(FONT_AWESOME, path.resolve(OUT, 'vendor', 'font-awesome'));
       // The Studio Inspector's DevTools frontend (chii, MIT): the Elements panel and what it needs.
       const chii = path.resolve(OUT, 'vendor', 'chii');
       fs.rmSync(chii, { recursive: true, force: true });
@@ -223,7 +222,7 @@ export default defineConfig({
   root: ROOT,
   publicDir: false,
   appType: 'spa',
-  define: { __GJS_VERSION__: JSON.stringify('0.23.9-fork') },
+  define: { __GJS_VERSION__: JSON.stringify('0.23.9-fork'), __APP_VERSION__: JSON.stringify(require('./package.json').version) },
   resolve: {
     // Vitest mounts Svelte components in happy-dom: the browser build of svelte, not its SSR one.
     ...(process.env.VITEST ? { conditions: ['browser'] } : {}),

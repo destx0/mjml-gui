@@ -13,6 +13,7 @@ import { SyncIndex, buildSyncIndex, findInputForOutput, findOutputForInput } fro
 import { DiffRange, diffForSplit } from './splitDiff';
 import { registerStudioHtml } from './htmlLanguage';
 import { createSpaceBack } from './spaceBack';
+import { editorActions } from './editorActions';
 import { EditorKeys, EditorOps, addEditorKeys, createEditorOps } from './editorOps';
 import { appPreferences, monacoPrefsOptions } from '../settings/preferences';
 
@@ -52,6 +53,8 @@ export interface CodePaneHandle extends EditorOps {
 }
 
 const MAX_MODELS = 60;
+/** The model shown while no file is open. */
+const NO_FILE = '__empty__';
 /** Email HTML (Velocity is tinted on top). */
 const LANGUAGE = 'html';
 const isHeadlessTest = () =>
@@ -125,6 +128,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   let vmOff: () => void = () => undefined;
   let vmOutOff: () => void = () => undefined;
   let extrasOff: () => void = () => undefined;
+  let keysOff: () => void = () => undefined;
   const vmOn = () => {
     vmOff();
     vmOff = monacoApi && inputEd ? enableVmHighlight(monacoApi, inputEd) : () => undefined;
@@ -272,7 +276,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       let oldestKey: string | null = null;
       let oldestTick = Infinity;
       for (const [k, v] of Array.from(inputModels)) {
-        if (k === currentFileId) continue;
+        if (k === (currentFileId || NO_FILE)) continue;
         if (v.usedAt < oldestTick) {
           oldestTick = v.usedAt;
           oldestKey = k;
@@ -309,19 +313,6 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
     }).catch(() => {});
   });
 
-  // Live theme sync for Monaco.
-  let themeObserver: MutationObserver | null = null;
-  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
-    themeObserver = new MutationObserver(() => {
-      try {
-        monacoApi?.editor?.setTheme?.(monacoTheme());
-      } catch {
-        // ignore
-      }
-    });
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mjml-theme', 'data-mjml-palette'] });
-  }
-
   let ro: ResizeObserver | null = null;
   if (typeof ResizeObserver !== 'undefined') {
     ro = new ResizeObserver(() => layout());
@@ -350,9 +341,8 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
           padding: { top: 8, bottom: 12 },
         };
 
-        const initialModel = currentFileId
-          ? getOrCreateInputModel(currentFileId, currentInput)!.model
-          : monaco.editor.createModel(currentInput, LANGUAGE);
+        // Without a file there is one model too, kept with the others: it is used again and goes with the pane.
+        const initialModel = getOrCreateInputModel(currentFileId || NO_FILE, currentInput)!.model;
         outputModel = monaco.editor.createModel(currentOutput, LANGUAGE);
 
         inputEd = monaco.editor.create(inputHost, {
@@ -409,9 +399,12 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
         });
 
         inputEd.onDidChangeModel?.(() => scheduleDiff());
-        inputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
-        addEditorKeys(monaco, inputEd, opts);
-        outputEd.addCommand?.(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => opts.onSave());
+        const save = { id: 'mahmail.save', label: 'Save', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS], run: () => opts.onSave() };
+        const [inputKeys, outputKeys] = [editorActions(inputEd), editorActions(outputEd)];
+        inputKeys.add(save);
+        inputKeys.own(addEditorKeys(monaco, inputEd, opts));
+        outputKeys.add(save);
+        keysOff = () => (inputKeys.dispose(), outputKeys.dispose());
 
         layout();
         scheduleDiff();
@@ -469,7 +462,7 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       fallbackInput.value = input;
       fallbackOutput.textContent = output;
       if (inputEd && monacoApi) {
-        const entry = getOrCreateInputModel(fileId || '__empty__', input);
+        const entry = getOrCreateInputModel(fileId || NO_FILE, input);
         if (entry) {
           if (inputEd.getModel() !== entry.model) {
             inputEd.setModel(entry.model);
@@ -540,12 +533,12 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       clearTimeout(diffTimer);
       ops.dispose();
       ro?.disconnect();
-      themeObserver?.disconnect();
       unsubPrefs();
       try {
         vmOff();
         vmOutOff();
         extrasOff();
+        keysOff();
         inputEd?.dispose?.();
         outputEd?.dispose?.();
         outputModel?.dispose?.();

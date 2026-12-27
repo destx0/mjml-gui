@@ -9,6 +9,7 @@
  */
 
 import { type ChangeMark, type ChangeMarks, addChangeKeys } from './changeMarks';
+import { editorActions } from './editorActions';
 
 /** A line where a section of your own starts or ends (marked in the code). */
 export interface SectionLine {
@@ -418,12 +419,13 @@ export interface EditorKeys {
   onSectionStep?: (dir: 1 | -1) => void;
 }
 
-/** The keys (and the editor's menu entries) of the operations above. */
-export function addEditorKeys(monaco: any, ed: any, on: EditorKeys) {
+/** The keys (and the editor's menu entries) of the operations above. What it returns takes them away; they go with the editor too. */
+export function addEditorKeys(monaco: any, ed: any, on: EditorKeys): () => void {
+  const { add, own, dispose } = editorActions(ed);
   const changes = on.changes?.();
-  if (changes) addChangeKeys(monaco, ed, changes);
+  if (changes) own(addChangeKeys(monaco, ed, changes));
   if (on.onFormat) {
-    ed.addAction?.({
+    add({
       id: 'mahmail.format',
       label: 'Format (Velocity-safe)',
       keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF],
@@ -435,7 +437,7 @@ export function addEditorKeys(monaco: any, ed: any, on: EditorKeys) {
   if (on.onPinToggle) {
     const K = monaco.KeyMod;
     const C = monaco.KeyCode;
-    ed.addAction?.({
+    add({
       id: 'mahmail.pin',
       label: 'Toggle Bookmark (pin this line)',
       keybindings: [K.CtrlCmd | K.Alt | C.KeyB],
@@ -445,16 +447,18 @@ export function addEditorKeys(monaco: any, ed: any, on: EditorKeys) {
     });
     // A click in the gutter's pin column pins (or unpins) that line.
     const GLYPH = monaco.editor?.MouseTargetType?.GUTTER_GLYPH_MARGIN ?? 2;
-    ed.onMouseDown?.((e: any) => {
-      if (e.target?.type === GLYPH && e.target.position && e.event?.leftButton !== false) on.onPinToggle?.(e.target.position.lineNumber);
-    });
-    ed.addAction?.({ id: 'mahmail.pin.next', label: 'Next Bookmark', keybindings: [K.CtrlCmd | K.Alt | C.KeyL], run: () => on.onPinStep?.(1) });
-    ed.addAction?.({ id: 'mahmail.pin.prev', label: 'Previous Bookmark', keybindings: [K.CtrlCmd | K.Alt | C.KeyJ], run: () => on.onPinStep?.(-1) });
+    own(
+      ed.onMouseDown?.((e: any) => {
+        if (e.target?.type === GLYPH && e.target.position && e.event?.leftButton !== false) on.onPinToggle?.(e.target.position.lineNumber);
+      }),
+    );
+    add({ id: 'mahmail.pin.next', label: 'Next Bookmark', keybindings: [K.CtrlCmd | K.Alt | C.KeyL], run: () => on.onPinStep?.(1) });
+    add({ id: 'mahmail.pin.prev', label: 'Previous Bookmark', keybindings: [K.CtrlCmd | K.Alt | C.KeyJ], run: () => on.onPinStep?.(-1) });
   }
   if (on.onSectionWrap) {
     const K = monaco.KeyMod;
     const C = monaco.KeyCode;
-    ed.addAction?.({
+    add({
       id: 'mahmail.section.wrap',
       label: 'Mark as Section (start and end comments)',
       keybindings: [K.CtrlCmd | K.Alt | C.KeyR],
@@ -462,7 +466,8 @@ export function addEditorKeys(monaco: any, ed: any, on: EditorKeys) {
       contextMenuOrder: 10,
       run: () => on.onSectionWrap?.(),
     });
-    ed.addAction?.({ id: 'mahmail.section.next', label: 'Next Section', keybindings: [K.CtrlCmd | K.Alt | C.PageDown], run: () => on.onSectionStep?.(1) });
-    ed.addAction?.({ id: 'mahmail.section.prev', label: 'Previous Section', keybindings: [K.CtrlCmd | K.Alt | C.PageUp], run: () => on.onSectionStep?.(-1) });
+    add({ id: 'mahmail.section.next', label: 'Next Section', keybindings: [K.CtrlCmd | K.Alt | C.PageDown], run: () => on.onSectionStep?.(1) });
+    add({ id: 'mahmail.section.prev', label: 'Previous Section', keybindings: [K.CtrlCmd | K.Alt | C.PageUp], run: () => on.onSectionStep?.(-1) });
   }
+  return dispose;
 }

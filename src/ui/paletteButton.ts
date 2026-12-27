@@ -11,8 +11,7 @@ const CLS = 'mah-search';
 let keys: string[] = [];
 
 const CSS = `
-.${CLS} { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--mj-raised, rgba(128,128,128,.14)); color: var(--mj-fg-3); font: 400 12px/1 var(--mj-font, inherit); cursor: pointer; white-space: nowrap; }
-.${CLS}:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${CLS} { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 28px; padding: 0 8px; border: 0; color: var(--mj-fg-2); font: 400 12px/1 var(--mj-font, inherit); cursor: pointer; white-space: nowrap; }
 .${CLS}:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
 .${CLS}[hidden] { display: none; }
 .${CLS} svg { width: 15px; height: 15px; flex: none; }

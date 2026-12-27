@@ -130,7 +130,7 @@ describe('canvas', () => {
     expect(render(video).querySelector('img')?.getAttribute('src')).toContain('img.youtube.com/vi/dQw4w9WgXcQ');
     prims.forEach((c) => {
       const built = mahSections(editor, c);
-      expect(built.el.textContent).toContain('Visibility');
+      expect(built.el.textContent).toContain('When it shows');
       built.update();
     });
   });
@@ -377,10 +377,10 @@ describe('phase 3 — connect the panels', () => {
     const sharedP2 = texts[2];
 
     // Unique class reuses `.hero-copy` without adding a generated class.
-    ctrl.setTier('tablet');
+    ctrl.setScope('tablet');
     const ub = createMahBinding(editor, uniqueP);
     ub.set({ 'style:font-size': '20px' });
-    ctrl.setTier('mobile');
+    ctrl.setScope('mobile');
     ub.set({ 'style:font-size': '16px', 'style:padding': '8px' });
 
     expect(ub.get('style:font-size')).toMatchObject({ value: '16px', overridden: true, inherited: false });
@@ -423,7 +423,7 @@ describe('phase 3 — connect the panels', () => {
     clearMahTierOverrides(editor, uniqueP, 'tablet');
     expect(readMah(editor)).not.toContain('<style>');
 
-    ctrl.setTier('desktop');
+    ctrl.setScope('base');
   });
 
   test('logic panel edits #if/#elseif/#else/#foreach directives and manages branches', async () => {

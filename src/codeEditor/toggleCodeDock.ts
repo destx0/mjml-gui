@@ -1,17 +1,19 @@
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
 import { cmdCodeDock, cmdGetSource, cmdPreview, evCodeMode } from '../core/contracts';
+import { createCodeViewsBridge } from '../ui/dock/codeBridge';
 import { getLayout } from '../ui/layout';
 import { getShell } from '../ui/shell';
 import { createCodeDock, CodeDockHandle } from './dock';
 import { loadCompat, compatData } from '../compat/data';
 import { emailIssues } from '../compat/emailIssues';
 import { loadMonaco } from './monacoLoader';
+import { mountProblemsPanel } from './problemsPanel';
 import { syncSelection } from './selectionSync';
 import { compileOpenMahAsync, formatMah, getMahState, loadMahSource, validateMah } from '../mah/editor';
 import { projectFiles, renameName } from '../mah/editor/renameName';
 import { completionContext } from '../mah/editor/completionContext';
-import { evEditComponent, evMahState, hostOf } from '../mah/editor/state';
+import { evDocRenamed, evEditComponent, evMahState, hostOf } from '../mah/editor/state';
 import { componentTarget } from '../mah/include';
 
 export { cmdCodeDock };
@@ -47,9 +49,10 @@ export function setCodeMode(editor: Editor, on: boolean) {
     void (editor.getEditing?.() as any)?.view?.disableEditing?.();
     const hidden = !Commands.isActive(cmdCodeDock);
     wasHidden[hidden ? 'add' : 'delete'](editor);
-    hidden && editor.runCommand(cmdCodeDock);
-    const dock = getCodeDock(editor);
+    const dock = ensureCodeDock(editor);
+    // Over the canvas before it opens: beside it, it would take the canvas's room first.
     dock?.setFullscreen(true);
+    hidden && editor.runCommand(cmdCodeDock);
     // Out of the canvas's frame first: Firefox keeps the keys there otherwise.
     if (document.activeElement?.tagName === 'IFRAME') {
       (document.activeElement as HTMLElement).blur();
@@ -59,8 +62,9 @@ export function setCodeMode(editor: Editor, on: boolean) {
     return;
   }
   const dock = getCodeDock(editor)!;
+  // Closing it ends full screen too, without a sidebar in between.
+  if (wasHidden.has(editor) && !dock.hasEdits()) editor.stopCommand(cmdCodeDock);
   dock.setFullscreen(false);
-  wasHidden.has(editor) && !dock.hasEdits() && editor.stopCommand(cmdCodeDock);
   // The canvas has the keys again (select, delete, Space+Tab).
   editor.Canvas.getWindow?.()?.focus();
 }
@@ -82,8 +86,9 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   const getDock = () => {
     if (!dock) {
       const layout = getLayout(editor);
-      // With the app shell, the code view is the left panel's Code tab.
+      // With the app shell, the code view sits in the left dock alongside standalone side views.
       const shell = getShell(editor);
+      const viewsHost = shell ? createCodeViewsBridge(shell.dockHost) : undefined;
       dock = createCodeDock(
         editor,
         {
@@ -119,9 +124,11 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           validate: async (src: string) => (getMahState(editor) ? await validateMah(editor, src) : []),
           completions: () => completionContext(editor),
           format: (src: string) => formatMah(src),
-          writeSource: (src: string) => {
+          openDoc: () => getMahState(editor)?.doc ?? null,
+          writeSource: (src: string, doc) => {
             const mah = getMahState(editor);
-            mah && loadMahSource(editor, { path: mah.path, src, files: mah.files, again: true });
+            // Never over another email than the one the code is of.
+            mah && mah.doc === doc && loadMahSource(editor, { path: mah.path, src, files: mah.files, again: true });
           },
           mountTo: () => shell?.codeHost ?? layout.editorEl,
           maxWidth: () => (shell ? Number.MAX_SAFE_INTEGER : layout.maxDockWidth()),
@@ -141,9 +148,13 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           // Selection sync: code cursor → canvas, reloads → re-highlight.
           onCursorOffset: (offset) => selection?.onCursor(offset),
           onContentReset: () => selection?.refresh(),
+          viewsHost,
         },
       );
       selection = syncSelection(editor, dock);
+      // Re-measure Monaco whenever any dock moves or resizes.
+      const onDockLayout = () => dock?.layout();
+      editor.on('mjml:layout', onDockLayout);
       // The code tabs and actions: the first row of the left panel.
       shell?.mountCodeToolbar(dock.toolbar);
       // Its status (sync state, problems, compatibility): the app's bottom
@@ -152,12 +163,20 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       const views = dock.statusBar.querySelector('.mjml-dock-activity');
       views && shell?.status.views.appendChild(views);
       docks.set(editor, dock);
+      const offProblems = shell && mountProblemsPanel(editor, shell, {
+        source: () => Commands.run(cmdGetSource) as string,
+        validate: (src) => validateMah(editor, src),
+        reveal: (path, start, end) => {
+          Commands.isActive(cmdCodeDock) || editor.runCommand(cmdCodeDock);
+          dock?.openPlace(path, start, end);
+        },
+      });
 
       // Keep the dock in step with canvas edits (auto-reload when clean,
       // conflict bar when the code has unsaved edits).
       let timer: ReturnType<typeof setTimeout> | null = null;
       const onCanvasUpdate = () => {
-        if (!dock?.isOpen()) return;
+        if (!dock?.isOpen() && !dock?.isViewShown('layers')) return;
         timer && clearTimeout(timer);
         timer = setTimeout(() => {
           timer = null;
@@ -165,12 +184,28 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
         }, CANVAS_SYNC_MS);
       };
       editor.on('update', onCanvasUpdate);
+      // Another email: its code at once, as soon as it is on the canvas.
+      let doc = getMahState(editor)?.doc;
+      const onDoc = () => {
+        const now = getMahState(editor)?.doc;
+        if (now === doc) return;
+        doc = now;
+        queueMicrotask(() => dock?.notifyCanvasChanged());
+      };
+      editor.on(evMahState, onDoc);
+      const onRenamed = ({ from, to }: { from: string; to: string }) => {
+        if (doc === from) doc = to;
+        dock?.renameDoc(from, to);
+      };
+      editor.on(evDocRenamed, onRenamed);
       // The email's compatibility, in the bottom bar with the code open or not.
       let compatTimer: ReturnType<typeof setTimeout> | null = null;
       const onEmail = () => {
         compatTimer && clearTimeout(compatTimer);
         compatTimer = setTimeout(() => {
           compatTimer = null;
+          // No email open: nothing to check, no data to load.
+          if (!getMahState(editor)) return dock?.paintCompat();
           loadCompat().then(() => dock?.paintCompat(), () => undefined);
         }, COMPAT_MS);
       };
@@ -181,8 +216,13 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       dock.destroy = () => {
         timer && clearTimeout(timer);
         editor.off('update', onCanvasUpdate);
+        editor.off(evMahState, onDoc);
+        editor.off(evDocRenamed, onRenamed);
         compatTimer && clearTimeout(compatTimer);
         editor.off(emailEvents, onEmail);
+        editor.off('mjml:layout', onDockLayout);
+        offProblems?.();
+        viewsHost?.destroy();
         selection?.destroy();
         selection = null;
         prevDestroy();

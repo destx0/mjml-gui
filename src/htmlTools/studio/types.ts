@@ -5,7 +5,7 @@ import { CLIENT_VARIANTS, ClientVariant } from '../../clientPreview/clients';
 import { Findings } from '../../clientPreview/draw';
 import { RealBackend, RealMode } from '../../clientPreview/realOutlook';
 import { esc, plural } from '../../core/dom';
-import { appPreferences } from '../../settings/preferences';
+import { type RailEdge, appPreferences } from '../../settings/preferences';
 import { CodePaneMode } from '../../codeEditor/codePane';
 import { FolderFileEntry } from '../folderSync';
 import { CidMap } from '../imageLibrary';
@@ -127,6 +127,8 @@ export const isDirty = (d: Doc) => d.kind === 'folder' && d.text !== null && d.t
 
 export const DRAWER_VIEWS = ['files', 'outline', 'search', 'changes', 'graph'] as const;
 export type DrawerView = (typeof DRAWER_VIEWS)[number];
+/** The edges the drawer's rail of icons can be on. */
+export const DRAWER_RAILS: readonly RailEdge[] = ['left', 'right', 'top', 'bottom'];
 
 export interface Prefs {
   mode: CodePaneMode;
@@ -148,9 +150,17 @@ export interface Prefs {
   inspectorOpen: boolean;
   inspectorH: number;
   drawerView: DrawerView;
+  drawerRail: RailEdge;
+  /** The inboxes and tools: a card over the preview, or a panel at its right. */
+  clientsPlace: 'float' | 'right';
+  /** The panel's width. */
+  clientsW: number;
   scrollSync: boolean;
   widthRuler: boolean;
 }
+
+/** The panes when nothing was resized, px: the files, the code beside the preview, the code in Split, and the docked inboxes. */
+export const PANE_WIDTHS = { drawer: 236, left: 560, split: 900, clients: 264 };
 
 export function loadPrefs(): Prefs {
   let s: Partial<Prefs> = {};
@@ -169,9 +179,9 @@ export function loadPrefs(): Prefs {
     left: s.left !== false,
     codeFull: s.codeFull === true && s.left !== false,
     right: s.right !== false,
-    leftW: num(s.leftW, 560, 320, 1400),
-    drawerW: num(s.drawerW, 236, 160, 520),
-    splitW: num(s.splitW, 900, 480, 1800),
+    leftW: num(s.leftW, PANE_WIDTHS.left, 320, 1400),
+    drawerW: num(s.drawerW, PANE_WIDTHS.drawer, 160, 520),
+    splitW: num(s.splitW, PANE_WIDTHS.split, 480, 1800),
     toolsOpen: s.toolsOpen !== false,
     dataOpen: s.dataOpen !== false,
     zoom: typeof s.zoom === 'number' && s.zoom >= ZOOM_STEPS[0] && s.zoom <= ZOOM_STEPS[ZOOM_STEPS.length - 1] ? s.zoom : null,
@@ -183,6 +193,9 @@ export function loadPrefs(): Prefs {
     inspectorOpen: s.inspectorOpen === true,
     inspectorH: num(s.inspectorH, 320, 160, 1400),
     drawerView: DRAWER_VIEWS.find((v) => v === s.drawerView) ?? 'files',
+    drawerRail: DRAWER_RAILS.find((e) => e === s.drawerRail) ?? 'left',
+    clientsPlace: s.clientsPlace === 'right' ? 'right' : 'float',
+    clientsW: num(s.clientsW, PANE_WIDTHS.clients, 220, 420),
     scrollSync: s.scrollSync !== false,
     widthRuler: s.widthRuler !== false,
   };
@@ -300,9 +313,17 @@ export interface Studio {
   setCidMap: (map: CidMap) => Promise<void>;
   setAutoSaveCases: (on: boolean) => Promise<void>;
   flushSaves: () => Promise<void>;
+  /** Hide/inert or reveal this Studio instance inside the multi-view pool. */
+  setVisible?: (visible: boolean) => void;
+  /** Snapshot of the open folder/document and dirty flag for tab labels. */
+  getViewState?: () => { folder?: string; doc?: string; dirty: boolean };
 }
 
 export interface StudioOptions {
   /** Code pane mode to open in (/minify opens Split). */
   mode?: CodePaneMode;
+  /** Multi-view id when hosted inside the Studio pool. */
+  viewId?: string;
+  /** Active-instance gate: inactive pooled Studio instances ignore global shortcuts/paste/drop. */
+  isActive?: () => boolean;
 }

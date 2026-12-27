@@ -31,6 +31,7 @@ import { createEditPipeline } from './studio/editPipeline';
 import { createEventsController } from './studio/eventsController';
 import { createFolderController } from './studio/folderController';
 import { createImageLibraryController } from './studio/imageLibraryController';
+import { createStudioInstanceBridge } from './studio/instanceBridge';
 import { createLayoutController } from './studio/layoutController';
 import { createOutlineController } from './studio/outlineController';
 import { createPinsController } from './studio/pinsController';
@@ -123,6 +124,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     emulatorSettings: (setting) => openEmulators(setting),
     checkWorker: () => void workerCtrl.checkWorker(),
     toggleRight: () => layoutCtrl.toggleRight(),
+    toggleClientsPlace: () => layoutCtrl.toggleClientsPlace(),
     toggleLeft: () => layoutCtrl.toggleLeft(),
     toggleDrawer: () => layoutCtrl.toggleDrawer(),
     resize: (what, from, dx) => layoutCtrl.resize(what, from, dx),
@@ -508,6 +510,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     code,
     persistPrefs: () => folderCtrl.persistPrefs(),
     fitVisible: () => zoomCtrl.fitVisible(),
+    say,
   });
 
   const outHash = () => dataCtrl.preview().hash;
@@ -656,9 +659,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   });
 
   const eventsCtrl = createEventsController({
-    ui,
-    runs: editPipe.runs,
-    cache,
+    ui, isActive: opts.isActive, runs: editPipe.runs, cache,
     getCode: () => code,
     getDocs: () => folderCtrl.getDocs(),
     getCurrent: () => folderCtrl.getCurrent(),
@@ -714,6 +715,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
   eventsCtrl.searchPanel.el.hidden = false;
   eventsCtrl.mountInspector();
+  const bridge = createStudioInstanceBridge({ ui, code, layoutCtrl, outlineCtrl, folderCtrl, eventsCtrl, persistPrefs: folderCtrl.persistPrefs });
 
   const close = () => {
     if (closed) return;
@@ -722,30 +724,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (folderCtrl.hasDirtyOrPending()) void folderCtrl.flushSaves();
     closed = true;
     clearTimeout(msgTimer);
-    editPipe.dispose();
-    offEmulators();
-    place?.off();
-    eventsCtrl.dispose();
-    previewSync.dispose();
-    pinsCtrl.dispose();
-    outlineCtrl.dispose();
-    dataCtrl.dispose();
-    folderCtrl.dispose();
-    caseExp.dispose();
-    testData.dispose();
-    versionsCtrl.dispose();
-    treeCtrl.dispose();
-    workerCtrl.dispose();
-    prefetcher.dispose();
-    zoomCtrl.dispose();
-    previewRen.dispose();
-    reals.forEach((r) => URL.revokeObjectURL(r.render.url));
-    imgLib.dispose();
-    cache.clear();
-    code.dispose();
-    codeChecks.dispose();
-    page.destroy();
-    onClose();
+    bridge.dispose(); editPipe.dispose(); offEmulators(); place?.off(); eventsCtrl.dispose(); previewSync.dispose();
+    pinsCtrl.dispose(); outlineCtrl.dispose(); dataCtrl.dispose(); folderCtrl.dispose(); caseExp.dispose();
+    testData.dispose(); versionsCtrl.dispose(); treeCtrl.dispose(); workerCtrl.dispose(); prefetcher.dispose();
+    zoomCtrl.dispose(); previewRen.dispose(); reals.forEach((r) => URL.revokeObjectURL(r.render.url));
+    imgLib.dispose(); cache.clear(); code.dispose(); codeChecks.dispose(); page.destroy(); onClose();
   };
 
   /** Opens a file by id, at a line; waits for the folder still being read when Studio has just opened. */
@@ -795,11 +778,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       if (!prefs.left) layoutCtrl.toggleLeft();
       codeChecks.showProblems();
     },
-    toggleScrollSync,
-    toggleRuler,
-    save,
-    openDoc,
-    close,
+    toggleScrollSync, toggleRuler, save, openDoc, close, isActive: opts.isActive,
   });
 
   outlineCtrl.paintDrawerView();
@@ -853,6 +832,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       return current ? caseExp.setAutoSaveCasesForDoc(current, on) : Promise.resolve();
     },
     flushSaves: folderCtrl.flushSaves,
+    setVisible: bridge.setVisible,
+    getViewState: bridge.getViewState,
   };
 }
 

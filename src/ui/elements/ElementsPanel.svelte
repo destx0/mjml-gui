@@ -6,7 +6,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { UiIconName } from '../../icons';
-  import { matchesWords, searchWords } from '../../inspector/panelSearch';
+  import { wordsOf } from '../../core/fuzzy';
   import { appPreferences, type ElementsView } from '../../settings/preferences';
   import IconButton from '../kit/IconButton.svelte';
   import SearchField from '../kit/SearchField.svelte';
@@ -16,7 +16,7 @@
   import HoverCard from './HoverCard.svelte';
   import Pictures from './Pictures.svelte';
   import Shelf from './Shelf.svelte';
-  import type { ElementItem } from './catalog';
+  import { type ElementItem, searchElements } from './catalog';
   import type { Previews } from './preview';
   import type { ElementsState } from './state.svelte';
 
@@ -36,12 +36,8 @@
   const viewMenu = () =>
     viewEl && popoverMenu(viewEl, VIEWS.map((v) => ({ label: v.label, icon: v.icon, checked: v.id === view, run: () => void appPreferences.set({ elementsView: v.id }) })));
 
-  const words = $derived(searchWords(s.query));
-  const found = $derived.by(() => {
-    if (!words.length) return s.items;
-    const exact = s.items.filter((i) => matchesWords(i.words, words));
-    return exact.length ? exact : s.items.filter((i) => matchesWords(i.words, words, true));
-  });
+  const words = $derived(wordsOf(s.query));
+  const found = $derived(searchElements(s.items, s.query));
 
   let root = $state<HTMLElement>();
   let searchEl = $state<HTMLInputElement | null>();
@@ -62,7 +58,7 @@
       if (s.query) s.query = '';
       else searchEl?.blur();
     } else if (e.key === 'Enter' && words.length) {
-      // The first one that matches goes in after the selection.
+      // The best match, first in the list, goes in after the selection.
       e.preventDefault();
       root?.querySelector<HTMLElement>('[data-mah-block]')?.click();
     }

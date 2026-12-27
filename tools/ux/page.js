@@ -204,7 +204,7 @@ window.ux = (() => {
     if (r.top < view.top || r.bottom > view.bottom) el.scrollIntoView({ block: 'nearest' });
     return { below, scrolled: Math.abs(round(box.scrollTop - was)), y };
   };
-  const tabEl = (name) => [...document.querySelectorAll('[role=tab]')].find((b) => same(b.textContent, name) && shown(b));
+  const tabEl = (name) => [...document.querySelectorAll('[role=tab]')].find((b) => (same(b.textContent, name) || same(b.getAttribute('aria-label'), name)) && shown(b));
   /** Where to click for a tab of the right panel; nothing when it's open. */
   const tab = (name) => {
     const el = tabEl(name);

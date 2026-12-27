@@ -45,11 +45,18 @@ export interface ClassLinkOptions {
 
 /** Attaches the links to a .mah editor. */
 export function attachClassLinks(monaco: any, ed: any, { files, open }: ClassLinkOptions): () => void {
+  let read: { model: object; version: number; uses: ClassName[] } | undefined;
+  /** The classes of the file, read once until it changes: every cursor and mouse move asks. */
+  const usesOf = (model: any): ClassName[] => {
+    const version = model.getVersionId();
+    if (!read || read.model !== model || read.version !== version) read = { model, version, uses: cssIndex(model.getValue()).uses };
+    return read.uses;
+  };
   const at = (position: any): { use: ClassName; rule: RuleAt } | null => {
     const model = ed.getModel?.();
     if (!model || !position) return null;
     const offset = model.getOffsetAt(position);
-    const use = cssIndex(model.getValue()).uses.find((u) => offset >= u.start && offset <= u.end);
+    const use = usesOf(model).find((u) => offset >= u.start && offset <= u.end);
     const rule = use && findRule(files(), use.name);
     return use && rule ? { use, rule } : null;
   };

@@ -9,6 +9,7 @@
 import { says, wordsOf } from '../core/fuzzy';
 import { type MenuItem, SEP, pointOf, tidy, titled } from '../core/contextMenu';
 import { menu } from '../workspace/ui/menu';
+import { uiIcon } from '../icons';
 
 export type JsonType = 'string' | 'number' | 'boolean' | 'null' | 'object' | 'array';
 export type Path = (string | number)[];
@@ -166,8 +167,8 @@ const CSS = `
 `;
 
 const ICON = {
-  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
-  more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>',
+  chevron: () => uiIcon('chevronRight'),
+  more: () => uiIcon('moreVertical'),
 };
 
 function ensureStyles() {
@@ -514,7 +515,7 @@ export function createDataTree(opts: DataTreeOptions) {
       const tw = h('button', `${T}-tw`);
       tw.type = 'button';
       tw.setAttribute('aria-label', isOpen ? 'Collapse' : 'Expand');
-      tw.innerHTML = ICON.chevron;
+      tw.innerHTML = ICON.chevron();
       tw.addEventListener('click', () => toggle(path));
       node.appendChild(tw);
     } else node.appendChild(h('span', `${T}-sp`));
@@ -550,7 +551,7 @@ export function createDataTree(opts: DataTreeOptions) {
     more.type = 'button';
     more.title = 'More';
     more.setAttribute('aria-label', `More for ${normPath(path)}`);
-    more.innerHTML = ICON.more;
+    more.innerHTML = ICON.more();
     more.addEventListener('click', () => rowMenu(path, more, node));
     node.appendChild(more);
     node.addEventListener('contextmenu', (e) => {

@@ -46,7 +46,7 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
       // Unapplied code is applied first, so going to another file never drops it.
       if (dock.isDirty() && !(await dock.apply()).applied) return false;
       await session.openFile(file);
-      dock.refresh();
+      dock.follow();
     }
     dock.showTab('source');
     return true;
@@ -188,7 +188,7 @@ export function createProjectCode(editor: Editor, session: Session, dock: CodeDo
   dock.el.addEventListener('keydown', onKey, true);
 
   const reread = () => {
-    dock.getView() === 'search' && search.refresh();
+    dock.isViewShown('search') && search.refresh();
     const { project } = session.state;
     project && void dock.rereadStylesheet(async (path, scope) => (scope === 'library' && !project.isLibrary ? await session.library() : project).readStylesheet(path)).catch(() => undefined);
   };

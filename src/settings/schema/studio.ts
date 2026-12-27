@@ -52,7 +52,7 @@ export const studio: Setting[] = section('studio', {
   Preview: [
     left('zoom', 'Zoom', 'fit', {
       keywords: `${K}zoom scale fit preview`,
-      control: { kind: 'choice', list: true, options: [{ value: 'fit', label: 'Fit the pane' } as SettingOption].concat(ZOOM_STEPS.map((z) => ({ value: String(z), label: percent(z) }))) },
+      control: { kind: 'choice', list: true, options: [{ value: 'fit', label: 'Fit when opened' } as SettingOption].concat(ZOOM_STEPS.map((z) => ({ value: String(z), label: percent(z) }))) },
       read: (v) => (v === null ? 'fit' : String(v)),
       write: (v) => (v === 'fit' ? null : Number(v)),
     }),

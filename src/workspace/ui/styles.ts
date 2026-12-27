@@ -11,9 +11,9 @@ export const WORKSPACE_CSS = `
 
 /* ---------- buttons, inputs ---------- */
 .${W}-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px;
-  border: 1px solid var(--mj-line-2); border-radius: 6px; background: var(--mj-bg-2); color: var(--mj-fg);
-  font: 500 12px/1 var(--mj-font); cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--mj-row-h, 28px); padding: 0 10px;
+  border: var(--mj-border-w, 1px) solid var(--mj-line-2); border-radius: var(--mj-r-sm, 6px); background: var(--mj-bg-2); color: var(--mj-fg);
+  font: 500 12px/1 var(--mj-font-ui, var(--mj-font)); cursor: pointer; white-space: nowrap;
   transition: background var(--mj-fast), border-color var(--mj-fast), opacity var(--mj-fast);
 }
 .${W}-btn:active:not(:disabled) { transform: translateY(1px); }
@@ -33,8 +33,8 @@ export const WORKSPACE_CSS = `
 .${W}-icon-btn-sm { width: 22px; height: 22px; border-radius: 4px; }
 .${W}-icon-btn-sm .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-input {
-  width: 100%; height: 30px; padding: 0 9px; border: 1px solid var(--mj-line-2); border-radius: 6px;
-  background: var(--mj-input); color: var(--mj-fg); font: 12px var(--mj-font); outline: none;
+  width: 100%; height: 30px; padding: 0 9px; border: var(--mj-border-w, 1px) solid var(--mj-line-2); border-radius: var(--mj-r-sm, 6px);
+  background: var(--mj-input); color: var(--mj-fg); font: 12px var(--mj-font-ui, var(--mj-font)); outline: none;
   transition: border-color var(--mj-fast), box-shadow var(--mj-fast);
 }
 .${W}-input:hover:not(:focus) { border-color: color-mix(in srgb, var(--mj-fg) 26%, transparent); }
@@ -60,8 +60,8 @@ export const WORKSPACE_CSS = `
 }
 .${W}-dialog {
   width: min(400px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 18px 18px 14px;
-  border-radius: 12px; background: var(--mj-bg); color: var(--mj-fg); box-shadow: var(--mj-shadow);
-  font: 12px/1.5 var(--mj-font); animation: mj-rise .22s var(--mj-ease);
+  border-radius: var(--mj-r-lg, 12px); background: var(--mj-bg); color: var(--mj-fg); box-shadow: var(--mj-elevation-lg, var(--mj-shadow));
+  font: 12px/1.5 var(--mj-font-ui, var(--mj-font)); animation: mj-rise .22s var(--mj-ease);
 }
 .${W}-dialog-wide { width: min(560px, 100%); }
 .${W}-dialog.${W}-dialog-code { width: min(860px, 100%); }
@@ -83,12 +83,12 @@ export const WORKSPACE_CSS = `
 /* ---------- menus ---------- */
 .${W}-menu {
   position: fixed; z-index: 1001; min-width: 200px; max-width: 320px; max-height: calc(100vh - 16px); overflow: auto; padding: 4px;
-  border-radius: 9px; background: var(--mj-bg-2); color: var(--mj-fg); box-shadow: var(--mj-shadow); font: 12px var(--mj-font);
+  border-radius: var(--mj-r-md, 9px); background: var(--mj-bg-2); color: var(--mj-fg); box-shadow: var(--mj-elevation-md, var(--mj-shadow)); font: 12px var(--mj-font-ui, var(--mj-font));
   animation: mj-pop var(--mj-mid) var(--mj-ease); transform-origin: var(--mj-origin, top left);
 }
 .${W}-menu-item {
-  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 4px 10px 4px 4px;
-  border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: var(--mj-row-h, 28px); padding: 4px 10px 4px 4px;
+  border: 0; border-radius: var(--mj-r-sm, 6px); background: none; text-align: left; cursor: pointer;
 }
 .${W}-menu-item > .${W}-ico { color: var(--mj-fg-2); }
 .${W}-menu-item:hover:not(:disabled), .${W}-menu-item:focus-visible { background: color-mix(in srgb, var(--mj-accent) 20%, transparent); outline: none; }
@@ -180,11 +180,9 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
   background: var(--mj-bg); color: var(--mj-fg);
 }
 .${W}-tree-wrap.${W}-pages-drop { outline: 2px dashed var(--mj-accent); outline-offset: -4px; }
-.${W}-tree-bar {
-  flex: none; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 10px;
-  border-bottom: 1px solid var(--mj-line);
-}
-.${W}-tree-heading { flex: 1; font-size: 12px; font-weight: 600; color: var(--mj-fg); }
+/* New, beside the tree's filter. */
+.${W}-tree-add { position: absolute; z-index: 1; top: 7px; right: 7px; width: 26px; height: 26px; }
+.${W}-tree-add .${W}-ico svg { width: 15px; height: 15px; }
 
 /* ---------- code view sidebar: Files › uses, Changes, Graph ---------- */
 .${W}-uses { flex: none; max-height: 45%; overflow: auto; padding: 2px 0 6px; border-bottom: 1px solid var(--mj-line); }
@@ -261,15 +259,15 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 
 /* ---------- top bar ---------- */
 /* The wordmark and app menu at the left of the bar (file and branch too without the shell). */
-.${W}-topleft { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 50%; margin-left: -4px; }
+.${W}-topleft { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 50%; margin-left: -1px; /* the wordmark where the pages' header has it */ }
 .${W}-brand {
-  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 7px; border: 0; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 7px; border: 0;
   background: none; color: var(--mj-fg); font: 500 15.5px/1 var(--mj-font); letter-spacing: -.01em; cursor: pointer; white-space: nowrap;
 }
 .${W}-brand:hover { background: var(--mj-hover); }
 .${W}-appmenu {
-  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 26px; padding: 0; border: 0; border-radius: 6px;
-  background: none; color: var(--mj-fg-3); cursor: pointer; transition: background .12s, color .12s;
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; padding: 0; border: 0;
+  background: none; color: var(--mj-fg-2); cursor: pointer; transition: background .12s, color .12s;
 }
 .${W}-appmenu:hover, .${W}-appmenu[aria-expanded="true"] { background: var(--mj-hover); color: var(--mj-fg); }
 .${W}-appmenu:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: -2px; }
@@ -319,10 +317,10 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-branch .${W}-ico svg { width: 13px; height: 13px; }
 /* In the bottom status bar: branch, then the files you came from and the open file. */
 .${W}-crumb-status { gap: 2px; margin: 0; height: auto; font: 500 12px var(--mj-font); color: var(--mj-fg-2); min-width: 0; }
-.${W}-crumb-status .${W}-branch { flex: none; height: 22px; padding: 0 6px; gap: 5px; border-radius: 5px; background: none; color: var(--mj-fg-2); font: inherit; }
+.${W}-crumb-status .${W}-branch { flex: none; height: 24px; padding: 0 6px; gap: 5px; border-radius: 5px; background: none; color: var(--mj-fg-2); font: inherit; }
 .${W}-crumb-status .${W}-branch:hover, .${W}-crumb-status .${W}-branch[aria-expanded="true"] { background: var(--mj-hover); color: var(--mj-fg); }
 .${W}-crumb-status .${W}-branch > span:not(.${W}-ico) { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-.${W}-crumb-status .${W}-crumb-file, .${W}-crumb-status .${W}-trail-step { height: 22px; padding: 0 6px; gap: 5px; border-radius: 5px; min-width: 0; }
+.${W}-crumb-status .${W}-crumb-file, .${W}-crumb-status .${W}-trail-step { height: 24px; padding: 0 6px; gap: 5px; border-radius: 5px; min-width: 0; }
 .${W}-crumb-status .${W}-crumb-file { color: var(--mj-fg); }
 .${W}-crumb-status .${W}-ico svg { width: 13px; height: 13px; }
 .${W}-crumb-status .${W}-crumb-file .${W}-ico, .${W}-crumb-status .${W}-branch .${W}-ico { color: var(--mj-fg-3); }
@@ -332,10 +330,10 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 /* Canvas | Code: which of the two fills the page. */
 .${W}-mode { display: flex; align-items: center; gap: 2px; flex: none; margin-right: 12px; }
 .${W}-mode[hidden] { display: none; }
-.${W}-mode button { height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--mj-fg-3); font: 500 12px/1 var(--mj-font); cursor: pointer; }
+.${W}-mode button { padding: 0 9px; border: 0; background: none; font: 500 12px/1 var(--mj-font); cursor: pointer; }
 .${W}-mode button:hover { background: var(--mj-hover); color: var(--mj-fg); }
-.${W}-mode button[aria-checked="true"] { background: var(--mj-active); color: var(--mj-fg); }
 .${W}-mode button:focus-visible { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
+.gjs-pn-options > .mah-search { margin-right: 4px; }
 /* In the top bar's centre: the files you came from, then the open file. Compact, no caret. */
 .${W}-crumb-center {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1;
@@ -345,15 +343,15 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 @media (max-width: 1400px) { .${W}-crumb-center { max-width: calc(100% - 1080px); } }
 @media (max-width: 1180px) { .${W}-crumb-center { max-width: max(110px, 100% - 990px); } }
 @media (max-width: 1020px) { .${W}-crumb-center { max-width: 120px; } .${W}-mode { margin-right: 4px; } .${W}-mode button { padding: 0 6px; } }
-.${W}-crumb-center .${W}-crumb-file, .${W}-crumb-center .${W}-trail-step { height: 26px; padding: 0 7px; gap: 6px; border-radius: 6px; min-width: 0; }
+.${W}-crumb-center .${W}-crumb-file, .${W}-crumb-center .${W}-trail-step { padding: 0 7px; gap: 6px; min-width: 0; }
 .${W}-crumb-center .${W}-crumb-file { flex: 0 1 auto; color: var(--mj-fg); }
 .${W}-crumb-center .${W}-trail { flex: 0 1 auto; }
 .${W}-crumb-center .${W}-trail-step { max-width: 140px; }
 .${W}-crumb-center .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-crumb-center .${W}-crumb-file > .${W}-ico:last-child { display: none; }
 .${W}-save {
-  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--mj-fg-3); font: 500 12px/1 var(--mj-font); cursor: pointer; white-space: nowrap;
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0;
+  color: var(--mj-fg-2); font: 500 12px/1 var(--mj-font); cursor: pointer; white-space: nowrap;
   transition: background .12s, color .12s;
 }
 .${W}-save:disabled { cursor: default; }

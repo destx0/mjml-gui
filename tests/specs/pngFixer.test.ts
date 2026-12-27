@@ -10,6 +10,12 @@ import { cmdPngFixer, evPngFixer, openPngFixer } from '../../src/pngFixer/page';
 import type { PngFixer } from '../../src/pngFixer/page';
 import { crc32, zipStore } from '../../src/pngFixer/zip';
 
+vi.mock('../../src/pngFixer/render', async (original) => {
+  const real = await original<typeof import('../../src/pngFixer/render')>();
+  // No image decoder here: every file is a blank 40 × 20.
+  return { ...real, decode: async () => real.canvasOf(40, 20) };
+});
+
 const S = (patch: Partial<FixSettings> = {}): FixSettings => ({ ...DEFAULT_SETTINGS, fit: 'none', ...patch });
 const size = { w: 50, h: 60 };
 
@@ -190,6 +196,35 @@ describe('PNG fixer page', () => {
     editor.stopCommand(cmdPngFixer);
     expect(document.querySelector('[data-page="png"]')).toBeNull();
     expect(events).toEqual([true, false]);
+  });
+
+  test('from a source in the list: R turns it, + and - size it, Up and Down pick another', async () => {
+    const page = editor.runCommand(cmdPngFixer) as PngFixer;
+    await page.ready;
+    await page.addFiles(['a.png', 'b.png', 'c.png'].map((name) => new File(['x'], name, { type: 'image/png' })));
+    flushSync();
+    const rows = () => (flushSync(), Array.from(document.querySelectorAll<HTMLElement>('[data-sources] [role="option"]')));
+    const press = (key: string, init: KeyboardEventInit = {}) => (document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })), flushSync());
+    const picked = () => rows().findIndex((r) => r.getAttribute('aria-selected') === 'true');
+    const field = (label: string) => document.querySelector<HTMLInputElement>(`[data-page="png"] input[aria-label="${label}"]`)!.value;
+    rows()[0].click();
+    rows()[0].focus();
+    const [turn, width] = [field('Rotation'), Number(field('Image width'))];
+    press('r');
+    expect(field('Rotation')).not.toBe(turn);
+    press('r', { shiftKey: true });
+    expect(field('Rotation')).toBe(turn);
+    press('+');
+    expect(Number(field('Image width'))).toBeGreaterThan(width);
+    press('-');
+    expect(Number(field('Image width'))).toBe(width);
+    press('ArrowDown');
+    expect([picked(), rows().indexOf(document.activeElement as HTMLElement)]).toEqual([1, 1]);
+    press('ArrowUp');
+    press('ArrowUp');
+    expect([picked(), rows().indexOf(document.activeElement as HTMLElement)]).toEqual([0, 0]);
+    editor.stopCommand(cmdPngFixer);
+    localStorage.removeItem('mah-png-fixer');
   });
 
   test('settings changed on the page are remembered', async () => {

@@ -25,6 +25,6 @@
       <span class="truncate-1 min-w-0 flex-1 text-xs font-medium text-fg">{name}</span>
       {#if on}<Icon name="check" size={14} class="text-primary" />{/if}
     </span>
-    {#if detail}<span class="truncate-1 text-2xs text-fg-2" title={detail}>{detail}</span>{/if}
+    {#if detail}<span class="text-2xs leading-snug text-fg-2">{detail}</span>{/if}
   </span>
 </button>

@@ -144,7 +144,7 @@ const EDITOR: Part[] = [
   { at: '.mjf-tabs-act', name: 'Pick an element to inspect', icon: 'inspect', list: ['view.tab.inspector'] },
   { at: '[data-test-data]', name: 'Test data', icon: 'data', list: ['view.data', 'view.scenario', 'view.scenarioNext', 'view.scenarioPrev', '-', 'view.dataImport', '-', 'export.eml', 'export.emlAll'] },
   { at: '.mjf-bottom', name: 'Bottom dock', icon: 'panelBottom', list: [['view.bottom', 'Panel open'], 'dock.reset'] },
-  { at: '.mjf-right', name: 'Side panel', icon: 'panelRight', list: ['view.tab.design', 'view.tab.elements', 'version.history', 'view.tab.data', 'view.tab.inspector', 'view.tab.classes', '-', ['view.design', 'Panel open'], 'dock.reset'] },
+  { at: '.mjf-right, .mjf-panel', name: 'Side panel', icon: 'panelRight', list: ['view.tab.design', 'view.tab.elements', 'version.history', 'view.tab.data', 'view.tab.inspector', 'view.tab.classes', '-', ['view.design', 'Panel open'], 'dock.reset'] },
 
   // The status bar.
   { at: '.mjf-status-pane-l .mjf-status-toggle', name: 'Code sidebar', icon: 'panelLeft', list: ['code.full', '-', 'code.source', 'code.html', '-', 'code.files', 'code.layers'] },

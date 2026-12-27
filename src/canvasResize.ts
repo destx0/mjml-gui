@@ -260,8 +260,40 @@ export function getFitScale(editor: any): number {
   return editor?.__mjCanvasLayout?.fit ?? 1;
 }
 
+/** One notch of a mouse wheel, or a flick of a pinch: an eighth more or less. */
+export const wheelZoomFactor = (deltaY: number): number => Math.exp(-Math.max(-12, Math.min(12, deltaY)) * 0.01);
+
+/**
+ * The pan after a zoom by `ratio` that leaves what is under the pointer there.
+ * `from`: the pointer, px from the middle of the canvas (where it scales about);
+ * `room`: how far the artboard can go to each side.
+ */
+export const anchoredPan = (pan: number, from: number, ratio: number, room: number): number => Math.max(-room, Math.min(room, from - (from - pan) * ratio)) || 0;
+
+/** Zooms about a point of the window: the email under it stays under it, sideways and down. */
+function zoomAt(editor: any, value: number, at: { x: number; y: number }) {
+  const canvas = (editor.Canvas.getElement() as HTMLElement).getBoundingClientRect();
+  const was = getCanvasScale(editor);
+  const scale = clampCanvasScale(value);
+  if (scale === was) return;
+  const frame = editor.Canvas.getFrameEl?.() as HTMLElement | undefined;
+  const down = at.y - (frame?.getBoundingClientRect().top ?? at.y);
+  const { x, y } = editor.Canvas.getCoords();
+  setCanvasScale(editor, scale, { x: (room) => anchoredPan(x, at.x - canvas.left - canvas.width / 2, scale / was, room), y });
+  // The frame is as high as the canvas: down the email it is the frame that scrolls.
+  const win = editor.Canvas.getWindow?.() as Window | undefined;
+  const by = down / was - down / scale;
+  if (by) win?.scrollBy?.({ top: by, behavior: 'instant' });
+}
+
+/** Where the artboard goes with a new scale; without one, the middle. */
+interface Pan {
+  x: (room: number) => number;
+  y: number;
+}
+
 /** Set the scale (`0.1`–`3`, persisted), or `fit` the canvas once, as it is now. */
-export function setCanvasScale(editor: any, value: 'fit' | number) {
+export function setCanvasScale(editor: any, value: 'fit' | number, pan?: Pan) {
   if (value === 'fit') {
     removeStorage(CANVAS_SCALE_KEY);
     editor.__mjCanvasScale = undefined;
@@ -271,7 +303,7 @@ export function setCanvasScale(editor: any, value: 'fit' | number) {
   }
   editor.__mjCanvasScale = clampCanvasScale(value);
   writeStorage(CANVAS_SCALE_KEY, String(editor.__mjCanvasScale));
-  layoutCanvas(editor, { force: true });
+  layoutCanvas(editor, { force: true, pan });
 }
 
 /**
@@ -327,7 +359,7 @@ export function gutterFor(editor: any, canvas: number, width: number | null): nu
  * keeps its width, centred (scroll sideways or Space+drag to pan).
  * Fires `evCanvasFit` when the canvas size or the scale changes.
  */
-export function layoutCanvas(editor: any, { force = false } = {}) {
+export function layoutCanvas(editor: any, { force = false, pan }: { force?: boolean; pan?: Pan } = {}) {
   const Canvas = editor?.Canvas;
   const canvasEl = Canvas?.getElement?.() as HTMLElement | undefined;
   const framesEl = Canvas?.getFramesEl?.() as HTMLElement | undefined;
@@ -363,9 +395,10 @@ export function layoutCanvas(editor: any, { force = false } = {}) {
   canvasEl.classList.toggle('mjml-canvas-overflow', overflow);
   const scaleChanged = !prev || prev.scale !== scale;
   if (Math.round(getZoomPct(editor) * 10) !== Math.round(scale * 1000)) Canvas.setZoom?.(scale * 100);
-  // A new scale re-centres the artboard (drops any pan). Not while a grip is
-  // dragged: its edge would jump from under the pointer.
-  if (scaleChanged || (!overflow && !editor.__mjGripDrag)) resetPan(editor);
+  // A new scale re-centres the artboard (drops any pan), but not one about the
+  // pointer. Not while a grip is dragged: its edge would jump from under it.
+  if (pan) editor.Canvas.setCoords(pan.x(panRoom(editor)), pan.y);
+  else if (scaleChanged || (!overflow && !editor.__mjGripDrag)) resetPan(editor);
   editor.trigger?.(evCanvasFit, { scale, fit, available, width, overflow });
 }
 
@@ -433,8 +466,11 @@ export function watchCanvasFit(editor: Editor): () => void {
     if ((ev.target as HTMLElement | null)?.tagName === 'IFRAME') return;
     ev.preventDefault();
     if (!zooms) return panBy(editor, -sideways * (ev.deltaMode === 1 ? 16 : 1));
-    const factor = Math.exp(-Math.max(-50, Math.min(50, ev.deltaY)) * 0.01);
-    setCanvasScale(editor, getCanvasScale(editor) * factor);
+    // Over the email the pointer is told in the frame's own px.
+    const frame = ev.view && ev.view !== window ? (editor.Canvas.getFrameEl() as HTMLElement).getBoundingClientRect() : null;
+    const scale = getCanvasScale(editor);
+    const at = frame ? { x: frame.left + ev.clientX * scale, y: frame.top + ev.clientY * scale } : { x: ev.clientX, y: ev.clientY };
+    zoomAt(editor, scale * wheelZoomFactor(ev.deltaMode ? ev.deltaY * 16 : ev.deltaY), at);
   };
   canvasEl.addEventListener('wheel', onWheel, { passive: false });
   let frameWin: Window | null = null;
@@ -456,7 +492,7 @@ export function watchCanvasFit(editor: Editor): () => void {
   // canvas at 100% needs it too.
   const onKey = (ev: KeyboardEvent) => {
     if (ev.key !== ' ' || ev.repeat || !canvasEl.classList.contains('mjml-canvas-overflow')) return;
-    if (getCanvasScale(editor) !== 1 || (editor.Canvas as any).isInputFocused?.()) return;
+    if (getCanvasScale(editor) !== 1 || editor.Canvas.isInputFocused() || !editor.Canvas.takesPlainKey()) return;
     const target = ev.target as HTMLElement | null;
     if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
     ev.preventDefault();

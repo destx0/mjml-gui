@@ -48,8 +48,8 @@
   {#if ui.conflict}
     <div class="ui absolute bottom-[calc(14px+var(--mhw-insp-h,0px))] left-1/2 z-14 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 py-2 pl-3 pr-2 text-xs" role="alert" data-conflict>
       <span class="truncate-1 mr-1">{ui.conflict.text}</span>
-      <Button size="sm" title="Drop your edits and load the file from disk" onclick={ui.conflict.useDisk}>Use disk</Button>
-      <Button size="sm" title="Keep your edits (Save overwrites the file on disk)" onclick={ui.conflict.keepMine}>Keep mine</Button>
+      <Button size="sm" title={ui.conflict.theirs ? 'Drop your edits and take the other tab’s' : 'Drop your edits and load the file from disk'} onclick={ui.conflict.useDisk}>{ui.conflict.theirs ?? 'Use disk'}</Button>
+      <Button size="sm" title={ui.conflict.theirs ? 'Keep your edits (they replace the other tab’s)' : 'Keep your edits (Save overwrites the file on disk)'} onclick={ui.conflict.keepMine}>Keep mine</Button>
     </div>
   {/if}
 

@@ -102,11 +102,13 @@ export function createCodeViewsBridge(dockHost: DockHost): CodeViewsHost {
       cleanupMounted();
       activityEl.innerHTML = '';
       activityEl.hidden = list.length === 0;
-      mountedIds = list.map((v) => v.id);
+      // What a panel of its own shows already (Graph: History) gets its button here, and no second panel.
+      const own = list.filter((v) => !dockHost.hasPanel(v.id));
+      mountedIds = own.map((v) => v.id);
 
       list.forEach((v, idx) => {
         const iconName: UiIconName = VIEW_ICON[v.id] ?? 'layers';
-        const unregister = dockHost.registerPanel({
+        const unregister = own.includes(v) && dockHost.registerPanel({
           id: v.id,
           label: v.label,
           icon: iconName,
@@ -116,7 +118,7 @@ export function createCodeViewsBridge(dockHost: DockHost): CodeViewsHost {
           title: v.title || v.label,
           onShow: v.onShow,
         });
-        unregisters.push(unregister);
+        unregister && unregisters.push(unregister);
 
         const { btn, ico, badge } = buildActivityButton(v.id, v.label, uiIcon(iconName));
         btn.onclick = () => {

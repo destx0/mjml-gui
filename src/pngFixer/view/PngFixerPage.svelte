@@ -96,7 +96,10 @@
       onClose();
       return;
     }
-    if (typing(ev.target) || (ev.target as HTMLElement | null)?.closest?.('[role="option"], [role="radio"], [role="switch"]')) {
+    const on = ev.target as HTMLElement | null;
+    // A picked source keeps the focus: turning and sizing work from there, the arrows are the list's.
+    const ofImage = !!on?.closest?.('[data-sources] [role="option"]') && !NUDGE[ev.key];
+    if (typing(on) || (!ofImage && on?.closest?.('[role="option"], [role="radio"], [role="switch"]'))) {
       if (!root?.contains(ev.target as Node)) ev.stopPropagation();
       return;
     }

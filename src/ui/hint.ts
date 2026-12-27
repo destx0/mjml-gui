@@ -49,7 +49,11 @@ export function showHint(text: string, { keys = [], ms = 1400 }: { keys?: string
   }
   (document.fullscreenElement || document.body).appendChild(el);
   // A window may open while it shows: what it teaches is often just that.
-  const place = () => (windowOpen() ? el.setAttribute('data-low', '') : el.removeAttribute('data-low'));
+  const place = () => {
+    // The page went away under it (a test's end).
+    if (typeof document === 'undefined') return clearInterval(watch);
+    el.toggleAttribute('data-low', windowOpen());
+  };
   place();
   clearInterval(watch);
   watch = setInterval(place, 100);

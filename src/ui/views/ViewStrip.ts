@@ -35,7 +35,7 @@ export interface ViewStripOptions {
   /** Positioned in the center slot of the GrapesJS editor topbar. */
   inTopbar?: boolean;
   /** The room the strip has in the bar, between what stands before and after it (screen pixels). */
-  room?: () => { left: number; right: number } | null;
+  room?: () => BarRoom;
   /** What stands there: the room changes when they do. */
   around?: (Element | undefined)[];
   /** Called whenever tab count changes between compact (<=1) and multi-tab (>=2). */
@@ -49,6 +49,27 @@ export interface MountedViewStrip {
 }
 
 const colorSwatch = (id: string | undefined) => WORKSPACE_COLORS.find((c) => c.id === id)?.swatch || 'var(--mj-accent)';
+
+export type BarRoom = { left: number; right: number } | null;
+
+/**
+ * Puts `node` in the middle of its bar where that leaves it `wanted` px (or all
+ * there is), else beside what stands before it; never over its neighbours.
+ */
+export function placeInBar(node: HTMLElement, room: BarRoom | undefined, wanted: number) {
+  const bar = node.parentElement?.getBoundingClientRect();
+  if (!room || !bar?.width || room.right - room.left < 80) {
+    ['left', 'transform', 'max-width'].forEach((p) => node.style.removeProperty(p));
+    return;
+  }
+  const width = room.right - room.left;
+  const middle = bar.left + bar.width / 2;
+  const centred = 2 * Math.min(middle - room.left, room.right - middle);
+  const inMiddle = centred >= Math.min(wanted, width);
+  node.style.left = inMiddle ? '50%' : `${Math.round(room.left - bar.left)}px`;
+  node.style.transform = inMiddle ? 'translate(-50%, -50%)' : 'translateY(-50%)';
+  node.style.maxWidth = `${Math.floor(inMiddle ? centred : width)}px`;
+}
 
 /** Settings and the projects are no tab: there, none is the one on screen. */
 const elsewhere = (strip: HTMLElement, active?: View) =>
@@ -253,22 +274,7 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
   moreBtn.addEventListener('click', () => openOverflowMenu(moreBtn));
 
   /* ---------------- Overflow layout calculation ---------------- */
-  /** In the middle of the bar where it fits between its neighbours, else beside the first of them. */
-  const place = () => {
-    const room = root.classList.contains('mah-vstrip-in-topbar') ? opts.room?.() : null;
-    const bar = root.parentElement?.getBoundingClientRect();
-    if (!room || !bar?.width || room.right - room.left < 80) {
-      ['left', 'transform', 'max-width'].forEach((p) => root.style.removeProperty(p));
-      return;
-    }
-    const width = room.right - room.left;
-    const middle = bar.left + bar.width / 2;
-    const centred = 2 * Math.min(middle - room.left, room.right - middle);
-    const inMiddle = centred >= Math.min(560, width);
-    root.style.left = inMiddle ? '50%' : `${Math.round(room.left - bar.left)}px`;
-    root.style.transform = inMiddle ? 'translate(-50%, -50%)' : 'translateY(-50%)';
-    root.style.maxWidth = `${Math.floor(inMiddle ? centred : width)}px`;
-  };
+  const place = () => placeInBar(root, root.classList.contains('mah-vstrip-in-topbar') ? opts.room?.() : null, 560);
 
   const applyOverflow = () => {
     place();
@@ -366,6 +372,8 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
       // Compact single-view mode: only the workspace chip (if >1 ws) + `+` button.
       overflowViews = [];
       moreBtn.hidden = true;
+      // Beside the file now: where it was put with several tabs no longer holds.
+      place();
       return;
     }
 
@@ -394,6 +402,8 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
         const closeBtn = el('button', {
           type: 'button',
           class: 'mah-vtab-close',
+          // From the keyboard: Delete on the tab.
+          tabindex: '-1',
           title: `Close ${label}`,
           'aria-label': `Close ${label}`,
           html: uiIcon('close'),
@@ -431,6 +441,20 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
 
     applyOverflow();
   };
+
+  /** Left, Right, Home, End along the tabs in sight; Enter opens the one with the focus. */
+  listEl.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity }[e.key];
+    if (!step || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const tabs = Array.from(listEl.querySelectorAll<HTMLElement>(':scope > .mah-vtab:not([hidden])'));
+    const from = tabs.indexOf((e.target as HTMLElement).closest<HTMLElement>('.mah-vtab')!);
+    if (from < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const to = Number.isFinite(step) ? (from + step + tabs.length) % tabs.length : step < 0 ? 0 : tabs.length - 1;
+    tabs.forEach((t, i) => (t.tabIndex = i === to ? 0 : -1));
+    tabs[to].focus();
+  });
 
   const offDrag = dragOrder(listEl, {
     axis: 'x',

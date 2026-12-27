@@ -8,6 +8,7 @@
   import Element from './Element.svelte';
   import { GROUPS, type ElementItem, type GroupId } from './catalog';
   import { ownKeys, portal } from './portal';
+  import { type ShelfPlace, shelfPlace } from './shelfPlace';
   import type { Previews } from './preview';
   import { specimen } from './specimens';
 
@@ -35,10 +36,10 @@
   });
 
   let list = $state<HTMLElement>();
-  let place = $state({ right: 0, top: 0, bottom: 0, width: 420 });
+  let place = $state<ShelfPlace>({ left: 0, top: 0, bottom: 0, width: 420, way: -1 });
   function show(id: GroupId) {
-    const panel = (list?.closest('.mjf-right') ?? list)?.getBoundingClientRect();
-    if (panel) place = { right: window.innerWidth - panel.left, top: panel.top, bottom: window.innerHeight - panel.bottom, width: Math.min(420, Math.max(240, panel.left - 16)) };
+    const dock = list?.closest('.mjf-panel-host') ?? list;
+    if (dock) place = shelfPlace(dock.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }, dock.matches('.mjf-bottom'));
     shown = id;
     open = true;
   }
@@ -48,11 +49,11 @@
     clearTimeout(timer);
     timer = setTimeout(fn, ms);
   };
-  /** Moving left, to the shelf, passes over other groups: those wait until the pointer rests. */
+  /** Moving sideways, to the shelf, passes over other groups: those wait until the pointer rests. */
   function point(e: PointerEvent, id: GroupId) {
     if (e.pointerType !== 'mouse' || e.buttons) return;
     if (open && shown === id) return clearTimeout(timer);
-    const leaving = open && e.movementX < 0 && Math.abs(e.movementX) >= Math.abs(e.movementY) * 0.5;
+    const leaving = open && e.movementX * place.way > 0 && Math.abs(e.movementX) >= Math.abs(e.movementY) * 0.5;
     later(() => ((pinned = false), show(id)), leaving ? 260 : 90);
   }
   const stay = () => clearTimeout(timer);
@@ -128,7 +129,7 @@
     data-shelf
     role="group"
     aria-label={group.label}
-    style:right="{place.right}px"
+    style:left="{place.left}px"
     style:top="{place.top}px"
     style:bottom="{place.bottom}px"
     style:width="{place.width}px"

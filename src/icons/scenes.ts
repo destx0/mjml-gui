@@ -55,7 +55,7 @@ export function drawScenes(p: Pen): Record<UiIconName, string> {
   /** Lines of text: `y` is their middle. */
   const rows = (c: IconHue, ...at: [x: number, y: number, w: number][]) => p.quiet(c, at.map(([x, y, w]) => `M${x} ${y}h${w}`).join(''));
   const gem = (c: IconHue, x: number, y: number, r: number) => p.shape(c, diamond(x, y, r), [x, y + r, x, y - r]);
-  const spots = p.flat('slate', disc(5.2, 12, 1.7), disc(12, 12, 1.7), disc(18.8, 12, 1.7));
+  const spots = p.flat('slate', disc(5, 12, 2), disc(12, 12, 2), disc(19, 12, 2));
   const pane = p.frame('slate', 3, 4, 18, 16, 2.8);
   const tile = p.frame('slate', 3.5, 3.5, 17, 17, 2.8);
   const flatBox = (c: IconHue, x: number, y: number, w: number, h: number) => p.flat(c, `M${x + 1} ${y}h${w - 2}a1 1 0 0 1 1 1v${h - 2}a1 1 0 0 1-1 1h${2 - w}a1 1 0 0 1-1-1v${2 - h}a1 1 0 0 1 1-1z`);

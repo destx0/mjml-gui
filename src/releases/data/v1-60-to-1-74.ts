@@ -6,6 +6,29 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.76.1',
+      date: '2026-12-28',
+      title: 'Safer tabs, Studio saves and sharper canvas controls',
+      summary: 'Fixes from the first live QA sweep across email tabs, Studio saving, editor shortcuts, mobile images and icon legibility.',
+      features: [
+        'F2 now renames CSS classes across rules and elements in Studio, rejecting invalid names.',
+      ],
+      improvements: [
+        'Ctrl+wheel zoom moves in smoother steps (~1.13x) and stays anchored on the pointer instead of snapping to centre.',
+        'Saved layouts now appear first in the switcher, inactive tab close buttons collapse cleanly, and arrow keys move across tabs.',
+        'Faint chevrons, rail dots, close buttons, Pastel light icons and Blender Light selected rows are clearer, and the status-bar warning follows the active icon pack.',
+        'Typing a bare domain such as example.com/shop in a link field adds https:// automatically while leaving Velocity variables, anchors, mailto: and tel: untouched.',
+      ],
+      fixes: [
+        'Switching between parked emails no longer swaps one email’s title, preview text or <style> into another, and Send tabs always compile and send their own target email.',
+        'Studio keeps per-file save timers, flushes edits on tab close or reload, and warns when two Studio tabs edit the same file.',
+        'Workspace and layout names are rendered as plain text in the switcher.',
+        'Ctrl+Z, Ctrl+Shift+Z and Ctrl+D keep working after clicking toolbar buttons or Design headers, while Delete/Backspace only remove blocks from the canvas or Layers.',
+        'Mobile canvas images shrink to fit, rich-text link and colour popovers clamp inside 1280x552 screens and restore text focus on Esc, and double-clicking #if works with Design in any dock.',
+        'Leaving Code first restores canvas and Files widths cleanly, "+" stays clear of the mode bar, Compatibility remembers its slug and clears search on Esc, PNG fixer shortcuts work from the source list, and undoing a delete reselects the block.',
+      ],
+    },
+    {
       version: '1.76.0',
       date: '2026-12-28',
       title: 'One design, eight looks',

@@ -35,7 +35,7 @@
         <div class="flex min-h-6.5 flex-none items-center gap-1.5" data-tool={t.id}>
           <button type="button" class={['truncate-1 min-w-0', !settings.tools[t.id] && 'text-fg-2']} title={t.title} onclick={() => act.tool(t.id)}>{t.label}</button>
           {#if t.id === 'chars'}
-            <button type="button" class="px-1 text-fg-3 hover:text-fg" title="Fix characters settings" aria-label="Fix characters settings" aria-expanded={at.chars} onclick={() => (at.chars = !at.chars)}>
+            <button type="button" class="px-1 text-fg-2 hover:text-fg" title="Fix characters settings" aria-label="Fix characters settings" aria-expanded={at.chars} onclick={() => (at.chars = !at.chars)}>
               <Icon name="chevron" size={11} class={at.chars ? '' : '-rotate-90'} />
             </button>
           {/if}

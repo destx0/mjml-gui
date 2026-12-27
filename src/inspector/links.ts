@@ -8,6 +8,7 @@
  * Saved links live in the project's `project.json` (`links`).
  */
 import type { Editor } from 'grapesjs';
+import { webAddress } from '../core/webAddress';
 import { type UiIconName, uiIcon } from '../icons';
 import { getLibraryActions } from '../library/context';
 import type { Binding } from './binding';
@@ -251,7 +252,15 @@ export function linkField(binding: Binding, o: LinkFieldOptions = {}): Field {
     kinds.title = KINDS.find((k) => k.kind === kind)!.title;
     body.innerHTML = actions.innerHTML = '';
     const p = draft.kind === kind ? draft : { kind, value: '' };
-    if (kind === 'url') body.appendChild(input('Address', p.value, o.placeholder || 'https://', (v) => write({ kind, value: v }), { mono: true }));
+    if (kind === 'url') {
+      const address = input('Address', p.value, o.placeholder || 'https://', (v) => {
+        const url = webAddress(v);
+        write({ kind, value: url });
+        // As it was saved.
+        address.querySelector('input')!.value = url;
+      }, { mono: true });
+      body.appendChild(address);
+    }
     if (kind === 'email') {
       body.appendChild(input('Email address', p.value, 'name@example.com', (v) => write({ ...p, kind, value: v }), { mono: true }));
       body.appendChild(input('Subject', p.subject || '', 'Subject (optional)', (v) => write({ ...p, kind, subject: v })));
@@ -314,7 +323,7 @@ export function openSavedLinks(editor: Editor, onDone?: () => void): void {
   add.addEventListener('click', () => (list.push({ name: '', url: '' }), paint()));
   const done = h('button', { type: 'button', class: `${CLS}-btn mah-primary` }, 'Save');
   done.addEventListener('click', async () => {
-    await saveLinks(editor, list.map((l) => ({ name: l.name.trim(), url: l.url.trim() })).filter((l) => l.name && l.url));
+    await saveLinks(editor, list.map((l) => ({ name: l.name.trim(), url: webAddress(l.url) })).filter((l) => l.name && l.url));
     editor.Modal.close();
     onDone?.();
   });

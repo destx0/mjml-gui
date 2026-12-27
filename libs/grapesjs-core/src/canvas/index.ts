@@ -35,6 +35,7 @@ import Component from '../dom_components/model/Component';
 import ComponentView from '../dom_components/view/ComponentView';
 import EditorModel from '../editor/model/Editor';
 import { getElement, getViewEl } from '../utils/mixins';
+import { focusedIn, isOnCanvas, isTextEntry } from '../utils/textEntry';
 import defConfig, { CanvasConfig } from './config/config';
 import Canvas from './model/Canvas';
 import CanvasSpot, { CanvasSpotBuiltInTypes, CanvasSpotProps } from './model/CanvasSpot';
@@ -586,14 +587,27 @@ export default class CanvasModule extends Module<CanvasConfig> {
    * @return {Boolean}
    * @private
    */
-  isInputFocused() {
-    const doc = this.getDocument();
-    const frame = this.getFrameEl();
-    const toIgnore = ['body', ...this.config.notTextable!];
-    const docActive = frame && document.activeElement === frame;
-    const focused = docActive ? doc && doc.activeElement : document.activeElement;
+  isInputFocused(): boolean {
+    // mahMail: only where one types. Upstream takes anything but a button for a field, and the
+    // shortcuts were gone after a click on a panel's heading or the name of a property.
+    const focused = this.getFocused();
+    return isTextEntry(focused) && !this.config.notTextable!.some((item) => focused!.matches(item));
+  }
 
-    return focused && !toIgnore.some((item) => focused.matches(item));
+  /** mahMail: the focused element, in the canvas's own document when that has the focus. */
+  private getFocused(): Element | null {
+    const frame = this.getFrameEl();
+    return focusedIn(frame && document.activeElement === frame ? this.getDocument() : document);
+  }
+
+  /**
+   * mahMail: whether a key without Ctrl, ⌘ or Alt is for the canvas. `removes`: it takes the
+   * selected component away, or opens it, so only with the focus on the canvas; the others
+   * from a button of the app as well.
+   */
+  takesPlainKey(removes = false): boolean {
+    const focused = this.getFocused();
+    return isOnCanvas(focused, this.getElement()) || (!removes && this.config.notTextable!.some((item) => focused!.matches(item)));
   }
 
   /**

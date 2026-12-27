@@ -9,6 +9,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from './icons';
+import { webAddress } from './core/webAddress';
 import { recentColors, rememberColor } from './inspector/recentColors';
 import { readAttr, setAttrs } from './mah/editor/attrs';
 import { isMahActive } from './mah/editor/state';
@@ -136,9 +137,18 @@ export function clearFormatting(root: HTMLElement, range?: Range | null) {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-/** A small floating panel under the toolbar; closes on Escape / outside click. */
-function popover(anchor: HTMLElement | undefined, build: (panel: HTMLElement, close: () => void) => void) {
+/** Under its button; above it when there is no room below. Always all of it in the window. */
+export function popoverPlace(anchor: { left: number; top: number; bottom: number }, size: { width: number; height: number }, win: { width: number; height: number }): { left: number; top: number } {
+  const below = anchor.bottom + 6;
+  const last = win.height - size.height - 8;
+  const top = below <= last ? below : anchor.top - size.height - 6;
+  return { left: Math.max(8, Math.min(anchor.left, win.width - size.width - 8)), top: Math.max(8, Math.min(top, last)) };
+}
+
+/** A small floating panel at the toolbar; closes on Escape (back to the text, as it was selected) / outside click. */
+function popover(rte: any, anchor: HTMLElement | undefined, build: (panel: HTMLElement, close: () => void) => void) {
   document.querySelector('.mahrt-pop')?.remove();
+  const range = saveRange(rte);
   const panel = document.createElement('div');
   panel.className = 'mahrt-pop';
   // The caret stays in the canvas: Escape and presses there count too.
@@ -152,15 +162,14 @@ function popover(anchor: HTMLElement | undefined, build: (panel: HTMLElement, cl
     });
   };
   const onDown = (e: Event) => !panel.contains(e.target as Node) && !anchor?.contains(e.target as Node) && close();
-  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), close());
+  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), close(), restoreRange(rte, range));
   // A press outside the canvas ends text editing: not in here.
   panel.addEventListener('mousedown', (e) => e.stopPropagation());
   build(panel, close);
   document.body.appendChild(panel);
-  const rect = anchor?.getBoundingClientRect();
-  const w = panel.offsetWidth;
-  panel.style.top = `${(rect?.bottom ?? 48) + 6}px`;
-  panel.style.left = `${Math.max(8, Math.min(rect?.left ?? 8, innerWidth - w - 8))}px`;
+  const at = popoverPlace(anchor?.getBoundingClientRect() ?? { left: 8, top: 48, bottom: 48 }, { width: panel.offsetWidth, height: panel.offsetHeight }, { width: innerWidth, height: innerHeight });
+  panel.style.top = `${at.top}px`;
+  panel.style.left = `${at.left}px`;
   setTimeout(() => {
     if (!panel.isConnected) return;
     docs.forEach((d) => {
@@ -246,7 +255,7 @@ function openLinkPopover(editor: Editor, rte: any) {
   const existing = closestInSelection(rte, 'A') as HTMLAnchorElement | null;
   // Text with a colour of its own (white, on a dark band): the stylesheet's link colour isn't made for there.
   const st = linkState(existing, toHex((rte.el as HTMLElement | undefined)?.style.color || ''));
-  popover(anchorOf(rte, 'Link'), (panel, close) => {
+  popover(rte, anchorOf(rte, 'Link'), (panel, close) => {
     panel.innerHTML = `
       <label class="mahrt-url">${icon('link')}<input type="url" spellcheck="false" placeholder="https://" aria-label="Link URL" value="${esc(st.href)}"></label>
       <div class="mahrt-row">
@@ -275,7 +284,7 @@ function openLinkPopover(editor: Editor, rte: any) {
     const blank = panel.querySelector('input[data-k="blank"]') as HTMLInputElement;
     blank.checked = st.blank;
     const apply = () => {
-      const href = url.value.trim();
+      const href = webAddress(url.value);
       if (!href) return;
       restoreRange(rte, range);
       const a = existing || (wrapSelection(rte, range, 'a') as HTMLAnchorElement | null);
@@ -308,7 +317,7 @@ function openColorPopover(editor: Editor, rte: any, prop: 'color' | 'backgroundC
   const range = saveRange(rte);
   const span = closestInSelection(rte, 'SPAN');
   const highlight = prop === 'backgroundColor';
-  popover(anchorOf(rte, highlight ? 'Highlight' : 'Text color'), (panel, close) => {
+  popover(rte, anchorOf(rte, highlight ? 'Highlight' : 'Text color'), (panel, close) => {
     const pick = (color: string) => {
       restoreRange(rte, range);
       const target = span && range && span.textContent === range.toString() ? span : wrapSelection(rte, range, 'span');
@@ -370,7 +379,7 @@ export function alignSelection(editor: Editor, rte: any, align: Align) {
 
 function openListGapPopover(rte: any) {
   const list = closestInSelection(rte, 'UL') || closestInSelection(rte, 'OL');
-  popover(anchorOf(rte, 'List item spacing'), (panel, close) => {
+  popover(rte, anchorOf(rte, 'List item spacing'), (panel, close) => {
     if (!list) {
       panel.textContent = 'Put the cursor in a list first.';
       return;

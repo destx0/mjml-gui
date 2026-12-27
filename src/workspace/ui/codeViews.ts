@@ -12,6 +12,7 @@ import type { Editor } from 'grapesjs';
 import { CodeDockHandle, evCodeTab } from '../../codeEditor/dock';
 import { evCodeStylesheet } from '../../codeEditor/toggleCodeDock';
 import { uiIcon, UiIconName } from '../../icons';
+import { getDockHost } from '../../ui/dock/host';
 import { mountComponent } from '../../ui/kit';
 import ChangesView from '../../versions/ChangesView.svelte';
 import GraphView from '../../versions/GraphView.svelte';
@@ -216,7 +217,9 @@ export function mountCodeViews(editor: Editor, session: Session, dock: CodeDockH
   versions.setDock(dock);
   const changesEl = el('div', { class: `${W}-code-view` });
   const graphEl = el('div', { class: `${W}-code-view` });
-  const views = [mountComponent(ChangesView, { versions }, changesEl), mountComponent(GraphView, { versions }, graphEl)];
+  const views = [mountComponent(ChangesView, { versions }, changesEl)];
+  // Not where the dock has it as History.
+  if (!getDockHost(editor)?.hasPanel('history')) views.push(mountComponent(GraphView, { versions }, graphEl));
 
   /* ================= mount + keep in step ================= */
   const code = createProjectCode(editor, session, dock, versions);

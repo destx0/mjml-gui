@@ -7,13 +7,14 @@
  * - Velocity branches, Outlook conditionals and comment regions fold, on
  *   top of the tags Monaco folds.
  * - Classes link to their CSS: Ctrl+Click a class for its rules (a selector's
- *   class for its elements), Shift+F12 for every use; hovering a class shows
- *   its rules, hovering a selector how many elements it matches.
+ *   class for its elements), Shift+F12 for every use, F2 to rename it in all
+ *   of them; hovering a class shows its rules, hovering a selector how many elements it matches.
  */
 import { htmlCompletionsAt } from './completions';
-import { classAt, cssIndex, queryable, rulesOfClass, ruleSource, selectorAt } from './cssClasses';
+import { classAt, classRenameProblem, cssIndex, queryable, rulesOfClass, ruleSource, selectorAt, usesOfClass } from './cssClasses';
 import { registerCompletions } from './mahLanguage';
 import { OutlineKind, OutlineNode, buildOutline, velocityFolds } from './outline';
+import { sourceTags } from './sourceTags';
 
 /** How many elements a selector matches (Studio answers from its preview); null: can't tell. */
 export type CssMatcher = (query: string) => { count: number; where: 'preview' | 'source' } | null;
@@ -44,6 +45,8 @@ export function registerStudioHtml(monaco: any) {
     documentFormattingEdits: false,
     documentRangeFormattingEdits: false,
     documentSymbols: false,
+    // Ours does the tags too: Monaco's own would answer first, and knows no classes.
+    rename: false,
   });
   const S = L.SymbolKind || {};
   const kindOf: Record<OutlineKind, number> = {
@@ -121,10 +124,35 @@ function registerCssLinks(L: any) {
       const { index, offset } = at(model, position);
       const c = classAt(index, offset);
       if (!c) return null;
-      return [...index.selectorClasses, ...index.uses]
-        .filter((u) => u.name === c.name)
-        .sort((a, b) => a.start - b.start)
-        .map((u) => ({ uri: model.uri, range: rangeOf(model, u.start, u.end) }));
+      return usesOfClass(index, c.name).map((u) => ({ uri: model.uri, range: rangeOf(model, u.start, u.end) }));
+    },
+  });
+  const tagAt = (text: string, offset: number) => sourceTags(text).find((t) => offset >= t.nameFrom && offset <= t.nameTo);
+  L.registerRenameProvider?.('html', {
+    resolveRenameLocation(model: any, position: any) {
+      const { text, index, offset } = at(model, position);
+      const c = classAt(index, offset);
+      if (c) return { range: rangeOf(model, c.start, c.end), text: c.name };
+      const tag = tagAt(text, offset);
+      if (tag) return { range: rangeOf(model, tag.nameFrom, tag.nameTo), text: text.slice(tag.nameFrom, tag.nameTo) };
+      return { range: rangeOf(model, offset, offset), text: '', rejectReason: 'Rename works on a class or a tag' };
+    },
+    provideRenameEdits(model: any, position: any, name: string) {
+      const { text, index, offset } = at(model, position);
+      const c = classAt(index, offset);
+      const tag = c ? undefined : tagAt(text, offset);
+      if (tag) {
+        const tagName = name.trim();
+        if (!/^[A-Za-z][\w:-]*$/.test(tagName)) return { edits: [], rejectReason: `“${tagName}” can’t be a tag` };
+        const versionId = model.getVersionId?.();
+        return { edits: [tag, tag.mate].flatMap((t) => (t ? [{ resource: model.uri, versionId, textEdit: { range: rangeOf(model, t.nameFrom, t.nameTo), text: tagName } }] : [])) };
+      }
+      const to = name.trim().replace(/^\./, '');
+      if (!c || to === c.name) return { edits: [] };
+      const why = classRenameProblem(index, c.name, to);
+      if (why) return { edits: [], rejectReason: why };
+      const versionId = model.getVersionId?.();
+      return { edits: usesOfClass(index, c.name).map((u) => ({ resource: model.uri, versionId, textEdit: { range: rangeOf(model, u.start, u.end), text: to } })) };
     },
   });
   L.registerHoverProvider?.('html', {
@@ -139,7 +167,7 @@ function registerCssLinks(L: any) {
         const more = rules.length > 4 ? `\n/* +${rules.length - 4} more: Ctrl+Click */` : '';
         const contents = [{ value: head }];
         if (shown.length) contents.push({ value: '```css\n' + shown.join('\n') + more + '\n```' });
-        contents.push({ value: rules.length ? 'Ctrl+Click: go to the rule · Shift+F12: every use' : 'Shift+F12: every use' });
+        contents.push({ value: rules.length ? 'Ctrl+Click: go to the rule · Shift+F12: every use · F2: rename' : 'Shift+F12: every use · F2: rename' });
         return { range: rangeOf(model, c.start, c.end), contents };
       }
       const hit = selectorAt(index, offset);
@@ -157,7 +185,7 @@ function registerCssLinks(L: any) {
       if (rule.media.length) lines.push(`Only inside \`${rule.media.join(' › ')}\``);
       if (c) {
         const users = index.uses.filter((u) => u.name === c.name).length;
-        lines.push(`.${c.name} is in ${plural(users, 'class attribute')} · Ctrl+Click: go to them · Shift+F12: every use`);
+        lines.push(`.${c.name} is in ${plural(users, 'class attribute')} · Ctrl+Click: go to them · Shift+F12: every use · F2: rename`);
       }
       return lines.length ? { range: rangeOf(model, part.start, part.end), contents: lines.map((value) => ({ value })) } : null;
     },

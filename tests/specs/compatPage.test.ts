@@ -23,12 +23,13 @@ describe('Compatibility page: only the rows on screen are drawn', () => {
   async function open(start: Partial<GuideState & { slug: string }> = {}) {
     const onPlace = vi.fn();
     const onRemember = vi.fn();
+    const onClose = vi.fn();
     page = mountComponent(CompatPage as any, {
       start: { query: '', category: 'all', tier: '', breaks: '', tab: 'features', slug: '', ...start },
       issues: () => [],
       onPlace,
       onRemember,
-      onClose: vi.fn(),
+      onClose,
     }) as any;
     await tick();
     const root = document.querySelector<HTMLElement>('[data-page="compat"]')!;
@@ -40,6 +41,7 @@ describe('Compatibility page: only the rows on screen are drawn', () => {
       rows,
       onPlace,
       onRemember,
+      onClose,
       slugs: () => rows().map((r) => r.dataset.slug),
       chosen: () => list.querySelector<HTMLElement>('[aria-selected="true"]'),
       scroll: (top: number) => {
@@ -95,6 +97,20 @@ describe('Compatibility page: only the rows on screen are drawn', () => {
     rows().forEach((r, i) => expect(r.style.top).toBe(`${at[i] * ROW}px`));
     expect(chosen()).toBe(first);
     expect(first.isConnected).toBe(true);
+  });
+
+  test('Esc empties the search first, then closes', async () => {
+    const { root, search, onClose, slugs } = await open();
+    const all = slugs();
+    await search('border-radius');
+    expect(slugs()).not.toEqual(all);
+    const input = root.querySelector<HTMLInputElement>('input[aria-label="Search features"]')!;
+    const esc = () => (input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), flushSync());
+    esc();
+    expect(input.value).toBe('');
+    expect(onClose).not.toHaveBeenCalled();
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   test('search finds features that were not drawn, also with a slip', async () => {

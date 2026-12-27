@@ -42,6 +42,7 @@ import {
   variantOf,
 } from './types';
 import type { StudioUi } from './ui.svelte';
+import { type UploadSaves, isUploadDirty } from './uploadSaves';
 
 export interface FolderSyncState {
   docs: Doc[];
@@ -83,6 +84,7 @@ export interface FolderSyncOpsDeps {
   dataChanged: () => void;
   select: (d: Doc | null) => void;
   saveDoc: (d: Doc, opts?: { silent?: boolean }) => Promise<void>;
+  uploads: Pick<UploadSaves, 'useTheirs' | 'keepMine'>;
   flushSaves: () => Promise<void>;
   scheduleFolderConfig: () => void;
   refreshTree: () => void;
@@ -119,6 +121,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     dataChanged,
     select,
     saveDoc,
+    uploads,
     flushSaves,
     scheduleFolderConfig,
     refreshTree,
@@ -179,14 +182,24 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
   };
 
   const paintBanner = () => {
-    state.conflicts = state.conflicts.filter((d) => state.docs.includes(d) && isDirty(d));
+    state.conflicts = state.conflicts.filter((d) => (d.kind === 'upload' ? isUploadDirty(d) : state.docs.includes(d) && isDirty(d)));
     const d = state.conflicts[0];
     if (!d) return void (ui.conflict = null);
+    const more = state.conflicts.length > 1 ? ` (+${state.conflicts.length - 1} more)` : '';
+    if (d.kind === 'upload') {
+      ui.conflict = {
+        text: `${d.name} was changed in another tab, and you have edits of your own${more}`,
+        theirs: 'Use theirs',
+        useDisk: () => uploads.useTheirs(d),
+        keepMine: () => void uploads.keepMine(d),
+      };
+      return;
+    }
     const done = () => {
       state.conflicts = state.conflicts.filter((x) => x !== d);
     };
     ui.conflict = {
-      text: `${d.path} changed on disk, and you have unsaved edits${state.conflicts.length > 1 ? ` (+${state.conflicts.length - 1} more)` : ''}`,
+      text: `${d.path} changed on disk, and you have unsaved edits${more}`,
       async useDisk() {
         if (!d.entry) return;
         const r = await readFolderFile(d.entry);

@@ -196,10 +196,10 @@ const STYLES = `
 .${CLS}-inline .${CLS}-chip:focus-within { outline-offset: -2px; }
 .${CLS}-inline .${CLS}-width { width: auto; min-width: 2ch; field-sizing: content; text-align: left; font-weight: 500; color: var(--mj-fg); }
 .${CLS}-inline .${CLS}-unit { margin: 0 0 0 1px; font-size: 12px; font-weight: 400; display: inline; }
-/* A faint presets caret; the number itself is typed into. */
-.${CLS}-inline .${CLS}-chip .${CLS}-icon-btn { width: 12px; height: 20px; margin: 0 -2px 0 2px; opacity: .4; background: none; }
+/* The presets' caret, quieter than the number, which is typed into. */
+.${CLS}-inline .${CLS}-chip .${CLS}-icon-btn { width: 12px; height: 20px; margin: 0 -2px 0 2px; opacity: .85; background: none; }
 .${CLS}-inline .${CLS}-chip:hover .${CLS}-icon-btn, .${CLS}-inline .${CLS}-chip:focus-within .${CLS}-icon-btn,
-.${CLS}-inline .${CLS}-chip .${CLS}-icon-btn[aria-expanded="true"] { opacity: .85; }
+.${CLS}-inline .${CLS}-chip .${CLS}-icon-btn[aria-expanded="true"] { opacity: 1; }
 .${CLS}-inline .${CLS}-scale-chip .${CLS}-unit { margin-left: 0; }
 .${CLS}-inline .${CLS}-chip .${CLS}-icon-btn svg { width: 11px; height: 11px; }
 .${CLS}-inline .${CLS}-icon-btn { width: 24px; height: 24px; border-radius: var(--ds-r-ctl); }

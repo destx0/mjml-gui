@@ -27,7 +27,7 @@ import {
 import { applyLayoutById, bindLayoutEditor, setLayoutWorkspaceKey } from '../../layouts/registry';
 import { getMahState } from '../../mah/editor/state';
 import { parseRoute, routePath } from '../router';
-import { type Session, evState } from '../session';
+import { type OpenFile, type Session, evState } from '../session';
 import type { Home } from '../ui/home';
 import { confirm, prompt, toast, undoToast } from '../ui/kit';
 import { LIBRARY_ID } from '../workspace';
@@ -111,7 +111,10 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
 
   const studioPool = getStudioPool(editor);
   let activating = 0;
+  /** The tab asked for couldn't be shown. */
+  let astray = false;
   let activeRootId: string | undefined;
+  const rootIds = new WeakMap<object, Promise<string>>();
 
   setLayoutWorkspaceKey(activeSet(store.get()).id);
 
@@ -155,6 +158,23 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
     }
   };
 
+  /** While `fn` runs, pages that open and close are its doing: no tab follows them. */
+  const quietly = async <T>(fn: () => Promise<T>): Promise<T> => {
+    activating++;
+    (editor as any).__viewSwitching = true;
+    try {
+      return await fn();
+    } finally {
+      activating--;
+      if (activating === 0) {
+        (editor as any).__viewSwitching = false;
+        // A tab's email was gone: what is on screen instead lights up.
+        if (astray) onSessionState();
+        astray = false;
+      }
+    }
+  };
+
   const stopOverlaysFor = (nextKind: View['target']['kind']) => {
     if (nextKind !== 'compat' && isCompatGuideOpen()) leaveCompatGuide();
     if (nextKind !== 'png' && editor.Commands.isActive(cmdPngFixer)) editor.stopCommand(cmdPngFixer);
@@ -177,6 +197,24 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
     return true;
   };
 
+  /**
+   * Send test sends what is on the canvas: its tab's own email goes there
+   * first. False when that email can't be opened (deleted, no folder).
+   */
+  const openSendTarget = async (target: Extract<ViewTarget, { kind: 'send' }>): Promise<boolean> => {
+    if (!target.project || !target.file) return true;
+    const file: OpenFile = { kind: target.fileKind ?? 'email', name: target.file };
+    const onCanvas = () =>
+      !home.isShown() && session.state.project?.id === target.project && session.state.file?.kind === file.kind && session.state.file.name === file.name;
+    if (!(await ensureRootForTarget(target.root))) return false;
+    if (onCanvas()) return true;
+    // Open over another email: it starts again over this one.
+    if (editor.Commands.isActive(cmdSendPanel)) editor.stopCommand(cmdSendPanel);
+    if (!session.state.workspace) return false;
+    await home.open(target.project, file);
+    return onCanvas();
+  };
+
   /** Its own queue: a switch opens projects and files, which wait in the session's. */
   let switching: Promise<unknown> = Promise.resolve();
   const inTurn = (fn: () => Promise<void>): Promise<void> => {
@@ -191,9 +229,7 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
       const { view, set } = found;
       const prevSetId = store.get().current;
 
-      activating++;
-      (editor as any).__viewSwitching = true;
-      try {
+      await quietly(async () => {
         rememberCurrentMode();
         await session.flush();
         if (studioPool.size() > 0) await studioPool.flushAll();
@@ -201,22 +237,12 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
         stopOverlaysFor(view.target.kind);
 
         switch (view.target.kind) {
-          case 'email': {
-            const ok = await ensureRootForTarget(view.target.root);
-            if (!ok) return;
-            if (session.state.workspace) {
-              await home.open(view.target.project, view.target.file);
-              if (readViewsPrefs().rememberTabMode && view.mode) {
-                setEditorMode(view.mode);
-              }
-            }
-            break;
-          }
+          case 'email':
           case 'library': {
             const ok = await ensureRootForTarget(view.target.root);
             if (!ok) return;
             if (session.state.workspace) {
-              await home.open(LIBRARY_ID, view.target.file);
+              await home.open(view.target.kind === 'library' ? LIBRARY_ID : view.target.project, view.target.file);
               if (readViewsPrefs().rememberTabMode && view.mode) {
                 setEditorMode(view.mode);
               }
@@ -247,6 +273,10 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
             break;
           }
           case 'send': {
+            if (!(await openSendTarget(view.target))) {
+              astray = true;
+              return;
+            }
             await Promise.resolve(editor.runCommand(cmdSendPanel));
             break;
           }
@@ -265,20 +295,32 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
         if (set.id !== prevSetId && set.layout) {
           applyLayoutById(set.layout, { silent: true, editor });
         }
-      } finally {
-        activating--;
-        if (activating === 0) (editor as any).__viewSwitching = false;
-      }
+      });
     });
+
+  /** Send test over the open file. */
+  const sendTarget = (): ViewTarget => {
+    const { project, file } = session.state;
+    if (!project || !file) return { kind: 'send' };
+    return {
+      kind: 'send',
+      ...(activeRootId ? { root: activeRootId } : {}),
+      project: project.id,
+      file: file.name,
+      ...(file.kind === 'component' ? { fileKind: 'component' } : {}),
+    };
+  };
 
   const openTarget = async (
     target: ViewTarget,
     opts: { allowDuplicate?: boolean; label?: string; activate?: boolean } = {},
   ): Promise<View> => {
+    // Send test, asked for without an email: the open one, from now on.
+    const wanted = target.kind === 'send' && !target.project ? sendTarget() : target;
     const withRoot: ViewTarget =
-      (target.kind === 'email' || target.kind === 'library') && !target.root && activeRootId
-        ? { ...target, root: activeRootId }
-        : target;
+      (wanted.kind === 'email' || wanted.kind === 'library' || (wanted.kind === 'send' && wanted.project)) && !wanted.root && activeRootId
+        ? { ...wanted, root: activeRootId }
+        : wanted;
     let createdView!: View;
     store.update((s) => {
       const res = openViewState(s, withRoot, {
@@ -302,15 +344,17 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
     }
   };
 
-  const activateActiveOrHome = async () => {
-    const next = activeView(store.get());
-    if (next) await activate(next.id);
-    else
-      await inTurn(async () => {
-        stopOverlaysFor('email');
-        if (session.state.workspace) await home.show();
-      });
-  };
+  /** Quiet from the start: the page it leaves would put the email under it in a tab of this workspace. */
+  const activateActiveOrHome = () =>
+    quietly(async () => {
+      const next = activeView(store.get());
+      if (next) await activate(next.id);
+      else
+        await inTurn(async () => {
+          stopOverlaysFor('email');
+          if (session.state.workspace) await home.show();
+        });
+    });
 
   const close = async (viewId: string) => {
     const before = findView(store.get(), viewId);
@@ -591,7 +635,11 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
   const syncExternalTarget = (target: ViewTarget | null) => {
     if (activating > 0 || !target) return;
     const cur = activeView(store.get());
-    if (cur && targetKey(cur.target) === targetKey(target)) return;
+    if (cur && targetKey(cur.target) === targetKey(target)) {
+      // The same tab, at another place in it (a feature, a search): it comes back there.
+      if (target.kind !== 'studio' && JSON.stringify(cur.target) !== JSON.stringify(target)) store.update((s) => updateView(s, cur.id, { target }));
+      return;
+    }
     store.update((s) => {
       // A tab opened before its folder was known is the same tab: it gets the folder now.
       const root = 'root' in target ? target.root : undefined;
@@ -603,10 +651,11 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
   const onSessionState = () => {
     const ws = session.state.workspace;
     if (ws?.root) {
-      void findFolderHandleId(ws.root).then((id) => {
-        if (id) activeRootId = id;
-        else void registerFolderHandle(ws.root, ws.name === 'mjml-workspace' ? 'opfs' : 'folder').then((r) => (activeRootId = r.id));
-      });
+      // Asked for once: two at a time would give a new folder two ids, and an email two tabs.
+      if (!rootIds.has(ws.root)) {
+        rootIds.set(ws.root, findFolderHandleId(ws.root).then(async (id) => id ?? (await registerFolderHandle(ws.root, ws.name === 'mjml-workspace' ? 'opfs' : 'folder')).id));
+      }
+      void rootIds.get(ws.root)!.then((id) => session.state.workspace?.root === ws.root && (activeRootId = id), () => rootIds.delete(ws.root));
     }
     if (activating > 0 || isOverlayActive() || home.isShown()) return;
     const { project, file } = session.state;
@@ -665,11 +714,7 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
   const onSendEv = (open: boolean) => {
     if (!open) return onPageClosed();
     if (activating > 0) return;
-    syncExternalTarget({
-      kind: 'send',
-      project: session.state.project?.id,
-      file: session.state.file?.name,
-    });
+    syncExternalTarget(sendTarget());
   };
   const onReleasesEv = (open: boolean) => (open ? syncExternalTarget({ kind: 'releases' }) : onPageClosed());
   const onModeChange = () => {

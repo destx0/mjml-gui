@@ -79,6 +79,9 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
     });
   };
 
+  /** What was typed last is on its way before the Studio goes. */
+  const flushOf = (entry: PoolEntry) => entry.studio?.flushSaves?.().catch(() => undefined);
+
   const closeInstance = (id: string) => {
     const entry = entries.get(id);
     if (!entry) return;
@@ -86,6 +89,7 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
     entry.blank?.remove();
     entries.delete(id);
     if (visibleId === id) visibleId = null;
+    void flushOf(entry);
     entry.studio?.close();
     if (!visibleId) onCloseAll?.();
   };
@@ -103,6 +107,7 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
       entry.closed = true;
       entry.blank?.remove();
       entries.delete(id);
+      void flushOf(entry);
       entry.studio?.close();
     });
   };
@@ -196,7 +201,7 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
     getViewState: (id) => entries.get(id)?.studio?.getViewState?.() ?? null,
     flushAll: async () => {
       await Promise.all(
-        Array.from(entries.values()).map((e) => e.studio?.flushSaves?.().catch(() => undefined)),
+        Array.from(entries.values()).map(flushOf),
       );
     },
   };

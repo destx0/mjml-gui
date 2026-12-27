@@ -1,4 +1,4 @@
-import { cancelSwitcher, isSwitcherOpen, openSwitcher, releaseSwitcher, switcherKey } from '../../src/ui/switcher';
+import { cancelSwitcher, isSwitcherOpen, layoutsToShow, openSwitcher, releaseSwitcher, switcherKey } from '../../src/ui/switcher';
 
 const ITEMS = [
   { id: 'canvas', label: 'Canvas', icon: 'mail' as const },
@@ -49,5 +49,30 @@ describe('the Space+Tab switcher', () => {
     openSwitcher(ITEMS, pick);
     key(' ');
     expect(pick.mock.calls).toEqual([['code'], ['code']]);
+  });
+
+  test('names of workspaces, layouts and tabs are text, never markup', () => {
+    const evil = '<img src=x onerror="window.__pwned = 1"><b>B</b>';
+    openSwitcher(ITEMS, vi.fn(), {
+      immediate: true,
+      views: [{ id: 'v', label: evil, detail: evil, icon: 'mail', workspace: evil }],
+      workspaces: [{ id: 'w', name: evil, active: true, count: 1 }, { id: 'w2', name: evil, active: false, count: 1 }],
+      layouts: [{ id: 'l', name: evil }],
+      onPickView: vi.fn(),
+      onPickWorkspace: vi.fn(),
+      onPickLayout: vi.fn(),
+    });
+    expect(root()!.querySelector('img, b')).toBeNull();
+    const names = Array.from(root()!.querySelectorAll('.mah-switcher-pill-name')).map((n) => n.textContent);
+    expect(names.filter((n) => n === evil)).toHaveLength(3);
+    expect(root()!.querySelector('.mah-switcher-pill svg')).toBeTruthy();
+  });
+
+  test('saved layouts come first, and none is cut off', () => {
+    const own = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `own${i}`, name: `Mine ${i}` }));
+    const ours = Array.from({ length: 6 }, (_, i) => ({ id: `b${i}`, name: `Built ${i}`, builtIn: true }));
+    expect(layoutsToShow([...ours, ...own(2)]).map((l) => l.id)).toEqual(['own0', 'own1', 'b0', 'b1', 'b2']);
+    expect(layoutsToShow([...ours, ...own(7)]).map((l) => l.id)).toEqual(own(7).map((l) => l.id));
+    expect(layoutsToShow(ours)).toHaveLength(5);
   });
 });

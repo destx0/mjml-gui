@@ -2,6 +2,8 @@
 // The initial version of this library was borrowed from https://github.com/madrobby/keymaster
 // and adapted to the GrapesJS's need
 
+import { isTextEntry } from './textEntry';
+
 var k,
   _handlers = {},
   _mods = {
@@ -253,12 +255,9 @@ var PRESSABLE = 'button, a[href], summary, [role="button"], [role="menuitem"], [
 
 function filter(event) {
   var target = event.target || event.srcElement;
-  var tagName = target.tagName;
   // ignore keypressed in any elements that support keyboard data input
-  if (tagName == 'INPUT' || tagName == 'SELECT' || tagName == 'TEXTAREA') return false;
-  // mahMail: contenteditable and code editors (Monaco types through an EditContext <div>)
-  if (target.isContentEditable) return false;
-  if (target.closest && target.closest('.monaco-editor, [role="textbox"]')) return false;
+  // mahMail: contenteditable and code editors too, but not checkboxes and the like
+  if (target.closest && isTextEntry(target)) return false;
   // mahMail: Enter on a focused button, link or menu item of the app presses it, nothing else.
   if (event.keyCode === 13 && target.ownerDocument === document && target.closest && target.closest(PRESSABLE)) return false;
   return true;

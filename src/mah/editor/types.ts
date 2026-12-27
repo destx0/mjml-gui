@@ -482,7 +482,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       ...chipView('mahl-directive'),
       events: {
         // Writing on it, as in a text: its data name, in the Design panel.
-        dblclick: () => (document.querySelector('.mjf-right .mjf-cond-var') as HTMLInputElement | null)?.select(),
+        dblclick: () => (document.querySelector('.mjf-panel .mjf-cond-var') as HTMLInputElement | null)?.select(),
       },
       render(this: any) {
         this.updateAttributes();

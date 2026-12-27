@@ -44,6 +44,8 @@ import { createVisibility } from './visibility';
 
 const PANEL_ALIASES: Record<string, string> = {
   outline: 'layers',
+  // The same list of versions: one panel, by either name.
+  graph: 'history',
 };
 
 const hosts = new WeakMap<Editor, DockHost>();

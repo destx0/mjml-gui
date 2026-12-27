@@ -37,6 +37,7 @@ import { ToolRun } from '../toolsInfo';
 import { Pane } from './dataController';
 import { FolderSyncState, createFolderSyncOps } from './folderSyncOps';
 import { Doc, DocData, StudioOptions, isDirty, newId, saveAllData, savePrefs } from './types';
+import { createUploadSaves } from './uploadSaves';
 import type { StudioUi } from './ui.svelte';
 
 export interface FolderControllerDeps {
@@ -143,7 +144,6 @@ export function createFolderController(deps: FolderControllerDeps) {
   let configTimer = 0;
   let configDirty = false;
   let savingNow = 0;
-  let uploadTimer = 0;
   const pendingWrites = new Set<Promise<unknown>>();
   const autoSaveTimers = new Map<string, number>();
 
@@ -371,15 +371,13 @@ export function createFolderController(deps: FolderControllerDeps) {
     process(0);
   };
 
-  const flushSaves = async () => {
+  const flushNow = async () => {
+    const added = uploads.flush();
     autoSaveTimers.forEach((t) => clearTimeout(t));
     autoSaveTimers.clear();
     const casesTimers = getCasesTimers();
     casesTimers.forEach((t) => clearTimeout(t));
     casesTimers.clear();
-    if (getPendingDataEdit()) commitDataEdit();
-    const imgLib = getImgLib();
-    if (imgLib.cidMapDirty) imgLib.commitCidMapEdit();
     if (state.folder) {
       for (const d of state.docs) {
         if (d.kind === 'folder' && isDirty(d) && !state.conflicts.includes(d)) {
@@ -391,7 +389,34 @@ export function createFolderController(deps: FolderControllerDeps) {
     while (pendingWrites.size) {
       await Promise.all(Array.from(pendingWrites));
     }
+    await added;
   };
+  let flushing: Promise<void> | null = null;
+  /** Everything waiting is written. One at a time: two at once would take each other's writes for someone else's. */
+  const flushSaves = (): Promise<void> => {
+    // These at once: Studio may be closing.
+    void uploads.flush();
+    if (getPendingDataEdit()) commitDataEdit();
+    if (getImgLib().cidMapDirty) getImgLib().commitCidMapEdit();
+    const run: Promise<void> = (flushing ? flushing.catch(() => undefined).then(flushNow) : flushNow()).finally(() => {
+      if (flushing === run) flushing = null;
+    });
+    return (flushing = run);
+  };
+
+  const uploads = createUploadSaves({
+    state,
+    isClosed,
+    adopt: (d) => {
+      runs.delete(d.id);
+      cache.invalidateFile(d.id);
+      if (d !== state.current) return refreshTree();
+      if (getPane() === 'doc') getCode().setInputValue(d.text ?? '', { preserveCursor: true });
+      process(0);
+    },
+    paintBanner: () => syncOps.paintBanner(),
+    say,
+  });
 
   const syncOps = createFolderSyncOps({
     state,
@@ -416,6 +441,7 @@ export function createFolderController(deps: FolderControllerDeps) {
     dataChanged,
     select,
     saveDoc,
+    uploads,
     flushSaves,
     scheduleFolderConfig,
     refreshTree,
@@ -475,9 +501,7 @@ export function createFolderController(deps: FolderControllerDeps) {
       const text = await file.text();
       const same = state.docs.find((d) => d.kind === 'upload' && d.name === file.name);
       if (same && same.upload) {
-        same.upload = { ...same.upload, html: text };
-        same.text = text;
-        await saveFile(same.upload);
+        await uploads.replace(same, text);
         runs.delete(same.id);
         cache.invalidateFile(same.id);
         first = first || same;
@@ -597,6 +621,7 @@ export function createFolderController(deps: FolderControllerDeps) {
   const removeUpload = (d: Doc) => {
     const i = state.docs.indexOf(d);
     const wasOpen = state.current === d;
+    uploads.remove(d);
     state.docs = state.docs.filter((x) => x !== d);
     state.browserUploads = state.docs.filter((x) => x.kind === 'upload');
     deleteFile(d.id);
@@ -613,15 +638,6 @@ export function createFolderController(deps: FolderControllerDeps) {
       if (d.upload) saveFile(d.upload);
       wasOpen ? select(d) : refreshTree();
     });
-  };
-
-  const persistUpload = (d: Doc) => {
-    clearTimeout(uploadTimer);
-    uploadTimer = window.setTimeout(() => {
-      if (!d.upload || d.text === null) return;
-      d.upload = { ...d.upload, html: d.text };
-      saveFile(d.upload);
-    }, 600);
   };
 
   const openFolder = async () => {
@@ -666,11 +682,9 @@ export function createFolderController(deps: FolderControllerDeps) {
     const d = state.current;
     if (!d) return;
     if (d.kind === 'upload') {
-      if (d.upload && d.text !== null) {
-        d.upload = { ...d.upload, html: d.text };
-        await saveFile(d.upload);
-      }
-      say('Saved in this browser', 'ok');
+      await uploads.write(d);
+      if (state.conflicts.includes(d)) say(`${d.name} was changed in another tab: choose Use theirs or Keep mine`, 'error');
+      else say('Saved in this browser', 'ok');
       return;
     }
     if (pane === 'xml' || pane === 'derived') {
@@ -684,12 +698,17 @@ export function createFolderController(deps: FolderControllerDeps) {
   };
 
   const onFocus = () => {
-    if (!state.folder) return;
     if (document.visibilityState === 'hidden') void flushSaves();
-    else if (document.visibilityState === 'visible' && appPreferences.get().studioAutoSyncOnFocus) void syncOps.syncFolder();
+    else if (state.folder && document.visibilityState === 'visible' && appPreferences.get().studioAutoSyncOnFocus) void syncOps.syncFolder();
   };
   window.addEventListener('focus', onFocus);
   document.addEventListener('visibilitychange', onFocus);
+  const onLeave = () => {
+    uploads.leave();
+    void flushSaves();
+  };
+  window.addEventListener('pagehide', onLeave);
+  window.addEventListener('beforeunload', onLeave);
 
   const bootstrap = async () => {
     const list = await loadFiles();
@@ -698,6 +717,7 @@ export function createFolderController(deps: FolderControllerDeps) {
     const loadedUploads = list.reverse().filter((f) => !ids.has(f.id)).map(uploadDoc);
     state.browserUploads = [...state.browserUploads, ...loadedUploads];
     if (!state.folder) state.docs = [...state.docs, ...loadedUploads];
+    loadedUploads.forEach(uploads.restore);
     const saved = supportsFolderPicker() ? await loadSavedFolderHandle() : null;
     if (isClosed()) return;
     if (saved && !state.folder) {
@@ -720,7 +740,7 @@ export function createFolderController(deps: FolderControllerDeps) {
   };
 
   const hasDirtyOrPending = () =>
-    !!state.folder && (state.docs.some(isDirty) || !!getPendingDataEdit() || getImgLib().cidMapDirty || configDirty);
+    uploads.pending() || !!getPendingDataEdit() || getImgLib().cidMapDirty || (!!state.folder && (state.docs.some(isDirty) || configDirty));
 
   return {
     getDocs: () => state.docs,
@@ -746,7 +766,7 @@ export function createFolderController(deps: FolderControllerDeps) {
     newFile,
     removeFolderEmail,
     removeUpload,
-    persistUpload,
+    persistUpload: uploads.schedule,
     connect: syncOps.connect,
     openFolder,
     reconnect,
@@ -759,12 +779,14 @@ export function createFolderController(deps: FolderControllerDeps) {
     bootstrap,
     hasDirtyOrPending,
     dispose: () => {
-      clearTimeout(uploadTimer);
+      uploads.dispose();
       clearTimeout(configTimer);
       autoSaveTimers.forEach((t) => clearTimeout(t));
       autoSaveTimers.clear();
       document.removeEventListener('visibilitychange', onFocus);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pagehide', onLeave);
+      window.removeEventListener('beforeunload', onLeave);
     },
   };
 }

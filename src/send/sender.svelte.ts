@@ -9,6 +9,7 @@
 import type { Editor } from 'grapesjs';
 import { plural } from '../core/dom';
 import { buildEml } from '../eml';
+import { getMahState } from '../mah/editor/state';
 import { formatAddress, readEmlFile } from '../emlParse';
 import { openSendingSettings } from '../sendSettings';
 import { isEmail, postSend, sendPause, sendPayload, sendStatus, type SendRequest, type SendStatus } from '../sendTest';
@@ -49,7 +50,8 @@ export class OpenFolder {
 /** What stays between two openings of the page. */
 export interface SendMemory {
   selected: string;
-  designSentAt?: number;
+  /** When each design was sent, by its document. */
+  designSentAt?: Record<string, number>;
 }
 
 const addressOf = (from: string) => (from.match(/<([^>]+)>/)?.[1] || from).trim();
@@ -62,6 +64,8 @@ export class Sender {
   #editor: Editor;
   #memory: SendMemory;
   #closed = false;
+  /** The document `design` stands for. */
+  #doc = '';
 
   server = $state.raw<SendStatus>({ enabled: true, from: '' });
   /** Files added, newest first. */
@@ -100,7 +104,8 @@ export class Sender {
   constructor(editor: Editor, memory: SendMemory) {
     this.#editor = editor;
     this.#memory = memory;
-    this.design = new SendItem({ id: DESIGN_ID, name: 'This design', size: 0, addedAt: 0, raw: null, sentAt: memory.designSentAt });
+    this.#doc = this.#openDoc();
+    this.design = new SendItem({ id: DESIGN_ID, name: 'This design', size: 0, addedAt: 0, raw: null, sentAt: memory.designSentAt?.[this.#doc] });
     this.selected = this.design;
   }
 
@@ -149,16 +154,30 @@ export class Sender {
     return item;
   }
 
+  #openDoc() {
+    return getMahState(this.#editor)?.doc ?? '';
+  }
+
   #compiling: Promise<void> | null = null;
-  #compileDesign() {
-    return (this.#compiling ??= sendPayload(this.#editor, []).then(
+  /** The open design, subject and body from the same document: again when another one was opened since. */
+  async #compileDesign(): Promise<void> {
+    const doc = this.#openDoc();
+    if (doc !== this.#doc) {
+      this.#doc = doc;
+      this.#compiling = null;
+      this.design.subject = this.design.compiled = this.design.error = this.design.sendError = undefined;
+      this.design.sentAt = this.#memory.designSentAt?.[doc];
+    }
+    await (this.#compiling ??= sendPayload(this.#editor, []).then(
       ({ subject, html, text, inline }) => {
+        if (this.#doc !== doc || this.#openDoc() !== doc) return;
         this.design.compiled = { subject, html, text, inline, attachments: [], from: null, to: [], cc: [], replyTo: [] };
       },
       () => {
-        this.design.error = 'This design couldn’t be compiled.';
+        if (this.#doc === doc) this.design.error = 'This design couldn’t be compiled.';
       },
     ));
+    if (!this.#closed && this.#openDoc() !== this.#doc) await this.#compileDesign();
   }
 
   select(item: SendItem) {
@@ -204,7 +223,10 @@ export class Sender {
 
   /** Keep a subject change or send time: in the library, or in the folder's notes. */
   #persist(item: SendItem) {
-    if (item.isDesign) return void (this.#memory.designSentAt = item.sentAt);
+    if (item.isDesign) {
+      if (item.sentAt) this.#memory.designSentAt = { ...this.#memory.designSentAt, [this.#doc]: item.sentAt };
+      return;
+    }
     if (item.path === undefined) return void saveEml(item.stored());
     const f = this.folder;
     if (!f) return;

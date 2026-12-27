@@ -226,6 +226,11 @@
       e.preventDefault();
       e.stopPropagation();
       if (narrow.current && showDetail) backToList();
+      // First what was typed, as in the release log.
+      else if (input) {
+        input = '';
+        searchEl?.focus();
+      }
       else onClose();
     } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (target === searchEl || inList)) {
       e.preventDefault();

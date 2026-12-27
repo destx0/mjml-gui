@@ -93,12 +93,12 @@
       <StatusButton title="Values for the email’s Velocity: written by hand or from an XML file" class="text-fg" data-case-label onclick={act.revealCase}>Add test data</StatusButton>
     {:else if c}
       <span class="flex min-w-0 max-w-75 items-center @max-[640px]/view:max-w-44">
-        <StatusButton title="Previous case" aria-label="Previous case" disabled={c.of < 2} onclick={() => act.stepCase(-1)}><Icon name="chevron" size={12} class="rotate-90" /></StatusButton>
+        <StatusButton title="Previous case" aria-label="Previous case" class="text-fg-2" disabled={c.of < 2} onclick={() => act.stepCase(-1)}><Icon name="chevron" size={12} class="rotate-90" /></StatusButton>
         <button type="button" class="flex h-5 min-w-0 items-center gap-1.5 rounded-sm px-1 font-medium text-fg hover:bg-hover" title={c.title} data-case-label onclick={act.revealCase}>
           <span class={['truncate-1', c.failed && 'text-danger']} data-case-name>{c.name}</span>
           <span class="font-normal text-fg-3" data-case-n>{c.at + 1}/{c.of}</span>
         </button>
-        <StatusButton title="Next case" aria-label="Next case" disabled={c.of < 2} data-next-case onclick={() => act.stepCase(1)}><Icon name="chevron" size={12} class="-rotate-90" /></StatusButton>
+        <StatusButton title="Next case" aria-label="Next case" class="text-fg-2" disabled={c.of < 2} data-next-case onclick={() => act.stepCase(1)}><Icon name="chevron" size={12} class="-rotate-90" /></StatusButton>
         <StatusButton icon="data" lit title="This case’s data: every value the template gets (again: back to the code)" aria-pressed={ui.pane === 'case'} data-case-data onclick={act.caseData} />
       </span>
     {/if}

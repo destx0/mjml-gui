@@ -34,10 +34,11 @@ export function getMahState(editor: Editor): MahDocState | undefined {
   return states.get(editor);
 }
 
-export function setMahState(editor: Editor, state: MahDocState | undefined): void {
+/** `quiet`: the canvas doesn't show it yet; say so with a second call once it does. */
+export function setMahState(editor: Editor, state: MahDocState | undefined, { quiet = false } = {}): void {
   if (state) states.set(editor, state);
   else states.delete(editor);
-  editor.trigger(evMahState, state);
+  quiet || editor.trigger(evMahState, state);
 }
 
 /** A project's file as a document: `project` tells it from the same path in another one. */

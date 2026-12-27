@@ -333,6 +333,8 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-crumb-center .${W}-trail-step { max-width: 140px; }
 .${W}-crumb-center .${W}-ico svg { width: 14px; height: 14px; }
 .${W}-crumb-center .${W}-crumb-file > .${W}-ico:last-child { display: none; }
+/* The file's name gives way, not the workspace and the + after it. */
+.${W}-crumb-center > .mah-vstrip { flex: none; }
 .${W}-save {
   position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0;
   color: var(--mj-fg-2); font: 500 12px/1 var(--mj-font-ui); cursor: pointer; white-space: nowrap;

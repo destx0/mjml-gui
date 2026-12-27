@@ -96,6 +96,8 @@ body { margin: 0; }
 hr { border: 0; border-top: 1px solid #cccccc; height: 0; margin: 8px 0; }
 blockquote { margin: 0; }
 :where([data-mah-root], [data-gjs-type="${T.box}"], [data-gjs-type="${T.col}"], .mahl-slot) > img { display: block; }
+/* No wider than what it is in, as in the email; an image in a link or a text too. */
+:where([data-mah-root]) img { max-width: 100%; height: auto; }
 img[data-mah-align] { display: block; float: none; }
 img[data-mah-align="center"] { margin-left: auto !important; margin-right: auto !important; }
 img[data-mah-align="right"] { margin-left: auto !important; }

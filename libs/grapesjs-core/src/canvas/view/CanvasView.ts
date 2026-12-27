@@ -198,7 +198,7 @@ export default class CanvasView extends ModuleView<Canvas> {
     const { em } = this;
     const key = getKeyChar(ev);
 
-    if (key === ' ' && em.getZoomDecimal() !== 1 && !em.Canvas.isInputFocused()) {
+    if (key === ' ' && em.getZoomDecimal() !== 1 && !em.Canvas.isInputFocused() && em.Canvas.takesPlainKey()) {
       this.preventDefault(ev);
       em.Editor.runCommand('core:canvas-move');
     }

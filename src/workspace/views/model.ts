@@ -23,7 +23,7 @@ export type ViewTarget =
   | { kind: 'compat'; slug?: string; tab?: 'features' | 'email'; query?: string; url?: string }
   | { kind: 'png'; url?: string }
   | { kind: 'checker'; url?: string }
-  | { kind: 'send'; project?: string; file?: string; url?: string }
+  | { kind: 'send'; root?: string; project?: string; file?: string; fileKind?: 'component'; url?: string }
   | { kind: 'releases'; url?: string };
 
 export interface View {
@@ -102,7 +102,7 @@ export function targetKey(t: ViewTarget): string {
     case 'checker':
       return 'checker';
     case 'send':
-      return `send:${t.project || ''}:${t.file || ''}`;
+      return `send:${t.project || ''}:${t.fileKind ? `${t.fileKind}/` : ''}${t.file || ''}${t.root ? `:${t.root}` : ''}`;
     case 'releases':
       return 'releases';
   }
@@ -449,7 +449,9 @@ export function moveViewToSet(state: ViewsState, viewId: string, targetSetId: st
   const moved: View = { ...found.view, usedAt: now };
   const next = replaceSet(afterClose, targetSetId, (s) => {
     const key = targetKey(moved.target);
-    const existing = s.views.find((v) => targetKey(v.target) === key);
+    // Two Studios are two places, each with its own files open: neither stands in for the other.
+    const own = moved.target.kind === 'studio' && !moved.target.folder && !moved.target.doc;
+    const existing = own ? undefined : s.views.find((v) => targetKey(v.target) === key);
     if (existing) {
       return { ...s, active: existing.id, views: s.views.map((v) => (v.id === existing.id ? { ...v, usedAt: now } : v)) };
     }

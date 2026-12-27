@@ -91,9 +91,13 @@ describe('side views without the code', () => {
     await until(() => dock.isViewShown('files') && views.tree.el.querySelector('file-tree-container'));
   });
 
-  test('Graph has its versions, with another view open in another dock', async () => {
+  test('Graph is History: one panel, its button beside the others; it has its versions, with another view open in another dock', async () => {
     await load('graph');
-    const versions = () => shell.left.querySelectorAll('[data-version]').length;
+    expect(shell.dockHost.getPanels().map((p) => p.id).filter((x) => /graph|history/.test(x))).toEqual(['history']);
+    expect(document.querySelectorAll('[data-graph]')).toHaveLength(1);
+    expect(shell.dockHost.getActivePanel('right')).toBe('history');
+    expect(shell.status.views.querySelector('[data-view="graph"]')!.getAttribute('aria-pressed')).toBe('true');
+    const versions = () => shell.right.querySelectorAll('[data-version]').length;
     await until(() => versions() >= 2);
     expect(dock.isOpen()).toBe(false);
     // Two at once: each still knows that it is on screen.
@@ -103,7 +107,7 @@ describe('side views without the code', () => {
     await session.state.project!.repo.commitAll('Two');
     const had = versions();
     await session.reload();
-    shell.dockHost.setSideOpen('left', false);
+    shell.dockHost.setSideOpen('right', false);
     shell.dockHost.activatePanel('graph');
     await until(() => versions() > had);
   });

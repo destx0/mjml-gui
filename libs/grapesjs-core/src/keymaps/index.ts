@@ -55,6 +55,17 @@ const isElsewhere = (em: any): boolean =>
   !!document.activeElement?.closest?.('[role="menu"], [role="dialog"]') ||
   Array.from(document.querySelectorAll('[aria-modal="true"]')).some((el) => el.getClientRects().length > 0);
 
+/**
+ * mahMail: Ctrl+Z, Ctrl+D… work with the focus on any part of the app but a text field. Delete there would
+ * take away a block nobody is looking at (on the name of a property it resets that). Esc goes up from anywhere.
+ */
+const isForCanvas = (em: EditorModel, h: { shortcut: string; mods?: number[] }): boolean => {
+  const key = h.shortcut.trim();
+  // Cut takes it away as well: not from a list of files.
+  if (/\+x$/.test(key)) return em.Canvas.takesPlainKey();
+  return !!h.mods?.length || /^esc(ape)?$/.test(key) || em.Canvas.takesPlainKey(/^(backspace|del|delete|enter|return)$/.test(key));
+};
+
 export default class KeymapsModule extends Module<KeymapsConfig & { name?: string }> {
   keymaster: any = keymaster;
   keymaps: Record<string, Keymap>;
@@ -122,7 +133,7 @@ export default class KeymapsModule extends Module<KeymapsConfig & { name?: strin
         const editor = em.getEditor();
         const opt = { event: e, h };
         const handlerRes = isString(handler) ? cmd.get(handler) : handler;
-        const ableTorun = !em.isEditing() && !em.Canvas.isInputFocused();
+        const ableTorun = !em.isEditing() && !em.Canvas.isInputFocused() && isForCanvas(em, h);
         if (ableTorun || opts.force) {
           // Prevent as soon as possible, the default action of the key has to be
           // avoided even if the handler is missing or throws.

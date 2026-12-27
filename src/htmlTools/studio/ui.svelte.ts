@@ -168,7 +168,7 @@ export class StudioUi {
   /** Bytes in and out, and what each tool changed. */
   size = $state.raw<{ input: number; output: number | null; steps: Partial<Record<ToolId, string>> } | null>(null);
   /** A file changed on disk under unsaved edits. */
-  conflict = $state.raw<{ text: string; useDisk: () => void; keepMine: () => void } | null>(null);
+  conflict = $state.raw<{ text: string; theirs?: string; useDisk: () => void; keepMine: () => void } | null>(null);
 
   /* ---------- the status bar ---------- */
   message = $state.raw<{ text: string; state: '' | 'ok' | 'error' }>({ text: '', state: '' });

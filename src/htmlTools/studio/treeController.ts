@@ -330,9 +330,9 @@ export function createTreeController(deps: TreeControllerDeps) {
       const miss = current?.text ? missingCids(current.text, imgLib.lib) : [];
       if (miss.length) {
         return {
-          text: `${miss.length} missing`,
-          title: `${current!.name} uses ${miss.map((m) => `cid:${m}`).join(', ')}: no image of that name here (add images or map IDs in ${CID_MAP_NAME})`,
-          parts: [{ text: `${miss.length} missing`, color: warn }],
+          text: `${miss.length} !`,
+          title: `${plural(miss.length, 'image')} missing: ${current!.name} uses ${miss.map((m) => `cid:${m}`).join(', ')}: no image of that name here (add images or map IDs in ${CID_MAP_NAME})`,
+          parts: [{ text: `${miss.length} !`, color: warn }],
         };
       }
       return imgLib.lib.images.length
@@ -344,9 +344,9 @@ export function createTreeController(deps: TreeControllerDeps) {
       const broken = brokenCidMappings(imgLib.cidMap, imgLib.lib);
       if (broken.length) {
         return {
-          text: `${broken.length} missing`,
-          title: `Mapped filenames not found: ${broken.map((b) => `cid:${b.cid} → ${b.target}`).join(', ')}`,
-          parts: [{ text: `${broken.length} missing`, color: warn }],
+          text: `${broken.length} !`,
+          title: `${plural(broken.length, 'missing file')}. Mapped filenames not found: ${broken.map((b) => `cid:${b.cid} → ${b.target}`).join(', ')}`,
+          parts: [{ text: `${broken.length} !`, color: warn }],
         };
       }
       const n = Object.keys(imgLib.cidMap).filter((k) => imgLib.cidMap[k]?.trim()).length;
@@ -378,7 +378,7 @@ export function createTreeController(deps: TreeControllerDeps) {
       }
       case 'derived': {
         const n = missingFor(d).length;
-        if (n) return { text: `${n} missing`, title: `Not set: ${missingFor(d).join(', ')}`, parts: [{ text: `${n} missing`, color: warn }] };
+        if (n) return { text: `${n} !`, title: `${plural(n, 'value')} missing. Not set: ${missingFor(d).join(', ')}`, parts: [{ text: `${n} !`, color: warn }] };
         const g = guessesIn(dd.prelude);
         if (g) return { text: `${g} to check`, title: 'Lines marked ## guess or ## unknown: check them against the Java side' };
         return null;

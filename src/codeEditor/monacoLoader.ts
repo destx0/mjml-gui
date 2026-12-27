@@ -37,6 +37,16 @@ async function loadBundledMonaco(): Promise<any> {
 }
 
 /**
+ * An editor that goes away mid-edit cancels what it was still working out
+ * (highlights, folding, links), and Monaco leaves some of those promises
+ * without a catch: nothing failed. Any other rejection is reported as ever.
+ */
+export function ignoreCanceled(e: PromiseRejectionEvent) {
+  const { reason } = e;
+  if (reason instanceof Error && reason.name === 'Canceled' && reason.message === 'Canceled') e.preventDefault();
+}
+
+/**
  * Lazy-load Monaco. Resolves with the `monaco` namespace. The bundled copy
  * by default; a `cdnUrl` (a `vs` base URL, e.g. a pinned CDN version or a
  * self-hosted mirror) loads that copy instead.
@@ -56,6 +66,7 @@ export function loadMonaco(cdnUrl?: string): Promise<any> {
     monacoPromise = load.then((monaco) => {
       configureCssLint(monaco);
       loaded = monaco;
+      globalThis.addEventListener?.('unhandledrejection', ignoreCanceled);
       runWaiting();
       return monaco;
     }).catch((err: unknown) => {

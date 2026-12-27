@@ -242,6 +242,22 @@ describe('The design system', () => {
     expect(low).toEqual([]);
   });
 
+  test('quiet and coloured words read at 4.5:1 on a chosen row of Blender in every light palette', () => {
+    const low: string[] = [];
+    const light = listThemes().filter((t) => t.mode === 'light');
+    expect(light.length).toBeGreaterThan(3);
+    for (const theme of light) {
+      const vars = varsOf('blender', theme);
+      const one = (name: string) => color(resolve(`var(${name})`, vars));
+      const row = over(one('--ds-row-on'), one('--mj-bg'));
+      for (const ink of ['--mj-fg-3', '--mj-fg-2', '--mj-accent', '--mj-warn', '--mj-danger', '--mj-success', '--mj-override']) {
+        const ratio = contrast(over(one(ink), row), row);
+        if (!(ratio >= 4.5)) low.push(`${theme.id} ${ink}: ${ratio.toFixed(2)}`);
+      }
+    }
+    expect(low).toEqual([]);
+  });
+
   test('focus is an outline and nothing else; nothing chosen has a coloured edge on one side', () => {
     expect(DS_CSS).toContain('outline: var(--ds-focus) !important');
     for (const look of LOOK_IDS) expect(dsTokens(look)['--ds-focus']).toBe('2px solid var(--mj-accent)');

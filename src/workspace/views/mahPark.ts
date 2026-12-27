@@ -87,7 +87,8 @@ function cloneMahState(state: MahDocState): MahDocState {
     path: state.path,
     doc: state.doc,
     files: { ...state.files },
-    prefix: state.prefix.slice(),
+    // Settings are written into the nodes of the head: a copy of its own.
+    prefix: structuredClone(state.prefix),
     body: state.body ? state.body.map((a) => ({ ...a })) : null,
     bodyBlank: state.bodyBlank,
     suffix: state.suffix.slice(),
@@ -164,12 +165,18 @@ export function tryAdoptMah(
   editor.select(undefined as any);
   editor.getModel?.()?.setHovered?.();
 
-  const ok: boolean = um.adopt(entry.history);
-  if (!ok) return 'miss';
-
   const restoredState = cloneMahState(entry.state);
   if (freshFiles) {
     restoredState.files = { ...freshFiles, [restoredState.path]: currentDiskText };
+  }
+  // First: bringing its blocks back also brings the title, preview text and
+  // styles kept for undo, which are written into the document that is open.
+  const leaving = getMahState(editor);
+  setMahState(editor, restoredState, { quiet: true });
+  const ok: boolean = um.adopt(entry.history);
+  if (!ok) {
+    setMahState(editor, leaving, { quiet: true });
+    return 'miss';
   }
   setMahState(editor, restoredState);
   applyCanvasCss(editor);

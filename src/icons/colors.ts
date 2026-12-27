@@ -43,10 +43,10 @@ export const ICON_COLOURS: Record<'dark' | 'light', Record<IconColour, string>> 
     purple: '#a945e0',
     pink: '#f22c63',
     red: '#ee382e',
-    orange: '#e46300',
-    amber: '#eb9b00',
-    green: '#1b9d46',
-    teal: '#0a92b8',
+    orange: '#d25b00',
+    amber: '#ae7300',
+    green: '#14923d',
+    teal: '#0389af',
     slate: '#69737e',
     ...DETAILS,
   },
@@ -57,18 +57,18 @@ export type TonedPack = 'pastel' | 'warm' | 'squircle' | 'jewel';
 type Tone = readonly [dark: string, light: string];
 type Hues = Record<IconHue, Tone>;
 
-/** Pastel: the outline, and the wash inside it (drawn see-through). */
+/** Pastel: the outline (thin, so in light themes dark enough for text), and the wash inside it (drawn see-through). */
 const PASTEL_LINE: Hues = {
-  blue: ['#a5cbf2', '#4a7fb5'],
-  indigo: ['#bcbdf5', '#6c6cba'],
-  purple: ['#d8b9ef', '#9060b0'],
-  pink: ['#f3b9cd', '#b9597f'],
-  red: ['#f3b2ae', '#bd5a56'],
-  orange: ['#f5c6a5', '#b36a35'],
-  amber: ['#f1dc9c', '#a27c18'],
-  green: ['#aedfba', '#468a5c'],
-  teal: ['#a3dcdd', '#35858c'],
-  slate: ['#bac5cd', '#6b7a86'],
+  blue: ['#a5cbf2', '#386796'],
+  indigo: ['#bcbdf5', '#5959b6'],
+  purple: ['#d8b9ef', '#814da5'],
+  pink: ['#f3b9cd', '#a54068'],
+  red: ['#f3b2ae', '#ab413d'],
+  orange: ['#f5c6a5', '#935426'],
+  amber: ['#f1dc9c', '#7d5f0e'],
+  green: ['#aedfba', '#357048'],
+  teal: ['#a3dcdd', '#286e74'],
+  slate: ['#bac5cd', '#596671'],
 };
 const PASTEL_WASH: Hues = {
   blue: ['#7eb2ea', '#86bdf5'],
@@ -102,7 +102,7 @@ const BRUSH: Hues = {
   pink: ['#dc9c92', '#b3685c'],
   red: ['#d8705d', '#b54a38'],
   orange: ['#e08c5d', '#bf6231'],
-  amber: ['#deaf55', '#b27f1c'],
+  amber: ['#deaf55', '#a37316'],
   green: ['#9ab57d', '#67824a'],
   teal: ['#82b5a6', '#47806f'],
   slate: ['#b9ac98', '#857563'],

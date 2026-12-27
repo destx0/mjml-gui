@@ -12,6 +12,7 @@ import { mountViewStrip } from '../../src/ui/views/ViewStrip';
 import { setActiveViewController } from '../../src/ui/views/bridge';
 import { createViewController } from '../../src/workspace/views/activate';
 import type { ViewController } from '../../src/workspace/views/types';
+import { sendPayload } from '../../src/sendTest';
 import { createSession, type OpenFile, type Session } from '../../src/workspace/session';
 import { memRoot } from '../helpers/memoryFsa';
 
@@ -68,8 +69,13 @@ describe('tabs over a real session', () => {
     const home = {
       open: async (project: string, file?: OpenFile) => {
         homeShown = false;
-        if (session.state.project?.id !== project) await session.openProject(project, file);
-        else if (file) await session.openFile(file);
+        try {
+          if (session.state.project?.id !== project) await session.openProject(project, file);
+          else if (file) await session.openFile(file);
+        } catch {
+          // As the real one: says so, over the projects.
+          homeShown = true;
+        }
       },
       show: async () => {
         await session.closeProject();
@@ -97,6 +103,19 @@ describe('tabs over a real session', () => {
     expect(session.state.project!.id).toBe(ids[1]);
     expect(session.readCanvas()).toContain('Welcome to Other');
     expect(ctrl.getActiveView()!.id).toBe(b.id);
+  });
+
+  test('back and forth, each email keeps its own title and styles', async () => {
+    const src = (name: string) => `<head>\n  <title>Subject of ${name}</title>\n  <meta name="preheader" content="Preview of ${name}">\n  <style>\n    .${name} { color: red; }\n  </style>\n</head>\n${mail(`Welcome to ${name}`)}`;
+    for (const [i, name] of ['First', 'Other'].entries()) await session.state.workspace!.project(ids[i]).writeEmail('Welcome.mah', src(name));
+    const tabs = [await soon(ctrl.openTarget(email(ids[0], 'Welcome.mah'))), await soon(ctrl.openTarget(email(ids[1], 'Welcome.mah')))];
+    for (const i of [0, 1, 0, 1]) {
+      await soon(ctrl.activate(tabs[i].id));
+      const [mine, other] = i ? ['Other', 'First'] : ['First', 'Other'];
+      const now = session.readCanvas();
+      [`Subject of ${mine}`, `Preview of ${mine}`, `.${mine} {`, `Welcome to ${mine}`].forEach((text) => expect(now).toContain(text));
+      expect(now).not.toContain(other);
+    }
   });
 
   test('+ New email never writes over one of the same name', async () => {
@@ -153,6 +172,114 @@ describe('tabs over a real session', () => {
     await wait(300);
     expect(document.querySelector('[data-page="compat"]')).toBeNull();
     expect(covered()).toBeFalsy();
+  });
+
+  test('Send test’s tab sends its own email, subject and body, whatever was opened since', async () => {
+    for (const [i, name] of ['First', 'Other'].entries()) {
+      const project = await session.state.workspace!.project(ids[i]);
+      await project.writeEmail('Welcome.mah', `<head>\n  <title>Subject of ${name}</title>\n</head>\n${mail(`Welcome to ${name}`)}`);
+    }
+    await soon(ctrl.openTarget(email(ids[0], 'Welcome.mah')));
+    const send = await soon(ctrl.openTarget({ kind: 'send' }));
+    expect(send.target).toMatchObject({ kind: 'send', project: ids[0], file: 'Welcome.mah' });
+    await soon(ctrl.openTarget(email(ids[1], 'Welcome.mah')));
+    expect(session.readCanvas()).toContain('Welcome to Other');
+    await soon(ctrl.activate(send.id));
+    expect(session.state.project!.id).toBe(ids[0]);
+    expect(editor.Commands.isActive(cmdSendPanel)).toBe(true);
+    const sent = await sendPayload(editor, ['a@example.com']);
+    expect(sent.subject).toBe('Subject of First');
+    expect(sent.html).toMatch(/Welcome to(\s|&nbsp;)First/);
+    // Another email's Send test is another tab.
+    await soon(ctrl.openTarget(email(ids[1], 'Welcome.mah')));
+    const other = await soon(ctrl.openTarget({ kind: 'send' }));
+    expect(other.id).not.toBe(send.id);
+    // Asked for one email, another one opened while it compiles: still one email.
+    const late = sendPayload(editor, ['a@example.com']);
+    await soon(ctrl.activate(send.id));
+    expect(await late.then(({ subject, html }) => [subject, /Welcome to(?:\s|&nbsp;)(\w+)/.exec(html)![1]])).toEqual(['Subject of Other', 'Other']);
+  });
+
+  test('Send test of a deleted email lights no tab that isn’t on screen', async () => {
+    await soon(ctrl.openTarget(email(ids[0], 'Welcome.mah')));
+    const send = await soon(ctrl.openTarget({ kind: 'send' }));
+    const b = await soon(ctrl.openTarget(email(ids[1], 'Welcome.mah')));
+    await session.state.workspace!.project(ids[0]).deleteEmail('Welcome.mah');
+    await soon(ctrl.activate(send.id));
+    expect(ctrl.getActiveView()!.id).not.toBe(send.id);
+    expect(editor.Commands.isActive(cmdSendPanel)).toBe(false);
+    expect(b).toBeTruthy();
+  });
+
+  test('two Studio tabs stay two when one moves to a workspace that has one', async () => {
+    const one = await soon(ctrl.openNewStudio());
+    const two = await soon(ctrl.openNewStudio());
+    const home = ctrl.getActiveSet().id;
+    const other = await soon(ctrl.createWorkspace('Client B', one.id));
+    await soon(ctrl.switchWorkspace(home));
+    await soon(ctrl.moveToWorkspace(two.id, other!.id));
+    const views = ctrl.getState().sets.find((s) => s.id === other!.id)!.views.map((v) => v.id);
+    expect(views).toEqual(expect.arrayContaining([one.id, two.id]));
+  });
+
+  test('a new workspace made from Studio does not take the email under it', async () => {
+    await soon(ctrl.openTarget(email(ids[0], 'Welcome.mah')));
+    await soon(ctrl.openNewStudio());
+    const other = await soon(ctrl.createWorkspace('Client B'));
+    await wait(50);
+    expect(ctrl.getActiveSet().id).toBe(other!.id);
+    expect(ctrl.getActiveSet().views.filter((v) => v.target.kind === 'email')).toEqual([]);
+    expect(homeShown).toBe(true);
+  });
+
+  test('Compatibility’s tab remembers the feature and the search it was left at', async () => {
+    const a = await soon(ctrl.openTarget(email(ids[0], 'Welcome.mah')));
+    await loadCompat();
+    const guide = await soon(ctrl.openTarget({ kind: 'compat', tab: 'features' }));
+    await until(() => document.querySelector('[data-page="compat"]'));
+    const search = () => document.querySelector<HTMLInputElement>('[data-page="compat"] input[aria-label="Search features"]')!;
+    search().value = 'border-radius';
+    search().dispatchEvent(new Event('input', { bubbles: true }));
+    await wait(250);
+    flushSync();
+    document.querySelector<HTMLElement>('[data-page="compat"] [data-slug="css-border-radius"]')!.click();
+    flushSync();
+    await wait(50);
+    await soon(ctrl.activate(a.id));
+    const kept = () => ctrl.getState().sets[0].views.find((v) => v.id === guide.id)!.target;
+    expect(kept()).toMatchObject({ kind: 'compat', slug: 'css-border-radius', query: 'border-radius' });
+    await soon(ctrl.activate(guide.id));
+    await until(() => search()?.value === 'border-radius');
+    expect(kept()).toMatchObject({ slug: 'css-border-radius', query: 'border-radius' });
+    await soon(ctrl.activate(a.id));
+  });
+
+  test('Left, Right, Home and End move along the tabs; one of them is in the Tab order', async () => {
+    await soon(ctrl.openTarget(email(ids[0], 'Welcome.mah')));
+    await soon(ctrl.openTarget(email(ids[1], 'Welcome.mah')));
+    const strip = mountViewStrip(ctrl);
+    document.body.append(strip.el);
+    await wait();
+    const tabs = () => Array.from(strip.el.querySelectorAll<HTMLElement>('.mah-vtab'));
+    const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const stops = () => tabs().map((t) => t.tabIndex);
+    const last = tabs().length - 1;
+    expect(last).toBeGreaterThan(0);
+    expect(stops().filter((t) => t === 0)).toHaveLength(1);
+    tabs()[0].focus();
+    press('ArrowRight');
+    expect(document.activeElement).toBe(tabs()[1]);
+    expect(stops()[1]).toBe(0);
+    expect(stops().filter((t) => t === 0)).toHaveLength(1);
+    press('Home');
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(tabs()[last]);
+    press('Home');
+    expect(document.activeElement).toBe(tabs()[0]);
+    press('End');
+    expect(document.activeElement).toBe(tabs()[last]);
+    expect(tabs().every((t) => t.querySelector<HTMLElement>('.mah-vtab-close')!.tabIndex === -1)).toBe(true);
+    strip.destroy();
   });
 
   test.each([[cmdSendPanel, 'send'], [cmdPngFixer, 'png'], [cmdReleases, 'releases']])('%s closed with Esc: its tab stays, and the email on screen is the lit one', async (cmd, kind) => {

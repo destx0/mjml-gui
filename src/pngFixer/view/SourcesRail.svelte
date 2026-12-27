@@ -44,7 +44,7 @@
     <IconButton icon="plus" size="sm" label="Add PNGs" onclick={onPick} />
   </div>
 
-  <div bind:this={list} class="min-h-0 flex-1 overflow-auto px-2" role="listbox" aria-label="Sources">
+  <div bind:this={list} class="min-h-0 flex-1 overflow-auto px-2" role="listbox" aria-label="Sources" data-sources>
     {#each fixer.sources as s, i (s.id)}
       <div
         role="option"
@@ -62,6 +62,12 @@
           } else if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             fixer.select(i);
+          } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            e.stopPropagation();
+            const to = Math.max(0, Math.min(fixer.sources.length - 1, i + (e.key === 'ArrowUp' ? -1 : 1)));
+            fixer.select(to);
+            (list?.children[to] as HTMLElement | undefined)?.focus();
           }
         }}>
         <div class="grid size-10 place-items-center rounded-sm bg-[conic-gradient(#e4e4e4_25%,#fff_0_50%,#e4e4e4_0_75%,#fff_0)] bg-[length:8px_8px]">

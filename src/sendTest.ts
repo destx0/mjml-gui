@@ -43,8 +43,9 @@ export async function sendStatus(): Promise<SendStatus> {
  * plain-text version.
  */
 export async function sendPayload(editor: Editor, to: string[]) {
-  const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
+  // Together, before anything is waited for: another email may be on the canvas after.
   const rawSubject = headText(editor, 'title') || getExportName(editor);
+  const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
   const rendered = await renderTemplateOutput(editor, rawHtml, rawSubject);
   const { plainText, productionHtml } = await loadProduction();
   const { html, parts } = await emailWithImages(productionHtml(rendered.html), editor);

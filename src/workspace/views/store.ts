@@ -65,7 +65,14 @@ function parseTarget(raw: unknown): ViewTarget | null {
     case 'checker':
       return { kind: 'checker', url: optStr(raw.url) };
     case 'send':
-      return { kind: 'send', project: optStr(raw.project), file: optStr(raw.file), url: optStr(raw.url) };
+      return {
+        kind: 'send',
+        root: optStr(raw.root),
+        project: optStr(raw.project),
+        file: optStr(raw.file),
+        ...(raw.fileKind === 'component' ? { fileKind: 'component' as const } : {}),
+        url: optStr(raw.url),
+      };
     case 'releases':
       return { kind: 'releases', url: optStr(raw.url) };
     default:

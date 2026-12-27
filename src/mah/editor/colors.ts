@@ -62,6 +62,11 @@ export function textLookBinding(editor: Editor, cmp: Component, b: Binding, look
         list.forEach((t) => t.b.commit(values, { [attr]: t.was }));
       });
     },
+    // On a device: the texts that took it lose it as well.
+    reset(attrs) {
+      const list = followers();
+      together(() => [b, ...list.map((t) => t.b)].forEach((t) => t.reset(attrs)));
+    },
   };
 }
 
@@ -80,9 +85,22 @@ export function textSizeBinding(editor: Editor, cmp: Component, b: Binding): Bin
     const css = el?.ownerDocument.defaultView?.getComputedStyle(el);
     return { size: parseFloat(css?.fontSize || ''), line: parseFloat(css?.lineHeight || '') };
   };
-  const own = () => {
-    const v = lines.get('style:line-height');
+  const ownOf = (of: Binding, attr: string) => {
+    const v = of.get(attr);
     return v.inherited ? '' : v.value;
+  };
+  const own = () => ownOf(lines, 'style:line-height');
+  /**
+   * With the size gone its line height goes too, unless it was set by hand. One from
+   * before the email was opened again tells by its ratio: that of the stylesheet's.
+   */
+  const dropLine = (line: string, free: boolean, size: number) => {
+    lines.set({ 'style:line-height': '' });
+    if (free) return;
+    drawNow();
+    const now = measure();
+    const auto = `${Math.round((size * now.line) / now.size)}px`;
+    if (line !== auto) lines.set({ 'style:line-height': line });
   };
   /** From before a size being tried out. */
   let from: ReturnType<typeof measure> | undefined;
@@ -94,8 +112,8 @@ export function textSizeBinding(editor: Editor, cmp: Component, b: Binding): Bin
       const line = own();
       const free = !line || mine[b.tier] === line;
       run();
+      if (!ownOf(size, 'style:font-size')) return void (line && dropLine(line, free, was.size));
       if (!free) return;
-      if (!size.get('style:font-size').value) return void (line && lines.set({ 'style:line-height': '' }));
       drawNow();
       const now = measure();
       // `1.5` follows by itself.
@@ -120,6 +138,7 @@ export function textSizeBinding(editor: Editor, cmp: Component, b: Binding): Bin
       size.forget?.();
     },
     commit: (values, before) => follow(() => size.commit(values, before)),
+    reset: (attrs) => follow(() => size.reset(attrs)),
   };
 }
 

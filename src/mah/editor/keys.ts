@@ -134,14 +134,6 @@ export default function loadMahKeys(editor: Editor): void {
     editor.on('destroy', () => document.removeEventListener('click', onClick));
   }
 
-  // Undoing the making of a block takes it out of the email: it can't stay selected.
-  editor.on('undo redo', () => {
-    const wrapper = editor.getWrapper();
-    const inEmail = (c: Component | undefined): boolean => !!c && (c === wrapper || (!!c.collection?.includes(c) && inEmail(c.parent())));
-    const gone = (editor.getSelectedAll() as Component[]).filter((c) => !inEmail(c));
-    gone.length && editor.selectRemove(gone);
-  });
-
   let menu: CaretMenu | null = null;
   let cleanup: (() => void) | null = null;
 

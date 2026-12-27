@@ -139,6 +139,14 @@ html.mjf-scrubbing iframe { pointer-events: none !important; }
 /* ---------- values joined into one block ---------- */
 .${CLS}-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; align-self: start; min-width: 0; border-radius: var(--mjf-r); overflow: clip; }
 .${CLS}-stack .${CLS}-input { border-radius: 0; }
+/* Those at its corners are round there: the line some Looks draw in a field would be cut off with the corner. */
+.${CLS}-stack > .${CLS}-input:first-child, .${CLS}-stack > .${CLS}-row2:first-child > .${CLS}-input:first-child { border-top-left-radius: var(--mjf-r); }
+.${CLS}-stack > .${CLS}-input:first-child, .${CLS}-stack > .${CLS}-row2:first-child > .${CLS}-input:last-child { border-top-right-radius: var(--mjf-r); }
+.${CLS}-stack > .${CLS}-input:last-child { border-bottom-left-radius: var(--mjf-r); border-bottom-right-radius: var(--mjf-r); }
+.${CLS}-radius[data-four] > .${CLS}-stack > .${CLS}-input:first-child { border-top-right-radius: 0; }
+.${CLS}-radius[data-four] > .${CLS}-stack > .${CLS}-input:nth-child(2) { border-top-right-radius: var(--mjf-r); }
+.${CLS}-radius[data-four] > .${CLS}-stack > .${CLS}-input:nth-child(3) { border-bottom-left-radius: var(--mjf-r); }
+.${CLS}-radius[data-four] > .${CLS}-stack > .${CLS}-input:last-child { border-bottom-left-radius: 0; }
 .${CLS}-box { display: grid; grid-template-columns: minmax(0, 1fr) 24px; gap: 2px; align-items: start; }
 .${CLS}-stack .${CLS}-lab:not(:has(svg)) { justify-content: flex-start; }
 .${CLS}-panel .${CLS}-box[data-four]:not(.${CLS}-radius) > .${CLS}-stack > .${CLS}-num.${CLS}-num { padding-left: 44px; }

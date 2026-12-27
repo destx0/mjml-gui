@@ -60,6 +60,37 @@ export async function saveFile(file: HtmlFile): Promise<void> {
   await withStore('readwrite', (s) => s.put(file));
 }
 
+/**
+ * Saves `file` where the stored text is still `base`, all in one transaction;
+ * else nothing is written and the stored file comes back.
+ */
+export async function saveFileOver(file: HtmlFile, base: string): Promise<'saved' | 'failed' | HtmlFile> {
+  const changed = (now: HtmlFile | undefined) => !!now && now.html !== base && now.html !== file.html;
+  const db = await openDb();
+  if (!db) {
+    const now = memory.find((f) => f.id === file.id);
+    if (changed(now)) return now!;
+    memory = [...memory.filter((f) => f.id !== file.id), file];
+    return 'saved';
+  }
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      const read: IDBRequest<HtmlFile | undefined> = store.get(file.id);
+      let theirs: HtmlFile | undefined;
+      read.onsuccess = () => {
+        if (changed(read.result)) theirs = read.result;
+        else store.put(file);
+      };
+      tx.oncomplete = () => resolve(theirs ?? 'saved');
+      tx.onerror = tx.onabort = () => resolve('failed');
+    } catch {
+      resolve('failed');
+    }
+  });
+}
+
 export async function deleteFile(id: string): Promise<void> {
   memory = memory.filter((f) => f.id !== id);
   await withStore('readwrite', (s) => s.delete(id));

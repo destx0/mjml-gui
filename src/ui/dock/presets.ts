@@ -20,7 +20,7 @@ export const DOCK_PRESETS: readonly DockPreset[] = [
 
 /** The panels each surface has. */
 export const DOCK_PANELS: Record<DockSurface, readonly string[]> = {
-  editor: ['files', 'layers', 'search', 'changes', 'graph', 'design', 'elements', 'data', 'classes', 'history', 'inspector', 'problems'],
+  editor: ['files', 'layers', 'search', 'changes', 'design', 'elements', 'data', 'classes', 'history', 'inspector', 'problems'],
   studio: ['files', 'outline', 'search', 'changes', 'graph', 'clients', 'tools', 'inspector', 'problems'],
 };
 
@@ -28,7 +28,8 @@ export const EDITOR_RIGHT_DEFAULT_WIDTH = 312;
 export const EDITOR_LEFT_DEFAULT_WIDTH = 280;
 export const EDITOR_BOTTOM_DEFAULT_HEIGHT = 240;
 
-const EDITOR_LEFT = ['files', 'layers', 'search', 'changes', 'graph'];
+/** Without the graph of versions: in the editor that is History (`PANEL_ALIASES`). */
+const EDITOR_LEFT = ['files', 'layers', 'search', 'changes'];
 const EDITOR_RIGHT = ['design', 'elements', 'history', 'data', 'classes'];
 const STUDIO_LEFT = ['files', 'outline', 'search', 'changes', 'graph'];
 const EDITOR_BOTTOM = ['inspector', 'problems'];
@@ -43,7 +44,7 @@ const SPECS: Record<DockSurface, Record<DockPresetId, DockSpec>> = {
     },
     code: { left: { size: 320, groups: [EDITOR_LEFT] }, right: { groups: [EDITOR_RIGHT], open: false }, bottom: { size: 200, groups: [['problems', 'inspector']] } },
     design: { left: { groups: [EDITOR_LEFT], open: false }, right: { size: 340, groups: [['design', 'data', 'classes', 'history'], 'elements'] }, bottom: { groups: [EDITOR_BOTTOM], open: false } },
-    review: { left: { size: 320, groups: [['changes', 'graph', 'files', 'layers', 'search']] }, right: { groups: [['history', 'design', 'elements', 'data', 'classes']], open: false }, bottom: { size: 220, groups: [['problems', 'inspector']] } },
+    review: { left: { size: 320, groups: [['changes', 'files', 'layers', 'search']] }, right: { groups: [['history', 'design', 'elements', 'data', 'classes']], open: false }, bottom: { size: 220, groups: [['problems', 'inspector']] } },
     zen: { left: { groups: [EDITOR_LEFT], open: false }, right: { groups: [EDITOR_RIGHT], open: false }, bottom: { groups: [EDITOR_BOTTOM], open: false } },
   },
   studio: {

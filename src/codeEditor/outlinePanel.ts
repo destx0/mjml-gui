@@ -79,6 +79,8 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
   list.className = `${cls}-outline-list`;
   list.setAttribute('role', 'tree');
   list.setAttribute('aria-label', 'Sections');
+  // What is picked here is selected in the email: Delete and the other keys are about that.
+  list.dataset.canvasKeys = '';
   const empty = document.createElement('div');
   empty.className = `${cls}-outline-empty`;
   head.append(filter, addBtn);

@@ -123,18 +123,20 @@ const CSS = `
   font-style: italic;
 }
 
+/* No room of its own until it shows: the names of the other tabs have it. Over the name's end, so no tab gets wider. */
 .mah-vtab-close {
   display: inline-grid;
   place-items: center;
   width: 16px;
   height: 16px;
-  margin-left: 1px;
+  margin-left: -19px;
   margin-right: -2px;
+  pointer-events: none;
   padding: 0;
   border: 0;
   border-radius: var(--ds-r-in);
   background: transparent;
-  color: var(--mj-fg-3);
+  color: var(--mj-fg-2);
   cursor: pointer;
   flex: none;
   opacity: 0;
@@ -143,10 +145,15 @@ const CSS = `
 .mah-vtab:hover .mah-vtab-close,
 .mah-vtab:focus-within .mah-vtab-close,
 .mah-vtab[aria-selected="true"] .mah-vtab-close {
-  opacity: 0.8;
+  opacity: 1;
+  pointer-events: auto;
+}
+.mah-vtab[aria-selected="true"] .mah-vtab-close { margin-left: 1px; }
+.mah-vtab:not([aria-selected="true"]):is(:hover, :focus-within) .mah-vtab-label {
+  -webkit-mask-image: linear-gradient(to left, transparent 16px, #000 28px);
+  mask-image: linear-gradient(to left, transparent 16px, #000 28px);
 }
 .mah-vtab-close:hover {
-  opacity: 1 !important;
   background: var(--ds-row-hover);
   color: var(--mj-fg);
 }
@@ -160,7 +167,7 @@ const CSS = `
   padding: 0 5px;
   border: 0;
   background: transparent;
-  color: var(--mj-fg-3);
+  color: var(--mj-fg-2);
   font: 500 12px/1 var(--mj-font-ui);
   cursor: pointer;
   flex: none;
@@ -346,6 +353,8 @@ const CSS = `
   font-weight: 500;
   cursor: pointer;
 }
+.mah-switcher-pill-ico { display: inline-flex; }
+.mah-switcher-pill-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
 .mah-switcher-pill svg { width: 12.5px; height: 12.5px; }
 `;
 

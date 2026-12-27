@@ -165,7 +165,7 @@ export default function loadLogicMarks(editor: Editor): void {
     el.addEventListener('click', () => select(cmp));
     el.addEventListener('dblclick', () => {
       select(cmp);
-      setTimeout(() => (document.querySelector('.mjf-right .mjf-cond-var, .mjf-right .mjf-tpl-code') as HTMLInputElement | null)?.select());
+      setTimeout(() => (document.querySelector('.mjf-panel .mjf-cond-var, .mjf-panel .mjf-tpl-code') as HTMLInputElement | null)?.select());
     });
     // The menu is about what is selected.
     el.addEventListener('contextmenu', () => select(cmp));

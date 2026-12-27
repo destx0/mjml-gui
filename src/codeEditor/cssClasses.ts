@@ -267,6 +267,18 @@ export function classAt(index: CssIndex, offset: number): (ClassName & { where: 
   return s ? { name: s.name, start: s.start, end: s.end, where: 'selector' } : null;
 }
 
+/** Every place a class is named, in selectors and in `class` attributes, in order. */
+export const usesOfClass = (index: CssIndex, name: string): ClassName[] =>
+  [...index.selectorClasses, ...index.uses].filter((u) => u.name === name).sort((a, b) => a.start - b.start);
+
+/** Why the class `from` can't be called `to`; undefined when it can. */
+export function classRenameProblem(index: CssIndex, from: string, to: string): string | undefined {
+  if (!to) return 'A class needs a name';
+  if (/\s/.test(to)) return `“${to}” is more than one class: a name has no spaces`;
+  if (!CLASS_TOKEN.test(to)) return `“${to}” can’t be a class name: letters, digits, - and _, not starting with a digit`;
+  return to !== from && usesOfClass(index, to).length ? `There is a class ${to} already` : undefined;
+}
+
 /** The rule whose selector `offset` is in, and the selector of its list under it. */
 export function selectorAt(index: CssIndex, offset: number): { rule: CssRule; part: CssSelectorPart } | null {
   for (const rule of index.rules) {

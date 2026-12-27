@@ -361,12 +361,12 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   dockHost.onChange(syncShellLayout);
   syncShellLayout();
   // The canvas took its room in a smaller window: the panels are as wide as they were again.
-  const onWindowResize = () => {
+  const relayout = () => {
     lastLeftW = lastRightW = null;
     lastBottomH = -1;
     syncShellLayout();
   };
-  globalThis.addEventListener?.('resize', onWindowResize);
+  globalThis.addEventListener?.('resize', relayout);
   // Back to how it starts: what was kept beside the layout goes too.
   const offReset = onLayoutStored((surface, _workspace, state) => {
     if (surface !== 'editor' || state) return;
@@ -532,6 +532,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   }
 
   function setCodeFullscreen(on: boolean) {
+    const was = covered;
     covered = on;
     left.classList.toggle('mjf-left-full', on);
     statusEl.classList.toggle('mjf-status-full', on);
@@ -539,7 +540,13 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     bottomGrip.hidden = on || !dockHost.isSideOpen('bottom');
     right.inert = on;
     bottom.inert = on;
-    on || layPanes();
+    if (on) return;
+    layPanes();
+    if (!was) return;
+    // Docks opened, closed and sized while the code covered them: nothing was laid out then.
+    syncShellLayout();
+    // Held to the room there was, not to what there is now.
+    if (lastLeftW !== layout.getLeftWidth() || lastRightW !== layout.getViewsWidth()) relayout();
   }
 
   const codeKeys = `${isMac() ? '⌘' : 'Ctrl'}+\``;
@@ -585,7 +592,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
     offInnerGrip();
     offBottomGrip();
     offReset();
-    globalThis.removeEventListener?.('resize', onWindowResize);
+    globalThis.removeEventListener?.('resize', relayout);
     dockHost.destroy();
   });
 

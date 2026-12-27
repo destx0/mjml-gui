@@ -39,6 +39,7 @@ import { appPreferences } from '../settings/preferences';
 import { SettingsSectionId, isSettingsSection } from '../settings/sectionMeta';
 import { Session, evRenamed, evState, OpenFile } from './session';
 import { setCovered } from '../ui/cover';
+import { getActiveViewController } from '../ui/views/bridge';
 import type { Home } from './ui/home';
 import { LIBRARY_ID } from './workspace';
 
@@ -411,7 +412,13 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       else if (route.view === 'send') {
         await home.start({ kind: 'resume' });
         // Needs an open email to sit over; on the projects screen, stay there.
-        home.isShown() || editor.runCommand(cmdSendPanel);
+        if (!home.isShown()) {
+          // The tab it was reloaded in names the email it sends.
+          const tabs = getActiveViewController();
+          const tab = tabs?.getActiveView();
+          if (tabs && tab?.target.kind === 'send' && tab.target.file) await tabs.activate(tab.id);
+          else editor.runCommand(cmdSendPanel);
+        }
       } else if (route.view === 'studio') {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdStudio, { mode: route.mode, viewId: route.viewId });

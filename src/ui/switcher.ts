@@ -167,6 +167,17 @@ function openSimpleSwitcher(items: SwitcherItem[], onPick: (id: string) => void)
   (document.fullscreenElement || document.body).append(root);
 }
 
+/** A button of the foot. Its name is text: people name their workspaces and layouts. */
+const pill = (icon: UiIconName, name: string, attrs: Record<string, string> = {}) =>
+  el('button', { type: 'button', class: `${CLS}-pill`, ...attrs }, el('span', { class: `${CLS}-pill-ico`, html: uiIcon(icon) }), el('span', { class: `${CLS}-pill-name` }, name));
+
+const MAX_LAYOUTS = 5;
+/** The saved ones first, all of them; ours fill what is left of the row. */
+export const layoutsToShow = (layouts: readonly SwitcherLayoutEntry[]): SwitcherLayoutEntry[] => {
+  const saved = layouts.filter((l) => !l.builtIn);
+  return [...saved, ...layouts.filter((l) => l.builtIn).slice(0, Math.max(0, MAX_LAYOUTS - saved.length))];
+};
+
 type Choice =
   | { kind: 'mode'; id: string; index: number }
   | { kind: 'view'; view: SwitcherViewEntry };
@@ -225,8 +236,7 @@ function openRichSwitcher(items: SwitcherItem[], onPick: (id: string) => void, o
   const rightFoot = el('div', { class: `${CLS}-foot-group` });
 
   if (opts.onNewView) {
-    const newBtn = el('button', { type: 'button', class: `${CLS}-pill` });
-    newBtn.innerHTML = `${uiIcon('plus')}<span>New view</span>`;
+    const newBtn = pill('plus', 'New view');
     newBtn.addEventListener('click', () => {
       current?.close(false);
       opts.onNewView?.();
@@ -236,13 +246,7 @@ function openRichSwitcher(items: SwitcherItem[], onPick: (id: string) => void, o
 
   if (opts.workspaces && opts.workspaces.length > 1 && opts.onPickWorkspace) {
     opts.workspaces.forEach((ws) => {
-      const b = el('button', {
-        type: 'button',
-        class: `${CLS}-pill`,
-        'aria-pressed': String(ws.active),
-        title: `Switch to workspace ${ws.name} (${ws.count} tabs)`,
-      });
-      b.innerHTML = `${uiIcon('folder')}<span>${ws.name}</span>`;
+      const b = pill('folder', ws.name, { 'aria-pressed': String(ws.active), title: `Switch to workspace ${ws.name} (${ws.count} tabs)` });
       b.addEventListener('click', () => {
         current?.close(false);
         opts.onPickWorkspace?.(ws.id);
@@ -252,14 +256,8 @@ function openRichSwitcher(items: SwitcherItem[], onPick: (id: string) => void, o
   }
 
   if (opts.layouts && opts.layouts.length > 0 && opts.onPickLayout) {
-    opts.layouts.slice(0, 5).forEach((lay) => {
-      const b = el('button', {
-        type: 'button',
-        class: `${CLS}-pill`,
-        'aria-pressed': String(!!lay.active),
-        title: `Apply layout: ${lay.name}`,
-      });
-      b.innerHTML = `${uiIcon('layout')}<span>${lay.name}</span>`;
+    layoutsToShow(opts.layouts).forEach((lay) => {
+      const b = pill('layout', lay.name, { 'aria-pressed': String(!!lay.active), title: `Apply layout: ${lay.name}` });
       b.addEventListener('click', () => {
         current?.close(false);
         opts.onPickLayout?.(lay.id);

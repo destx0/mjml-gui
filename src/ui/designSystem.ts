@@ -230,7 +230,9 @@ export const DS_LOOKS: Record<'glass' | 'tactile' | 'swiss' | 'terminal' | 'blen
       '--ds-field-hover': 'color-mix(in srgb, #ffffff 70%, var(--mj-bg))',
       '--ds-field-shadow': 'var(--mj-dcc-edge), inset 0 2px 2px rgb(0 0 0 / 0.08)',
       '--ds-seg-rule': '-1px 0 0 color-mix(in srgb, #000000 26%, var(--mj-bg))',
-      '--ds-row-on': 'color-mix(in srgb, var(--mj-accent) 16%, transparent)',
+      // A light tint and a ring: a stronger one takes quiet and coloured words on it under 4.5:1.
+      '--ds-row-on': 'color-mix(in srgb, var(--mj-accent) 7%, transparent)',
+      '--ds-row-on-shadow': 'inset 0 0 0 1px color-mix(in srgb, var(--mj-accent) 45%, transparent)',
       '--ds-pop': 'var(--mj-bg)',
       '--ds-sw': 'var(--mj-bg-3)',
     },

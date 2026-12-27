@@ -117,10 +117,13 @@ export function dot(color: string) {
   return d;
 }
 
+/** A mark as markup for the page: the warning is the icon pack's own, the rest are ours (`MARK_SVG`). */
+export const markSvg = (kind: MarkKind): string => (kind === 'warn' ? uiIcon('alert') : MARK_SVG[kind]);
+
 /** One support mark (inline SVG, `currentColor`). */
 export function mark(kind: MarkKind) {
   const m = h('span', 'mjc-mark');
-  m.innerHTML = MARK_SVG[kind];
+  m.innerHTML = markSvg(kind);
   m.setAttribute('aria-hidden', 'true');
   return m;
 }

@@ -5,6 +5,7 @@ import { getClientPreview, setClientPreview } from '../clientPreview';
 import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMenu';
 import { WIDTH_PRESETS } from '../deviceBar';
 import { closest, kids, kindOf } from '../mah/editor/drag/kinds';
+import { T } from '../mah/editor/convert';
 import { getMahState, isMahActive } from '../mah/editor/state';
 import { deskItems } from '../ui/canvasDesk';
 import { getShell } from '../ui/shell';
@@ -16,12 +17,15 @@ type Node2 = Element & { __gjsv?: { model?: Component } };
 
 const editing = (editor: Editor) => (editor.getModel() as unknown as { getEditing?: () => (Component & { view?: { el: HTMLElement; disableEditing?: () => void } }) | null }).getEditing?.() || null;
 
-/** Selects what is under the pointer, as a click would; several stay selected when it is one of them. */
+/** Selects what is under the pointer, as a click would; several stay selected when it is one of them, and so does a whole component. */
 function select(editor: Editor, at: MenuAt): Component | null {
   const model = (at.path.find((e) => (e as Node2).__gjsv?.model) as Node2 | undefined)?.__gjsv?.model;
   if (!model) return null;
   const several = editor.getSelectedAll() as Component[];
   if (several.length > 1 && several.some((c) => c.getEl()?.contains(at.target))) return editor.getSelected() || null;
+  // A component that is selected: its menu (Detach, Variant…), not that of the part under the pointer, which a click would go on to.
+  const [only] = several;
+  if (only?.get('type') === T.include && only.getEl()?.contains(at.target)) return only;
   // The nearest one that can be selected: not a component's own insides.
   editor.select(model, { useValid: true } as never);
   return editor.getSelected() || null;

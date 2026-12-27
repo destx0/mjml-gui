@@ -164,6 +164,30 @@ describe('shell: code sidebar and Design panel toggles', () => {
     shell.setCodeOpen(true);
   });
 
+  test('docks opened or closed while the code covered them are laid out once it is gone', () => {
+    const { root } = getLayout(editor);
+    const px = (name: string) => parseInt(root.style.getPropertyValue(name), 10) || 0;
+    const sizes = () => ['--mjml-left-w', '--mjml-views-w', '--mjml-bottom-h'].map(px);
+    // "Code first" puts panels away with the code over everything; back, the others are to be seen.
+    expect(shell.isRightOpen()).toBe(true);
+    const before = sizes();
+    expect(before[1]).toBeGreaterThan(0);
+    shell.setCodeFullscreen(true);
+    shell.dockHost.setSideOpen('right', false);
+    expect(sizes()).toEqual(before);
+    shell.setCodeFullscreen(false);
+    expect(sizes()).toEqual([before[0], 0, before[2]]);
+    shell.setCodeFullscreen(true);
+    shell.dockHost.setSideOpen('right', true);
+    shell.setCodeFullscreen(false);
+    expect(sizes()).toEqual(before);
+    // Held to less room by a wide Design panel: its own width again.
+    shell.setCodeFullscreen(true);
+    getLayout(editor).setLeftWidth(60);
+    shell.setCodeFullscreen(false);
+    expect(sizes()).toEqual(before);
+  });
+
   /** The canvas menu's Pattern or Color list. */
   const desk = (label: string) => deskItems().filter((i) => !i.separator && ('swatch' in i) === (label === 'Color')) as { label: string; checked?: boolean; swatch?: string; run: () => void }[];
 

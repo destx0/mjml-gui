@@ -175,6 +175,15 @@ describe('workspace', () => {
     expect(src).toContain('src="../components/Hero.mah"');
   });
 
+  test('a new component gets a name its tag can have; files that are there keep theirs', async () => {
+    const project = await emptyProject();
+    await project.writeComponent('Old name.mah', '<box></box>\n');
+    expect(await project.createMahComponent('My Button')).toBe('MyButton.mah');
+    expect(await project.createMahComponent('my button')).toBe('MyButton2.mah');
+    expect(await project.createMahComponent('Größe.mah')).toBe('Grosse.mah');
+    expect(await project.components()).toEqual(expect.arrayContaining(['Old name.mah', 'MyButton.mah']));
+  });
+
   test('library is created once and is a repo', async () => {
     const ws = createWorkspace(memRoot());
     const lib = await ws.library();

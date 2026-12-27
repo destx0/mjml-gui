@@ -6,6 +6,30 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.76.2',
+      date: '2026-12-28',
+      title: 'A safer canvas, and variants you can read and preview',
+      summary: 'Fixes from the second live QA sweep: opened files can’t run code on the canvas, code that isn’t applied is never passed off as the email, and variants side by side work in Code and Preview.',
+      improvements: [
+        'Code that isn’t applied yet says so in Preview, the exports, Send and the top bar, with a button that leads to it.',
+        'With variants side by side, the menus and Design only offer what is kept, and nothing can be dropped next to them.',
+        'Names of components and variants can have accents and spaces: Grün groß becomes GrunGross. One that is taken is said in the window, and what you typed stays.',
+        'In a narrow code panel the tabs scroll and the buttons after them stay in sight; docked at the bottom, Design has a compact header.',
+      ],
+      fixes: [
+        'Scripts, event handlers and script links in an opened .mah file never run on the canvas, and an imported layout can’t bring code in as its icon. The source stays as written.',
+        'Buttons in columns keep their padding and rounded corners on the canvas.',
+        'Variants side by side show in Code and Preview; both were empty before.',
+        'A value with both single and double quotes in it stays whole when it is saved in an attribute.',
+        'Pasted table cells keep a space between them, and only web, email and phone links, anchors and variables come in with pasted text.',
+        'An email address typed in a link field gets mailto: in front of it.',
+        'A single test case keeps the name you gave it, and cases named with numbers keep their order.',
+        'An .eml file with a stray % in an image’s cid: opens.',
+        'Right-clicking Undo or Redo opens their own menu, also when there is nothing to undo.',
+        'Studio’s status bar no longer keeps room for a code panel that isn’t there, and labels in dark Blender are easier to read.',
+      ],
+    },
+    {
       version: '1.76.1',
       date: '2026-12-28',
       title: 'Safer tabs, Studio saves and sharper canvas controls',

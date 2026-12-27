@@ -14,7 +14,6 @@ import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
 import { createWorkspace, isMahName, Project, Workspace } from './workspace';
 import { boardOf, boardPath, fileOfTag } from '../mah/variants';
-import { lockBoard } from '../ui/variants/lockBoard';
 import { boardSource } from '../ui/variants/source';
 import { closeMah, ensureSassForSource, isMahActive, loadMahSource, updateMahFiles } from '../mah/editor';
 import { docKey, renameDoc } from '../mah/editor/state';
@@ -203,7 +202,6 @@ export function createSession(editor: Editor) {
         const files = await allMahFiles();
         await ensureSassForSource({ path: pathOf(file), src, files });
         loadMahSource(editor, { path: pathOf(file), src, files, doc: docOf(pathOf(file)) });
-        board(file) && lockBoard(editor);
       } else {
         // No file: an empty canvas.
         closeMah(editor);

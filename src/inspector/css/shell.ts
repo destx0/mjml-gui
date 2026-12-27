@@ -74,7 +74,7 @@ export const SHELL_CSS = `
 .mjf-code-bar .mjml-dock-tab { height: 24px; padding: 0 8px; border: 0; border-radius: var(--ds-r-ctl); color: var(--mj-fg-2); font-weight: 500; opacity: 1; }
 .mjf-code-bar .mjml-dock-tab:hover { color: var(--mj-fg); background: var(--ds-row-hover); }
 .mjf-code-bar .mjml-dock-tab.is-active { color: var(--ds-seg-on-ink); background: var(--ds-sheen), var(--ds-seg-on); box-shadow: var(--ds-seg-on-shadow); }
-.mjf-code-bar .mjml-dock-style-tab { height: 24px; border: 0; border-radius: var(--ds-r-ctl); min-width: 0; }
+.mjf-code-bar .mjml-dock-style-tab { height: 24px; border: 0; border-radius: var(--ds-r-ctl); }
 .mjf-code-bar .mjml-dock-style-tab.is-active { background: var(--ds-sheen), var(--ds-seg-on); box-shadow: var(--ds-seg-on-shadow); }
 .mjf-code-bar .mjml-dock-style-tab .mjml-dock-tab { background: none; box-shadow: none; padding: 0 4px 0 8px; }
 .mjf-code-bar .mjml-dock-icon { width: 26px; height: 26px; }

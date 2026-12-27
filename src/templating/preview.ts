@@ -8,7 +8,8 @@ import type { Editor } from 'grapesjs';
 import { syncCanvasCovered } from '../ui/canvasCover';
 import { isClientPreview, setClientPreview } from '../clientPreview';
 import { isCodeMode, setCodeMode } from '../codeEditor/toggleCodeDock';
-import { cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evPreview } from '../core/contracts';
+import { showUnapplied, unappliedCode, unappliedText } from '../codeEditor/unapplied';
+import { cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evCodeEdits, evPreview } from '../core/contracts';
 import { evDarkChange, getDarkSettings, isDarkPreview, paintDark } from '../darkMode';
 import { resolveAssets, standInImages } from '../library/context';
 import { templateSource } from '../mah/editor';
@@ -44,6 +45,7 @@ const CSS = `
 .${P}-status { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 14px; color: var(--mj-fg-2); border-bottom: 1px solid var(--mj-line); }
 .${P}-status-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .${P}-status[data-kind="error"] .${P}-status-text { color: var(--mj-danger); }
+.${P}-stale { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--mj-warn); }
 .${P}-status[hidden], .${P}-link[hidden] { display: none; }
 .${P}-case { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: var(--ds-ctl-sm); padding: 0 8px; border: 0; border-radius: var(--ds-r-ctl); background: none; color: var(--mj-fg); font: 500 12px/1 var(--mj-font-ui); cursor: pointer; }
 .${P}-case:hover { background: var(--ds-row-hover); }
@@ -232,14 +234,34 @@ export default function mountDataPreview(editor: Editor) {
     syncOverlay();
     on && void render();
   };
+  /** Code that isn't applied isn't in what is shown: says so, with the way to it. */
+  const staleNote = (): HTMLElement | null => {
+    const left = unappliedCode(editor);
+    if (!left) return null;
+    const note = document.createElement('span');
+    note.className = `${P}-stale`;
+    note.textContent = `${unappliedText(left)} — showing last applied email`;
+    const show = document.createElement('button');
+    show.type = 'button';
+    show.className = `${P}-link`;
+    show.textContent = 'Show code';
+    show.addEventListener('click', () => showUnapplied(editor));
+    note.append(show);
+    return note;
+  };
   const setStatus = (error = '') => {
-    statusBar.dataset.kind = error ? 'error' : 'ok';
     const several = scenarios.list.length > 1;
+    const stale = staleNote();
+    statusBar.dataset.kind = error ? 'error' : stale ? 'stale' : 'ok';
     editBtn.hidden = alone;
-    statusBar.hidden = alone && !error && !several;
-    if (error) return void (statusText.innerHTML = error);
+    statusBar.hidden = alone && !error && !several && !stale;
+    if (error) {
+      statusText.innerHTML = `<span>${error}</span>`;
+      stale && statusText.append(stale);
+      return;
+    }
     statusText.replaceChildren();
-    if (!several) return void (statusText.textContent = 'Preview');
+    if (!several) return void statusText.append(stale || 'Preview');
     const pick = document.createElement('button');
     pick.type = 'button';
     pick.className = `${P}-case`;
@@ -248,6 +270,7 @@ export default function mountDataPreview(editor: Editor) {
     pick.innerHTML = `<span>${esc(scenarios.active)}</span>${uiIcon('chevron')}`;
     pick.addEventListener('click', () => popoverMenu(pick, scenarios.list.map((c, i) => ({ label: c.name, checked: c.name === scenarios.active, run: () => testData.actions.pick(i) }))));
     statusText.append(pick);
+    stale && statusText.append(stale);
   };
 
   let renderTimer: ReturnType<typeof setTimeout> | null = null;
@@ -311,6 +334,7 @@ export default function mountDataPreview(editor: Editor) {
 
   editor.on('canvas:zoom change:device mjml:layout', () => !overlay.hidden && fitFrame());
   editor.on(evDarkChange, () => !overlay.hidden && paintFrameDark());
+  editor.on(evCodeEdits, () => isPreviewVisible() && statusBar.dataset.kind !== 'error' && setStatus());
   editor.on(evClientPreview, () => {
     syncOverlay();
     isPreviewVisible() && void render();

@@ -6,6 +6,7 @@ import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../../icons';
 import { CLS, Field, escapeHtml, h } from '../../inspector/fields';
 import { NamedCondition, conditionCode, projectSettings, saveProjectSettings } from '../../library/projectSettings';
+import { losesBlocks } from './boardGuard';
 import { T } from './convert';
 import { conditionBuilder, directiveKind, setDirectiveCode, variablePaths } from './logic';
 import type { ConditionRow } from '../../templating/types';
@@ -40,7 +41,7 @@ export function setCondition(editor: Editor, cmp: Component, code: string): void
   } else if (own) setDirectiveCode(own.opener, `#if(${code})`);
   else {
     const parent = cmp.parent();
-    if (!parent || cmp.get('mahFrozen')) return;
+    if (!parent || cmp.get('mahFrozen') || losesBlocks(editor, parent)) return;
     const at = cmp.index();
     parent.components().add({ type: T.directive, mahValue: '#end' } as any, { at: at + 1 });
     parent.components().add({ type: T.directive, mahValue: `#if(${code})` } as any, { at });

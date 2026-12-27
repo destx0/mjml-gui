@@ -85,6 +85,8 @@ body { margin: 0; }
 }
 .mahl-directive[data-mah-room][data-mah-line~="open"]:has(+ .mahl-directive[data-mah-line~="close"])::after { box-sizing: border-box; height: var(--mah-room); margin: 0; line-height: calc(var(--mah-room) - 2px); overflow: hidden; }
 .mahl-comment { display: none; }
+[data-mah-inert] { display: inline-block; padding: 2px 8px; border: 1px dashed rgba(127, 140, 132, .9); border-radius: 4px; background: #f3f4f3; color: #4a514d; font: 500 12px/18px ui-monospace, monospace; }
+[data-mah-inert]::before { content: attr(data-mah-inert); }
 [data-gjs-type="${T.include}"] { cursor: default; }
 .mahl-slot[data-mah-empty] {
   min-height: 36px; border: 1px dashed rgba(127, 140, 132, .45); border-radius: 6px;

@@ -53,10 +53,27 @@ export function variantLabel(root: string, tag: string): string {
   if (tag === root) return 'Default';
   return spaced(tag.startsWith(root) ? tag.slice(root.length) : tag);
 }
+/** Letters a tag can have: `Grün groß` → `Grun gross`. */
+const LATIN: Record<string, string> = { ß: 'ss', ẞ: 'SS', æ: 'ae', Æ: 'Ae', œ: 'oe', Œ: 'Oe', ø: 'o', Ø: 'O', ł: 'l', Ł: 'L', đ: 'd', Đ: 'D', ð: 'd', Ð: 'D', þ: 'th', Þ: 'Th', ı: 'i' };
+const plainLatin = (s: string) => s.replace(/[ßẞæÆœŒøØłŁđĐðÐþÞı]/g, (c) => LATIN[c]).normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+/** `my button` → `MyButton`; '' when there is no letter or digit in it. */
+export const pascalCase = (name: string): string => (plainLatin(name).match(/[A-Za-z0-9]+/g) || []).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
+
+/**
+ * The name of a new component's file, as a tag can have it: `My Button` →
+ * `MyButton`, `CTA` → `Cta`, `2 columns` → `Component2Columns`.
+ */
+export function componentName(name: string): string {
+  const made = pascalCase(name);
+  if (!made) return 'Component';
+  const named = /^\d/.test(made) ? `Component${made}` : made;
+  return componentTagFor(`${named}.mah`) ?? `${named[0]}${named.slice(1).toLowerCase()}${named.length < 2 ? 'Component' : ''}`;
+}
+
 /** `Outline small` → `ButtonOutlineSmall`; '' when nothing is left of it. */
 export function variantTag(root: string, label: string): string {
-  const words = label.match(/[A-Za-z0-9]+/g) || [];
-  return words.length ? root + words.map((w) => w[0].toUpperCase() + w.slice(1)).join('') : '';
+  const words = pascalCase(label);
+  return words && root + words;
 }
 
 /* ---------- side by side ---------- */

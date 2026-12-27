@@ -1,5 +1,6 @@
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
+import { warnUnapplied } from '../codeEditor/unapplied';
 import { cmdExportCases, cmdExportEml, cmdGetHtml } from '../core/contracts';
 import { zipStore } from '../core/zip';
 import { buildEml, downloadEml, EML_DEFAULTS } from '../eml';
@@ -58,6 +59,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
 
   /** Downloads the email with the case on screen (or stand-in values); resolves to the .eml's text. */
   Commands.add(cmdExportEml, async () => {
+    warnUnapplied(editor);
     const eml = await emlOf();
     try {
       downloadEml(eml, opts.eml?.filename ?? `${downloadName(editor)}.eml`);
@@ -70,6 +72,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   /** One .eml for each case, several in a zip; resolves to their names. */
   Commands.add(cmdExportCases, {
     async run(_ed: Editor, _sender: unknown, { names, scenarios }: { names?: string[]; scenarios?: Scenarios } = {}) {
+      warnUnapplied(editor);
       const all = scenarios ?? parseScenarios(await getTemplateDataStore(editor).load().catch(() => null));
       const list = (all?.list ?? []).filter((s) => !names || names.includes(s.name));
       if (!all || !list.length) throw new Error('This email has no test data');

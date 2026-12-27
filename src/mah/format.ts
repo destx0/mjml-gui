@@ -8,13 +8,14 @@
  * - In .mah source, what is between `#if` / `#foreach` / `#macro` / `#define` /
  *   `#@macro` and its `#end` is one step in, and so are the lines of a text
  *   that has Velocity lines. Compiled HTML stays flat: spaces are weight.
- * - Attributes keep their order; a tag wider than `lineWidth` puts one
+ * - Attributes keep their order, and are quoted so that they read back the same; a tag wider than `lineWidth` puts one
  *   attribute per line.
  * - `<style>`, `<script>`, `<raw>`, `<title>`, comments: verbatim.
  *
  * `format(parse(format(x)))` equals `format(x)`.
  */
 import { INLINE_TAGS, MahAttr, MahDocument, MahElement, MahNode, RAW_TEXT_TAGS, VOID_TAGS, isBlankText } from './ast';
+import { printAttr } from './attrText';
 import { parseMah } from './parse';
 import { Mark, pairMarks, shiftStatement, velocityLines } from './velocityLines';
 
@@ -26,11 +27,7 @@ export interface FormatOptions {
   source?: boolean;
 }
 
-function attrText(a: MahAttr): string {
-  if (a.value === null) return a.name;
-  const q = a.value.includes('"') && !a.value.includes("'") ? "'" : '"';
-  return `${a.name}=${q}${a.value}${q}`;
-}
+const attrText = (a: MahAttr): string => printAttr(a.name, a.value);
 
 const attrsInline = (attrs: MahAttr[]) => attrs.map((a) => ' ' + attrText(a)).join('');
 

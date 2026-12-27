@@ -15,6 +15,7 @@ import { scenarioPaths } from '../../templating/tokens';
 import type { ConditionOp, ConditionRow, LoopSpec } from '../../templating/types';
 import { velocityGrammar } from '../../templating/velocityGrammar';
 import { conditionCode, projectSettings } from '../../library/projectSettings';
+import { losesBlocks } from './boardGuard';
 import { T } from './convert';
 import { type DirectiveKind, directiveKind } from './directives';
 import { templateSource } from './source';
@@ -167,7 +168,7 @@ export function wrapRange(list: Component[]): { first: Component; last: Componen
 export function wrapMahBlock(editor: Editor, blocks: Component | Component[], code: string): Component | null {
   const range = wrapRange(([] as Component[]).concat(blocks));
   const parent = range?.first.parent();
-  if (!range || !parent) return null;
+  if (!range || !parent || losesBlocks(editor, parent)) return null;
   const at = range.first.index();
   parent.components().add({ type: T.directive, mahValue: '#end' } as any, { at: range.last.index() + 1 });
   const added = parent.components().add({ type: T.directive, mahValue: code } as any, { at });

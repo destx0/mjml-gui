@@ -1,6 +1,6 @@
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
-import { cmdCodeDock, cmdGetSource, cmdPreview, evCodeMode } from '../core/contracts';
+import { cmdCodeDock, cmdGetSource, cmdPreview, evCodeEdits, evCodeMode } from '../core/contracts';
 import { createCodeViewsBridge } from '../ui/dock/codeBridge';
 import { getLayout } from '../ui/layout';
 import { getShell } from '../ui/shell';
@@ -11,6 +11,7 @@ import { loadMonaco } from './monacoLoader';
 import { mountProblemsPanel } from './problemsPanel';
 import { syncSelection } from './selectionSync';
 import { compileOpenMahAsync, formatMah, getMahState, loadMahSource, validateMah } from '../mah/editor';
+import { onBoard, sayOnlyVariants } from '../mah/editor/boardGuard';
 import { projectFiles, renameName } from '../mah/editor/renameName';
 import { completionContext } from '../mah/editor/completionContext';
 import { evDocRenamed, evEditComponent, evMahState, hostOf } from '../mah/editor/state';
@@ -114,6 +115,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
             undo: () => void editor.runCommand('core:undo'),
             redo: () => void editor.runCommand('core:redo'),
           },
+          onEdits: () => editor.trigger(evCodeEdits),
           readSource: () => Commands.run(cmdGetSource),
           // No file open (an empty project): nothing to compile or check.
           compile: async (src: string) => {
@@ -128,7 +130,9 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           writeSource: (src: string, doc) => {
             const mah = getMahState(editor);
             // Never over another email than the one the code is of.
-            mah && mah.doc === doc && loadMahSource(editor, { path: mah.path, src, files: mah.files, again: true });
+            if (!mah || mah.doc !== doc) return;
+            loadMahSource(editor, { path: mah.path, src, files: mah.files, again: true });
+            onBoard(editor) && sayOnlyVariants();
           },
           mountTo: () => shell?.codeHost ?? layout.editorEl,
           maxWidth: () => (shell ? Number.MAX_SAFE_INTEGER : layout.maxDockWidth()),

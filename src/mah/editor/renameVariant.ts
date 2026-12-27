@@ -3,7 +3,7 @@ import type { Editor } from 'grapesjs';
 import { renameEverywhere } from '../../codeEditor/nameUses';
 import { fileOfTag, rootOf, variantLabel, variantTag, withMark } from '../variants';
 import { changeFiles, projectFiles } from './changeFiles';
-import { family, onBoard, problemOf, showVariants, tell } from './variants';
+import { family, onBoard, problemOf, showVariants } from './variants';
 
 /** Its new name, wherever it is used. */
 export async function renameVariant(editor: Editor, tag: string, label: string): Promise<string | undefined> {
@@ -26,8 +26,5 @@ export async function askRenameVariant(editor: Editor, tag: string): Promise<voi
   const now = family(editor, tag);
   if (!now) return;
   const { prompt } = await import('../../workspace/ui/kit');
-  const label = await prompt(`Rename ${variantLabel(now.root, tag)}`, { label: 'Name', value: variantLabel(now.root, tag), ok: 'Rename' });
-  if (!label || !String(label).trim()) return;
-  const why = await renameVariant(editor, tag, String(label));
-  if (why) void tell(why);
+  await prompt(`Rename ${variantLabel(now.root, tag)}`, { label: 'Name', value: variantLabel(now.root, tag), ok: 'Rename', submit: (label) => renameVariant(editor, tag, label) });
 }

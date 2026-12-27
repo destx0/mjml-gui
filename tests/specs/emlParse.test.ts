@@ -90,4 +90,10 @@ describe('eml parser', () => {
     ]);
     expect(decodeWords('=?iso-8859-1?q?caf=E9?= =?utf-8?b?w6k=?=')).toBe('caféé');
   });
+
+  test('a stray % in a cid: is part of its name', () => {
+    const part = { cid: 'logo%zz', filename: 'l.png', contentType: 'image/png', data: 'AAAA' };
+    expect(previewHtml('<img src="cid:logo%zz"><img src="cid:50%off">', [part])).toBe('<img src="data:image/png;base64,AAAA"><img src="cid:50%off">');
+    expect(previewHtml('<img src="cid:a%20b">', [{ ...part, cid: 'a b' }])).toBe('<img src="data:image/png;base64,AAAA">');
+  });
 });

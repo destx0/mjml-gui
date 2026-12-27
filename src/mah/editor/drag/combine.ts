@@ -9,6 +9,7 @@ import { componentProps } from '../../include';
 import { px } from '../../lower';
 import { projectSettings } from '../../../library/projectSettings';
 import { setAttrs } from '../attrs';
+import { losesBlocks } from '../boardGuard';
 import { T, astOf, includeSlotsOf } from '../convert';
 import { componentTargetOf } from '../extract';
 import { getMahState } from '../state';
@@ -597,7 +598,9 @@ export function combineChoices(editor: Editor, items: Item[], target: Component)
       // Into its content area, when it has one.
       const slot = includeSlotsOf(target).find((s) => accepts(s, items));
       const inside = slot ? [choice('slot', `Into the ${/card/i.test(tagOf(target)) ? 'card' : 'component'}`, (load, t) => (placeIn(load, includeSlotsOf(t)[0], includeSlotsOf(t)[0].components().length), t))] : [];
-      return [...props.filter((p) => !taken.includes(p)), ...inside, card(), ...taken];
+      // Side by side with its variants there is no card around it to keep.
+      const around = losesBlocks(editor, target.parent()) ? [] : [card()];
+      return [...props.filter((p) => !taken.includes(p)), ...inside, ...around, ...taken];
     }
 
     default:

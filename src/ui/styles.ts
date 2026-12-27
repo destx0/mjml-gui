@@ -82,7 +82,9 @@ html.mjml-dragging .gjs-frame-wrapper--anim { transition: none !important; }
   content: ''; position: absolute; left: -6px; top: 6px; bottom: 6px; width: 1px;
   background: ${SOFT}; pointer-events: none;
 }
-.gjs-pn-panel .gjs-pn-btn.gjs-disabled { opacity: .3; cursor: default; pointer-events: none; }
+/* It still takes the pointer: a right-click on it is about it, and it does nothing when clicked. */
+.gjs-pn-panel .gjs-pn-btn.gjs-disabled { opacity: .3; cursor: default; }
+.gjs-pn-panel .gjs-pn-btn.gjs-disabled:hover { background: none !important; }
 
 /* ---------- canvas frame grips ---------- */
 /* Hit areas sit in the artboard gutter, full height, outside the frame.
@@ -167,17 +169,23 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
   height: 40px; padding: 0 8px; border-bottom: 1px solid ${LINE}; background: var(--mj-bg);
 }
 .mjml-dock-spacer { flex: 1; }
+/* Too narrow for all: the tabs scroll, one of them always in full, and the buttons keep their places. */
+.mjml-dock-tabs { display: flex; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 84px; overflow-x: auto; scrollbar-width: none; }
+.mjml-dock-tabs::-webkit-scrollbar { display: none; }
+.mjml-dock-tabs > * { flex: none; }
+.mjml-dock-tabs > .mjml-dock-tab { flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
+.mjml-dock-bar > :not(.mjml-dock-tabs, .mjml-dock-spacer) { flex: none; }
 .mjml-dock-tab {
   height: 24px; padding: 0 8px; border: 0; border-radius: var(--ds-r-ctl); background: none; color: var(--mj-fg-2);
   font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .mjml-dock-tab:hover { color: var(--mj-fg); }
 .mjml-dock-tab.is-active { color: var(--ds-seg-on-ink); background: var(--ds-sheen), var(--ds-seg-on); box-shadow: var(--ds-seg-on-shadow); }
-.mjml-dock-style-tab { display: inline-flex; align-items: center; height: 24px; max-width: 190px; border-radius: var(--ds-r-ctl); }
+.mjml-dock-style-tab { display: inline-flex; align-items: center; height: 24px; min-width: 84px; max-width: 190px; border-radius: var(--ds-r-ctl); }
 .mjml-dock-style-tab[hidden] { display: none; }
 .mjml-dock-style-tab.is-active { background: var(--ds-sheen), var(--ds-seg-on); box-shadow: var(--ds-seg-on-shadow); }
 .mjml-dock-style-tab .mjml-dock-tab {
-  background: none; box-shadow: none; padding: 0 4px 0 10px; overflow: hidden; text-overflow: ellipsis;
+  flex: 1; min-width: 0; text-align: left; background: none; box-shadow: none; padding: 0 4px 0 10px; overflow: hidden; text-overflow: ellipsis;
 }
 .mjml-dock-tab-close {
   display: inline-flex; align-items: center; justify-content: center;

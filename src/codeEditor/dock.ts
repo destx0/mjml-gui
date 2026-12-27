@@ -54,6 +54,8 @@ export interface CodeDockDeps {
   /** The source of truth from the canvas (`cmdGetSource`). */
   readSource: () => string;
   /** Compile the source. Used for the HTML tab + Apply validation. */
+  /** There are edits that aren't applied, or none any more (`unapplied`). */
+  onEdits?: () => void;
   compile: (src: string) => { html: string; errors: any[] } | Promise<{ html: string; errors: any[] }>;
   /** The document on the canvas (`MahDocState.doc`); null when none is. */
   openDoc?: () => string | null;
@@ -178,6 +180,11 @@ export interface CodeDockHandle {
   dropSpace: () => void;
   /** The source or the open stylesheet has edits that aren't applied. */
   hasEdits: () => boolean;
+  /**
+   * What the email on the canvas doesn't have yet: null when nothing, undefined
+   * when the code here is another email's.
+   */
+  unapplied: () => { errors: number } | null | undefined;
   isOpen: () => boolean;
   open: () => void;
   close: () => void;
@@ -336,10 +343,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   applyBtn.textContent = 'Apply';
   const paintApplyTitle = () => (applyBtn.title = `Validate ${srcName()} and apply to canvas (${isMac() ? '⌘' : 'Ctrl'}+S)`);
   paintApplyTitle();
+  // In a narrow panel the tabs scroll: the buttons after them stay in it.
+  const tabs = div('mjml-dock-tabs');
+  tabs.append(sourceTab, htmlTab, styleTabWrap);
   toolbar.append(
-    sourceTab,
-    htmlTab,
-    styleTabWrap,
+    tabs,
     div('mjml-dock-spacer'),
     refreshBtn,
     formatBtn,
@@ -607,6 +615,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       if (destroyed || mine !== styleCheckSeq) return diags;
       styleDiags = diags;
       setStyleMarkers(diags);
+      tellEdits();
       if (activeTab === 'style') paintStatus();
       return diags;
     } catch (err: any) {
@@ -840,6 +849,17 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     }
   };
 
+  /** Errors the last Apply stopped at (without the lens, nothing else counts them). */
+  let blocked = 0;
+  let toldEdits = '';
+  /** Tells the host when there are edits to apply, or none any more. */
+  const tellEdits = () => {
+    const now = JSON.stringify(handle.unapplied() ?? null);
+    if (now === toldEdits) return;
+    toldEdits = now;
+    deps.onEdits?.();
+  };
+
   const paintTabs = () => {
     const showSource = activeTab === 'source';
     const showHtml = activeTab === 'html';
@@ -851,6 +871,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     styleTabWrap.hidden = !styleTarget;
     styleTab.classList[showStyle ? 'add' : 'remove']('is-active');
     styleTabWrap.classList[showStyle ? 'add' : 'remove']('is-active');
+    showStyle && styleTabWrap.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     if (styleTarget) {
       const leaf = styleTarget.path.slice(styleTarget.path.lastIndexOf('/') + 1);
       const prefix = styleTarget.scope === 'library' ? 'Library · ' : '';
@@ -885,6 +906,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       applyBtn.disabled = !dirty;
     }
     paintStyleBanner();
+    tellEdits();
   };
 
   const paintStatus = (errors: any[] = []) => {
@@ -1042,6 +1064,11 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     focus: () => activeEditor()?.focus?.(),
     dropSpace: spaceBack.drop,
     hasEdits: () => handle.isDirty() || isStyleDirty(),
+    unapplied: () => {
+      if (owner.isOpen() && handle.isDirty()) return { errors: lens?.counts().errors ?? blocked };
+      if (isStyleDirty()) return { errors: styleDiags.filter((d) => d.level === 'error').length };
+      return owner.isOpen() ? null : undefined;
+    },
 
     isOpen: () => open,
 
@@ -1163,6 +1190,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       const formatted = fmt(src);
       const { kept, draft } = owner.enter();
       lastApplied = formatted;
+      blocked = 0;
       canvasSnapshot = formatted;
       handle.setSource(draft?.text ?? formatted);
       setConflict(!!draft && draft.base !== formatted && handle.isDirty());
@@ -1224,6 +1252,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
       // It took a while: the email it was for may be closed.
       const left = moved();
       if (left) return left;
+      blocked = blocking.length;
       if (blocking.length) {
         showBanner(blocking);
         if (lens) revealFirst(blocking);
@@ -1702,7 +1731,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
               ...features.velocityProblems(src),
               ...features.tagDiagnostics(src, await features.contextOf(sourceEditor.getModel?.())),
             ],
-            onChange: problems.paint,
+            onChange: (counts) => (problems.paint(counts), tellEdits()),
             canIgnore: () => true,
           });
           problems.paint(lens.counts());

@@ -35,6 +35,13 @@ beforeEach(() => {
   _resetLayoutsStoreForTests();
 });
 
+test('a layout file’s icon is one of ours, or none', () => {
+  const file = (icon: unknown) => JSON.stringify({ v: 1, name: 'Desk', icon, editor: { leftOpen: true, rightOpen: true } });
+  const icon = (value: unknown) => (importLayoutJson(file(value), []) as { layout: Layout }).layout.icon;
+  expect(icon('eye')).toBe('eye');
+  for (const bad of ['"><img src=x onerror=alert(1)>', 'eye"', ' eye ', 'constructor', '__proto__', '', 7, null, ['eye']]) expect(icon(bad), String(bad)).toBeUndefined();
+});
+
 describe('Saved Layouts model, clamping & import/export', () => {
   test('ships all 5 built-in presets and prevents overwriting or deleting them', () => {
     const names = BUILT_IN_LAYOUTS.map((l) => l.name);

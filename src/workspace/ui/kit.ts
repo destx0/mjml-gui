@@ -49,7 +49,7 @@ export interface DialogButton {
 }
 
 /** A modal; resolves with the clicked button's value (`''` on Esc / backdrop). */
-export function dialog(opts: { title: string; body?: Node | string; buttons: DialogButton[]; wide?: boolean; onOpen?: (root: HTMLElement) => void }) {
+export function dialog(opts: { title: string; body?: Node | string; buttons: DialogButton[]; wide?: boolean; onOpen?: (root: HTMLElement) => void; /** Before a button closes it; false: it stays open. */ canClose?: (value: string) => boolean | Promise<boolean> }) {
   ensureWorkspaceStyles();
   return new Promise<string>((resolve) => {
     const back = el('div', { class: `${W}-backdrop` });
@@ -61,7 +61,15 @@ export function dialog(opts: { title: string; body?: Node | string; buttons: Dia
       box.append(body);
     }
     const actions = el('div', { class: `${W}-dialog-actions` });
-    const close = (value: string) => {
+    let asking = false;
+    const close = async (value: string) => {
+      if (value && opts.canClose) {
+        if (asking) return;
+        asking = true;
+        const ok = await Promise.resolve(opts.canClose(value)).finally(() => (asking = false));
+        if (!ok) return;
+      }
+      if (!back.isConnected) return;
       document.removeEventListener('keydown', onKey, true);
       leave(back, {});
       resolve(value);
@@ -98,20 +106,34 @@ export function dialog(opts: { title: string; body?: Node | string; buttons: Dia
   });
 }
 
-export async function prompt(title: string, opts: { value?: string; label?: string; placeholder?: string; ok?: string; cancel?: string; hint?: string } = {}) {
+export async function prompt(title: string, opts: { value?: string; label?: string; placeholder?: string; ok?: string; cancel?: string; hint?: string; /** Does it; a message why it can't stays under the field, with what was typed. */ submit?: (value: string) => string | undefined | Promise<string | undefined> } = {}) {
   const input = el('input', { class: `${W}-input`, type: 'text', value: opts.value || '', placeholder: opts.placeholder || '', 'aria-label': opts.label || title });
   const body = el('div', { class: `${W}-field` });
   opts.label && body.append(el('label', { class: `${W}-label` }, opts.label));
   body.append(input);
   opts.hint && body.append(el('p', { class: `${W}-hint` }, opts.hint));
+  const problem = el('p', { class: `${W}-problem`, role: 'alert', id: `${W}-problem`, hidden: '' });
+  opts.submit && body.append(problem);
+  const say = (why = '') => {
+    problem.textContent = why;
+    problem.hidden = !why;
+    input.toggleAttribute('data-bad', !!why);
+    input.setAttribute('aria-invalid', String(!!why));
+    why ? input.setAttribute('aria-describedby', problem.id) : input.removeAttribute('aria-describedby');
+  };
+  const canClose = async () => {
+    const why = await opts.submit?.(input.value.trim());
+    why && (say(why), input.focus());
+    return !why;
+  };
   // Nothing typed: nothing to do, and the button says so.
   const onOpen = (root: HTMLElement) => {
     const ok = root.querySelector<HTMLButtonElement>(`.${W}-btn-primary`)!;
     const sync = () => (ok.disabled = !input.value.trim());
-    input.addEventListener('input', sync);
+    input.addEventListener('input', () => (sync(), say()));
     sync();
   };
-  const result = await dialog({ title, body, buttons: [{ label: opts.cancel || 'Cancel', value: '' }, { label: opts.ok || 'OK', value: 'ok', primary: true }], onOpen });
+  const result = await dialog({ title, body, buttons: [{ label: opts.cancel || 'Cancel', value: '' }, { label: opts.ok || 'OK', value: 'ok', primary: true }], onOpen, canClose: opts.submit ? canClose : undefined });
   const value = input.value.trim();
   return result === 'ok' && value ? value : null;
 }

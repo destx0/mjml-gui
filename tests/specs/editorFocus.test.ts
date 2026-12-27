@@ -228,9 +228,9 @@ test('the shelf of Elements opens on the canvas’s side of its dock', () => {
 
 describe('links', () => {
   test('a bare domain gets https://, anything else stays as it was typed', () => {
-    const cases = { 'example.com/shop': 'https://example.com/shop', ' www.acme.io ': 'https://www.acme.io', 'Example.COM?a=1#b': 'https://Example.COM?a=1#b', 'a.test:8080/x': 'https://a.test:8080/x', 'example.com/$id': 'https://example.com/$id' };
+    const cases = { 'example.com/shop': 'https://example.com/shop', ' www.acme.io ': 'https://www.acme.io', 'Example.COM?a=1#b': 'https://Example.COM?a=1#b', 'a.test:8080/x': 'https://a.test:8080/x', 'example.com/$id': 'https://example.com/$id', 'me@example.com': 'mailto:me@example.com', ' first.last+tag@mail.example.co.uk ': 'mailto:first.last+tag@mail.example.co.uk', 'me@example.com?subject=Hi': 'mailto:me@example.com?subject=Hi' };
     for (const [typed, saved] of Object.entries(cases)) expect(webAddress(typed), typed).toBe(saved);
-    for (const v of ['', '$url', '${link}', '$!{link}/a.b', '$shop.url', '{{url}}', '#top', '#a.b', '/shop', './a.html', 'mailto:me@example.com', 'me@example.com', 'tel:+44.20', 'sms:123', 'http://a.com', 'https://a.com', '//a.com/x', 'cid:logo', 'localhost']) expect(webAddress(v), v).toBe(v);
+    for (const v of ['', '$url', '${link}', '$!{link}/a.b', '$shop.url', '{{url}}', '#top', '#a.b', '/shop', './a.html', 'mailto:me@example.com', '$email', '${addr}', '$name@', 'tel:+44.20', 'sms:123', 'http://a.com', 'https://a.com', '//a.com/x', 'cid:logo', 'localhost']) expect(webAddress(v), v).toBe(v);
   });
 
   test('in the Design panel, shown as it was saved', () => {
@@ -282,6 +282,25 @@ describe('links', () => {
       pop.querySelector('input')!.value = 'www.acme.io';
       pop.querySelector<HTMLElement>('.mahrt-apply')!.click();
       expect(text.querySelector('a')!.getAttribute('href')).toBe('https://www.acme.io');
+    });
+
+    test('a link that runs code is refused, and says why until it is changed', async () => {
+      const pop = await openLink();
+      const input = pop.querySelector('input')!;
+      const error = pop.querySelector<HTMLElement>('.mahrt-error')!;
+      expect(error.hidden).toBe(true);
+      for (const bad of ['javascript:alert(1)', 'java\u200bscript:alert(1)', 'VBScript:x', 'data:text/html,x']) {
+        input.value = bad;
+        pop.querySelector<HTMLElement>('.mahrt-apply')!.click();
+        expect(text.querySelector('a'), bad).toBeNull();
+        expect(error.hidden, bad).toBe(false);
+        expect(error.textContent).toContain('Inboxes block');
+      }
+      input.value = 'me@example.com';
+      input.dispatchEvent(new Event('input'));
+      expect(error.hidden).toBe(true);
+      pop.querySelector<HTMLElement>('.mahrt-apply')!.click();
+      expect(text.querySelector('a')!.getAttribute('href')).toBe('mailto:me@example.com');
     });
 
     test('is all in the window: above the button when there is no room below', () => {

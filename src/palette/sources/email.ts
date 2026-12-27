@@ -17,6 +17,7 @@ import { WIDTH_PRESETS } from '../../deviceBar';
 import { UiIconName, uiIcon } from '../../icons';
 import { getMahState, isMahActive } from '../../mah/editor/state';
 import { readAttr, setAttrs } from '../../mah/editor/attrs';
+import { losesBlocks } from '../../mah/editor/boardGuard';
 import { T } from '../../mah/editor/convert';
 import { goToScope } from '../../inspector/deviceStrip';
 import { RAIL_EDGES } from '../../inspector/rail';
@@ -384,15 +385,15 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
     const openTag = tagOfFile(getMahState(editor)?.path || '');
     const kin = owner ? familyOfUse(editor, owner) : openTag ? family(editor, openTag) : undefined;
     const several = editor.getSelectedAll() as Component[];
+    const parent = el?.parent();
     /** What one condition or loop can go around, in words. */
-    const wraps = el && wrapRange(several) ? (several.length > 1 ? `${several.length} blocks` : name) : undefined;
+    const wraps = el && !losesBlocks(editor, parent) && wrapRange(several) ? (several.length > 1 ? `${several.length} blocks` : name) : undefined;
     /** The code and an inbox's preview have a search of their own. */
     const findable = !isCodeMode(editor) && !getClientPreview(editor);
     const onCanvas = () => !dock?.el.contains(document.activeElement);
     const outlines = editor.Commands.isActive('sw-visibility');
     const alone = editor.Commands.isActive(cmdPreview);
     const dataOn = !!shell?.isPanelVisible('data');
-    const parent = el?.parent();
     const sibling = el && parent ? parent.components().models[el.index() + 1] : null;
     return bind({
       'export.menu': run(cmdExportMenu),
@@ -420,7 +421,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'edit.duplicate': !!el && el.get('copyable') !== false && { detail: name, run: run('tlb-clone') },
       'edit.copy': !!el && { detail: name, run: run('core:copy') },
       'edit.cut': !!el && el.get('removable') !== false && { detail: name, run: run(cmdCut) },
-      'edit.paste': !!editor.getModel?.().get('clipboard')?.length && run('core:paste'),
+      'edit.paste': !!editor.getModel?.().get('clipboard')?.length && !losesBlocks(editor, parent) && run('core:paste'),
       'edit.delete': !!el && el.get('removable') !== false && { detail: name, danger: true, run: run('core:component-delete') },
       'edit.up': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'up' }) },
       'edit.down': !!el && { detail: name, run: () => editor.runCommand(cmdMove, { to: 'down' }) },

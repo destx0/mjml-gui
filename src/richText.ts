@@ -9,6 +9,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { uiIcon, UiIconName } from './icons';
+import { isUnsafeLink } from './core/safeUrl';
 import { webAddress } from './core/webAddress';
 import { recentColors, rememberColor } from './inspector/recentColors';
 import { readAttr, setAttrs } from './mah/editor/attrs';
@@ -258,6 +259,7 @@ function openLinkPopover(editor: Editor, rte: any) {
   popover(rte, anchorOf(rte, 'Link'), (panel, close) => {
     panel.innerHTML = `
       <label class="mahrt-url">${icon('link')}<input type="url" spellcheck="false" placeholder="https://" aria-label="Link URL" value="${esc(st.href)}"></label>
+      <p class="mahrt-error" role="alert" hidden></p>
       <div class="mahrt-row">
         <button type="button" class="mahrt-tog" data-k="bold" title="Bold link"><b>B</b></button>
         <button type="button" class="mahrt-tog" data-k="underline" title="Underlined link"><u>U</u></button>
@@ -265,6 +267,13 @@ function openLinkPopover(editor: Editor, rte: any) {
       </div>
       <div class="mahrt-foot"><button type="button" class="mahrt-remove" title="Remove link"${existing ? '' : ' disabled'}>${icon('unlink')}</button><button type="button" class="mahrt-apply">Apply</button></div>`;
     const url = panel.querySelector('input[type="url"]') as HTMLInputElement;
+    const error = panel.querySelector('.mahrt-error') as HTMLElement;
+    const refuse = (why: string) => {
+      error.textContent = why;
+      error.hidden = !why;
+      url.toggleAttribute('aria-invalid', !!why);
+    };
+    url.addEventListener('input', () => refuse(''));
     let color = st.color;
     const flags = { bold: st.bold, underline: st.underline };
     const colors = swatchRow(editor, color || '', (c) => {
@@ -286,6 +295,10 @@ function openLinkPopover(editor: Editor, rte: any) {
     const apply = () => {
       const href = webAddress(url.value);
       if (!href) return;
+      if (isUnsafeLink(href)) {
+        refuse('Inboxes block this kind of link. Use a web address, an email or a phone number.');
+        return url.focus();
+      }
       restoreRange(rte, range);
       const a = existing || (wrapSelection(rte, range, 'a') as HTMLAnchorElement | null);
       if (!a) return close();
@@ -426,6 +439,8 @@ export const RICH_TEXT_CSS = `
 .mahrt-url { display: flex; align-items: center; gap: 6px; height: var(--ds-ctl); padding: 0 8px; }
 .mahrt-url svg { width: 14px; height: 14px; flex: none; color: var(--mj-fg-3); }
 .mahrt-url input { flex: 1; min-width: 0; color: inherit; font: inherit; }
+.mahrt-error { margin: 0; color: var(--mj-danger); }
+.mahrt-error[hidden] { display: none; }
 .mahrt-swatches { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .mahrt-swatch { width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--ds-round); background: var(--sw); cursor: pointer; box-shadow: inset 0 0 0 1px var(--mj-line-2); }
 .mahrt-swatch[aria-pressed] { box-shadow: 0 0 0 2px var(--mj-bg), 0 0 0 3.5px var(--mj-accent); }

@@ -131,7 +131,7 @@ const EDITOR: Part[] = [
   { at: '.mjws-branch', name: textOf, icon: 'branch', list: BRANCH },
   { at: '.mjws-save', name: 'Versions', icon: 'history', list: ['version.changes', 'version.history', 'version.graph', '-', 'branch.switch', 'branch.new'] },
   { at: '.mjws-mode', name: 'Canvas, code or preview', icon: 'eye', list: (el) => [...Array.from(el.querySelectorAll<HTMLElement>('button')).map((b): Entry => ({ label: textOf(b), checked: isOn(b), run: () => b.click() })), '-', ['view.code', 'Code beside the canvas']] },
-  { at: '[role="button"][aria-label="Undo"], [role="button"][aria-label="Redo"]', name: 'Undo and redo', icon: 'undo', list: ['edit.undo', 'edit.redo', '-', 'version.changes', 'version.history'] },
+  { at: '[role="button"][aria-label^="Undo"], [role="button"][aria-label^="Redo"]', name: 'Undo and redo', icon: 'undo', list: ['edit.undo', 'edit.redo', '-', 'version.changes', 'version.history'] },
   { at: '.mjml-export-btn', name: 'Export', icon: 'export', list: [...EXPORTS, '-', 'go.send'] },
   { at: '.mjml-more-btn', name: 'View', icon: 'more', list: ['view.preview', 'view.fullscreen', 'view.outlines', '-', ['file.vscode', 'Open in VS Code'], 'project.vscode'] },
   { at: '.gjs-pn-commands, .gjs-pn-options', name: 'mahMail', icon: 'mail', list: [...PANELS, 'view.preview', '-', ...PAGE] },

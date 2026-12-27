@@ -4,6 +4,7 @@
  */
 import type { Component } from 'grapesjs';
 import type { MahAttr } from '../ast';
+import { readableValue } from '../attrText';
 import { parseDecls, printStyle } from '../css';
 
 export const STYLE_PREFIX = 'style:';
@@ -11,16 +12,19 @@ export const STYLE_PREFIX = 'style:';
 export const getAttrs = (cmp: Component): MahAttr[] =>
   ((cmp.get('mahAttrs') as MahAttr[]) || []).map((a) => ({ ...a }));
 
+const readable = (value: string | null | undefined) => (typeof value === 'string' ? readableValue(value) : value);
+
+/** What it says, not how it is written: `5&quot;` is `5"`. */
 export function readAttr(cmp: Component, name: string): string | null | undefined {
   if (name.startsWith(STYLE_PREFIX)) {
     const prop = name.slice(STYLE_PREFIX.length);
-    const style = getAttrs(cmp).find((a) => a.name === 'style')?.value || '';
+    const style = readableValue(getAttrs(cmp).find((a) => a.name === 'style')?.value || '');
     const decl = parseDecls(style)
       .reverse()
       .find((d) => d.prop === prop);
     return decl?.value;
   }
-  return getAttrs(cmp).find((a) => a.name === name)?.value;
+  return readable(getAttrs(cmp).find((a) => a.name === name)?.value);
 }
 
 /**
@@ -45,7 +49,7 @@ export function withValues(attrs: MahAttr[], values: Record<string, string | nul
   });
   if (Object.keys(styleEdits).length) {
     const at = next.findIndex((a) => a.name === 'style');
-    let decls = parseDecls(at >= 0 ? next[at].value || '' : '');
+    let decls = parseDecls(at >= 0 ? readableValue(next[at].value || '') : '');
     Object.keys(styleEdits).forEach((prop) => {
       const value = styleEdits[prop];
       const i = decls.findIndex((d) => d.prop === prop);

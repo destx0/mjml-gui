@@ -16,6 +16,7 @@ import {
 } from '../mah/editor/arrange';
 import { readAttr, setAttrs } from '../mah/editor/attrs';
 import { ownerOf, useEverywhere, useInfo, useOriginal } from '../mah/editor/componentEdit';
+import { losesBlocks } from '../mah/editor/boardGuard';
 import { T } from '../mah/editor/convert';
 import { addGridCell, applyRowLayout, detachComponent, gridCells, retag } from '../mah/editor/designRows';
 import { colsOf } from '../mah/editor/drag/fit';
@@ -478,9 +479,10 @@ const wrapItem = (editor: Editor, label: string, more: Items = []): MenuItem | n
 };
 
 /** Always these four in the same places: the hand finds them. */
-const strip = (): MenuItem => ({
+const strip = (editor: Editor): MenuItem => ({
   label: '',
-  strip: (['cut', 'copy', 'paste', 'duplicate'] as const).map((k) => {
+  // Side by side only what the variants are is kept: nothing goes in or out.
+  strip: (onBoard(editor) ? (['copy'] as const) : (['cut', 'copy', 'paste', 'duplicate'] as const)).map((k) => {
     const label = k[0].toUpperCase() + k.slice(1);
     return commandItems([[`edit.${k}`, label]])[0] || { label, icon: k, disabled: true };
   }),
@@ -513,14 +515,15 @@ export function lookItem(editor: Editor): MenuItem | false {
 /** Several at once: what can be done with them together. */
 function together(editor: Editor, list: Component[]): MenuItem[] {
   const align = list.filter((c) => !['line', 'use'].includes(kindOf(c)));
+  const board = onBoard(editor);
   return tidy([
     titled(`${list.length} selected`, 'layers', Array.from(new Set(list.map((c) => c.getName()))).slice(0, 3).join(', ')),
-    strip(),
+    strip(editor),
     SEP,
     ...commandItems([['edit.texts', 'Write in all of them']]),
-    groupable(editor).length > 0 && { label: 'Group in a box', icon: 'group', hint: commandItems(['edit.group'])[0]?.hint, run: () => group(editor) },
-    groupable(editor, 'columns').length > 0 && { label: 'Put side by side', icon: 'rowCols', run: () => group(editor, 'columns') },
-    wrapItem(editor, 'Wrap in'),
+    !board && groupable(editor).length > 0 && { label: 'Group in a box', icon: 'group', hint: commandItems(['edit.group'])[0]?.hint, run: () => group(editor) },
+    !board && groupable(editor, 'columns').length > 0 && { label: 'Put side by side', icon: 'rowCols', run: () => group(editor, 'columns') },
+    !board && wrapItem(editor, 'Wrap in'),
     SEP,
     align.length > 0 && {
       label: 'Align',
@@ -554,7 +557,7 @@ function ofLogic(editor: Editor, c: Component): MenuItem[] {
     ...commandItems([['edit.elseif', 'Add #elseif'], ['edit.else', 'Add #else'], ['edit.conditions', 'Saved conditions…']]),
     SEP,
     !!block && block.lines.length > 2 && { label: 'Select what is in it', icon: 'target', run: () => editor.select(block.lines.filter((l) => l.get('type') !== T.directive)) },
-    ...commandItems([['edit.if', 'Wrap in #if…'], ['edit.each', 'Wrap in #foreach…']]).filter((_, i) => !block || (loop ? i === 0 : i === 1)),
+    ...commandItems(onBoard(editor) ? [] : [['edit.if', 'Wrap in #if…'], ['edit.each', 'Wrap in #foreach…']]).filter((_, i) => !block || (loop ? i === 0 : i === 1)),
     { label: 'Copy its code', icon: 'copy', run: () => copyText(block?.lines.length ? mahSourceOf(editor, block.lines) : code) },
     { label: 'Show in the code', icon: 'code', run: () => showInCode(editor, c) },
     SEP,
@@ -569,6 +572,9 @@ export function elementItems(editor: Editor, cmp: Component, at?: MenuAt): MenuI
   if (cmp.get('type') === T.directive) return ofLogic(editor, cmp);
   const up = parents(editor, cmp);
   const kind = kindOf(cmp);
+  const board = onBoard(editor);
+  // The variant itself, side by side with the others: what is set on it here isn't kept.
+  const shown = board && losesBlocks(editor, cmp.parent());
   // A part of a component: a right-click on the component lands on one.
   const owner = cmp.get('type') === T.include ? undefined : ownerOf(cmp);
   const box = cmp.parent();
@@ -585,8 +591,8 @@ export function elementItems(editor: Editor, cmp: Component, at?: MenuAt): MenuI
     !ungroup.length && !!box && kindOf(box) === 'box' && canUngroup(box) && { label: `Ungroup ${box.getName()} around it`, icon: 'ungroup', run: () => ungroupBlock(editor, box) },
     SEP,
     moveItem(editor),
-    ...(kind !== 'line' && kind !== 'use' ? [lookItem(editor)] : commandItems([['edit.class', 'CSS class…']])),
-    seen && kind !== 'tr' && hideItem(editor, cmp),
+    ...(kind !== 'line' && kind !== 'use' ? [lookItem(editor)] : shown ? [] : commandItems([['edit.class', 'CSS class…']])),
+    seen && !shown && kind !== 'tr' && hideItem(editor, cmp),
     SEP,
     up.length > 0 && { label: 'Select around it', icon: 'target', items: up.map((p) => ({ label: p.getName(), icon: iconOf(p), hint: aboutOf(p) || undefined, run: () => void editor.select(p) })) },
     SEP,
@@ -596,15 +602,15 @@ export function elementItems(editor: Editor, cmp: Component, at?: MenuAt): MenuI
   ]);
   return tidy([
     titled(cmp.getName(), iconOf(cmp), aboutOf(cmp)),
-    strip(),
+    strip(editor),
     SEP,
     ...ofKind(editor, cmp, at),
     !!owner && { label: owner.getName(), icon: 'component', items: [{ label: 'Select all of it', icon: 'target', run: () => void editor.select(owner) }, ...ofComponent(editor, owner, true)] },
     kind !== 'col' && columnsAround(editor, up),
     SEP,
-    insertItem(editor, holds ? 'Insert in it' : whole ? `Insert after the ${whole.get('mahTag') === 'table' ? 'table' : 'list'}` : 'Insert after', whole),
-    replaceItem(editor, cmp),
-    wrapItem(editor, 'Wrap in'),
+    !board && insertItem(editor, holds ? 'Insert in it' : whole ? `Insert after the ${whole.get('mahTag') === 'table' ? 'table' : 'list'}` : 'Insert after', whole),
+    !board && replaceItem(editor, cmp),
+    !board && wrapItem(editor, 'Wrap in'),
     ...(kind === 'box' ? ungroup : []),
     SEP,
     { label: 'More', icon: 'more', items: more },

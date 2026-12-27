@@ -56,6 +56,18 @@ export const PANEL_CSS = `
 .${CLS}-head-parent.${CLS}-link { margin: 0; color: inherit; font-weight: inherit; }
 .${CLS}-head-parent.${CLS}-link:hover { color: var(--mj-accent); }
 
+/* In the bottom dock there is width and little height: what is selected and the search share one line. */
+.mjf-bottom .mjf-design-host { container: mjf-host / inline-size; }
+@container mjf-host (min-width: 460px) {
+  .mjf-bottom .${CLS}-panel { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(240px, 44%); }
+  .mjf-bottom .${CLS}-panel > * { grid-column: 1 / -1; }
+  .mjf-bottom .${CLS}-panel > .${CLS}-head { grid-area: 1 / 1; height: 32px; }
+  .mjf-bottom .${CLS}-panel > .${CLS}-find { grid-area: 1 / 2; height: 32px; border-bottom: var(--mj-border-w, 1px) solid var(--mj-line); }
+  .mjf-bottom .${CLS}-panel > .${CLS}-scope { grid-row: 2; }
+  .mjf-bottom .${CLS}-panel > .${CLS}-work { grid-row: 3; }
+  .mjf-bottom .${CLS}-scroll { padding-bottom: 8px; }
+}
+
 /* ---------- sections ---------- */
 .${CLS}-sec { padding: 0 8px 6px 4px; border-bottom: var(--mj-border-w, 1px) solid var(--mj-line); }
 .${CLS}-sec[hidden] { display: none; }

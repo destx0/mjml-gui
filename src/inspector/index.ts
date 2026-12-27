@@ -15,6 +15,7 @@ import { deliverySection } from '../compat/deliveryPanel';
 import { onCompatSettings } from '../compat/settings';
 import { evProjectSettings } from '../library/projectSettings';
 import { createMahBinding } from '../mah/editor/binding';
+import { onBoard } from '../mah/editor/boardGuard';
 import { T as MAH_T } from '../mah/editor/convert';
 import { MAH_PANEL_CSS } from '../mah/editor/design/css';
 import { bodyBinding } from '../mah/editor/design/email';
@@ -184,8 +185,10 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
 
     scroller = h('div', { class: `${CLS}-scroll` });
     const parts = Array.from(made.el.children) as HTMLElement[];
-    const dark = cmp ? null : darkModeSection(editor);
-    if (!cmp) {
+    // The variants side by side aren't an email: no settings of one.
+    const email = !cmp && !onBoard(editor);
+    const dark = email ? darkModeSection(editor) : null;
+    if (email) {
       const more: Filed[] = [{ cat: 'dark', el: dark!.el }];
       const delivery = deliverySection(editor, () => spy?.update());
       collapsible({ el: delivery }, { key: 'delivery/Delivery' });
@@ -206,7 +209,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     el.append(several ? headerOfSeveral(editor, all) : cmp ? headerOf(editor, cmp) : emailHeader('Nothing selected'), bar, strip.note, work);
     inSearch && search.el.querySelector('input')?.focus();
 
-    cssBinding = !cmp ? (getMahState(editor)?.body ? bodyBinding(editor) : null) : blocks.length ? severalBinding(blocks.map((c) => createMahBinding(editor, c))) : null;
+    cssBinding = !cmp ? (email && getMahState(editor)?.body ? bodyBinding(editor) : null) : blocks.length ? severalBinding(blocks.map((c) => createMahBinding(editor, c))) : null;
     const box = scroller;
     const drawn = strip;
     update = () => {

@@ -4,6 +4,7 @@
  * (sender.svelte.ts); loaded when it is first opened.
  */
 import type { Editor } from 'grapesjs';
+import { warnUnapplied } from '../codeEditor/unapplied';
 import { cmdSendPanel, evSendPanel } from '../core/contracts';
 import { lazy } from '../core/lazy';
 import { mountComponent } from '../ui/kit/mount';
@@ -54,6 +55,8 @@ export default function loadSend(editor: Editor) {
       };
       shown = me;
       editor.trigger(evSendPanel, true);
+      // The open design is sent as it was last applied.
+      warnUnapplied(editor);
       const page = await openSend(editor, memory, () => shown !== me, me.close);
       takeDown = page?.takeDown ?? null;
       await page?.sender.start();

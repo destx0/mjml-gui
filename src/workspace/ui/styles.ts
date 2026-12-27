@@ -30,6 +30,9 @@ export const WORKSPACE_CSS = `
 }
 .${W}-label { display: block; color: var(--mj-fg-2); font-weight: 500; margin: 0 0 5px; }
 .${W}-hint { color: var(--mj-fg-3); margin: 6px 0 0; line-height: 1.5; }
+.${W}-problem { color: var(--mj-danger, #e67e80); margin: 6px 0 0; line-height: 1.5; }
+.${W}-problem[hidden] { display: none; }
+.${W}-input[data-bad] { border-color: var(--mj-danger, #e67e80); }
 .${W}-form, .${W}-field { display: grid; gap: 2px; }
 .${W}-form > .${W}-label:not(:first-child) { margin-top: 10px; }
 .${W}-settings-head { margin: 18px 0 2px; padding-top: 14px; border-top: 1px solid var(--mj-line); font-size: 12px; font-weight: 600; color: var(--mj-fg); }

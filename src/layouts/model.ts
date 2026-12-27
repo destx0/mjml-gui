@@ -2,7 +2,7 @@
  * Saved Layouts schema (`v: 1`), validation, viewport width clamping (keeping
  * canvas >= 320 px), and JSON export/import helpers.
  */
-import type { UiIconName } from '../icons';
+import { isUiIconName, type UiIconName } from '../icons';
 import { CENTER_MIN, RAIL_SIDES, type DockState, type RailSide, normalizeDock } from '../ui/dock/model';
 import { DOCK_PANELS } from '../ui/dock/presets';
 import { parseLayout } from '../ui/dock/store';
@@ -149,7 +149,7 @@ export function validateLayout(raw: unknown): Layout | null {
     name: name.slice(0, 64),
     ...(raw.builtIn === true ? { builtIn: true } : {}),
     ...(optStr(raw.description) ? { description: optStr(raw.description) } : {}),
-    ...(optStr(raw.icon) ? { icon: optStr(raw.icon) as UiIconName } : {}),
+    ...(isUiIconName(raw.icon) ? { icon: raw.icon } : {}),
     ...(editor ? { editor } : {}),
     ...(studio ? { studio } : {}),
     ...(tabs ? { tabs } : {}),

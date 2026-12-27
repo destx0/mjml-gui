@@ -16,6 +16,7 @@ import { SLOT_SENTINEL, componentTarget, expandIncludeForCanvas } from '../inclu
 import { parseMah } from '../parse';
 import { getTemplateLanguage } from '../../templating';
 import { restoreTemplates } from '../../templating/transform';
+import { isInertTag } from './safeCanvas';
 import { MahDocState, hostOf } from './state';
 
 export const T = {
@@ -180,6 +181,8 @@ function elementDef(n: MahElement, ctx: FromAstContext): any {
       };
     }
     default:
+      // Code and pages of their own (`<script>`, `<iframe>`): a stand-in is drawn, and what is written stays.
+      if (isInertTag(n.name)) return { ...base, type: T.el, tagName: 'div', content: printInline(n.children), mahInline: true, mahInert: true, mahInner: n.children.map(cloneNode) };
       if (RAW_TEXT_TAGS.has(n.name)) return { ...base, type: T.el, tagName: n.name, content: printInline(n.children), mahInline: true };
       // A text whose prop is empty is still one, to write in.
       if (!VOID_TAGS.has(n.name) && !hasContent(n) && n.origin?.node.type === 'element' && n.origin.node.children.some((c) => c.type === 'text' && c.value.trim())) return { ...base, type: T.text, tagName: n.name, content: '' };
@@ -315,6 +318,7 @@ function patch(parent: Component, defs: any[], editor?: Editor): void {
       Object.keys(next).length && k.set(next as any, { avoidStore: true } as any);
       return;
     }
+    if (def.mahInert) take('mahInner');
     if (def.type === T.slot && !same(k.get('mahExample'), def.mahExample)) next.mahExample = def.mahExample;
     Object.keys(next).length && k.set(next as any, { avoidStore: true } as any);
     // Its content is the email's own, already there.
@@ -342,11 +346,14 @@ export function refreshInclude(c: Component, state: MahDocState, editor?: Editor
   else run();
 }
 
+/** Drawn, but not in the source: a component's own parts. What is around the variants side by side is locked, yet written. */
+export const isUnwritten = (c: Component): boolean => !!c.get('mahFrozen') && !c.get('mahBoard');
+
 /** Components → AST nodes (blank-line markers as whitespace text). */
 export function astOf(components: Component[], editor: Editor): MahNode[] {
   const out: MahNode[] = [];
   components.forEach((c) => {
-    if (c.get('mahFrozen')) return;
+    if (isUnwritten(c)) return;
     if (c.get('mahBlank') && out.length) out.push(text('\n\n'));
     out.push(...nodeOf(c, editor));
   });
@@ -382,7 +389,7 @@ export function nodeOf(c: Component, editor: Editor): MahNode[] {
     const node = el(tag, attrsOf(c));
     if (c.get('mahSelfClosing')) node.selfClosing = true;
     if (type === T.include) node.children = includeChildrenOf(c, editor);
-    else if (type === T.prim) node.children = ((c.get('mahInner') as MahNode[]) || []).map(cloneNode);
+    else if (type === T.prim || c.get('mahInert')) node.children = ((c.get('mahInner') as MahNode[]) || []).map(cloneNode);
     else if (type === T.slot) return astOf(c.components().models, editor);
     else if (type === T.text || type === T.btn || c.get('mahInline')) {
       const inner = inlineSource(c, editor);

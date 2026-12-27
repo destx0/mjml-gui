@@ -126,10 +126,16 @@ export default function mountTemplateHighlights(editor: Editor) {
     observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
     schedule();
   };
-  editor.on('canvas:frame:load', () => setTimeout(watch));
-  editor.onReady(() => setTimeout(watch, 100));
+  let watchTimer: ReturnType<typeof setTimeout> | undefined;
+  const watchSoon = (ms = 0) => {
+    clearTimeout(watchTimer);
+    watchTimer = setTimeout(watch, ms);
+  };
+  editor.on('canvas:frame:load', () => watchSoon());
+  editor.onReady(() => watchSoon(100));
   editor.on('destroy', () => {
     observer?.disconnect();
     timer && clearTimeout(timer);
+    clearTimeout(watchTimer);
   });
 }

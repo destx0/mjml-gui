@@ -5,8 +5,9 @@
  *
  * Stored in the same text as before: a plain JSON object is one "Default"
  * scenario (older files keep working, and an email with one scenario still
- * saves as a plain object). Several are saved as
- * `{ "$scenarios": { name: data, … }, "$active": name }`.
+ * saves as a plain object). Several, or one with a name of its own, are saved as
+ * `{ "$scenarios": { name: data, … }, "$active": name }`. JavaScript puts keys
+ * like "2025" first in an object: `$order` has the names then, as they are listed.
  *
  * Cases read from an XML file are scenarios too: `$xml` says which file and
  * which ones. `$derived` holds Velocity `#set` lines that run before the
@@ -45,6 +46,11 @@ export function parseScenarios(text: string | null | undefined): Scenarios | nul
       .filter(([, data]) => isObject(data))
       .map(([name, data]) => ({ name, data: data as ScenarioData }));
     if (!list.length) return null;
+    if (Array.isArray(json.$order)) {
+      const order: unknown[] = json.$order;
+      const at = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
+      list.sort((a, b) => at(a.name) - at(b.name));
+    }
     const active = list.some((s) => s.name === json.$active) ? String(json.$active) : list[0].name;
     const out: Scenarios = { list, active };
     if (typeof json.$derived === 'string' && json.$derived.trim()) out.derived = json.$derived;
@@ -58,10 +64,12 @@ export function parseScenarios(text: string | null | undefined): Scenarios | nul
 }
 
 export function serializeScenarios(s: Scenarios): string {
-  if (s.list.length === 1 && !s.derived && !s.xml) return JSON.stringify(s.list[0].data, null, 2);
+  if (s.list.length === 1 && s.list[0].name === DEFAULT_SCENARIO && !s.derived && !s.xml) return JSON.stringify(s.list[0].data, null, 2);
   // fromEntries: a scenario named "__proto__" stays a plain key.
   const $scenarios = Object.fromEntries(s.list.map(({ name, data }) => [name, data]));
-  return JSON.stringify({ $active: s.active, ...(s.xml ? { $xml: s.xml } : {}), ...(s.derived ? { $derived: s.derived } : {}), $scenarios }, null, 2);
+  const names = s.list.map((x) => x.name);
+  const $order = Object.keys($scenarios).some((name, i) => name !== names[i]) ? { $order: names } : {};
+  return JSON.stringify({ $active: s.active, ...$order, ...(s.xml ? { $xml: s.xml } : {}), ...(s.derived ? { $derived: s.derived } : {}), $scenarios }, null, 2);
 }
 
 /** The active scenario's own values, as edited. */

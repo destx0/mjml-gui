@@ -6,6 +6,7 @@ import { isBand } from '../container';
 import type { Component, Editor } from 'grapesjs';
 import { Choice, canRepeat, combineChoices } from './combine';
 import { BranchPart, copyBranch, moveBranch, takeBranch } from './branch';
+import { losesBlocks } from '../boardGuard';
 import { Item, atPath, closest, isComponent, kids, kindOf, pathFrom, shapeOf, typeOf } from './kinds';
 import { Load, copyOf, placeBeside, placeIn } from './place';
 import type { Spot } from './spots';
@@ -28,13 +29,14 @@ export type Making = Omit<Load, 'items'> & {
 
 /**
  * What can come of this spot, in the email as it is now. A block nothing
- * combines with: next to it.
+ * combines with: next to it. Nothing where it would not be kept (`losesBlocks`).
  */
 export function planFor(editor: Editor, items: Item[], spot: Spot, fallback: Spot | undefined): Plan | undefined {
   const near = spot.mode === 'on' ? spot.target : spot.near;
   const choices = near ? combineChoices(editor, items, near) : [];
-  if (spot.mode !== 'on') return { spot, choices };
-  return choices.length ? { spot, choices, pick: 0 } : fallback && { spot: fallback, choices: [] };
+  const place = (to: Spot | undefined): Plan | undefined => (!to || losesBlocks(editor, to.mode === 'inside' ? to.target : to.target.parent()) ? undefined : { spot: to, choices: to === spot ? choices : [] });
+  if (spot.mode !== 'on') return place(spot);
+  return choices.length ? { spot, choices, pick: 0 } : place(fallback);
 }
 
 /** Do it. The result, and the blocks that were placed (to select). */

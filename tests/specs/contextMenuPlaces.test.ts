@@ -62,6 +62,17 @@ describe('the parts of a page', () => {
   });
 });
 
+test('Undo and Redo of the email editor have a menu of their own, whatever keys their names say', () => {
+  const off = providePlace({ id: 'email', priority: 70, active: () => true, commands: () => bind({ 'edit.undo': () => undefined, 'edit.redo': () => undefined, 'version.changes': () => undefined }) });
+  document.body.innerHTML = '<div class="gjs-pn-options"><span role="button" aria-label="Undo (Ctrl+Z)"></span><span role="button" aria-label="Redo (Ctrl+Shift+Z)"></span></div>';
+  document.querySelectorAll('[role="button"]').forEach((b) => {
+    const [name, ...rest] = placeItems({ target: b, path: [b, b.parentElement!, document.body], frame: null, keyboard: false, x: 0, y: 0 });
+    expect(name).toMatchObject({ title: true, label: 'Undo and redo' });
+    expect(rest.length).toBeGreaterThan(1);
+  });
+  off();
+});
+
 describe('a name and a strip', () => {
   afterEach(() => document.querySelectorAll('.mjws-menu').forEach((m) => m.remove()));
   const tick = () => new Promise((r) => setTimeout(r, 5));

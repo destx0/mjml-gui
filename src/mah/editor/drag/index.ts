@@ -14,6 +14,7 @@ import type { Component, Editor } from 'grapesjs';
 import { batch } from 'grapesjs';
 import { isMac } from '../../../core/dom';
 import { directiveBlock, directiveKind } from '../logic';
+import { onBoard, sayOnlyVariants } from '../boardGuard';
 import { conditionOf } from '../conditions';
 import { T } from '../convert';
 import { isMahActive } from '../state';
@@ -146,7 +147,10 @@ export default function loadMahDrag(editor: Editor): void {
   const drop = (items?: Item[], natural?: number) => {
     const done = session?.drop(items, natural);
     finish();
-    if (!done) return select(selected);
+    if (!done) {
+      onBoard(editor) && sayOnlyVariants();
+      return select(selected);
+    }
     select(line?.collection ? [line] : done.placed);
     offer(done);
   };

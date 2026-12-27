@@ -47,4 +47,21 @@ describe('test-data scenarios', () => {
     const s = parseScenarios('{"$active":"x","$scenarios":{"A":{},"B":{}}}')!;
     expect(s.active).toBe('A');
   });
+
+  test('the only case keeps the name it was given', () => {
+    const s = renameScenario(parseScenarios('{"tier":"Gold"}')!, 'Default', 'Gold');
+    const back = parseScenarios(serializeScenarios(s))!;
+    expect(back).toEqual({ list: [{ name: 'Gold', data: { tier: 'Gold' } }], active: 'Gold' });
+  });
+
+  test('cases named by a number stay where they are in the list', () => {
+    const names = ['Default', '2025', '2024'];
+    const s = { list: names.map((name) => ({ name, data: { name } })), active: '2024' };
+    const back = parseScenarios(serializeScenarios(s))!;
+    expect(back.list.map((x) => [x.name, x.data.name])).toEqual(names.map((n) => [n, n]));
+    expect(back.active).toBe('2024');
+    // Nothing more is written when the names keep their order by themselves, and a list that misses some still opens.
+    expect(serializeScenarios({ list: [{ name: 'A', data: {} }, { name: 'B', data: {} }], active: 'A' })).not.toContain('$order');
+    expect(parseScenarios('{"$order":["B",7],"$scenarios":{"A":{},"B":{}}}')!.list.map((x) => x.name)).toEqual(['B', 'A']);
+  });
 });

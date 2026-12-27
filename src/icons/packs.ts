@@ -209,6 +209,12 @@ export function packSvgAttrs(pack: IconPackId = currentIconPack()): PackSvgAttrs
   return PACK_ATTRS[isIconPackId(pack) ? pack : DEFAULT_ICON_PACK];
 }
 
+/** What an unknown name shows. */
+const FALLBACK_ICON: UiIconName = 'info';
+/** Names also come from files (an imported layout): only a known one gets into the page. */
+const knownIcon = (name: UiIconName): UiIconName => (isUiIconName(name) ? name : FALLBACK_ICON);
+const escapeAttr = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
 function duotoneBody(name: UiIconName): string {
   const tone = DUOTONE_TONES[name];
   const track = name === 'spinner' ? '<circle cx="12" cy="12" r="8.5" opacity=".25"/>' : '';
@@ -216,7 +222,8 @@ function duotoneBody(name: UiIconName): string {
 }
 
 /** Inner SVG markup for `name` in `pack` (defaults to the active pack). */
-export function iconBody(name: UiIconName, pack: IconPackId = currentIconPack()): string {
+export function iconBody(icon: UiIconName, pack: IconPackId = currentIconPack()): string {
+  const name = knownIcon(icon);
   const resolved = isIconPackId(pack) ? pack : DEFAULT_ICON_PACK;
   switch (resolved) {
     case 'line':
@@ -247,11 +254,12 @@ export function iconBody(name: UiIconName, pack: IconPackId = currentIconPack())
 }
 
 /** Inline `<svg>` string for a UI icon; sized by surrounding CSS. */
-export function uiIcon(name: UiIconName, className = '', pack: IconPackId = currentIconPack()): string {
+export function uiIcon(icon: UiIconName, className = '', pack: IconPackId = currentIconPack()): string {
+  const name = knownIcon(icon);
   const resolved = isIconPackId(pack) ? pack : DEFAULT_ICON_PACK;
   const a = PACK_ATTRS[resolved];
   return (
-    `<svg data-i="${name}" data-pack="${resolved}"${className ? ` class="${className}"` : ''} viewBox="0 0 24 24" ` +
+    `<svg data-i="${name}" data-pack="${resolved}"${className ? ` class="${escapeAttr(className)}"` : ''} viewBox="0 0 24 24" ` +
     `fill="${a.fill}" style="${a.style}" stroke="${a.stroke}" stroke-width="${a.strokeWidth}" ` +
     `stroke-linecap="${a.strokeLinecap}" stroke-linejoin="${a.strokeLinejoin}" aria-hidden="true">` +
     `${iconBody(name, resolved)}</svg>`

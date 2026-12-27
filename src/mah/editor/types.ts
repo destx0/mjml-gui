@@ -14,6 +14,7 @@ import { fitBand, isOuter, isWide } from './container';
 import { directiveKind } from './directives';
 import { blockName } from './names';
 import { getMahState } from './state';
+import { drawHtml, inertLabel, isInertTag, safeAttrs } from './safeCanvas';
 import { cidPlaceholder, isPlaceholderImage, placeholderImage } from '../../placeholder';
 
 /** Stack breakpoint of the open document (`<body stack-at>`, default 600). */
@@ -57,7 +58,8 @@ function fixImages(root: HTMLElement, resolve: AssetResolver): void {
   });
 }
 
-function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, string> {
+/** A block's attributes as the canvas has them: nothing that runs code (the source keeps it). */
+export function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, string> {
   const out: Record<string, string> = {};
   // A built-in block's attributes are drawn by what it compiles to, inside it.
   if (m.get('type') === T.prim) return out;
@@ -85,7 +87,7 @@ function canvasAttrs(m: Component, resolve: AssetResolver): Record<string, strin
   }
   // The box is placed by it, not the text in it.
   if (m.get('type') === T.box && px(out.width) !== undefined) delete out.align;
-  return out;
+  return safeAttrs(out);
 }
 
 /** The data table a cell belongs to (`<table stripe cell-padding lines>`), and whether its row is striped. */
@@ -148,7 +150,7 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
       if (a.name === 'class') classes = String(a.value || '').split(/\s+/).filter(Boolean);
       else if (a.name !== 'style') attrs[a.name] = a.value === null ? '' : decodeEntities(a.value);
     });
-    return { attrs, style: cell.style, classes };
+    return { attrs: safeAttrs(attrs), style: cell.style, classes };
   }
   if (type === T.row) {
     const info = rowInfo(attrsOf(m), docStackAt(editor));
@@ -187,7 +189,8 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     const align = attr(m, 'align');
     const decls = ['text-decoration:none', 'text-align:center'];
     if (width !== undefined) decls.push('display:block', `width:${width}px`, 'max-width:100%', 'box-sizing:border-box');
-    else decls.push('display:table');
+    // Its own table, not the row's: `border-collapse` is inherited, and collapsed there is no padding and no corners.
+    else decls.push('display:table', 'border-collapse:separate', 'border-spacing:0');
     if (align === 'center') decls.push('margin-left:auto !important', 'margin-right:auto !important');
     else if (align === 'right') decls.push('margin-left:auto !important', 'margin-right:0');
     else if (align) decls.push('margin-left:0', 'margin-right:auto');
@@ -252,6 +255,9 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
     },
     updateStyle() {
       // Style comes from mahAttrs (see updateAttributes).
+    },
+    updateContent(this: any) {
+      drawHtml(this.getChildrenContainer(), this.model.components().length ? '' : String(this.model.get('content') || ''));
     },
   });
 
@@ -345,7 +351,25 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
         else if (this.get('mahInline')) this.set({ droppable: false });
       },
     },
-    view: { ...mahView(defaultProto) },
+    view: {
+      ...mahView(defaultProto),
+      updateAttributes(this: any) {
+        const { model, el } = this;
+        const tag = String(model.get('mahTag') || '');
+        if (!isInertTag(tag)) return mahView(defaultProto).updateAttributes.call(this);
+        // Never the tag itself: its name, where it is in the email.
+        const set: Record<string, string> = { id: model.getId(), 'data-gjs-type': T.el, 'data-mah-inert': inertLabel(tag), contenteditable: 'false', title: `${inertLabel(tag)} doesn’t run here, nor in any inbox` };
+        if (this.__isDraggable?.()) set.draggable = 'true';
+        Object.keys(set).forEach((k) => el.setAttribute(k, set[k]));
+        this.updateStatus?.();
+      },
+      updateClasses(this: any) {
+        isInertTag(String(this.model.get('mahTag') || '')) ? this.updateStatus?.() : mahView(defaultProto).updateClasses.call(this);
+      },
+      updateContent(this: any) {
+        isInertTag(String(this.model.get('mahTag') || '')) ? this.el.replaceChildren() : mahView(defaultProto).updateContent.call(this);
+      },
+    },
   });
 
   Components.addType(T.include, {

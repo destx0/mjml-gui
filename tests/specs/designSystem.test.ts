@@ -242,6 +242,27 @@ describe('The design system', () => {
     expect(low).toEqual([]);
   });
 
+  test('the bar that names what was just done (“Added”) reads at 4.5:1 in all 8 Looks × 28 palettes', () => {
+    const css = fs.readFileSync('src/mah/editor/drag/stage.ts', 'utf8');
+    const rule = (selector: string) => css.split('\n' + selector + ' {')[1].split('}')[0];
+    const label = rule('.mah-drag-label');
+    const ground = /background: var\((--[\w-]+)/.exec(label)![1];
+    // The title has the label's own ink unless it is given another.
+    const inks = [label, rule('.mah-adjust > span'), rule('.mah-adjust > label > span')].flatMap((r) => /(?:^|[\s;])color: var\((--[\w-]+)/.exec(r)?.[1] ?? []);
+    expect(inks.length).toBeGreaterThan(1);
+    const low: string[] = [];
+    for (const theme of listThemes()) for (const look of LOOK_IDS) {
+      const vars = varsOf(look, theme);
+      const one = (name: string) => color(resolve(`var(${name})`, vars));
+      const on = over(one(ground), one('--mj-bg'));
+      for (const ink of inks) {
+        const ratio = contrast(over(one(ink), on), on);
+        if (!(ratio >= 4.5)) low.push(`${look} ${theme.id} ${ink}: ${ratio.toFixed(2)}`);
+      }
+    }
+    expect(low).toEqual([]);
+  });
+
   test('quiet and coloured words read at 4.5:1 on a chosen row of Blender in every light palette', () => {
     const low: string[] = [];
     const light = listThemes().filter((t) => t.mode === 'light');

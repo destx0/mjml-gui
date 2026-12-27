@@ -12,6 +12,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { CaretItem, CaretMenu, caretMenu } from '../../ui/caretMenu';
 import { insertVariable, variableMenuItems } from '../../templating/tokens';
+import { losesBlocks, sayOnlyVariants } from './boardGuard';
 import { T } from './convert';
 import { applyBlockDefaults } from './blockDefaults';
 import { isOuter } from './container';
@@ -54,6 +55,7 @@ function insertionPoint(editor: Editor, blockId: string): { parent: Component; a
 export function insertBlock(editor: Editor, blockId: string, place = insertionPoint(editor, blockId)): Component | undefined {
   const block = (editor.Blocks as any).get(blockId);
   if (!block || !place) return undefined;
+  if (losesBlocks(editor, place.parent)) return void sayOnlyVariants();
   const content = block.get('content');
   const added = place.parent.components().add(JSON.parse(JSON.stringify(content)), { at: place.at }) as unknown as Component | Component[];
   const list = Array.isArray(added) ? added : [added];

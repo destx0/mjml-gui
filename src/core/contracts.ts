@@ -36,6 +36,8 @@ export const cmdCodeDock = 'mjml-code-dock';
 export const evCodeDock = 'mjml:code-dock';
 /** Code over the whole page (true) or the canvas (false). */
 export const evCodeMode = 'mjml:code-mode';
+/** The code has edits that aren't applied, or has none any more, or their errors changed (unappliedCode). */
+export const evCodeEdits = 'mjml:code-edits';
 
 // Export & compile commands
 export const cmdGetSource = 'mah-source';

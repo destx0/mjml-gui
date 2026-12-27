@@ -38,6 +38,9 @@ export function keepDraft(key: string, draft: Draft, lasting = true): void {
   if (lasting) store([...stored().filter(([k]) => k !== key), [key, draft]]);
 }
 
+/** Is there code waiting for this file? It stays kept. */
+export const hasDraft = (key: string): boolean => drafts.has(key) || stored().some(([k]) => k === key);
+
 /** The draft of a file, which is no longer kept then. */
 export function takeDraft(key: string): Draft | null {
   const all = stored();

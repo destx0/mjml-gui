@@ -25,4 +25,26 @@ describe('cleanPaste', () => {
   test('javascript: links lose the link', () => {
     expect(cleanPaste({ html: '<p><a href="javascript:alert(1)">x</a></p>' })).toBe('x');
   });
+
+  test('cells of a table stay apart, a row on each line', () => {
+    const table = '<table><tr><th>Plan</th><th>Price</th></tr><tr><td><b>Gold</b></td><td></td><td>$10</td></tr></table>';
+    expect(simplifyPastedHtml(table)).toBe('Plan Price\n<b>Gold</b> $10');
+    // Word and Docs have a paragraph in each cell; Excel and a part of a table come without the table.
+    expect(simplifyPastedHtml('<table><tr><td><p>A</p></td><td><p>B</p></td></tr><tr><td><p>C</p></td><td><p>D</p></td></tr></table>')).toBe('A B\nC D');
+    expect(simplifyPastedHtml('<td>A</td><td>B</td>')).toBe('A B');
+    expect(simplifyPastedHtml('<tr><td>A</td><td>B</td></tr><tr><td>C</td></tr>')).toBe('A B\nC');
+    expect(cleanPaste({ html: '<table><tr><td>A</td><td>B</td></tr></table>' })).toBe('A B');
+    expect(cleanPaste({ text: 'A\tB' })).toMatch(/^A\s+B$/);
+  });
+
+  test('only links an email can have come in, however the scheme is written', () => {
+    const link = (href: string) => {
+      const a = document.createElement('a');
+      a.setAttribute('href', href);
+      a.textContent = 'x';
+      return simplifyPastedHtml(a.outerHTML);
+    };
+    for (const bad of ['java\tscript:alert(1)', 'java\nscript:alert(1)', '\u0001javascript:alert(1)', ' JavaScript:alert(1)', 'vbscript:msgbox(1)', 'data:text/html,<script>1</script>', 'file:///C:/x', 'blob:x', '']) expect(link(bad), JSON.stringify(bad)).toBe('x');
+    for (const good of ['http://a.com', 'https://a.com/?q=1', 'mailto:me@example.com', 'tel:+4420', '#top', '$url', '${link}', '$!{link}/a']) expect(link(good), good).toBe(`<a href="${good}">x</a>`);
+  });
 });

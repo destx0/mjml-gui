@@ -15,6 +15,7 @@
  */
 import type { LibraryContext } from '../library/context';
 import { componentTagFor } from '../mah/ast';
+import { componentName } from '../mah/variants';
 import { pref } from '../settings/preferences';
 import { DEMO_DATA, DEMO_FONTS } from '../mah/editor/demoData';
 import { WebFont, fontsFile, parseFontsFile } from '../webFonts';
@@ -189,7 +190,8 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     readComponent: (name: string) => readText(root, p(COMPONENTS, fileOf(name))),
     writeComponent: (name: string, src: string) => writeFile(root, p(COMPONENTS, fileOf(name)), src),
     async createMahComponent(name: string, src = '<box>\n  <p>New component</p>\n  <content />\n</box>\n') {
-      const base = uniqueName(safeName(baseName(name)), (await project.components()).map(baseName));
+      // A name its tag can have: without one it has no variants.
+      const base = uniqueName(componentName(baseName(name)), (await project.components()).map(baseName), '');
       const finalName = `${base}${MAH_EXT}`;
       await project.writeComponent(finalName, src);
       return finalName;

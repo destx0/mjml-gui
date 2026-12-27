@@ -1,6 +1,7 @@
 import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
 import { cmdCompatGuide, cmdExportCases, cmdExportEml, cmdExportMenu, cmdGetHtml, cmdGetSource, cmdSendPanel } from '../core/contracts';
+import { showUnapplied, unappliedCode, unappliedText, warnUnapplied } from '../codeEditor/unapplied';
 import { downloadFile, downloadName, fileText } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
 import { SVG_WARNING, isSvgSource } from '../inspector/imageSource';
@@ -69,6 +70,17 @@ export async function exportChecks(editor: Editor): Promise<ExportCheck[]> {
   const checks: ExportCheck[] = [];
   const wrapper = editor.getWrapper();
   if (!wrapper) return checks;
+
+  // First: everything below is about the email without it.
+  const left = unappliedCode(editor);
+  if (left) {
+    checks.push({
+      level: 'warn',
+      text: `${unappliedText(left)}: exports have the last applied email`,
+      detail: left.errors ? 'Fix the errors in the code and apply it, then export.' : 'Apply the code first to have it in the export.',
+      action: { label: 'Show code', run: () => showUnapplied(editor) },
+    });
+  }
 
   let source = '';
   let html = '';
@@ -352,6 +364,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   const t = (key: string) => editor.I18n.t(`grapesjs-mjml.panels.exportMenu.${key}`) as string;
 
   Commands.add(cmdDownloadSource, () => {
+    warnUnapplied(editor);
     const src = Commands.run(cmdGetSource);
     try {
       downloadFile(fileText(src), `${downloadName(editor)}.mah`, 'text/plain');
@@ -362,6 +375,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   });
 
   Commands.add(cmdDownloadHtml, async (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
+    warnUnapplied(editor);
     const html = opts?.withScript === false ? await exportHtmlRendered(editor, opts.data) : await exportHtml(editor);
     try {
       downloadFile(fileText(html), `${downloadName(editor)}.html`, 'text/html');
@@ -373,6 +387,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
 
   // Velocity left in place (no sample data), images as cid: — the template Java renders per recipient.
   Commands.add(cmdDownloadVm, async () => {
+    warnUnapplied(editor);
     const vm = await exportHtml(editor);
     try {
       downloadFile(fileText(vm), `${downloadName(editor)}.vm`, 'text/plain');
@@ -383,6 +398,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
   });
 
   Commands.add(cmdCopyHtml, async (_ed, _sender, opts?: { withScript?: boolean; data?: Record<string, any> }) => {
+    warnUnapplied(editor);
     const html = opts?.withScript === false ? await exportHtmlRendered(editor, opts.data) : await exportHtml(editor);
     navigator.clipboard?.writeText?.(html);
     return html;

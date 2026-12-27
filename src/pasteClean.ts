@@ -9,6 +9,7 @@
  * Loaded on demand (richText.ts, Studio's tools): detergent is big.
  */
 import { det } from 'detergent';
+import { isPasteableLink } from './core/safeUrl';
 import { templateRanges } from './outputMode';
 import { pref } from './settings/preferences';
 
@@ -18,6 +19,8 @@ const BREAK_ONCE = new Set(['DIV', 'LI', 'TR', 'SECTION', 'ARTICLE', 'HEADER', '
 const BLOCK = '\u0001';
 const PARA = '\u0002';
 const LINE = '\u0003';
+/** Between the cells of a table's row. */
+const CELL = '\u0004';
 const SKIP = new Set(['STYLE', 'SCRIPT', 'HEAD', 'TITLE', 'META', 'LINK', 'XML', 'TEMPLATE', 'NOSCRIPT']);
 
 const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -36,8 +39,10 @@ const isItalic = (el: HTMLElement) => el.tagName === 'I' || el.tagName === 'EM' 
  * `font-weight:700` spans and a `font-weight:normal` `<b>` around everything).
  */
 export function simplifyPastedHtml(html: string): string {
-  if (typeof DOMParser === 'undefined') return escapeText(html.replace(/<[^>]*>/g, ''));
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  if (typeof DOMParser === 'undefined') return escapeText(html.replace(/<\/t[dh]>/gi, ' ').replace(/<[^>]*>/g, ''));
+  // Rows or cells without their table: a browser drops the tags, and with them where one ends.
+  const loose = /<t[rdh]\b/i.test(html) && !/<table\b/i.test(html);
+  const doc = new DOMParser().parseFromString(loose ? (/<tr\b/i.test(html) ? `<table>${html}</table>` : `<table><tr>${html}</tr></table>`) : html, 'text/html');
   const out = (node: Node, bold: boolean, italic: boolean): string => {
     if (node.nodeType === 3) {
       const text = escapeText((node.nodeValue || '').replace(/[\r\n\t ]+/g, ' '));
@@ -57,8 +62,14 @@ export function simplifyPastedHtml(html: string): string {
     if (tag === 'LI') inner = `• ${inner.trim()}`;
     if (tag === 'A') {
       const href = el.getAttribute('href') || '';
-      if (href && !/^\s*javascript:/i.test(href)) inner = `<a href="${escapeAttr(href)}">${inner}</a>`;
+      // eslint-disable-next-line no-control-regex -- browsers skip them in an address
+      if (isPasteableLink(href)) inner = `<a href="${escapeAttr(href.trim().replace(/[\u0000-\u001f]/g, ''))}">${inner}</a>`;
     }
+    /* eslint-disable no-control-regex -- the block-edge markers above */
+    // A row is one line, its cells apart: paragraphs in a cell (Word has one in each) break only between them.
+    if (tag === 'TD' || tag === 'TH') return `${inner.replace(/^[\s\u0001\u0002]+|[\s\u0001\u0002]+$/g, '')}${CELL}`;
+    if (tag === 'TR') inner = inner.replace(/^[\s\u0004]+|[\s\u0004]+$/g, '');
+    /* eslint-enable no-control-regex */
     if (BREAK_TWICE.has(tag)) return `${PARA}${inner.trim()}${PARA}`;
     if (BREAK_ONCE.has(tag)) return `${BLOCK}${inner.trim()}${BLOCK}`;
     return inner;
@@ -72,6 +83,7 @@ export function simplifyPastedHtml(html: string): string {
       .replace(/^[\s\u0001\u0002]+|[\s\u0001\u0002]+$/g, '')
       .replace(/\s*[\u0001\u0002][\s\u0001\u0002]*/g, (m) => (m.includes(PARA) ? '\n\n' : '\n'))
       .replace(/\s*\u0003\s*/g, '\n')
+      .replace(/\s*\u0004[\s\u0004]*/g, ' ')
   );
   /* eslint-enable no-control-regex */
 }

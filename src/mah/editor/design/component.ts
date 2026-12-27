@@ -5,6 +5,7 @@ import { CLS, type Field, escapeHtml, h } from '../../../inspector/fields';
 import { rowOf } from '../../../inspector/sections';
 import { componentLists, componentPropSpecs } from '../../include';
 import { createMahBinding } from '../binding';
+import { losesBlocks } from '../boardGuard';
 import { useEverywhere, useInfo, useOriginal } from '../componentEdit';
 import { T, includeSlotsOf } from '../convert';
 import { detachComponent } from '../designRows';
@@ -107,7 +108,8 @@ export function includeSection(editor: Editor, cmp: Component, fields: Field[]):
     sec.content.appendChild(rowOf(list.name || 'Items', fields, field));
   });
 
-  const slots = includeSlotsOf(cmp);
+  // Side by side what goes into it isn't kept.
+  const slots = onBoard(editor) ? [] : includeSlotsOf(cmp);
   if (slots.length) {
     const slotList = h('div', { class: 'mah-slot-list' });
     slots.forEach((slot) => {
@@ -134,6 +136,10 @@ export function includeSection(editor: Editor, cmp: Component, fields: Field[]):
 export function slotSection(editor: Editor, cmp: Component): HTMLElement {
   const name = String(cmp.get('mahSlot') || '');
   const sec = drawer('content', name ? `Content: ${name}` : 'Content area');
+  if (losesBlocks(editor, cmp)) {
+    sec.content.appendChild(h('div', { class: 'mah-slot-hint' }, 'Filled in where the component is used.'));
+    return sec.el;
+  }
   sec.content.appendChild(
     h(
       'div',

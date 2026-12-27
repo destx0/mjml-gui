@@ -14,6 +14,7 @@ import { formatMah } from '../format';
 import { parseMah } from '../parse';
 import { hasSass, registerSass } from '../styles';
 import { resolveAssets } from '../../library/context';
+import { lockBoard } from '../../ui/variants/lockBoard';
 import { applyCanvasCss, setSassRequester, stylesCached } from './canvas';
 import { componentDefs, refreshInclude, T } from './convert';
 import loadEmailSettings, { recordSettings } from './emailSettings';
@@ -23,6 +24,7 @@ import { readMah } from './source';
 import { splitDocument } from './document';
 import { evResponsiveUpdate } from '../../responsive/props';
 import { blockName } from './names';
+import { secureCanvas } from './safeCanvas';
 import loadMahTypes from './types';
 import loadMahBlocks from './blocks';
 import loadLogicMarks from './logicMarks';
@@ -130,6 +132,7 @@ export function loadMahSource(editor: Editor, { path, src, files, again, doc: ke
   editor.getModel().setHovered?.();
   recordSettings(editor);
   editor.setComponents(componentDefs(split.content, { state, file: path }) as any);
+  lockBoard(editor);
   applyCanvasCss(editor);
 }
 
@@ -245,6 +248,8 @@ export default function loadMahEditor(editor: Editor) {
       editor.trigger(evResponsiveUpdate);
     }
   });
+  // With its head there and before its body is drawn.
+  editor.on('canvas:frame:load:head', ({ window: win }: { window?: Window } = {}) => secureCanvas(win?.document));
   editor.on('canvas:frame:load frame:load', () => applyCanvasCss(editor));
 
   // Coloured, bold or linked words are part of their text: a click on them is on the text.

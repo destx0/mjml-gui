@@ -5,6 +5,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { px } from '../../lower';
+import { losesBlocks } from '../boardGuard';
 import { T } from '../convert';
 import { besideFromHere } from '../rowLayout';
 import { getMahState } from '../state';
@@ -71,10 +72,16 @@ export function tableOf(c: Component): Component | undefined {
 
 const isRowHolder = (c: Component) => ['table', 'other'].includes(kindOf(c)) && !!tableOf(c) && /^(table|tbody|thead|tfoot)$/.test(String(c.get('mahTag')));
 
+/** Next to the variants of a component, side by side: it would not be kept. */
+const refuses = (parent: Component): boolean => {
+  const editor = (parent as unknown as { em?: { getEditor?: () => Editor } }).em?.getEditor?.();
+  return !!editor && losesBlocks(editor, parent);
+};
+
 /** Can these go directly in `parent`? */
 export function accepts(parent: Component, items: Item[]): boolean {
   const kind = kindOf(parent);
-  if (parent.get('mahFrozen')) return false;
+  if (parent.get('mahFrozen') || refuses(parent)) return false;
   if (items.some((i) => isComponent(i) && (i === parent || holds(i, parent)))) return false;
   // A condition or loop goes along with what's in it.
   const blocks = items.filter((i) => !isDirective(i));
@@ -230,4 +237,5 @@ export const canBeside = (target: Component, items: Item[]): boolean =>
   !['line', 'item', 'tr', 'cell', 'row'].includes(kindOf(target)) &&
   !items.every(isDirective) &&
   !items.some((i) => !isDirective(i) && ['line', 'tr', 'item'].includes(kindOf(i))) &&
-  (kindOf(target) === 'col' || holdsBlocks(target.parent()!));
+  (kindOf(target) === 'col' || holdsBlocks(target.parent()!)) &&
+  !refuses(target.parent()!);

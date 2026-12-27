@@ -2,6 +2,7 @@
 import type { Component } from 'grapesjs';
 import { uiIcon } from '../../../icons';
 import { CLS, type Field, escapeHtml, h } from '../../../inspector/fields';
+import { readableValue } from '../../attrText';
 import { getAttrs, setAttrs } from '../attrs';
 import { drawer } from './filing';
 
@@ -40,7 +41,7 @@ export function attributesSection(cmp: Component, fields: Field[]): HTMLElement 
         type: 'text',
         class: `${CLS}-mono`,
         spellcheck: 'false',
-        value: a.value ?? '',
+        value: readableValue(a.value ?? ''),
         placeholder: a.value === null ? '(no value)' : '',
         'aria-label': a.name,
       }) as HTMLInputElement;

@@ -10,6 +10,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { componentTagFor } from '../ast';
 import { showHint } from '../../ui/hint';
+import { escapeQuotes } from '../attrText';
 import { formatMah } from '../format';
 import { PROP_RE, componentProps } from '../include';
 import { isBoard, withoutMark } from '../variants';
@@ -157,9 +158,11 @@ export function useOriginal(editor: Editor, use: Component): void {
 
 /** On the component's own page a value that is a prop is its default. `taken`: the props whose default it became. */
 function asDefaults(src: string, values: Record<string, string>): { src: string; taken: string[] } {
+  // It may stand between an attribute's quotes.
+  const written = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, escapeQuotes(value)]));
   const known = new Map(componentProps(src).flatMap((p) => (p.default === undefined ? [] : [[p.name, p.default] as const])));
   const taken = Object.keys(values).filter((name) => known.has(name) && !/[{}]/.test(values[name]));
-  const out = src.replace(PROP_RE, (code, name: string, type: string | undefined, def: string | undefined) => (taken.includes(name) && def?.trim() === known.get(name) && values[name] !== known.get(name) ? `{{${name}${type ? `:${type}` : ''}${/\s\|/.test(code) ? ' | ' : '|'}${values[name]}}}` : code));
+  const out = src.replace(PROP_RE, (code, name: string, type: string | undefined, def: string | undefined) => (taken.includes(name) && def?.trim() === known.get(name) && written[name] !== known.get(name) ? `{{${name}${type ? `:${type}` : ''}${/\s\|/.test(code) ? ' | ' : '|'}${written[name]}}}` : code));
   return { src: out, taken };
 }
 

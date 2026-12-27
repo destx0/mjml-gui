@@ -168,7 +168,7 @@
     e.preventDefault();
     menu = { x: e.clientX, y: e.clientY };
   }}>
-  <div class={['grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-1.5 px-2', prefs.left || ui.drawerOn ? '@container/code border-r border-line' : 'max-w-[40vw]']}>
+  <div class={['grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-1.5 px-2', (prefs.left && !ui.empty) || ui.drawerOn ? '@container/code border-r border-line' : 'max-w-[40vw]']}>
     {#each inBar('code') as z (z.id)}{@render zone(z.id, z.id === 'codeR' ? 'justify-end' : '')}{/each}
   </div>
   <div class="grid min-w-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] gap-1.5 px-2 @container/view">

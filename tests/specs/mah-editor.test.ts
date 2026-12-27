@@ -53,6 +53,17 @@ const render = (model: any): HTMLElement => {
   return view.el;
 };
 
+describe('buttons on the canvas', () => {
+  test('one in a column keeps its padding and corners: it does not take over the collapsed borders of the row', () => {
+    open('emails/Btn.mah', '<body>\n  <row><col><btn href="https://x.test" style="padding: 16px 24px; border-radius: 8px">Go</btn></col></row>\n</body>\n');
+    const el = render((editor.getWrapper() as any).findType('mahl-btn')[0]);
+    expect(el.style.display).toBe('table');
+    expect(el.style.borderCollapse).toBe('separate');
+    expect(el.style.borderSpacing).toMatch(/^0(px)?$/);
+    expect([el.style.padding, el.style.borderRadius]).toEqual(['16px 24px', '8px']);
+  });
+});
+
 describe('round trip', () => {
   test("a component's content with an image beside paragraphs saves back as written", () => {
     const path = 'emails/Help.mah';

@@ -2,6 +2,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { type Files, renameProblem } from '../../codeEditor/nameUses';
 import { boardName, familyOf, fileOfTag, isBoard, rootOf, tagOfFile, variantLabel, variantTag, withMark } from '../variants';
+import { onBoard } from './boardGuard';
 import { countUses, redrawAll, retarget } from './componentEdit';
 import { componentTargetOf } from './extract';
 import { saveFiles } from './fileSteps';
@@ -10,7 +11,7 @@ import { evMahState, getMahState } from './state';
 /** Open all variants side by side: `{ root: 'Button' }`; again when they are open already. */
 export const evVariants = 'mah:component:variants';
 export const showVariants = (editor: Editor, root: string) => void editor.trigger(evVariants, { root, name: boardName(root) });
-export const onBoard = (editor: Editor) => isBoard(getMahState(editor)?.path || '');
+export { onBoard };
 
 export interface Family {
   /** The one in use. */
@@ -78,10 +79,7 @@ export async function askNewVariant(editor: Editor, use: Component): Promise<voi
   const now = familyOfUse(editor, use);
   if (!now) return;
   const { prompt } = await import('../../workspace/ui/kit');
-  const label = await prompt(`New variant of ${now.root}`, { label: 'Name', placeholder: 'Outline', ok: 'Create', hint: `It starts as a copy of ${variantLabel(now.root, now.tag)}.` });
-  if (label === null || label === undefined || !String(label).trim()) return;
-  const why = newVariant(editor, use, String(label));
-  if (why) void tell(why);
+  await prompt(`New variant of ${now.root}`, { label: 'Name', placeholder: 'Outline', ok: 'Create', hint: `It starts as a copy of ${variantLabel(now.root, now.tag)}.`, submit: (label) => newVariant(editor, use, label) });
 }
 
 /** One nothing uses. */

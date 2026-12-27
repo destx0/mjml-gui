@@ -7,6 +7,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { CLS, type Field, escapeHtml, h, toggleField } from '../../inspector/fields';
 import { createMahBinding } from './binding';
+import { losesBlocks } from './boardGuard';
 import { isShowingHidden, setShowHidden } from './canvas';
 import { ownerOf } from './componentEdit';
 import { showWhenField } from './conditions';
@@ -27,7 +28,8 @@ export { openSpacingTokens, openStylePicker } from './design/pickers';
 
 /** Its condition, and the devices it is hidden on (`hide-on`); desktop-hidden content never reaches classic Outlook. */
 function shownRows(editor: Editor, cmp: Component, { add }: Sheet): void {
-  add('#if', showWhenField(editor, cmp));
+  // Around a variant, side by side, it would not be kept.
+  losesBlocks(editor, cmp.parent()) || add('#if', showWhenField(editor, cmp));
   if (cmp.get('type') === T.include) return;
   add('Hide on', hideOnField(editor, [cmp]));
   add(

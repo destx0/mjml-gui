@@ -5,6 +5,7 @@ import { getClientPreview, setClientPreview } from '../clientPreview';
 import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMenu';
 import { WIDTH_PRESETS } from '../deviceBar';
 import { closest, kids, kindOf } from '../mah/editor/drag/kinds';
+import { onBoard } from '../mah/editor/boardGuard';
 import { T } from '../mah/editor/convert';
 import { getMahState, isMahActive } from '../mah/editor/state';
 import { deskItems } from '../ui/canvasDesk';
@@ -42,10 +43,14 @@ const writingItems = (cmp: { view?: { el: HTMLElement; disableEditing?: () => vo
     { label: 'Done writing', icon: 'check', hint: 'Esc', run: () => void cmp.view?.disableEditing?.() },
   ]);
 
+const boardRoot = (editor: Editor) => /\.([A-Z]\w*) variants\.mah$/.exec(getMahState(editor)?.path || '')?.[1];
+
 const WIDTHS: Entry = { sub: 'Width', icon: 'ruler', list: ['view.desktop', 'view.tablet', 'view.mobile', '-', ['view.width', 'Another width…']] };
 
 /** The email itself, where there is no element: what goes in it, how it looks, and where it goes. */
 function emailItems(editor: Editor): MenuItem[] {
+  // The variants side by side aren't an email.
+  if (onBoard(editor)) return tidy([titled('Variants', 'component', boardRoot(editor)), ...commandItems([['edit.find', 'Find text…'], '-', ['view.client', 'See it in an inbox']])]);
   const file = getMahState(editor)?.path.split('/').pop()?.replace(/\.mah$/, '');
   return tidy([
     titled('Email', 'mail', file),

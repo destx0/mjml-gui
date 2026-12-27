@@ -7,6 +7,8 @@
  */
 import type { Editor } from 'grapesjs';
 import { registerMoreMenuItems } from '../../panels';
+import { showUnapplied, unappliedCode, unappliedText } from '../../codeEditor/unapplied';
+import { evCodeEdits } from '../../core/contracts';
 import { keyHint } from '../../core/dom';
 import { Session, evState } from '../session';
 import { el, icon, toast, W } from './kit';
@@ -27,7 +29,13 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
   const optionsEl = editor.Panels.getPanel('options')?.view?.el as HTMLElement | undefined;
 
   /* ---------------- brand (top left); file (top centre); branch (status bar) ---------------- */
-  const { saveVersion } = versions.actions;
+  /** With nothing to save but code that isn't applied: that code, to apply it. */
+  const saveVersion = async () => {
+    if (session.state.changes.length || !unappliedCode(editor)) return versions.actions.saveVersion();
+    showUnapplied(editor);
+    toast('This code isn’t applied yet: apply it, then save a version.');
+    return false;
+  };
   const center = el('div', { class: `${W}-topleft` });
   const brand = el('button', { type: 'button', class: `${W}-brand`, title: 'All projects', 'aria-label': 'mahMail — all projects' });
   brand.innerHTML = BRAND_MARK;
@@ -181,16 +189,19 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
     branchBtn.innerHTML = '';
     branchBtn.append(icon('branch'), el('span', {}, branch), icon('chevron'));
     const n = changes.length;
+    const left = unappliedCode(editor);
     // Saved just now: the tick draws itself. Already saved when it opened: it is simply there.
-    saveBtn.classList.toggle('mj-done', !n && (saveBtn.classList.contains(`${W}-save-dirty`) || saveBtn.classList.contains('mj-done')));
-    saveBtn.classList.toggle(`${W}-save-dirty`, n > 0);
-    saveBtn.disabled = !n;
-    (saveBtn.querySelector(`.${W}-save-label`) as HTMLElement).textContent = saving ? 'Saving…' : n ? 'Save' : 'Saved';
+    saveBtn.classList.toggle('mj-done', !n && !left && (saveBtn.classList.contains(`${W}-save-dirty`) || saveBtn.classList.contains('mj-done')));
+    saveBtn.classList.toggle(`${W}-save-dirty`, n > 0 || !!left);
+    saveBtn.disabled = !n && !left;
+    (saveBtn.querySelector(`.${W}-save-label`) as HTMLElement).textContent = saving ? 'Saving…' : n ? 'Save' : left ? 'Not applied' : 'Saved';
     saveBtn.title = n
-      ? `Edits are saved to disk. ${n} file${n === 1 ? '' : 's'} changed since the last version: save a version to keep this point in History (${keyHint('S')}).`
-      : 'Everything is in the last version.';
+      ? `Edits are saved to disk. ${n} file${n === 1 ? '' : 's'} changed since the last version: save a version to keep this point in History (${keyHint('S')}).${left ? ` ${unappliedText(left)}: they won’t be in it.` : ''}`
+      : left
+        ? `${unappliedText(left)}. Click to see the code and apply it.`
+        : 'Everything is in the last version.';
   };
-  editor.on(evState, paint);
+  editor.on(`${evState} ${evCodeEdits}`, paint);
   paint();
 
   editor.Commands.add('mjws:save-version', { run: () => saveVersion() });

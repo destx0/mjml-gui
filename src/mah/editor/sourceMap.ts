@@ -6,7 +6,7 @@
 import type { Component, Editor } from 'grapesjs';
 import { MahNode, isBlankText } from '../ast';
 import { NodePos, nodePositions, parseMah } from '../parse';
-import { T, includeSlotsOf } from './convert';
+import { T, includeSlotsOf, isUnwritten } from './convert';
 
 let cache: { src: string; content: MahNode[] } | null = null;
 
@@ -35,7 +35,7 @@ const childComponents = (c: Component): Component[] => {
         .components()
         .models.filter(
           (x: Component) =>
-            !x.get('mahFrozen') && !(x.get('type') === 'textnode' && !String(x.get('content') || '').trim()),
+            !isUnwritten(x) && !(x.get('type') === 'textnode' && !String(x.get('content') || '').trim()),
         ),
     );
   }
@@ -43,7 +43,7 @@ const childComponents = (c: Component): Component[] => {
     .components()
     .models.filter(
       (x: Component) =>
-        !x.get('mahFrozen') && !(x.get('type') === 'textnode' && !String(x.get('content') || '').trim()),
+        !isUnwritten(x) && !(x.get('type') === 'textnode' && !String(x.get('content') || '').trim()),
     );
 };
 /** Walk up to the nearest logical source parent (skipping `<content>` slots and frozen chrome). */
@@ -52,9 +52,9 @@ const logicalParent = (c: Component): Component | undefined => {
   while (p) {
     // Content put into a component: the component's, whatever is drawn around it.
     if (p.get('type') === T.slot) while (p && p.get('type') !== T.include) p = p.parent();
-    else if (!p.get('mahFrozen')) return p;
+    else if (!isUnwritten(p)) return p;
     else p = p.parent();
-    if (p?.get('type') === T.include && !p.get('mahFrozen')) return p;
+    if (p?.get('type') === T.include && !isUnwritten(p)) return p;
   }
   return undefined;
 };
@@ -75,7 +75,7 @@ export function rangeOfComponent(editor: Editor, src: string, cmp: Component): N
   const wrapper = editor.getWrapper();
   let at: Component | undefined = cmp;
   while (at && at !== wrapper) {
-    if (at.get('mahFrozen')) return null;
+    if (isUnwritten(at)) return null;
     const parent: Component | undefined = logicalParent(at);
     if (!parent) return null;
     const index = childComponents(parent).indexOf(at);

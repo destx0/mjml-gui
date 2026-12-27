@@ -7,7 +7,9 @@ import { WEIGHTS, fontOptions } from '../../../inspector/fontOptions';
 import { rowOf } from '../../../inspector/sections';
 import type { Tier } from '../../../responsive';
 import { parseDecls } from '../../css';
+import { readableValue } from '../../attrText';
 import { withValues } from '../attrs';
+import { onBoard } from '../boardGuard';
 import { virtualBinding } from '../designRows';
 import { setBodyAttrs, setHeadValue } from '../emailSettings';
 import { headValue } from '../head';
@@ -80,7 +82,7 @@ function textColorBinding(editor: Editor): Binding {
 /** The Design panel's binding over `<body>`: its attributes, and `style:prop` in its style. */
 export function bodyBinding(editor: Editor): Binding {
   const state = () => getMahState(editor);
-  const attr = (name: string) => String(state()?.body?.find((a) => a.name === name)?.value ?? '');
+  const attr = (name: string) => readableValue(String(state()?.body?.find((a) => a.name === name)?.value ?? ''));
   const read = (name: string) => {
     if (!name.startsWith('style:')) return attr(name);
     const prop = name.slice(6);
@@ -121,7 +123,15 @@ function emailTiers(editor: Editor): TierValues {
   return { desktop: on('desktop'), tablet: on('tablet'), mobile: on('mobile') };
 }
 
+/** Side by side there is no email: only the variants, each in its own file. */
+function boardNote(): Built {
+  const el = h('div', {});
+  el.append(...layOut([{ cat: 'content', el: drawer('content', 'Variants', { rows: [h('div', { class: 'mah-slot-hint' }, 'Select a variant to change it. This page itself isn’t an email, so it has no settings.')] }).el }]));
+  return { el, update: () => undefined };
+}
+
 export function mahEmailSections(editor: Editor): Built {
+  if (onBoard(editor)) return boardNote();
   const el = h('div', {});
   const fields: Field[] = [];
   const page = sheet(fields);

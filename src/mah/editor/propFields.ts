@@ -9,6 +9,7 @@ import { CLS, Field, colorField, escapeHtml, h, numberField, selectField, textFi
 import { variableButton } from '../../inspector/links';
 import { MahElement, MahNode, cloneNode, el as mkEl, getAttr, isBlankText, text as mkText } from '../ast';
 import type { ComponentListSpec, ComponentPropSpec } from '../include';
+import { readableValue } from '../attrText';
 import { withValues } from './attrs';
 import { createMahBinding } from './binding';
 
@@ -53,10 +54,11 @@ function propTextarea(editor: Editor, b: Binding, attr: string, placeholder: str
 
 /** The field for one prop, read and written through `b`. */
 export function propField(editor: Editor, b: Binding, p: ComponentPropSpec): Field {
-  const placeholder = p.default ?? 'required';
+  const own = p.default === undefined ? undefined : readableValue(p.default);
+  const placeholder = own ?? 'required';
   if (p.kind === 'color') return colorField(b, { attr: p.name, title: p.name, placeholder });
   if (p.kind === 'image') {
-    const tf = textField(b, { attr: p.name, title: p.name, placeholder: p.default ?? 'assets/… or cid:…', mono: true });
+    const tf = textField(b, { attr: p.name, title: p.name, placeholder: own ?? 'assets/… or cid:…', mono: true });
     const wrap = h('div', { class: 'mah-field-wrap' });
     const pick = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: `Choose image for ${p.name}`, 'aria-label': `Choose image for ${p.name}` }, uiIcon('upload'));
     pick.addEventListener('click', () =>
@@ -68,7 +70,7 @@ export function propField(editor: Editor, b: Binding, p: ComponentPropSpec): Fie
     wrap.append(tf.el, pick);
     return { el: wrap, update: () => tf.update() };
   }
-  if (p.kind === 'url') return withToken(editor, textField(b, { attr: p.name, title: p.name, placeholder: p.default ?? 'https://', mono: true }));
+  if (p.kind === 'url') return withToken(editor, textField(b, { attr: p.name, title: p.name, placeholder: own ?? 'https://', mono: true }));
   if (p.kind === 'boolean') {
     const on = (v: string) => /^(true|yes|1|on)$/i.test(v.trim());
     return toggleField(b, { attr: p.name, label: p.name, read: (of) => on(of.get(p.name).value || p.default || ''), write: (v) => b.set({ [p.name]: v ? 'true' : 'false' }) });
@@ -121,7 +123,7 @@ export function listField(editor: Editor, cmp: Component, list: ComponentListSpe
   };
   const base = createMahBinding(editor, cmp);
   const bindingFor = (i: number): Binding => {
-    const read = (attr: string) => getAttr(items()[i] || mkEl('item'), attr) || '';
+    const read = (attr: string) => readableValue(getAttr(items()[i] || mkEl('item'), attr) || '');
     const write = (values: Record<string, string>) => {
       const next = items();
       if (!next[i]) return;

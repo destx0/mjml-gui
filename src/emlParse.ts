@@ -266,10 +266,19 @@ export function parseEml(raw: string): ParsedEml {
   return out;
 }
 
+/** A stray `%` (`cid:50%off`) isn't an escape: as written. */
+const decoded = (id: string): string => {
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
+};
+
 /** HTML for a preview: `cid:` references point at data URLs of their parts. */
 export function previewHtml(html: string, inline: EmlPart[]): string {
   const byCid = new Map(inline.filter((p) => p.cid).map((p) => [p.cid!.toLowerCase(), `data:${p.contentType};base64,${p.data}`]));
-  return html.replace(/cid:([^"'\s)>]+)/gi, (m, id: string) => byCid.get(decodeURIComponent(id).toLowerCase()) || m);
+  return html.replace(/cid:([^"'\s)>]+)/gi, (m, id: string) => byCid.get(decoded(id).toLowerCase()) || m);
 }
 
 export const formatAddress = (a: EmlAddress) => (a.name ? `${a.name} <${a.address}>` : a.address);

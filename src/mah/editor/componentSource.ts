@@ -133,7 +133,7 @@ function partOf(c: Component, was: MahNode | undefined, ctx: Context): MahNode[]
       });
       node.children.unshift(...asWritten(inner.filter((n) => n.type === 'element' && n.name === 'item')));
     }
-  } else if (type === T.prim) {
+  } else if (type === T.prim || c.get('mahInert')) {
     const inner = (c.get('mahInner') as MahNode[]) || [];
     node.children = old && printInline(inner) === withProps(old.children, ctx) ? old.children.map(cloneNode) : asWritten(inner);
   } else if (type === T.text || type === T.btn || c.get('mahInline')) {
@@ -168,7 +168,7 @@ export function componentSourceOf(use: Component, path: string, editor: Editor):
   const next: Record<string, string> = {};
   res.found.forEach((values, name) => {
     const [value] = Array.from(values);
-    if (values.size === 1 && !shared.has(name) && value !== res.was.get(name)) next[name] = value.includes('"') && value.includes("'") ? value.replace(/"/g, '&quot;') : value;
+    if (values.size === 1 && !shared.has(name) && value !== res.was.get(name)) next[name] = value;
   });
   return { src: res.src, props: next };
 }

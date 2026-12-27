@@ -18,7 +18,7 @@ const CSS = `
 .mah-drag-frame[data-instant] { transition: none; }
 .mah-drag-label {
   position: absolute; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--ds-r-pop, 8px); white-space: nowrap;
-  background: var(--mj-bg-3, #343f44); color: var(--mj-fg-2, #9da9a0); box-shadow: var(--ds-pop-shadow, 0 6px 20px rgb(0 0 0 / 0.3));
+  background: var(--mj-bg-2, #2e383c); color: var(--mj-fg-2, #9da9a0); box-shadow: var(--ds-pop-shadow, 0 6px 20px rgb(0 0 0 / 0.3));
 }
 .mah-drag-label > span, .mah-drag-label > button { padding: 3px 8px; border-radius: var(--ds-r-ctl, 5px); border: 0; background: none; color: inherit; font: inherit; }
 .mah-drag-label > [aria-current] { background: var(--mj-accent, #a7c080); color: var(--mj-accent-fg, #1e2326); font-weight: 600; }
@@ -29,7 +29,7 @@ const CSS = `
 .mah-drag-label > button:focus-visible { outline: 2px solid var(--mj-accent, #a7c080); outline-offset: 1px; }
 .mah-drag-label > i { width: 1px; height: 14px; margin: 0 4px; background: currentColor; opacity: .25; }
 .mah-adjust { gap: 10px; padding: 5px 8px 5px 10px; }
-.mah-adjust > span { padding: 0; color: var(--mj-fg-3, #859289); }
+.mah-adjust > span { padding: 0; }
 .mah-adjust > label { display: flex; align-items: center; gap: 6px; }
 .mah-adjust > label > span { cursor: ew-resize; user-select: none; touch-action: none; color: var(--mj-fg, #d3c6aa); }
 .mah-adjust .mjf-input { width: 84px; }

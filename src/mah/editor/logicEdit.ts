@@ -4,6 +4,7 @@
  * An `#else` or `#elseif` is deleted with what it shows.
  */
 import type { Component, Editor } from 'grapesjs';
+import { losesBlocks, sayOnlyVariants } from './boardGuard';
 import { openConditions } from './conditions';
 import { branchRange, directiveKind, evSaveCondition, wholeLogic } from './logic';
 import { T } from './convert';
@@ -77,8 +78,14 @@ export default function loadLogicEdit(editor: Editor): void {
     const list = (em.get('clipboard') as Component[] | null) || [];
     if (isMahActive(editor) && list.some(isDirective)) em.set('clipboard', wholeLogic(list));
   });
+  editor.on('command:run:before:core:paste', ({ options }: any) => {
+    if (options.abort || !(editor.getSelectedAll() as Component[]).some((c) => losesBlocks(editor, c.parent()))) return;
+    options.abort = true;
+    sayOnlyVariants();
+  });
   // Pasted on itself (Duplicate): after its `#end`, not after the line that is selected.
   editor.on('command:run:before:core:paste', ({ options }: any) => {
+    if (options.abort) return;
     const list = ((em.get('clipboard') as Component[] | null) || []).filter((c) => c.collection);
     const selected = editor.getSelectedAll() as Component[];
     if (!isMahActive(editor) || !list.some(isDirective) || !selected.length || !selected.every((c) => list.includes(c))) return;

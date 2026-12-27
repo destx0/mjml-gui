@@ -26,6 +26,19 @@ import { contrastRatio } from '../../src/ui/themeTokens';
 
 const PACK_IDS: IconPackId[] = ['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel'];
 
+test('an unknown icon name never gets into the page: a known icon is drawn', () => {
+  const box = document.createElement('div');
+  for (const name of ['"><img src=x onerror=alert(1)>', 'constructor', 'nope']) {
+    for (const pack of ICON_PACKS.map((p) => p.id)) {
+      box.innerHTML = uiIcon(name as any, '"><b>', pack);
+      expect(box.children).toHaveLength(1);
+      expect(box.querySelector('img, b')).toBeNull();
+      expect(box.firstElementChild!.getAttribute('data-i')).toBe('info');
+      expect(box.innerHTML).not.toContain('undefined');
+    }
+  }
+});
+
 describe('Whole-app switchable icon packs', () => {
   beforeEach(() => {
     localStorage.clear();

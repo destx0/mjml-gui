@@ -51,21 +51,19 @@ describe('the Space+Tab switcher', () => {
     expect(pick.mock.calls).toEqual([['code'], ['code']]);
   });
 
-  test('names of workspaces, layouts and tabs are text, never markup', () => {
+  test('names of tabs and workspaces are text, never markup; filter stays hidden until typed', () => {
     const evil = '<img src=x onerror="window.__pwned = 1"><b>B</b>';
     openSwitcher(ITEMS, vi.fn(), {
       immediate: true,
-      views: [{ id: 'v', label: evil, detail: evil, icon: 'mail', workspace: evil }],
-      workspaces: [{ id: 'w', name: evil, active: true, count: 1 }, { id: 'w2', name: evil, active: false, count: 1 }],
-      layouts: [{ id: 'l', name: evil }],
+      views: [{ id: 'v', label: evil, detail: evil, icon: 'mail', workspace: evil, dirty: true }],
       onPickView: vi.fn(),
-      onPickWorkspace: vi.fn(),
-      onPickLayout: vi.fn(),
     });
     expect(root()!.querySelector('img, b')).toBeNull();
-    const names = Array.from(root()!.querySelectorAll('.mah-switcher-pill-name')).map((n) => n.textContent);
-    expect(names.filter((n) => n === evil)).toHaveLength(3);
-    expect(root()!.querySelector('.mah-switcher-pill svg')).toBeTruthy();
+    expect(root()!.querySelector('.mah-switcher-row[data-view-id="v"] .mah-switcher-row-title')?.textContent).toBe(evil);
+    expect(root()!.querySelector('.mah-switcher-row[data-view-id="v"] .mah-switcher-row-sub')?.textContent).toBe(evil);
+    expect(root()!.querySelector('.mah-switcher-row-dirty')).toBeTruthy();
+    expect(root()!.querySelector<HTMLElement>('.mah-switcher-filter')?.hidden).toBe(true);
+    expect(root()!.querySelector('.mah-switcher-foot')).toBeNull();
   });
 
   test('saved layouts come first, and none is cut off', () => {

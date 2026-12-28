@@ -183,51 +183,29 @@ const CSS = `
 .mah-vstrip-more { padding: 0 7px; font-variant-numeric: tabular-nums; }
 .mah-vstrip-more[hidden], .mah-vstrip-ws[hidden] { display: none !important; }
 
-/* ---------------- Upgraded Space+Tab Workspace Switcher ---------------- */
+/* ---------------- Minimal Vertical Space+Tab Switcher ---------------- */
 .mah-switcher-panel {
   display: flex;
   flex-direction: column;
-  width: min(560px, calc(100vw - 32px));
-  max-height: min(520px, calc(100vh - 64px));
+  width: min(304px, calc(100vw - 32px));
+  max-height: min(420px, calc(100vh - 64px));
+  padding: 6px;
   overflow: hidden;
   font: 500 13px/1.3 var(--mj-font-ui);
 }
 
-.mah-switcher-modes {
+.mah-switcher-filter {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 10px 10px 8px;
-  border-bottom: 1px solid var(--mj-line-2);
-}
-.mah-switcher-mode {
-  flex: 1 1 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: var(--ds-ctl-lg);
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--ds-r-ctl);
-  background: transparent;
-  color: var(--mj-fg-2);
-  font: 500 13px/1 var(--mj-font-ui);
-  cursor: pointer;
-}
-.mah-switcher-mode svg { width: 16px; height: 16px; stroke-width: 1.6; flex: none; }
-.mah-switcher-mode:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
-.mah-switcher-mode[aria-selected="true"] { background: var(--ds-seg-on); color: var(--ds-seg-on-ink); box-shadow: var(--ds-seg-on-shadow); }
-
-.mah-switcher-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 7px;
+  padding: 4px 8px 7px;
+  margin-bottom: 4px;
   border-bottom: 1px solid var(--mj-line-2);
   color: var(--mj-fg-3);
 }
-.mah-switcher-search svg { width: 14px; height: 14px; flex: none; }
+.mah-switcher-filter[hidden] { display: none; }
+.mah-switcher-filter-ico { display: inline-flex; flex: none; }
+.mah-switcher-filter-ico svg { width: 13px; height: 13px; }
 .mah-switcher-input {
   flex: 1 1 auto;
   min-width: 0;
@@ -235,22 +213,22 @@ const CSS = `
   outline: 0;
   background: transparent;
   color: var(--mj-fg);
-  font: 500 13px/1.2 var(--mj-font-ui);
-}
-.mah-switcher-hint {
-  font-size: 11px;
-  color: var(--mj-fg-3);
-  white-space: nowrap;
+  font: 500 12.5px/1.2 var(--mj-font-ui);
 }
 
 .mah-switcher-list {
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 270px;
+}
+
+.mah-switcher-div {
+  height: 1px;
+  background: var(--mj-line-2);
+  margin: 4px 6px;
+  flex: none;
 }
 
 .mah-switcher-row {
@@ -258,11 +236,14 @@ const CSS = `
   align-items: center;
   gap: 9px;
   flex: none;
-  height: var(--ds-row);
+  min-height: var(--ds-row);
+  height: calc(var(--ds-row) + 2px);
   padding: 0 9px;
   border-radius: var(--ds-r-ctl);
   color: var(--mj-fg-2);
   cursor: pointer;
+  user-select: none;
+  transition: background var(--ds-fast), color var(--ds-fast);
 }
 .mah-switcher-row:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
 .mah-switcher-row[aria-selected="true"] { background: var(--ds-row-on); color: var(--ds-row-on-ink); box-shadow: var(--ds-row-on-shadow); }
@@ -270,8 +251,8 @@ const CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   flex: none;
   color: var(--mj-fg-3);
 }
@@ -280,82 +261,52 @@ const CSS = `
 .mah-switcher-row-title {
   flex: 1 1 auto;
   min-width: 0;
+  font-size: 12.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mah-switcher-row[data-dirty="true"] .mah-switcher-row-title { font-style: italic; }
-.mah-switcher-row-detail {
+.mah-switcher-row[data-active="true"] .mah-switcher-row-title { color: var(--mj-fg); }
+.mah-switcher-row-dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--ds-round);
+  background: var(--mj-warn);
+  flex: none;
+}
+.mah-switcher-row-sub {
   font-size: 11px;
   color: var(--mj-fg-3);
   white-space: nowrap;
-  max-width: 140px;
+  max-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.mah-switcher-row-ws {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--mj-fg-3);
-  padding: 2px 6px;
-  border-radius: var(--ds-r-in);
-  background: var(--ds-row-hover);
-  white-space: nowrap;
 }
 .mah-switcher-row-del {
-  display: inline-grid;
+  display: none;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+  margin-right: -3px;
+  padding: 0;
   border: 0;
   border-radius: var(--ds-r-in);
   background: transparent;
   color: var(--mj-fg-3);
   cursor: pointer;
-  opacity: 0;
+  flex: none;
 }
 .mah-switcher-row:hover .mah-switcher-row-del,
-.mah-switcher-row[aria-selected="true"] .mah-switcher-row-del { opacity: 0.75; }
-.mah-switcher-row-del:hover { opacity: 1 !important; background: var(--ds-row-hover); color: var(--mj-fg); }
-.mah-switcher-row-del svg { width: 12px; height: 12px; }
+.mah-switcher-row[aria-selected="true"] .mah-switcher-row-del { display: inline-grid; }
+.mah-switcher-row-del:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
+.mah-switcher-row-del svg { width: 11px; height: 11px; }
 
 .mah-switcher-empty {
-  padding: 18px 12px;
+  padding: 16px 10px;
   text-align: center;
   color: var(--mj-fg-3);
   font-size: 12px;
 }
-
-.mah-switcher-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--mj-line-2);
-  flex-wrap: wrap;
-}
-.mah-switcher-foot-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.mah-switcher-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: var(--ds-ctl-sm);
-  padding: 0 8px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.mah-switcher-pill-ico { display: inline-flex; }
-.mah-switcher-pill-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
-.mah-switcher-pill svg { width: 12.5px; height: 12.5px; }
 `;
 
 export function ensureViewsCss(): void {

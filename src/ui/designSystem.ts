@@ -321,7 +321,7 @@ const TOKENS_CSS = [
 
 /** Buttons with a ground of their own. */
 const BTN =
-  '.mjws-btn, .mjtp-btn, .mjtp-suggest-btn, .mjf-btn, .mjcp-btn-text, .mhw-btn-subtle, .mhw-btn-primary, .mhw-search-batch, .mhw-search-replall, .mahrt-tog, .mahrt-clear, .mahrt-foot button, .mjml-dock-apply, .mjml-dock-banner-btn, .mjml-dock-banner--warn button, .mah-switcher-pill, .gjs-btn-prim, .mjml-export-btn:not(.gjs-pn-btn), [data-slot="button"][data-variant="default"], [data-slot="button"][data-variant="secondary"], [data-slot="button"][data-variant="outline"], [data-slot="select-trigger"]';
+  '.mjws-btn, .mjtp-btn, .mjtp-suggest-btn, .mjf-btn, .mjcp-btn-text, .mhw-btn-subtle, .mhw-btn-primary, .mhw-search-batch, .mhw-search-replall, .mahrt-tog, .mahrt-clear, .mahrt-foot button, .mjml-dock-apply, .mjml-dock-banner-btn, .mjml-dock-banner--warn button, .gjs-btn-prim, .mjml-export-btn:not(.gjs-pn-btn), [data-slot="button"][data-variant="default"], [data-slot="button"][data-variant="secondary"], [data-slot="button"][data-variant="outline"], [data-slot="select-trigger"]';
 /** The main one of its window or page. */
 const MAIN =
   '.mjws-btn-primary, .mjtp-btn-primary, .mhw-btn-primary, .mjml-dock-apply, .mahrt-apply, .gjs-btn-prim, .mjml-export-btn.is-primary, [data-slot="button"][data-variant="default"]';
@@ -334,7 +334,7 @@ export const POP =
   '.mjml-menu, .mjws-menu, .mjws-files-pop, .mjws-toast, .mjd-pop, .mjd-dock, .mjc-pop, .mjml-probs, .mah-caret-menu, .mah-style-pop, .mah-token-pop, .mah-space-pop, .mah-tok-pop, .mahrt-pop, .mjf-brand-pop, .mjml-frame-hud, .gjs-toolbar, .gjs-rte-toolbar, .sp-container, .mhw-busy-card, [data-clients-card="float"], [data-findings], [data-conflict], [data-slot="popover-content"], [data-slot="select-content"], [data-ds="pop"]';
 export const DIALOG = '.gjs-mdl-dialog, .mjws-dialog, .mjtp-modal, .palette, .mah-switcher-panel, [data-ds="dialog"]';
 /** What is chosen, where it wears `--ds-seg-on`: the strips above, and the tabs and keys that borrow its paint. */
-export const SEG_ON = `:is(${SEG}) > button${ON}, .mah-switcher-pill[aria-pressed="true"], .mah-switcher-mode[aria-selected="true"], .mjf-tab[aria-selected="true"], .mjml-dock-tab.is-active, .mjml-dock-style-tab.is-active, .mahrt-tog[aria-pressed="true"]`;
+export const SEG_ON = `:is(${SEG}) > button${ON}, .mjf-tab[aria-selected="true"], .mjml-dock-tab.is-active, .mjml-dock-style-tab.is-active, .mahrt-tog[aria-pressed="true"]`;
 const RAIL_BTN = '.mjf-cat, .mj-dock-rail-btn, .mhw-rail-tab';
 /** Where an outline outside the control would be cut off. */
 const CLIPS =
@@ -361,7 +361,6 @@ ${at(MAIN)} { background: var(--ds-sheen), var(--ds-main); color: var(--mj-accen
 ${at(MAIN)}:where(:hover:not(:disabled, [aria-disabled="true"])) { background: var(--ds-sheen), var(--ds-main-hover); }
 ${at(BTN)}:where(:active:not(:disabled, [aria-disabled="true"])) { box-shadow: var(--ds-btn-press); }
 ${at('.mjws-btn-danger')} { background: var(--ds-sheen), var(--mj-danger); color: var(--mj-accent-fg); }
-${at('.mah-switcher-pill')}[aria-pressed="true"] { background: var(--ds-sheen), var(--ds-seg-on); color: var(--ds-seg-on-ink); box-shadow: var(--ds-seg-on-shadow); }
 
 /* Fields. A field with parts is its wrapper: what is in it is bare, so there is never a box in a box. */
 ${at(FIELD)} { border: 0; border-radius: var(--ds-r-ctl); background: var(--ds-field); box-shadow: var(--ds-field-shadow); transition: background-color var(--ds-fast); }

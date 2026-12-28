@@ -6,6 +6,7 @@
  * Inboxes drop these too, so nothing shown here is missing from the email.
  */
 import { isScriptUrl } from '../../core/safeUrl';
+import { chobitsuSrc } from '../../htmlTools/devtools/iframeBridge';
 
 /** Tags that run code, load a page of their own, or change where the canvas's addresses lead. */
 const INERT_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'applet', 'frame', 'frameset', 'portal', 'fencedframe', 'noscript', 'base']);
@@ -65,8 +66,12 @@ export function drawHtml(el: Element, html: string): void {
   el.replaceChildren(...Array.from(box.childNodes));
 }
 
-/** No script runs in the canvas, whatever gets into it. The app's own listeners, styles, fonts and pictures aren't scripts of that page. */
-export const CANVAS_CSP = "script-src 'none'; object-src 'none'";
+/**
+ * No script of an email runs in the canvas, whatever gets into it: the only file let in is the
+ * Inspector's (`inspect/canvas.ts` puts it there). It is named from the start, as a page's policy
+ * can't be loosened later. The app's own listeners, styles, fonts and pictures aren't scripts of that page.
+ */
+export const canvasCsp = (inspector: string = chobitsuSrc()): string => `script-src ${inspector}; object-src 'none'`;
 
 /** First in the canvas's `<head>`, before any of the email is drawn. */
 export function secureCanvas(doc: Document | null | undefined): void {
@@ -74,6 +79,6 @@ export function secureCanvas(doc: Document | null | undefined): void {
   if (!head || head.querySelector('meta[http-equiv="Content-Security-Policy"]')) return;
   const meta = doc.createElement('meta');
   meta.setAttribute('http-equiv', 'Content-Security-Policy');
-  meta.setAttribute('content', CANVAS_CSP);
+  meta.setAttribute('content', canvasCsp());
   head.prepend(meta);
 }

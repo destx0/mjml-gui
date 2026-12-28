@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.80.1',
+      date: '2026-12-28',
+      title: 'The Inspector works in the editor again',
+      summary: 'Inspect showed an empty panel in the email editor since 1.76.2. It lists the email’s elements and styles again.',
+      fixes: [
+        'Inspect from a right-click, Ctrl+Shift+C or the Inspector tab shows the elements and styles of the email, picks what you click on the canvas, and writes your edits into the email.',
+        'Scripts in an opened email are still blocked on the canvas.',
+        'Installing on Windows with the Node.js line: on a network where Node can’t connect, such as an office with a proxy, it stopped at once with “fetch failed”. It goes through PowerShell’s connection there now. Copy the new line from the Install page.',
+      ],
+    },
+    {
       version: '1.80.0',
       date: '2026-12-28',
       title: 'Placeholders with a view',

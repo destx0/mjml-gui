@@ -11,10 +11,17 @@
   import CopyCommand from '../src/ui/kit/CopyCommand.svelte';
 
   const origin = /(^|\.)pugg\.in$/.test(location.hostname) ? location.origin : 'https://mahmail.pugg.in';
+  /**
+   * When Node can't connect (it doesn't know an office's proxy), Windows gets the same file through
+   * PowerShell, as the installer does for the rest. No `"`, `$`, `%`, `!` or backtick in it: it has
+   * to read the same in cmd, PowerShell and bash.
+   */
+  const nodeLine = (js: string) =>
+    `node -e "fetch('${js}').then(r=>r.ok?r.text():Promise.reject(r.status)).catch(e=>process.platform=='win32'?''+child_process.execFileSync('powershell.exe',['-NoProfile','[Console]::Write((irm ${js}))']):Promise.reject(e)).then(eval)"`;
   const CMD = {
     ps: `irm ${origin}/install | iex`,
     cmd: `curl.exe -L ${origin}/get -o mahmail.zip && tar -xf mahmail.zip && mahmail\\mahMail.cmd`,
-    node: `node -e "fetch('${origin}/install.js').then(r=>r.text()).then(eval)"`,
+    node: nodeLine(`${origin}/install.js`),
     npx: `npx -y ${origin}/mahmail.tgz`,
   };
   const OTHER = [
@@ -75,7 +82,7 @@
               Uses the <code>curl</code> and <code>tar</code> built into Windows 10 and 11. Installs into a <code>mahmail</code> folder where you run it; no
               shortcuts, so start it with <code>mahmail\mahMail.cmd</code>.
             {:else if way.note === 'node'}
-              Same install as PowerShell. If it can’t connect, use the PowerShell line.
+              Same install as PowerShell. On Windows it uses PowerShell’s connection when Node has none.
             {:else}
               Same install, through npm.
             {/if}
@@ -137,7 +144,7 @@
             <code>iex</code> most often). Try another line, or allow it if your policy permits.
           </li>
           <li><b class="font-medium text-fg">The PowerShell line is blocked</b>: use the Command Prompt line.</li>
-          <li><b class="font-medium text-fg">fetch failed / ECONNREFUSED</b> with Node or npx: the network needs its proxy; use the PowerShell line.</li>
+          <li><b class="font-medium text-fg">fetch failed / ECONNREFUSED</b> with npx: the network needs its proxy; use the Node.js or PowerShell line.</li>
           <li><b class="font-medium text-fg">Word and Outlook previews</b> start with mahMail on PCs with Microsoft Office; nothing else to run.</li>
         </ul>
       </details>

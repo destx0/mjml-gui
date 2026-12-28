@@ -3,7 +3,8 @@ import grapesjs, { Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { isPasteableLink, isScriptUrl, isUnsafeLink } from '../../src/core/safeUrl';
 import { loadMahSource, readMah } from '../../src/mah/editor';
-import { CANVAS_CSP, drawHtml, isInertTag, isUnsafeAttr, secureCanvas } from '../../src/mah/editor/safeCanvas';
+import { chobitsuSrc } from '../../src/htmlTools/devtools/iframeBridge';
+import { canvasCsp, drawHtml, isInertTag, isUnsafeAttr, secureCanvas } from '../../src/mah/editor/safeCanvas';
 import { canvasAttrs } from '../../src/mah/editor/types';
 
 const EVIL = `<body>
@@ -118,7 +119,9 @@ describe('on the canvas', () => {
     secureCanvas(doc);
     const metas = doc.head.querySelectorAll('meta[http-equiv="Content-Security-Policy"]');
     expect(metas).toHaveLength(1);
-    expect(metas[0].getAttribute('content')).toBe(CANVAS_CSP);
-    expect(CANVAS_CSP).toBe("script-src 'none'; object-src 'none'");
+    expect(metas[0].getAttribute('content')).toBe(canvasCsp());
+    // The Inspector's own file and nothing else: without it Elements stays empty.
+    expect(canvasCsp()).toBe(`script-src ${chobitsuSrc()}; object-src 'none'`);
+    expect(canvasCsp()).not.toMatch(/unsafe|\*|'self'|data:|blob:/);
   });
 });

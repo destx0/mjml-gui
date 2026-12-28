@@ -27,6 +27,8 @@ interface NumField {
   max: number;
   /** Decimal places kept (0: whole numbers). */
   digits: number;
+  /** 0 is a value of its own; any other is at least this. */
+  low?: number;
 }
 interface EnumField<T extends string> {
   kind: 'enum';
@@ -40,7 +42,7 @@ interface TextField {
 export type PrefField = BoolField | NumField | EnumField<string> | TextField;
 
 const bool = (def: boolean): BoolField => ({ kind: 'bool', def });
-const num = (def: number, min: number, max: number, digits = 0): NumField => ({ kind: 'num', def, min, max, digits });
+const num = (def: number, min: number, max: number, digits = 0, low?: number): NumField => ({ kind: 'num', def, min, max, digits, low });
 const pick = <T extends string>(def: T, values: readonly T[]): EnumField<T> => ({ kind: 'enum', def, values });
 const text = (def = ''): TextField => ({ kind: 'text', def });
 
@@ -50,7 +52,7 @@ export const PREF_FIELDS = {
   timeStyle: pick('relative', ['relative', 'exact']),
   clock: pick('auto', ['auto', '12', '24']),
   toastTime: pick('normal', ['short', 'normal', 'long']),
-  toastPlace: pick('bottom', ['bottom', 'top', 'left', 'right']),
+  toastPlace: pick('right', ['right', 'left', 'top']),
   versionMessage: text('Update {file}'),
   versionAsk: bool(true),
   codeChanges: bool(true),
@@ -63,6 +65,8 @@ export const PREF_FIELDS = {
   uiMotion: bool(true),
   uiScrollbars: pick('thin', ['thin', 'normal', 'hidden']),
   uiFocusRings: bool(false),
+  /** Every header, in px; 0: as the Look has it (ui/headerHeight.ts). */
+  headerHeight: num(0, 0, 72, 0, 26),
 
   /* ---------------- search and commands ---------------- */
   paletteSearchButton: bool(true),
@@ -216,7 +220,8 @@ export function readField(field: PrefField, value: unknown): boolean | number | 
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   const p = Math.pow(10, field.digits);
-  return Math.min(field.max, Math.max(field.min, Math.round(n * p) / p));
+  const min = field.low && n > 0 ? field.low : field.min;
+  return Math.min(field.max, Math.max(min, Math.round(n * p) / p));
 }
 
 export const DEFAULT_APP_PREFERENCES = (): AppPreferences => {

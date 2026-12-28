@@ -75,6 +75,7 @@
   {:else if c.kind === 'choice'}
     <Select class="w-56" label={name} {options} value={String(now.value)} onchange={set} />
   {:else if c.kind === 'number'}
+    {#if c.presets}<Segmented label="{name}: sizes" options={c.presets} value={String(now.value)} onchange={(v) => set(Number(v))} />{/if}
     <TextInput
       class="w-20 text-right tabular"
       type="number"

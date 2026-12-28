@@ -21,7 +21,7 @@ export type SettingControl =
   | { kind: 'toggle' }
   /** Shown as a segmented control; as a select with `list` (many or long choices). */
   | { kind: 'choice'; options: SettingOption[]; list?: boolean }
-  | { kind: 'number'; min: number; max: number; step?: number; unit?: string; /** What 0 says instead ("Off"). */ zero?: string }
+  | { kind: 'number'; min: number; max: number; step?: number; unit?: string; /** What 0 says instead ("Off"). */ zero?: string; /** Named values, one press each. */ presets?: SettingOption[] }
   | { kind: 'text'; placeholder?: string; mono?: boolean; type?: 'text' | 'email' | 'url' };
 
 export interface Setting {
@@ -49,15 +49,15 @@ export interface Setting {
 type Spec = Omit<Setting, 'section' | 'group' | 'id' | 'def' | 'get' | 'set' | 'control'> & { control?: SettingControl };
 
 /** A setting kept in the app preferences: its default and range come from there. */
-export function fromPref(key: PrefKey, spec: Spec & { options?: Record<string, string> | SettingOption[]; unit?: string; step?: number; zero?: string; placeholder?: string; mono?: boolean; type?: 'text' | 'email' | 'url'; list?: boolean }): Omit<Setting, 'section' | 'group'> {
+export function fromPref(key: PrefKey, spec: Spec & { options?: Record<string, string> | SettingOption[]; unit?: string; step?: number; zero?: string; presets?: SettingOption[]; placeholder?: string; mono?: boolean; type?: 'text' | 'email' | 'url'; list?: boolean }): Omit<Setting, 'section' | 'group'> {
   const field = PREF_FIELDS[key];
-  const { options, unit, step, zero, placeholder, mono, type, list, ...rest } = spec;
+  const { options, unit, step, zero, presets, placeholder, mono, type, list, ...rest } = spec;
   const control: SettingControl =
     rest.control ||
     (field.kind === 'bool'
       ? { kind: 'toggle' }
       : field.kind === 'num' && !options
-        ? { kind: 'number', min: field.min, max: field.max, step: step ?? (field.digits ? Math.pow(10, -field.digits) : 1), unit, zero }
+        ? { kind: 'number', min: field.min, max: field.max, step: step ?? (field.digits ? Math.pow(10, -field.digits) : 1), unit, zero, presets }
         : field.kind === 'text' && !options
           ? { kind: 'text', placeholder, mono, type }
           : { kind: 'choice', options: optionsOf(options || {}), list });

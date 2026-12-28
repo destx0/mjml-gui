@@ -14,7 +14,7 @@ const CSS = `
   gap: 2px;
   min-width: 0;
   max-width: 100%;
-  height: 30px;
+  height: calc(var(--mj-bar-h) + 2px);
   font: 500 12px/1 var(--mj-font-ui);
   color: var(--mj-fg-2);
   user-select: none;
@@ -95,8 +95,8 @@ const CSS = `
 
 .mah-vtab-pinned {
   padding: 0;
-  width: 28px;
-  min-width: 28px;
+  width: var(--mj-bar-h);
+  min-width: var(--mj-bar-h);
   justify-content: center;
   flex: none;
 }

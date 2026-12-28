@@ -43,7 +43,7 @@ function choices(editor: Editor, s: Setting): PaletteStep {
       detail: c.zero ? `0 is ${c.zero.toLowerCase()}` : undefined,
       check: (t) => (t !== '' && Number.isFinite(Number(t)) && Number(t) >= c.min && Number(t) <= c.max ? '' : `A number from ${c.min} to ${c.max}`),
       run: (t) => setSetting(s, Number(t), editor),
-      extra: reset,
+      extra: [...(c.presets || []).map((o): PaletteItem => ({ id: `${settingId(s)}:${o.value}`, title: o.label, detail: o.title, icon: 'settings', checked: String(s.get()) === o.value, run: () => setSetting(s, Number(o.value), editor) })), ...reset],
     });
   const clear: PaletteItem[] = s.get() && !s.def ? [{ id: 'ask:clear', title: 'Clear it', icon: 'close', run: () => setSetting(s, '', editor) }] : [];
   return askStep({ title: s.label, now: valueText(s), placeholder: (c.kind === 'text' && c.placeholder) || 'New value', run: (t) => setSetting(s, t, editor), extra: s.def ? reset : clear });

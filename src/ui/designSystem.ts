@@ -342,6 +342,8 @@ const CLIPS =
 
 const at = (roles: string) => `html[data-mjml-theme] :where(${roles})`;
 
+const blenderSeg = `html[data-mjml-theme][data-mah-look="blender"] :is(${SEG})`;
+
 export const DS_CSS = `
 /* ==================== The tokens, and what each Look makes of them ==================== */
 ${TOKENS_CSS}
@@ -375,8 +377,16 @@ ${at(SEG)} > :where(button:hover:not(:disabled)) { color: var(--mj-fg); }
 ${at(SEG)} > button${ON} { background: var(--ds-sheen), var(--ds-seg-on); color: var(--ds-seg-on-ink); box-shadow: var(--ds-seg-on-shadow); }
 ${at('.mjd-thumb')} { border-radius: var(--ds-seg-r); background: var(--ds-sheen), var(--ds-seg-on); box-shadow: var(--ds-seg-on-shadow); }
 ${at('.mjd-seg')} > button${ON} { background: none; box-shadow: none; }
+/* Blender: one bar cut by straight lines. Only its ends are round, and what is chosen fills its part to the edges. */
+${blenderSeg} { --ds-seg-r: 0px; }
+${blenderSeg}:has(> button:first-of-type${ON}) { --ds-seg-r: var(--ds-r-ctl) 0 0 var(--ds-r-ctl); }
+${blenderSeg}:has(> button:last-of-type${ON}) { --ds-seg-r: 0 var(--ds-r-ctl) var(--ds-r-ctl) 0; }
+${blenderSeg}:has(> button:only-of-type) { --ds-seg-r: var(--ds-r-ctl); }
+${blenderSeg} > button { border-radius: 0; }
+${blenderSeg} > button:first-of-type { border-top-left-radius: var(--ds-r-ctl); border-bottom-left-radius: var(--ds-r-ctl); }
+${blenderSeg} > button:last-of-type { border-top-right-radius: var(--ds-r-ctl); border-bottom-right-radius: var(--ds-r-ctl); }
 /* A choice of this device only is said in a colour of its own, which is lost where the chosen one is filled with the accent. */
-:where(html[data-mah-look="blender"]) :where(${SEG_ON}) { --mj-override: var(--ds-seg-on-ink); }
+:where(html[data-mah-look="blender"]) :where(${SEG_ON}) { --mj-override: var(--ds-seg-on-ink); --mj-brand-yahoo: var(--ds-seg-on-ink); }
 
 /* Switches: one size everywhere. */
 ${at('.mjf-switch, .mjdt-sw i, [data-slot="switch"], [data-ds="switch"]')} { position: relative; flex: none; width: 28px; height: 16px; border: 0; border-radius: var(--ds-round); background: var(--ds-sw); box-shadow: var(--ds-sw-shadow); transition: background-color var(--ds-fast); }

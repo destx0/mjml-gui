@@ -6,6 +6,21 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.78.0',
+      date: '2026-12-28',
+      title: 'Headers as slim as you like, and messages that stack',
+      summary: 'Right-click any header to choose its height. Messages now lie on top of each other in the bottom right corner, each with a button to dismiss it.',
+      improvements: [
+        'Header height: Slimmest, Slim, Normal, Tall, Tallest or your own number of pixels, from a right-click on any header or in Settings → Appearance. It holds in every Look and on every page.',
+        'Messages show at the bottom right. Several lie on each other with the newest in front, and pointing at them spreads them out and stops their time.',
+        'Every message has a ✕, and Clear all takes several away at once.',
+        'The short shortcut tips show in the same corner.',
+      ],
+      fixes: [
+        'In the Blender look, joined buttons such as the inboxes had corners that were round on one side only. The lines between them are straight now, and only the ends of the bar are round.',
+      ],
+    },
+    {
       version: '1.77.0',
       date: '2026-12-28',
       title: 'A Blender workspace, and PNG fixer panels you can drag',

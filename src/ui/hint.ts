@@ -1,8 +1,9 @@
 /**
- * One short line at the bottom of the app, for a moment: a value just set by a
+ * One short line in the corner the messages are in (ui/toast.ts), for a moment: a value just set by a
  * key ("Opacity 50%"), or the faster way to what was just clicked. A new one
  * takes the place of the last. It never takes the pointer or the focus.
  */
+import { pref } from '../settings/preferences';
 import { leave } from './feel';
 
 const ID = 'mj-hint';
@@ -13,6 +14,8 @@ const CSS = `
   font: 500 12px/1.3 var(--mj-font-ui, system-ui, sans-serif); white-space: nowrap; font-variant-numeric: tabular-nums;
   --mj-from: 6px; animation: mj-pop var(--mj-mid, .18s) var(--mj-ease, ease-out);
 }
+#${ID}[data-place="right"] { left: auto; right: 16px; translate: none; }
+#${ID}[data-place="left"] { left: 16px; translate: none; }
 /* With a window open it stands under it, on the status bar: never on the window's last row. */
 #${ID}[data-low] { bottom: 8px; }
 #${ID} .mj-hint-keys { display: flex; gap: 3px; }
@@ -38,6 +41,7 @@ export function showHint(text: string, { keys = [], ms = 1400 }: { keys?: string
   const el = document.createElement('div');
   el.id = ID;
   el.setAttribute('role', 'status');
+  el.dataset.place = pref('toastPlace');
   // Only the first arrives: after it the text changes in place.
   if (was) el.style.animation = 'none';
   was?.remove();

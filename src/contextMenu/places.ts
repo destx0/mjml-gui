@@ -6,13 +6,14 @@
  * own (files, versions, emails to send) say theirs with `setContext`. No row
  * says what a click on the part does anyway; shortcuts are changed in Settings.
  */
-import { type MenuAt, type MenuItem, titled } from '../core/contextMenu';
+import { type MenuAt, type MenuItem, SEP, titled } from '../core/contextMenu';
 import { type PaletteItem, activePlaces, availableCommands } from '../core/palette';
 import type { UiIconName } from '../icons';
 import { type CommandId } from '../palette/catalog';
 import { getActiveDockHost } from '../ui/dock/host';
 import { RAIL_ICONS, RAIL_LABELS, SIDE_ICONS, SIDE_LABELS } from '../ui/dock/dockMenus';
 import { DOCK_SIDES, type DockSide, RAIL_SIDES } from '../ui/dock/model';
+import { headerHeightItem } from '../ui/headerHeight';
 import { type TabBarId, hideTab, tabsButton } from '../ui/tabs';
 import { ALL_COMMANDS, type Entry, choicesOf, commandItems } from './commands';
 import { copyText } from './text';
@@ -281,16 +282,21 @@ const PLACES: Record<string, { name: string; icon: UiIconName; list: Entry[] }> 
   'compat-page': { name: 'Compatibility', icon: 'guide', list: ['compat.feature', '-', 'compat.email', 'compat.all', '-', 'compat.level', 'compat.rules'] },
 };
 
+/** Every page's header, the editor's two halves included. */
+const HEADERS = '.mah-header, .gjs-pn-commands, .gjs-pn-options';
+
 export function placeItems(at: MenuAt): MenuItem[] {
   const now = availableCommands();
+  // Whatever part of a header it is about: the header's height is there as well.
+  const end = at.path.some((e) => e.matches(HEADERS)) ? [SEP, headerHeightItem()] : [];
   for (const el of at.path) {
     for (const part of PARTS) {
       if (!el.matches(part.at)) continue;
       const items = commandItems(typeof part.list === 'function' ? part.list(el as HTMLElement, now) : part.list, now);
-      if (items.length) return [titled((typeof part.name === 'function' ? part.name(el as HTMLElement) : part.name) || 'Here', part.icon), ...items];
+      if (items.length) return [titled((typeof part.name === 'function' ? part.name(el as HTMLElement) : part.name) || 'Here', part.icon), ...items, ...end];
     }
   }
   // On Projects a project may still be open behind it.
   const place = PLACES[activePlaces().find((p) => PLACES[p.id])?.id || 'projects'];
-  return [titled(place.name, place.icon), ...commandItems([...place.list, ...tail()], now)];
+  return [titled(place.name, place.icon), ...commandItems([...place.list, ...tail()], now), ...end];
 }

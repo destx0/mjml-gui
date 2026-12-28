@@ -16,6 +16,7 @@
 import { SEP, type MenuItem, pointOf, titled } from '../../core/contextMenu';
 import { el } from '../../core/dom';
 import { uiIcon } from '../../icons';
+import { headerHeightItem } from '../headerHeight';
 import { buildLayoutsMenuItems } from '../../layouts/LayoutsMenu';
 import { dragOrder } from '../tabs/dragOrder';
 import { type MenuAnchor, menu } from '../../workspace/ui/kit';
@@ -247,6 +248,7 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
             onSetWorkspaceDefault: (layoutId) => ctrl.setWorkspaceLayout(set.id, layoutId),
           }),
       },
+      headerHeightItem(),
     ];
     menu(anchor, items);
   };

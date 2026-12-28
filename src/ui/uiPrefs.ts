@@ -3,7 +3,8 @@
  * motion, scrollbars, focus outlines and how much of a problem's message
  * shows in code. One stylesheet for the whole app, rewritten on change.
  */
-import { AppPreferences, appPreferences } from '../settings/preferences';
+import { headerHeightCss } from './headerHeight';
+import { AppPreferences, appPreferences, onPref } from '../settings/preferences';
 
 const FONTS: Record<AppPreferences['uiFont'], string> = {
   theme: '',
@@ -28,6 +29,7 @@ export function uiPrefsCss(p: AppPreferences): string {
       '--mj-glass-alpha: 100% !important;',
     );
   if (root.length) out.push(`html[data-mjml-palette] { ${root.join(' ')} }`);
+  if (p.headerHeight) out.push(headerHeightCss(p.headerHeight));
   if (!p.uiMotion)
     out.push('*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: .001ms !important; animation-delay: 0s !important; scroll-behavior: auto !important; }');
   if (p.uiScrollbars !== 'thin')
@@ -56,4 +58,6 @@ export function applyUiPrefs() {
   if (started) return;
   started = true;
   appPreferences.subscribe(paint);
+  // The canvas starts lower or higher: what lies over it is measured again.
+  onPref(['headerHeight'], () => window.dispatchEvent(new Event('resize')));
 }

@@ -116,30 +116,45 @@ export const WORKSPACE_CSS = `
 .${W}-menu-sep { height: 1px; margin: 4px 6px; background: var(--mj-line); }
 
 /* ---------- toasts ---------- */
-.${W}-toasts { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 1002; display: grid; gap: 8px; justify-items: center; pointer-events: none; }
-.${W}-toasts[data-place="top"] { top: 56px; bottom: auto; }
-.${W}-toasts[data-place="left"] { left: 16px; bottom: 40px; transform: none; justify-items: start; }
-.${W}-toasts[data-place="right"] { left: auto; right: 16px; bottom: 40px; transform: none; justify-items: end; }
+/* They lie on each other, each moved to its place (toast.ts); the host is as big as what shows of them. */
+.${W}-toasts { position: fixed; bottom: 40px; z-index: 1002; width: min(340px, calc(100vw - 32px)); pointer-events: none; }
+.${W}-toasts[data-open] { pointer-events: auto; }
+.${W}-toasts[data-place="right"] { right: 16px; }
+.${W}-toasts[data-place="left"] { left: 16px; }
+.${W}-toasts[data-place="top"] { left: 50%; top: calc(var(--mj-topbar-h, 44px) + 12px); bottom: auto; margin-left: calc(min(340px, 100vw - 32px) / -2); }
 .${W}-toast {
-  position: relative; display: flex; align-items: center; gap: 9px; max-width: min(520px, calc(100vw - 32px)); min-height: 38px; padding: 8px 14px 8px 11px;
-  overflow: hidden; pointer-events: auto; font: 500 13px/18px var(--mj-font-ui); animation: mj-rise .22s var(--mj-ease);
+  position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 8px 7px 8px 11px;
+  overflow: hidden; pointer-events: auto; font: 500 13px/18px var(--mj-font-ui); animation: mj-rise .22s var(--mj-ease); transform-origin: bottom;
+  transition: translate var(--mj-mid) var(--mj-ease), scale var(--mj-mid) var(--mj-ease), opacity var(--mj-mid);
 }
-.${W}-toasts[data-place="top"] .${W}-toast { --mj-from: -8px; animation-name: mj-pop; }
+.${W}-toasts[data-place="top"] .${W}-toast { --mj-from: -8px; animation-name: mj-pop; top: 0; bottom: auto; transform-origin: top; }
+.${W}-toast[data-behind] > * { opacity: 0; }
 .${W}-toast > .${W}-ico { color: var(--mj-accent); }
 .${W}-toast-done > .${W}-ico { color: var(--mj-success); }
 .${W}-toast-error > .${W}-ico { color: var(--mj-danger); }
-.${W}-toast > span:not(.${W}-ico) { min-width: 0; overflow-wrap: anywhere; }
+.${W}-toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .${W}-toast-action {
-  flex: none; height: 24px; margin: 0 -7px 0 5px; padding: 0 9px; border: 0; border-radius: var(--ds-r-ctl); background: var(--mj-accent-soft-2); color: var(--mj-fg);
+  flex: none; height: 24px; padding: 0 9px; border: 0; border-radius: var(--ds-r-ctl); background: var(--mj-accent-soft-2); color: var(--mj-fg);
   font: 600 12px/1 var(--mj-font-ui); cursor: pointer; transition: background var(--ds-fast);
 }
 .${W}-toast-action:hover { background: color-mix(in srgb, var(--mj-accent) 46%, transparent); }
-/* How long there is to press it; it waits while the pointer is on the message. */
+.${W}-toast-x { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-left: -4px; padding: 0; border: 0; border-radius: var(--ds-r-ctl); background: none; color: var(--mj-fg-2); cursor: pointer; }
+.${W}-toast-x:hover { background: var(--mj-hover); color: var(--mj-fg); }
+.${W}-toast-x svg { width: 13px; height: 13px; }
+.${W}-toasts-clear {
+  position: absolute; right: 0; bottom: 0; height: 24px; padding: 0 9px; border: 0; border-radius: var(--ds-r-ctl); background: var(--ds-pop, var(--mj-bg-2)); color: var(--mj-fg-2);
+  box-shadow: var(--mj-elevation-md); font: 600 11.5px/1 var(--mj-font-ui); cursor: pointer; animation: mj-pop var(--mj-mid) var(--mj-ease);
+}
+.${W}-toasts-clear[hidden] { display: none; }
+.${W}-toasts[data-place="left"] .${W}-toasts-clear { right: auto; left: 0; }
+.${W}-toasts[data-place="top"] .${W}-toasts-clear { top: 0; bottom: auto; }
+.${W}-toasts-clear:hover { color: var(--mj-fg); }
+/* How long there is to press it; it waits while the pointer is on the messages. */
 .${W}-toast-time {
   position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--mj-accent); opacity: .7; transform-origin: left;
   animation: mj-drain linear forwards;
 }
-.${W}-toast:is(:hover, :focus-within) .${W}-toast-time { animation-play-state: paused; }
+.${W}-toasts:is([data-open], :hover, :focus-within) .${W}-toast-time { animation-play-state: paused; }
 
 /* ---------- home (page: home/HomePage.svelte) ---------- */
 html.${W}-home-open .gjs-editor-cont { visibility: hidden; }

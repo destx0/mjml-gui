@@ -19,9 +19,13 @@
   there it runs with `node serve.js`. Keep the app offline-ready: no CDN or
   other remote URL the app loads at runtime (bundle or self-host it instead).
 - After finishing and verifying code changes, always:
-  1. Commit the changes (every commit bumps the version: see below) and push
+  1. Update the Release Log (`src/releases/data/`, at the top of the first era
+     in `src/releases/data/index.ts`) with a user-facing entry matching the new
+     version (same version as `package.json`, without the `v`) in the same
+     commit.
+  2. Commit the changes (every commit bumps the version: see below) and push
      to `main`.
-  2. Rebuild the whole app and its package with `npm run package:app` (it runs
+  3. Rebuild the whole app and its package with `npm run package:app` (it runs
      `vite build`, so `dist-app/` and the hosted app update immediately; no
      service restart needed unless `tools/serve.js`, the APIs it loads,
      `mahmail-serve` or `mahmail.service` changed).
@@ -31,7 +35,7 @@
      `latest.json`, which the hosted server serves at `/api/update/`: on the
      office PC, `node update.js` installs it. `tools/serve.js` changed? Restart
      `mahmail.service` so the hosted app serves the update route.
-  3. Upload the package with the pugg CLI (`pugg-upload` skill):
+  4. Upload the package with the pugg CLI (`pugg-upload` skill):
      `pugg dist-pkg/mahmail-app.zip` and give the user the printed link.
      The zip carries the commercial Hurme fonts but never a `.env` (the key,
      sender and recipients are set in Settings on that PC): share the link

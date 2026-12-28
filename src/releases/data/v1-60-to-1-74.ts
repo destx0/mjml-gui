@@ -6,6 +6,25 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.76.5',
+      date: '2026-12-28',
+      title: 'Release log kept in sync on every ship',
+      summary: 'Added the 1.76.4 switcher notes to the Release Log and documented keeping it up to date with every shipped version.',
+      improvements: [
+        'Release Log now includes the minimal vertical Space+Tab switcher entry and stays updated with every shipped release.',
+      ],
+    },
+    {
+      version: '1.76.4',
+      date: '2026-12-28',
+      title: 'Minimal vertical Space+Tab switcher',
+      summary: 'The Space+Tab switcher is now a compact vertical list instead of a full modal, so jumping between modes and open tabs feels instant and quiet.',
+      improvements: [
+        'Space+Tab opens a slim vertical pill showing editor modes above a hairline and open tabs below, with an unsaved dot and hover close button.',
+        'The filter bar stays hidden until you start typing, keeping the switcher uncluttered while still supporting live fuzzy filtering and Delete to close.',
+      ],
+    },
+    {
       version: '1.76.3',
       date: '2026-12-28',
       title: 'Cleaner Outlook output, project images and safer Replace all',

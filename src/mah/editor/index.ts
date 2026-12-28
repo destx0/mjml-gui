@@ -25,7 +25,8 @@ import { splitDocument } from './document';
 import { evResponsiveUpdate } from '../../responsive/props';
 import { blockName } from './names';
 import { secureCanvas } from './safeCanvas';
-import loadMahTypes from './types';
+import { onPref } from '../../settings/preferences';
+import loadMahTypes, { redrawPlaceholders } from './types';
 import loadMahBlocks from './blocks';
 import loadLogicMarks from './logicMarks';
 import loadMahOverlay from './overlay';
@@ -206,12 +207,14 @@ export default function loadMahEditor(editor: Editor) {
   // A stylesheet missed the compile cache before Sass loaded: load it, repaint.
   setSassRequester(() => void ensureSass().then(() => isMahActive(editor) && applyCanvasCss(editor)));
   // Project images (`assets/…`, or `cid:name` matching an asset) on the canvas.
-  loadMahTypes(editor, (path) => {
+  const resolve = (path: string) => {
     const html = `<img src="${path.replace(/"/g, '&quot;')}">`;
     const out = resolveAssets(html, editor);
     const src = out !== html ? /src="([^"]*)"/.exec(out)?.[1] : undefined;
     return src && src !== path ? src : undefined;
-  });
+  };
+  loadMahTypes(editor, resolve);
+  editor.on('destroy', onPref(['placeholderStyle'], () => isMahActive(editor) && redrawPlaceholders(editor, resolve)));
 
   loadMahBlocks(editor);
   loadMahOverlay(editor);

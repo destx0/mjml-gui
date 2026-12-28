@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.80.0',
+      date: '2026-12-28',
+      title: 'Placeholders with a view',
+      summary: 'Images without a file are little landscapes now, and you can have clouds or blobs with faces instead.',
+      improvements: [
+        'Placeholder style: Landscape (the new default), Clouds, Blob faces or the Blob from before. It is in Settings → Email editor and in Ctrl+P.',
+        'The same image always gets the same picture and colour, whatever its cid is called.',
+        'It changes at once on the canvas, in every preview, in Studio and on the project cards. Test sends and .eml files carry it too, while an image has no file.',
+      ],
+    },
+    {
       version: '1.79.1',
       date: '2026-12-28',
       title: 'Space+Tab on every page, and numbers you can type on the canvas',

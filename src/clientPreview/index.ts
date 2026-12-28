@@ -27,6 +27,7 @@ import {
   realFindings, realStatusLine, renderRealOutlook, setOutlookEngine, showRender,
 } from './realOutlook';
 import { previewHtml } from './source';
+import { onPref } from '../settings/preferences';
 import { capturedChecks, ensureClientPreviewStyles, fitScale, statusOf } from './ui';
 
 export { CLIENT_VARIANTS, CLIENT_GROUPS, variantById } from './clients';
@@ -339,6 +340,7 @@ function mountStage(editor: Editor, state: State): Stage {
   ro?.observe(scroll);
   editor.on('update', onChange);
   editor.on(evDarkChange, onDark);
+  const offStyle = onPref(['placeholderStyle'], onChange);
   document.addEventListener('keydown', onKey);
   redraw(true);
 
@@ -354,6 +356,7 @@ function mountStage(editor: Editor, state: State): Stage {
       ro?.disconnect();
       editor.off('update', onChange);
       editor.off(evDarkChange, onDark);
+      offStyle();
       document.removeEventListener('keydown', onKey);
       root.remove();
       syncCanvasCovered();

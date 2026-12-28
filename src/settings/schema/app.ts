@@ -200,6 +200,13 @@ export const canvas: Setting[] = section('canvas', {
     p('canvasOutlines', { label: 'Element outlines', hint: 'Dashed lines around every block.', keywords: 'outline borders visibility canvas' }),
   ],
   'While editing': [
+    p('placeholderStyle', {
+      label: 'Placeholder style',
+      hint: 'How images without a file look.',
+      tip: 'On the canvas, in every preview, and in test sends and .eml files while the image has no file.',
+      keywords: 'placeholder image picture stand-in generator missing cid landscape hills clouds sky blob face style dummy',
+      options: { landscape: 'Landscape', clouds: 'Clouds', faces: 'Blob faces', blob: 'Blob' },
+    }),
     {
       id: 'spacingGuides',
       label: 'Spacing guides',

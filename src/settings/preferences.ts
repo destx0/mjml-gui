@@ -7,6 +7,7 @@
  * A leaf module: anything may import it.
  */
 import { createPrefStore } from '../core/storage';
+import { PLACEHOLDER_STYLES, type PlaceholderStyle } from '../placeholderArt';
 
 export type StartupPage = 'studio' | 'projects' | 'last' | 'png' | 'compatibility';
 export type LineNumbersMode = 'on' | 'off' | 'relative';
@@ -92,6 +93,8 @@ export const PREF_FIELDS = {
   elementsView: pick<ElementsView>('compact', ['compact', 'pictures', 'shelf']),
   designRail: pick<RailEdge>('left', ['left', 'right', 'top', 'bottom']),
   canvasOutlines: bool(true),
+  /** How images without a file are drawn (placeholder.ts). */
+  placeholderStyle: pick<PlaceholderStyle>('landscape', PLACEHOLDER_STYLES),
   canvasCode: pick('last', ['last', 'open', 'closed']),
   canvasDesign: pick('last', ['last', 'open', 'closed']),
   projectAutoSaveMs: num(600, 200, 10000),

@@ -73,17 +73,17 @@ describe('cid images', () => {
   test('placeholders and thumbnails', () => {
     expect(cidName('cid:logo')).toBe('logo');
     expect(cidName('assets/logo.png')).toBe('');
-    const uri = cidPlaceholder('cid:pieChart', 104, 104);
+    const uri = cidPlaceholder('cid:pieChart', 104, 104, 'blob');
     expect(uri).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
     expect(uri).not.toMatch(/['()"]/);
     // Same name, same color.
-    expect(cidPlaceholder('cid:pieChart', 104, 104)).toBe(uri);
+    expect(cidPlaceholder('cid:pieChart', 104, 104, 'blob')).toBe(uri);
     // A blob with the name and the size; a long name is cut to stay inside.
     const svg = decodeURIComponent(uri);
     expect(svg).not.toContain('<rect');
     expect(svg).toContain('cid:pieChart');
     expect(svg).toContain('104×104');
-    expect(decodeURIComponent(cidPlaceholder('cid:appointment-calendar-icon', 48, 48))).toMatch(/>appo[^<]*…</);
+    expect(decodeURIComponent(cidPlaceholder('cid:appointment-calendar-icon', 48, 48, 'blob'))).toMatch(/>appo[^<]*…</);
     // Without a project: still a placeholder (no network request for cid:).
     expect(resolveAssets('<img src="cid:a" width="40">')).toMatch(/<img src="data:image\/svg\+xml[^"]+" width="40">/);
     expect(resolveAssets('<td style="background:url(cid:hero)">')).toMatch(/url\(data:image\/svg\+xml[^)]+\)/);

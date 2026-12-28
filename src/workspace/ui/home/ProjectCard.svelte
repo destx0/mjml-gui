@@ -3,6 +3,8 @@
   import Icon from '../../../ui/kit/Icon.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
   import { sameMenu } from '../../../core/contextMenu';
+  import { onPref, pref } from '../../../settings/preferences';
+  import { fromStore } from '../../../ui/kit/store';
   import type { ProjectInfo } from '../../workspace';
   import { type MenuAnchor, ago } from '../kit';
 
@@ -26,10 +28,13 @@
   let length = $state(EMAIL_WIDTH * 0.75);
   let moreEl = $state<HTMLElement>();
 
-  // Drawn again only when the project changed, not each time the list is read.
+  /** Its missing images are drawn in it. */
+  const style = fromStore(() => pref('placeholderStyle'), (fn) => onPref(['placeholderStyle'], fn));
+  // Drawn again only when the project (or that style) changed, not each time the list is read.
   const version = $derived(`${info.id}|${info.updatedAt}|${info.emails[0] ?? ''}`);
   $effect(() => {
     void version;
+    void style.current;
     drawn = false;
     if (!info.emails.length) {
       html = '';

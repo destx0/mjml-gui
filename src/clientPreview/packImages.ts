@@ -16,6 +16,7 @@
  */
 import type { InlinePart } from '../exportImages';
 import { cidPlaceholder } from '../placeholder';
+import { pref } from '../settings/preferences';
 
 /** Image references: `src`/`background` attributes (quoted or not) and CSS `url()`. */
 const ATTR_RE = /(\s(?:src|background)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
@@ -226,10 +227,11 @@ export function placeholderSize(width?: number, height?: number): { width: numbe
 const placeholderCache = new Map<string, Uint8Array>();
 export async function cidPlaceholderPng(name: string, width?: number, height?: number): Promise<Uint8Array | null> {
   const size = placeholderSize(width, height);
-  const key = `${name}|${width || 0}x${height || 0}`;
+  const style = pref('placeholderStyle');
+  const key = `${style}|${name}|${width || 0}x${height || 0}`;
   const hit = placeholderCache.get(key);
   if (hit) return hit;
-  let png = await svgToPng(cidPlaceholder(`cid:${name}`, width, height), size.width, size.height);
+  let png = await svgToPng(cidPlaceholder(`cid:${name}`, width, height, style), size.width, size.height);
   if (!png && typeof fetch === 'function') {
     // No canvas here: the app's own placeholder of that size (served by serve.js / the dev server).
     try {

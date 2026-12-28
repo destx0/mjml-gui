@@ -18,6 +18,7 @@ import { PreviewSwitch } from '../testData/state.svelte';
 import TestDataPanel from '../testData/TestDataPanel.svelte';
 import { mountComponent } from '../ui/kit';
 import { getLayout } from '../ui/layout';
+import { onPref } from '../settings/preferences';
 import { popoverMenu } from '../ui/popover';
 import { closesPopup } from '../ui/popupKeys';
 import { Shell, evShellReady, getShell } from '../ui/shell';
@@ -341,6 +342,7 @@ export default function mountDataPreview(editor: Editor) {
     isPreviewVisible() && void render();
   });
   editor.on('update', () => (tabOpen || alone) && schedule(isPreviewVisible() ? 300 : 700));
+  const offStyle = onPref(['placeholderStyle'], () => (tabOpen || alone) && schedule());
   // Another email opened (workspace): its own data.
   editor.on('workspace:state', async () => {
     if ((!tabOpen && !alone) || getTemplateDataStore(editor).key() === loadedKey) return;
@@ -350,6 +352,7 @@ export default function mountDataPreview(editor: Editor) {
   });
   editor.on('destroy', () => {
     follow?.disconnect();
+    offStyle();
     testData.dispose();
     mounted.destroy();
     overlay.remove();

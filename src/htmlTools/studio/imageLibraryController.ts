@@ -6,6 +6,7 @@ import type { Editor } from 'grapesjs';
 import { packImages } from '../../clientPreview/packImages';
 import { plural } from '../../core/dom';
 import { resolveAssets } from '../../library/context';
+import { onPref, pref } from '../../settings/preferences';
 import { W as KIT_W, dialog, el as kitEl, prompt as promptDialog } from '../../workspace/ui/kit';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { requestFolderPermission, scanFolderImages } from '../folderSync';
@@ -106,9 +107,11 @@ export function createImageLibraryController(deps: ImageLibraryDeps) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, v]) => `${k}=${v}`)
       .join(',');
-    libSig = `${lib.images.map((i) => `${i.name}:${i.blob.size}:${(i.blob as File).lastModified || 0}:${i.source}`).join('|')}#${mapSig}`;
+    libSig = `${lib.images.map((i) => `${i.name}:${i.blob.size}:${(i.blob as File).lastModified || 0}:${i.source}`).join('|')}#${mapSig}#${pref('placeholderStyle')}`;
     onLibraryChanged();
   };
+
+  const offStyle = onPref(['placeholderStyle'], () => isClosed() || libChanged());
 
   const previewAssets = (html: string) => resolveAssets(previewImages(html, lib, libUrl), editor);
 
@@ -432,6 +435,7 @@ export function createImageLibraryController(deps: ImageLibraryDeps) {
     syncCidMapFromDisk,
     setLoadedAdded,
     dispose: () => {
+      offStyle();
       clearTimeout(cidMapTimer);
       libUrls.forEach((u) => u && URL.revokeObjectURL(u));
       libUrls.clear();

@@ -37,7 +37,7 @@ import {
   saveViewsState,
 } from '../../src/workspace/views/store';
 import { parseRoute, routePath } from '../../src/workspace/router';
-import { cancelSwitcher, isSwitcherOpen, openSwitcher, releaseSwitcher, switcherKey } from '../../src/ui/switcher';
+import { type SwitcherViewEntry, cancelSwitcher, isSwitcherOpen, openSwitcher, releaseSwitcher, switcherKey } from '../../src/ui/switcher';
 
 describe('multi-view & workspace model', () => {
   test('openView deduplicates same target key unless allowDuplicate is set', () => {
@@ -331,7 +331,7 @@ describe('upgraded Space+Tab workspace switcher', () => {
       { id: 'mail', label: 'Welcome.mah', icon: 'mail' as const },
       { id: 'projects', label: 'Projects', icon: 'folder' as const, fixed: true },
     ];
-    const open = (list = views) => openSwitcher([], vi.fn(), { views: list, onPickView: pick, onCloseView: close });
+    const open = (list: SwitcherViewEntry[] = views) => openSwitcher([], vi.fn(), { views: list, onPickView: pick, onCloseView: close });
     open();
     releaseSwitcher();
     expect(pick).toHaveBeenLastCalledWith('mail');

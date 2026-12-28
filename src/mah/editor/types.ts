@@ -55,6 +55,16 @@ const canvasStyle = (style: string, resolve: AssetResolver) =>
     return resolve(src.trim()) ?? (isAssetRef(src) ? undefined : cidPlaceholder(src));
   });
 
+/** Every image without a file, drawn again: another placeholder style was chosen. */
+export function redrawPlaceholders(editor: Editor, resolve: AssetResolver): void {
+  editor.Canvas?.getDocument?.()?.querySelectorAll<HTMLImageElement>(`img[${ORIGINAL_SRC}]`).forEach((img) => {
+    img.setAttribute('src', canvasSrc(img.getAttribute(ORIGINAL_SRC) || '', resolve, img.getAttribute('width'), img.getAttribute('height')));
+  });
+  editor.getWrapper()?.onAll((c: Component) => {
+    if (c.get('mahTag') === 'img' || attrsOf(c).some((a) => /url\(|^\s*cid:/i.test(a.value || ''))) (c as any).view?.renderAttributes?.();
+  });
+}
+
 /** Images inside text content (rendered from source): same treatment as image components. */
 function fixImages(root: HTMLElement, resolve: AssetResolver): void {
   root.querySelectorAll?.('img').forEach((img) => {

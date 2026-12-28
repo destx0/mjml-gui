@@ -8,6 +8,7 @@ import grapesJSMJML from '../../src';
 import { DEFAULT_SETTINGS, FixSettings, IDENTITY, opaqueBounds, outputName, place, readSettings, resizeFrom, rotatedBox, snapCentre, uniqueNames } from '../../src/pngFixer/geometry';
 import { cmdPngFixer, evPngFixer, openPngFixer } from '../../src/pngFixer/page';
 import type { PngFixer } from '../../src/pngFixer/page';
+import { PNG_RAILS_DEFAULT, PNG_RAIL_MIN, PNG_STAGE_MIN, RAILS_STORE_KEY, clampPngRails } from '../../src/pngFixer/settings';
 import { crc32, zipStore } from '../../src/pngFixer/zip';
 
 vi.mock('../../src/pngFixer/render', async (original) => {
@@ -241,5 +242,69 @@ describe('PNG fixer page', () => {
     expect((document.querySelector('input[aria-label="Output width"]') as HTMLInputElement).value).toBe('48');
     editor.stopCommand(cmdPngFixer);
     localStorage.removeItem('mah-png-fixer');
+  });
+
+  test('both side panels can be dragged, resized with keys, reset, clamped, and remembered', async () => {
+    localStorage.removeItem(RAILS_STORE_KEY);
+    // Clamping preserves >= PNG_STAGE_MIN for the stage even on narrow viewports.
+    const narrow = clampPngRails({ left: 480, right: 480 }, 800);
+    expect(narrow.left).toBeGreaterThanOrEqual(PNG_RAIL_MIN.left);
+    expect(narrow.right).toBeGreaterThanOrEqual(PNG_RAIL_MIN.right);
+    expect(800 - narrow.left - narrow.right).toBeGreaterThanOrEqual(PNG_STAGE_MIN);
+
+    await (editor.runCommand(cmdPngFixer) as PngFixer).ready;
+    flushSync();
+
+    const leftRail = document.querySelector<HTMLElement>('[data-page="png"] aside[aria-label="Sources"]')!;
+    const rightRail = document.querySelector<HTMLElement>('[data-page="png"] aside[aria-label="Settings"]')!;
+    const leftHandle = document.querySelector<HTMLElement>('[data-page="png"] [role="separator"][aria-label="Resize sources panel"]')!;
+    const rightHandle = document.querySelector<HTMLElement>('[data-page="png"] [role="separator"][aria-label="Resize settings panel"]')!;
+
+    expect(leftRail.style.width).toBe(`${PNG_RAILS_DEFAULT.left}px`);
+    expect(rightRail.style.width).toBe(`${PNG_RAILS_DEFAULT.right}px`);
+
+    // Drag left splitter 60px right -> Sources widens by 60px.
+    leftHandle.dispatchEvent(new PointerEvent('pointerdown', { clientX: 240, button: 0, bubbles: true }));
+    leftHandle.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, bubbles: true }));
+    leftHandle.dispatchEvent(new PointerEvent('pointerup', { clientX: 300, bubbles: true }));
+    flushSync();
+    expect(leftRail.style.width).toBe(`${PNG_RAILS_DEFAULT.left + 60}px`);
+
+    // Drag right splitter 40px left -> Settings widens by 40px.
+    rightHandle.dispatchEvent(new PointerEvent('pointerdown', { clientX: 900, button: 0, bubbles: true }));
+    rightHandle.dispatchEvent(new PointerEvent('pointermove', { clientX: 860, bubbles: true }));
+    rightHandle.dispatchEvent(new PointerEvent('pointerup', { clientX: 860, bubbles: true }));
+    flushSync();
+    expect(rightRail.style.width).toBe(`${PNG_RAILS_DEFAULT.right + 40}px`);
+
+    // Persisted across reopen.
+    expect(JSON.parse(localStorage.getItem(RAILS_STORE_KEY)!)).toEqual({
+      left: PNG_RAILS_DEFAULT.left + 60,
+      right: PNG_RAILS_DEFAULT.right + 40,
+    });
+    editor.stopCommand(cmdPngFixer);
+    await (editor.runCommand(cmdPngFixer) as PngFixer).ready;
+    flushSync();
+    expect(document.querySelector<HTMLElement>('[data-page="png"] aside[aria-label="Sources"]')!.style.width).toBe(`${PNG_RAILS_DEFAULT.left + 60}px`);
+    expect(document.querySelector<HTMLElement>('[data-page="png"] aside[aria-label="Settings"]')!.style.width).toBe(`${PNG_RAILS_DEFAULT.right + 40}px`);
+
+    // Keyboard resize & double-click reset on both handles.
+    const nextLeft = document.querySelector<HTMLElement>('[data-page="png"] [role="separator"][aria-label="Resize sources panel"]')!;
+    const nextRight = document.querySelector<HTMLElement>('[data-page="png"] [role="separator"][aria-label="Resize settings panel"]')!;
+    nextLeft.focus();
+    nextLeft.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    flushSync();
+    expect(document.querySelector<HTMLElement>('[data-page="png"] aside[aria-label="Sources"]')!.style.width).toBe(`${PNG_RAILS_DEFAULT.left + 76}px`);
+    nextLeft.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    flushSync();
+    expect(document.querySelector<HTMLElement>('[data-page="png"] aside[aria-label="Sources"]')!.style.width).toBe(`${PNG_RAILS_DEFAULT.left}px`);
+
+    nextRight.focus();
+    nextRight.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    flushSync();
+    expect(document.querySelector<HTMLElement>('[data-page="png"] aside[aria-label="Settings"]')!.style.width).toBe(`${PNG_RAILS_DEFAULT.right}px`);
+
+    editor.stopCommand(cmdPngFixer);
+    localStorage.removeItem(RAILS_STORE_KEY);
   });
 });

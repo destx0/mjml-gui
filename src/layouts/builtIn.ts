@@ -9,7 +9,7 @@ import { presetState } from '../ui/dock/presets';
 import { createDefaultEditorDockState } from '../ui/dock/types';
 import type { Layout } from './model';
 
-export type BuiltInLayoutId = 'default' | 'focus' | 'code-first' | 'design-preview' | 'review';
+export type BuiltInLayoutId = 'default' | 'focus' | 'code-first' | 'design-preview' | 'review' | 'blender';
 
 export const BUILT_IN_LAYOUTS: readonly Layout[] = [
   {
@@ -150,6 +150,37 @@ export const BUILT_IN_LAYOUTS: readonly Layout[] = [
       clientsWidth: 264,
       inspectorOpen: false,
       dock: presetState('studio', 'review'),
+    },
+    placement: { clientsPlace: 'right', drawerRail: 'left' },
+  },
+  {
+    v: 1,
+    id: 'blender',
+    name: 'Blender',
+    builtIn: true,
+    icon: 'grid',
+    description: 'Outliner left, Properties right with inner rail, and bottom console — every area resizable',
+    editor: {
+      mode: 'canvas',
+      leftOpen: false,
+      rightOpen: true,
+      rightWidth: 312,
+      rightTab: 'design',
+      dock: presetState('editor', 'blender'),
+    },
+    studio: {
+      view: 'both',
+      mode: 'input',
+      drawerOpen: true,
+      drawerView: 'outline',
+      drawerWidth: 236,
+      drawerRail: 'left',
+      leftWidth: 460,
+      rightOpen: true,
+      clientsPlace: 'right',
+      clientsWidth: 264,
+      inspectorOpen: true,
+      dock: presetState('studio', 'blender'),
     },
     placement: { clientsPlace: 'right', drawerRail: 'left' },
   },

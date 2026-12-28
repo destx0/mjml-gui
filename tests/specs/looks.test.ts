@@ -291,5 +291,9 @@ describe('Eight full-look structural themes', () => {
     for (const [word, id] of [['blender', 'blender'], ['linear', 'linear'], ['paper', 'paper'], ['editorial', 'paper'], ['minimal', 'linear']]) {
       expect(finds(word), word).toContain(`app.look.${id}`);
     }
+    expect(LOOK_CSS).toContain('--mj-dcc-gap');
+    expect(LOOK_CSS).toContain('--mj-dcc-area-r');
+    expect(LOOK_CSS).toContain('[data-png-workspace]');
+    expect(LOOK_CSS).toContain('[data-ds-splitter="vertical"]');
   });
 });

@@ -111,8 +111,8 @@ export const LOOKS: readonly LookInfo[] = [
     id: 'blender',
     name: 'Blender',
     shortName: 'Blender',
-    tagline: 'Compact 24 px keys with a lit edge, dark wells & joined choices',
-    keywords: 'blender 3d dcc compact dense bevel professional tool theme style appearance look',
+    tagline: 'Tiled rounded areas, recessed resize seams, 24 px lit keys & dark wells',
+    keywords: 'blender 3d dcc compact dense bevel tiled areas resize splitters professional tool theme style appearance look',
     suggestedPalette: 'matte-black',
     suggestedPaletteName: 'Matte Black',
     suggestedIconPack: 'solid',
@@ -294,7 +294,7 @@ html[data-mah-look="terminal"] :is(.mjf-tab[aria-selected="true"], .mjml-dock-ta
 html[data-mah-look="terminal"] :is(.mjf-tab[aria-selected="true"], .mjml-dock-tab.is-active)::after { content: ']'; margin-left: 1px; }
 
 /* ==================== 6. Blender ==================== */
-/* Areas cut out of the dark: 4 px corners, dark hairlines, 24 px controls, 26 px rows. */
+/* Tiled rounded areas cut out of a dark recessed backdrop with visible resize seams, 4 px corners, 24 px controls, 26 px rows. */
 ${look('blender')} {
   --mj-r-xs: 3px;
   --mj-r-sm: 4px;
@@ -303,12 +303,17 @@ ${look('blender')} {
   --mj-control-h: 24px;
   --mj-row-h: 26px;
   --mj-dcc-edge: ${edge(48)};
+  --mj-dcc-gap: color-mix(in srgb, #000000 62%, var(--mj-bg));
+  --mj-dcc-area-r: 6px;
+  --mj-dcc-grip: color-mix(in srgb, var(--mj-fg) 22%, transparent);
   --mj-elevation-sm: 0 1px 1px rgb(0 0 0 / 0.2);
   --mj-elevation-md: 0 0 0 1px color-mix(in srgb, #000000 55%, var(--mj-bg)), 0 4px 12px rgb(0 0 0 / 0.3);
   --mj-elevation-lg: 0 0 0 1px color-mix(in srgb, #000000 55%, var(--mj-bg)), 0 8px 22px rgb(0 0 0 / 0.42);
 }
 html[data-mjml-theme="light"][data-mah-look="blender"], html[data-mjml-theme="light"] [data-look-preview="blender"] {
   --mj-dcc-edge: ${edge(26)};
+  --mj-dcc-gap: color-mix(in srgb, #000000 18%, var(--mj-bg));
+  --mj-dcc-grip: color-mix(in srgb, var(--mj-fg) 24%, transparent);
   --mj-elevation-md: 0 0 0 1px color-mix(in srgb, #000000 28%, var(--mj-bg)), 0 4px 12px rgb(0 0 0 / 0.14);
   --mj-elevation-lg: 0 0 0 1px color-mix(in srgb, #000000 28%, var(--mj-bg)), 0 8px 22px rgb(0 0 0 / 0.2);
 }
@@ -319,6 +324,74 @@ html[data-mjml-theme][data-mah-look="blender"] {
 html[data-mjml-theme="light"][data-mah-look="blender"] {
   --mj-line: color-mix(in srgb, #000000 12%, var(--mj-bg));
   --mj-line-2: color-mix(in srgb, #000000 22%, var(--mj-bg));
+}
+/* Blender tiled areas: rounded editor regions separated by dark recessed gutters. */
+html[data-mah-look="blender"] .gjs-editor-cont { background: var(--mj-dcc-gap); }
+html[data-mah-look="blender"] :is(.mjf-left, .mjf-right, .mjf-bottom) {
+  border: 0;
+  padding: 2px;
+  background: var(--mj-dcc-gap);
+  box-sizing: border-box;
+}
+html[data-mah-look="blender"] .mjf-left.has-both { gap: 3px; }
+html[data-mah-look="blender"] :is(.mjf-left, .mjf-right, .mjf-bottom) > :is(.mj-dock-slot, .mjf-codewrap) {
+  border-radius: var(--mj-dcc-area-r);
+  box-shadow: var(--mj-dcc-edge);
+  overflow: hidden;
+}
+html[data-mah-look="blender"] .gjs-editor-cont .gjs-cv-canvas {
+  box-sizing: border-box;
+  background-clip: padding-box;
+  border: 2px solid var(--mj-dcc-gap);
+  border-radius: calc(var(--mj-dcc-area-r) + 2px);
+}
+html[data-mah-look="blender"] .mjf-status { border-top: 2px solid var(--mj-dcc-gap); }
+
+/* Blender tiled areas on PNG Fixer (and pages with [data-png-workspace]). */
+html[data-mah-look="blender"] [data-png-workspace] {
+  background: var(--mj-dcc-gap);
+  padding: 3px;
+  gap: 3px;
+}
+html[data-mah-look="blender"] [data-png-workspace] > :is([data-rail], [data-png-stage]) {
+  border: 0;
+  border-radius: var(--mj-dcc-area-r);
+  box-shadow: var(--mj-dcc-edge);
+}
+html[data-mah-look="blender"] [data-png-workspace] > [data-ds-splitter="vertical"] { margin: 0 -6px; }
+html[data-mah-look="blender"] [data-page="png"] > footer { border-top: 2px solid var(--mj-dcc-gap); }
+
+/* Blender resize seams: resting recessed grip pill in every gutter, accent beam on hover/drag. */
+html[data-mah-look="blender"] :is(.mjml-splitter:not([aria-orientation="horizontal"]), .mj-left-split-grip, [data-ds-splitter="vertical"])::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--ds-round);
+  background: var(--mj-dcc-grip);
+  pointer-events: none;
+  transition: background-color var(--ds-fast), height var(--ds-fast), opacity var(--ds-fast);
+}
+html[data-mah-look="blender"] :is(.mjml-splitter[aria-orientation="horizontal"], .mhw-insp-grip)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 2px;
+  transform: translate(-50%, -50%);
+  border-radius: var(--ds-round);
+  background: var(--mj-dcc-grip);
+  pointer-events: none;
+  transition: background-color var(--ds-fast), width var(--ds-fast), opacity var(--ds-fast);
+}
+html[data-mah-look="blender"] :is(.mjml-splitter, .mj-left-split-grip, [data-ds-splitter], .mhw-insp-grip):is(:hover, :focus-visible, .is-active)::before,
+html[data-mah-look="blender"] .mhw-insp.is-resizing > .mhw-insp-grip::before {
+  background: var(--mj-accent);
+  opacity: 0;
 }
 
 /* ==================== 7. Linear ==================== */

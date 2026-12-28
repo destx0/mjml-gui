@@ -15,6 +15,7 @@
   import EmptyState from '../../ui/kit/EmptyState.svelte';
   import Icon from '../../ui/kit/Icon.svelte';
   import Kbd from '../../ui/kit/Kbd.svelte';
+  import PaneSplitter from '../../ui/kit/PaneSplitter.svelte';
   import { floatingLayerOpen } from '../../ui/kit/layers';
   import { downloadFile } from '../../exportFiles';
   import { zipStore } from '../../core/zip';
@@ -23,6 +24,7 @@
   import { Fixer, MAX_SCALE, saveSettings } from '../fixer.svelte';
   import { providePngPlace } from '../palette';
   import { canvasOf, pngsOf, render, toBlob } from '../render';
+  import { PNG_RAILS_DEFAULT, clampPngRails, loadPngRails, pngRailRange, savePngRails } from '../settings';
   import Glyph from './Glyph.svelte';
   import SettingsRail from './SettingsRail.svelte';
   import SourcesRail from './SourcesRail.svelte';
@@ -38,10 +40,25 @@
   let dragOver = $state(false);
   let copied = $state<'' | 'Copied' | 'Not allowed'>('');
   let zipping = $state(false);
+  let room = $state(typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1280);
+  let rails = $state(loadPngRails());
 
   const s = $derived(fixer.cur);
   const p = $derived(s ? fixer.placeOf(s) : null);
   const n = $derived(fixer.sources.length);
+  const effRails = $derived(clampPngRails(rails, room));
+  const leftRange = $derived(pngRailRange('left', effRails.right, room));
+  const rightRange = $derived(pngRailRange('right', effRails.left, room));
+
+  function resizeRail(side: 'left' | 'right', from: number, by: number) {
+    const [min, max] = side === 'left' ? leftRange : rightRange;
+    const next = Math.round(Math.max(min, Math.min(max, from + by)));
+    rails = { ...rails, [side]: next };
+  }
+  function finishRail(side: 'left' | 'right', reset?: boolean) {
+    if (reset) rails = { ...rails, [side]: PNG_RAILS_DEFAULT[side] };
+    savePngRails(rails);
+  }
 
   // Remembered on every change.
   $effect(() => saveSettings($state.snapshot(fixer.S)));
@@ -99,7 +116,7 @@
     const on = ev.target as HTMLElement | null;
     // A picked source keeps the focus: turning and sizing work from there, the arrows are the list's.
     const ofImage = !!on?.closest?.('[data-sources] [role="option"]') && !NUDGE[ev.key];
-    if (typing(on) || (!ofImage && on?.closest?.('[role="option"], [role="radio"], [role="switch"]'))) {
+    if (typing(on) || (!ofImage && on?.closest?.('[role="option"], [role="radio"], [role="switch"], [role="separator"]'))) {
       if (!root?.contains(ev.target as Node)) ev.stopPropagation();
       return;
     }
@@ -166,7 +183,7 @@
 </script>
 
 <svelte:document onkeydowncapture={onKey} onpastecapture={onPaste} />
-<svelte:window ondragenter={onDragOver} ondragover={onDragOver} ondropcapture={onDrop} />
+<svelte:window bind:innerWidth={room} ondragenter={onDragOver} ondragover={onDragOver} ondropcapture={onDrop} />
 
 <div
   bind:this={root}
@@ -196,19 +213,21 @@
     {/snippet}
   </AppHeader>
 
-  <div class="flex min-h-0">
-    <SourcesRail {fixer} onPick={pick} />
+  <div class="flex min-h-0" data-png-workspace>
+    <SourcesRail {fixer} onPick={pick} widthPx={effRails.left} />
+    <PaneSplitter label="Resize sources panel" value={effRails.left} range={leftRange} onmove={(from, by) => resizeRail('left', from, by)} ondone={(reset) => finishRail('left', reset)} />
     {#if n}
       <Stage {fixer} />
     {:else}
-      <section class="grid min-w-0 flex-1 place-items-center bg-ground" aria-label="Preview">
+      <section class="grid min-w-0 flex-1 place-items-center bg-ground" data-png-stage aria-label="Preview">
         <EmptyState scene="image" title="Drop PNGs to fix them" text="Set one output size, then resize, turn and line up each image on its canvas.">
           <Button variant="primary" icon="plus" onclick={pick}>Choose files</Button>
           <span class="text-2xs text-fg-2">or paste with <Kbd>{mod}</Kbd> <Kbd>V</Kbd></span>
         </EmptyState>
       </section>
     {/if}
-    <SettingsRail {fixer} />
+    <PaneSplitter right label="Resize settings panel" value={effRails.right} range={rightRange} onmove={(from, by) => resizeRail('right', from, by)} ondone={(reset) => finishRail('right', reset)} />
+    <SettingsRail {fixer} widthPx={effRails.right} />
   </div>
 
   <footer class="grid h-7 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-t border-line-2 bg-chrome px-3 text-2xs text-fg-3">

@@ -187,7 +187,7 @@ describe('kept in the browser', () => {
 
 describe('ready-made layouts', () => {
   test.each(['editor', 'studio'] as const)('%s: each has every panel once, and fits a small laptop', (surface) => {
-    expect(DOCK_PRESETS.map((p) => p.label)).toEqual(['Default', 'Code focus', 'Design focus', 'Review', 'Focus / Zen']);
+    expect(DOCK_PRESETS.map((p) => p.label)).toEqual(['Default', 'Code focus', 'Design focus', 'Review', 'Blender', 'Focus / Zen']);
     DOCK_PRESETS.forEach(({ id }) => {
       const s = presetState(surface, id);
       const all = (['left', 'right', 'bottom'] as const).flatMap((side) => s[side].groups.flatMap((g) => g.tabs));
@@ -198,6 +198,10 @@ describe('ready-made layouts', () => {
       expect(presetSpec(surface, id)).toBeTruthy();
     });
     expect(visiblePanels(presetState(surface, 'zen'))).toEqual([]);
+    const blender = presetState(surface, 'blender');
+    expect([blender.left.open, blender.right.open, blender.bottom.open]).toEqual([true, true, true]);
+    expect(blender.right.railSide).toBe('left');
+    expect(blender.bottom.railSide).toBe('top');
   });
 });
 

@@ -43,12 +43,21 @@ test('a layout file’s icon is one of ours, or none', () => {
 });
 
 describe('Saved Layouts model, clamping & import/export', () => {
-  test('ships all 5 built-in presets and prevents overwriting or deleting them', () => {
+  test('ships all 6 built-in presets including Blender and prevents overwriting or deleting them', () => {
     const names = BUILT_IN_LAYOUTS.map((l) => l.name);
-    expect(names).toEqual(['Default', 'Focus', 'Code first', 'Design and preview', 'Review']);
+    expect(names).toEqual(['Default', 'Focus', 'Code first', 'Design and preview', 'Review', 'Blender']);
 
     expect(renameCustomLayout('focus', 'Hacked')).toBeNull();
     expect(deleteCustomLayout('review')).toBeNull();
+    expect(deleteCustomLayout('blender')).toBeNull();
+
+    const blender = BUILT_IN_LAYOUTS.find((l) => l.id === 'blender')!;
+    expect(blender.editor?.dock?.left.open).toBe(true);
+    expect(blender.editor?.dock?.right.open).toBe(true);
+    expect(blender.editor?.dock?.right.railSide).toBe('left');
+    expect(blender.editor?.dock?.bottom.open).toBe(true);
+    expect(blender.studio?.clientsPlace).toBe('right');
+    expect(blender.studio?.inspectorOpen).toBe(true);
 
     // Saving over a built-in name creates a custom copy instead of mutating the built-in.
     const res = saveCustomLayout('Focus', { editor: { leftOpen: false, rightOpen: false } }, { overwriteId: 'focus' });

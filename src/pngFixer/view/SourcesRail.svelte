@@ -13,7 +13,7 @@
   import { render } from '../render';
   import type { Source } from '../render';
 
-  let { fixer, onPick }: { fixer: Fixer; onPick: () => void } = $props();
+  let { fixer, onPick, widthPx }: { fixer: Fixer; onPick: () => void; widthPx?: number } = $props();
 
   let list = $state<HTMLElement>();
   const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
@@ -36,7 +36,7 @@
   }
 </script>
 
-<PageRail label="Sources" class="flex flex-col overflow-hidden p-0">
+<PageRail label="Sources" size={widthPx} class="flex flex-col overflow-hidden p-0">
   <div class="flex h-10 shrink-0 items-center justify-between pl-4 pr-2">
     <h2 data-ds="label">
       Sources {#if fixer.sources.length}<span class="ml-1 font-normal text-fg-3 tabular">{fixer.sources.length}</span>{/if}

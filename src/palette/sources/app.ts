@@ -132,7 +132,7 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
     });
     const presetStep = (): PaletteStep => ({
       title: 'Dock preset',
-      placeholder: 'Default, Code focus, Design focus, Review, Focus…',
+      placeholder: 'Default, Code focus, Design focus, Review, Blender, Focus…',
       items: () =>
         DOCK_PRESETS.map(
           (p): PaletteItem => ({
@@ -165,6 +165,7 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
       'dock.preset.code': !!dockHost && (() => dockHost.applyPreset('code')),
       'dock.preset.design': !!dockHost && (() => dockHost.applyPreset('design')),
       'dock.preset.review': !!dockHost && (() => dockHost.applyPreset('review')),
+      'dock.preset.blender': !!dockHost && (() => dockHost.applyPreset('blender')),
       'dock.preset.zen': !!dockHost && (() => dockHost.applyPreset('zen')),
       'dock.reset': !!dockHost && (() => dockHost.resetLayout()),
       'palette.files': () => openPalette(''),

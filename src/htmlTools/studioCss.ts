@@ -353,6 +353,36 @@ html[data-mah-look="tactile"] .mhw-rail-tabs { margin: -1px; padding: 1px; gap: 
 html[data-mah-look="tactile"] .mhw :is(.mhw-st-btn, .mhw-insp-btn)[aria-pressed="true"] { box-shadow: var(--mj-tactile-press); }
 html:is([data-mah-look="tactile"], [data-mah-look="blender"]) .mhw-center { box-shadow: inset 0 2px 5px color-mix(in srgb, black 18%, transparent); }
 
+/* Blender: tiled rounded areas separated by recessed gutters. */
+html[data-mah-look="blender"] .mhw > .relative.grid { background: var(--mj-dcc-gap); }
+html[data-mah-look="blender"] .mhw [aria-label="Code"] {
+  border: 0;
+  padding: 2px;
+  gap: 3px;
+  background: var(--mj-dcc-gap);
+}
+html[data-mah-look="blender"] .mhw [aria-label="Code"] > :is(.mhw-drawer, [data-code]) {
+  border-radius: var(--mj-dcc-area-r);
+  background: var(--mj-bg);
+  box-shadow: var(--mj-dcc-edge);
+  overflow: hidden;
+}
+html[data-mah-look="blender"] .mhw .mhw-center {
+  background-clip: padding-box;
+  border: 2px solid var(--mj-dcc-gap);
+  border-radius: calc(var(--mj-dcc-area-r) + 2px);
+}
+html[data-mah-look="blender"] .mhw [data-clients-card="right"] {
+  background-clip: padding-box;
+  border: 2px solid var(--mj-dcc-gap);
+  border-radius: calc(var(--mj-dcc-area-r) + 2px);
+  overflow: hidden;
+}
+html[data-mah-look="blender"] .mhw .mhw-insp {
+  border-top: 3px solid var(--mj-dcc-gap);
+  border-radius: var(--mj-dcc-area-r) var(--mj-dcc-area-r) 0 0;
+}
+
 /* Swiss, Terminal and Linear: flat. A sheet has an outline instead of a shadow. */
 html:is([data-mah-look="swiss"], [data-mah-look="terminal"], [data-mah-look="linear"]) .mhw { --mj-frame-shadow: 0 0 0 var(--mj-border-w) var(--mj-line-2); }
 html:is([data-mah-look="swiss"], [data-mah-look="terminal"], [data-mah-look="linear"]) .mhw-wg-grip::before { box-shadow: none; }

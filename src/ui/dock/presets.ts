@@ -3,7 +3,7 @@ import type { UiIconName } from '../../icons';
 import { type DockSpec, type DockState, createDockState } from './model';
 import type { DockSurface } from './store';
 
-export type DockPresetId = 'default' | 'code' | 'design' | 'review' | 'zen';
+export type DockPresetId = 'default' | 'code' | 'design' | 'review' | 'blender' | 'zen';
 export interface DockPreset {
   id: DockPresetId;
   label: string;
@@ -15,6 +15,7 @@ export const DOCK_PRESETS: readonly DockPreset[] = [
   { id: 'code', label: 'Code focus', icon: 'code', title: 'Wide files and problems, the rest folded away' },
   { id: 'design', label: 'Design focus', icon: 'style', title: 'Properties and elements, files folded away' },
   { id: 'review', label: 'Review', icon: 'compare', title: 'Changes beside the email, problems under it' },
+  { id: 'blender', label: 'Blender', icon: 'grid', title: 'Outliner left, Properties right with inner rail, and bottom panel open' },
   { id: 'zen', label: 'Focus / Zen', icon: 'fullscreen', title: 'The email alone; every panel one click away' },
 ];
 
@@ -45,6 +46,7 @@ const SPECS: Record<DockSurface, Record<DockPresetId, DockSpec>> = {
     code: { left: { size: 320, groups: [EDITOR_LEFT] }, right: { groups: [EDITOR_RIGHT], open: false }, bottom: { size: 200, groups: [['problems', 'inspector']] } },
     design: { left: { groups: [EDITOR_LEFT], open: false }, right: { size: 340, groups: [['design', 'data', 'classes', 'history'], 'elements'] }, bottom: { groups: [EDITOR_BOTTOM], open: false } },
     review: { left: { size: 320, groups: [['changes', 'files', 'layers', 'search']] }, right: { groups: [['history', 'design', 'elements', 'data', 'classes']], open: false }, bottom: { size: 220, groups: [['problems', 'inspector']] } },
+    blender: { left: { size: 240, open: true, railSide: 'left', groups: [['layers', 'files', 'search', 'changes']] }, right: { size: 312, open: true, railSide: 'left', groups: [EDITOR_RIGHT] }, bottom: { size: 200, open: true, railSide: 'top', groups: [EDITOR_BOTTOM] } },
     zen: { left: { groups: [EDITOR_LEFT], open: false }, right: { groups: [EDITOR_RIGHT], open: false }, bottom: { groups: [EDITOR_BOTTOM], open: false } },
   },
   studio: {
@@ -52,6 +54,7 @@ const SPECS: Record<DockSurface, Record<DockPresetId, DockSpec>> = {
     code: { left: { size: 280, groups: [STUDIO_LEFT] }, right: { size: 264, groups: ['clients', 'tools'], open: false }, bottom: { size: 200, groups: [['problems', 'inspector']] } },
     design: { left: { groups: [STUDIO_LEFT], open: false }, right: { size: 280, groups: ['clients', 'tools'] }, bottom: { size: 320, groups: [EDITOR_BOTTOM] } },
     review: { left: { size: 280, groups: [['changes', 'graph', 'files', 'outline', 'search']] }, right: { size: 264, groups: [['clients', 'tools']] }, bottom: { size: 220, groups: [['problems', 'inspector']] } },
+    blender: { left: { size: 236, open: true, railSide: 'left', groups: [['outline', 'files', 'search', 'changes', 'graph']] }, right: { size: 264, open: true, railSide: 'left', groups: ['clients', 'tools'] }, bottom: { size: 220, open: true, railSide: 'top', groups: [EDITOR_BOTTOM] } },
     zen: { left: { groups: [STUDIO_LEFT], open: false }, right: { groups: ['clients', 'tools'], open: false }, bottom: { groups: [EDITOR_BOTTOM], open: false } },
   },
 };

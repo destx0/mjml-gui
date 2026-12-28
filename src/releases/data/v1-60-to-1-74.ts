@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.77.0',
+      date: '2026-12-28',
+      title: 'A Blender workspace, and PNG fixer panels you can drag',
+      summary: 'A new Blender layout opens panels on every side of the email, the Blender look draws them as rounded tiles with grips between them, and the PNG fixer’s side panels can be resized.',
+      improvements: [
+        'Layout: Blender puts Layers on the left, Design on the right and the Inspector below, in the editor and in Studio. Every edge between them can be dragged.',
+        'Look: Blender now shows panels as rounded tiles on a dark ground, with a small grip in every gap that can be dragged.',
+        'Both sides of the PNG fixer can be dragged wider or narrower, or moved with the arrow keys. Double-click puts a side back, and the widths are remembered.',
+      ],
+    },
+    {
       version: '1.76.5',
       date: '2026-12-28',
       title: 'Release log kept in sync on every ship',

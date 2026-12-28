@@ -16,7 +16,7 @@
   import Glyph, { GLYPH_MAP } from './Glyph.svelte';
   import NumField from './NumField.svelte';
 
-  let { fixer }: { fixer: Fixer } = $props();
+  let { fixer, widthPx }: { fixer: Fixer; widthPx?: number } = $props();
   const S = $derived(fixer.S);
   const s = $derived(fixer.cur);
   const p = $derived(s ? fixer.placeOf(s) : null);
@@ -77,7 +77,7 @@
   <h3 class="mb-2.5" data-ds="label">{title}</h3>
 {/snippet}
 
-<PageRail label="Settings" side="right" width="tools" class="p-0" data-settings>
+<PageRail label="Settings" side="right" width="tools" size={widthPx} class="p-0" data-settings>
   <!-- Canvas: every image -->
   <section class="px-4 pb-4 pt-3.5" data-section="Canvas">
     {@render heading('Canvas')}

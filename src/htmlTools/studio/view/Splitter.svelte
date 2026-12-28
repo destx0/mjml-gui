@@ -51,9 +51,10 @@
   aria-valuemax={range[1]}
   tabindex="0"
   title={`${label} — drag to resize, double-click to reset`}
+  data-ds-splitter="vertical"
   class={[
     'absolute inset-y-0 z-8 w-[9px] cursor-ew-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-[3px] after:transition-colors hover:after:bg-primary focus-visible:after:bg-primary',
-    drag && 'after:bg-primary',
+    drag && 'is-active after:bg-primary',
   ]}
   style:left={right ? undefined : `${at - 4}px`}
   style:right={right ? `${at - 5}px` : undefined}

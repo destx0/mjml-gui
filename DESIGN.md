@@ -64,7 +64,7 @@ Bundled: Inter, IBM Plex Mono, Space Grotesk 700, Literata 600.
 | Tactile Studio | `tactile` | Raised keys, sunken fields | A raised key in a well | Inter 600 |
 | Swiss Editorial | `swiss` | 0 px corners, 1.5 px lines, no fill | An accent underline | Space Grotesk 700 |
 | Terminal Mono | `terminal` | Dense, all mono, outlines | An accent frame, accent text | IBM Plex Mono 600 |
-| Blender Studio | `blender` | Compact lit keys, dark value wells, joined bars | The accent, filled | Inter 600 |
+| Blender Studio | `blender` | Tiled rounded areas, recessed resize seams, lit keys, dark value wells, joined bars | The accent, filled | Inter 600 |
 | Linear Minimal | `linear` | Quiet hairlines, steps of a few percent | A faint fill | Inter 600 |
 | Warm Paper | `paper` | Roomy, soft corners, warm shadows | A slip of paper | Literata 600 |
 

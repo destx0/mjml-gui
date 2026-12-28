@@ -139,7 +139,7 @@ export const STORED: Stored[] = [
   { id: 'studio-layout', label: 'Studio layout', hint: 'Pane widths, zoom and drawers.', keys: ['mahmail.studio'] },
   { id: 'studio-status', label: 'Studio status bar', hint: 'What it shows, and where.', keys: ['mahmail.studio.status'] },
   { id: 'emulators', label: 'Emulators', hint: 'Their order, and the hidden ones.', keys: ['mahmail.emulators'] },
-  { id: 'png', label: 'PNG fixer canvas', hint: 'Size, fit and file name.', keys: ['mah-png-fixer'] },
+  { id: 'png', label: 'PNG fixer canvas', hint: 'Size, fit, side panels and file name.', keys: ['mah-png-fixer', 'mah-png-fixer-rails'] },
   { id: 'shortcuts', label: 'Keyboard shortcuts', hint: 'The ones you changed.', keys: ['mahmail.keys'] },
   { id: 'palette', label: 'Recent commands and files', hint: 'What the palette puts first.', keys: ['mahmail.palette'] },
   { id: 'recipients', label: 'Test recipients', hint: 'Addresses and names.', keys: ['mahmail.sendRecent', 'mahmail.sendLast', 'mahmail.sendNames'] },

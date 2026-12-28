@@ -19,10 +19,12 @@
     as?: 'nav' | 'aside';
     side?: 'left' | 'right';
     width?: RailWidth;
+    /** Explicit width in px (for resizable rails); falls back to the preset `width` when omitted. */
+    size?: number;
     el?: HTMLElement | null;
     children: Snippet;
   };
-  let { label, as = 'aside', side = 'left', width = 'nav', el = $bindable(), class: cls, children, ...rest }: Props = $props();
+  let { label, as = 'aside', side = 'left', width = 'nav', size, el = $bindable(), class: cls, children, ...rest }: Props = $props();
 
   const widths: Record<RailWidth, string> = { nav: 'w-60', tools: 'w-72', list: 'w-90 max-[1000px]:w-75' };
 </script>
@@ -32,8 +34,10 @@
   bind:this={el}
   aria-label={label}
   data-rail={width}
+  data-side={side}
   data-ds="clip"
-  class={cn('min-h-0 flex-none overflow-y-auto border-line-2 bg-chrome p-2', side === 'left' ? 'border-r-(length:--ds-line-w)' : 'border-l-(length:--ds-line-w)', widths[width], cls as string)}
+  style:width={typeof size === 'number' && Number.isFinite(size) && size > 0 ? `${Math.round(size)}px` : undefined}
+  class={cn('min-h-0 flex-none overflow-y-auto border-line-2 bg-chrome p-2', side === 'left' ? 'border-r-(length:--ds-line-w)' : 'border-l-(length:--ds-line-w)', !size && widths[width], cls as string)}
   {...rest}>
   {@render children()}
 </svelte:element>

@@ -51,6 +51,7 @@ const OBJECTS = [
   'mahmail.elements.recent',
   'mahmail-compat-settings',
   'mah-png-fixer',
+  'mah-png-fixer-rails',
 ];
 
 function isValid(key: string, text: string): boolean {

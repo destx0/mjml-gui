@@ -3,6 +3,7 @@
  * 4-edge Blender-style icon rail, drag-and-drop overlays, and structural Look
  * adaptations across every palette and Look.
  */
+import { spaced } from '../spacing/scale';
 
 export const DOCK_STYLE_ATTR = 'data-mjml-dock-css';
 
@@ -399,6 +400,6 @@ export function ensureDockStyles(doc: Document | undefined = typeof document !==
   if (!doc?.head || doc.head.querySelector(`style[${DOCK_STYLE_ATTR}]`)) return;
   const style = doc.createElement('style');
   style.setAttribute(DOCK_STYLE_ATTR, '');
-  style.textContent = DOCK_CSS;
+  style.textContent = spaced(DOCK_CSS);
   doc.head.appendChild(style);
 }

@@ -188,6 +188,7 @@ A pack is changed in place, without a reload, so an icon is always asked for by 
 1. Look in `src/ui/kit/` first; most are there.
 2. Use the native element and its ARIA state. The role reads that state, so don't add a class for it.
 3. Give it its `data-ds`, and a height from `--ds-ctl`, `--ds-field-h` or `--ds-row`. Everything else is layout.
+4. Write plain sizes (`height: 36px`, `px-3`). Settings → Appearance → Spacing scales them: `spaced()` around a stylesheet put in by script, the build for Svelte and Tailwind (`src/ui/spacing/scale.ts`). A row with two lines gets `min-height`, not `height`, so it can shrink without cutting its words.
 4. If it needs paint no role has, add a token to `DS_TOKENS` with Classic's value, then say what each Look makes of it. Don't write `[data-mah-look="…"]` in a component.
 5. Look at it in Swiss Editorial, Blender Studio and Warm Paper, dark and light, at 1280 × 552. Those three break the most.
 

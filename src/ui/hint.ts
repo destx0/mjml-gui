@@ -5,6 +5,7 @@
  */
 import { pref } from '../settings/preferences';
 import { leave } from './feel';
+import { spaced } from './spacing/scale';
 
 const ID = 'mj-hint';
 const CSS = `
@@ -34,7 +35,7 @@ export function showHint(text: string, { keys = [], ms = 1400 }: { keys?: string
   if (!document.getElementById(`${ID}-css`)) {
     const style = document.createElement('style');
     style.id = `${ID}-css`;
-    style.textContent = CSS;
+    style.textContent = spaced(CSS);
     document.head.appendChild(style);
   }
   const was = document.getElementById(ID);

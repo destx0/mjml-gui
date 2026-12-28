@@ -7,6 +7,7 @@
  */
 import { uiIcon } from '../icons';
 import type { Problem } from './errorLens';
+import { spaced } from '../ui/spacing/scale';
 
 export interface ProblemsListOptions {
   problems: () => Problem[];
@@ -53,7 +54,7 @@ export function ensureProblemStyles() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjml-probs]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjml-probs', '');
-  style.textContent = PROBLEMS_CSS;
+  style.textContent = spaced(PROBLEMS_CSS);
   document.head.appendChild(style);
 }
 

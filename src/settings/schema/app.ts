@@ -6,6 +6,7 @@ import { type DockSide, type RailSide, setRailSide } from '../../ui/dock/model';
 import { DOCK_PANELS } from '../../ui/dock/presets';
 import { loadLayout, saveLayout } from '../../ui/dock/store';
 import { HEADER_SIZES } from '../../ui/headerHeight';
+import { SPACINGS } from '../../ui/spacing';
 import { applyTheme, currentThemeId, followsSystem, listThemes } from '../../ui/theme';
 import { DiffStyleMode, readDiffStyle, storeDiffStyle } from '../../versions/diffStyle';
 import { Setting, fromPref as p, section } from './types';
@@ -86,14 +87,20 @@ export const appearance: Setting[] = section('appearance', {
     p('themeLight', { label: 'Light theme', keywords: 'theme system day', options: themes('light'), list: true, live: followsSystem }),
   ],
   Interface: [
+    p('spacing', {
+      label: 'Spacing',
+      hint: 'Panel headers, rows and the room around everything, on every page.',
+      keywords: 'density compact dense tight slim slimmer slimmest roomy spacious comfortable padding gap panel header height scale layout',
+      options: Object.fromEntries(SPACINGS.map((s) => [s.id, s.label])),
+    }),
     p('headerHeight', {
       label: 'Header height',
-      hint: 'On every page.',
+      hint: 'The top bar, on every page.',
       keywords: 'top bar topbar toolbar slim thin compact tall fat size',
       unit: 'px',
       step: 2,
       zero: 'Normal',
-      presets: HEADER_SIZES.map((s) => ({ value: String(s.px), label: s.label, title: s.px ? `${s.px} px` : 'As the Look has it' })),
+      presets: HEADER_SIZES.map((s) => ({ value: String(s.px), label: s.label, title: s.px ? `${s.px} px` : 'Follows Spacing and the Look' })),
     }),
     p('uiFont', { label: 'Interface font', keywords: 'font typeface ui text inter system', options: { theme: 'Default', system: 'System', humanist: 'Humanist', mono: 'Monospace' } }),
     p('uiContrast', { label: 'Stronger contrast', hint: 'Brighter secondary text and lines.', keywords: 'contrast accessibility readable text a11y' }),

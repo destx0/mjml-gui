@@ -9,6 +9,7 @@ import { iconOf, parents } from '../contextMenu/element';
 import { cmdPreview, evClientPreview } from '../core/contracts';
 import { isMahActive } from '../mah/editor/state';
 import { uiIcon } from '../icons';
+import { spaced } from './spacing/scale';
 
 const CSS = `
 .mj-path { position: absolute; left: 12px; bottom: 1px; z-index: 7; display: flex; align-items: center; max-width: calc(100% - 24px); height: 22px; padding: 0 3px; border-radius: var(--ds-r-ctl); background: var(--mj-bg); box-shadow: 0 0 0 1px var(--mj-line-2), var(--mj-elevation-sm); font: 500 12px/1 var(--mj-font-ui); color: var(--mj-fg-2); }
@@ -31,7 +32,7 @@ export function mountPathBar(editor: Editor): void {
   if (!document.head.querySelector('style[data-mj-path]')) {
     const style = document.createElement('style');
     style.setAttribute('data-mj-path', '');
-    style.textContent = CSS;
+    style.textContent = spaced(CSS);
     document.head.append(style);
   }
   const bar = document.createElement('nav');

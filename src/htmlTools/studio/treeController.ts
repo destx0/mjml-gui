@@ -13,6 +13,8 @@ import { supportsFolderPicker } from '../folderSync';
 import { CID_MAP_NAME, CID_MAP_PATH, IMAGES_FOLDER, ImageIndex, LibImage, CidMap, brokenCidMappings, cidsForImage, missingCids } from '../imageLibrary';
 import { FOLDER_ICON_CSS, folderIconVars, treeSprite } from '../studioIcons';
 import { currentThemeInfo, onThemeChange } from '../../ui/theme';
+import { followSpacing, treeRowHeight } from '../../ui/spacing';
+import { spaced } from '../../ui/spacing/scale';
 import { createTreeFilter } from '../../ui/treeFilter';
 import { DERIVED_NAME, StudioTree, buildStudioTree, compareByRank, entryAt } from '../studioTree';
 import { createTreeOpenState } from './treeOpenState';
@@ -407,13 +409,14 @@ export function createTreeController(deps: TreeControllerDeps) {
     flattenEmptyDirectories: false,
     sort: (a, b) => sortFn(a, b),
     density: 'compact',
+    itemHeight: treeRowHeight(),
     search: true,
     fileTreeSearchMode: 'expand-matches',
     searchBlurBehavior: 'keep',
     onSearchChange: () => treeFilter.onSearchChange(),
     labels: TREE_LABELS,
     icons: { set: 'complete', colored: true, spriteSheet: treeSprite() },
-    unsafeCSS: TREE_CSS,
+    unsafeCSS: spaced(TREE_CSS),
     getRowAttributes: (row) => {
       const e = entryAt(treeModel, row.path);
       const attrs: Record<string, string> = {};
@@ -464,6 +467,7 @@ export function createTreeController(deps: TreeControllerDeps) {
       else openPane(d, e.kind === 'doc' ? 'doc' : e.kind);
     },
   });
+  const offSpacing = followSpacing(tree);
 
   const treeFilter = createTreeFilter(() => tree, () => syncTreeActive());
 
@@ -692,6 +696,7 @@ export function createTreeController(deps: TreeControllerDeps) {
     dispose: () => {
       offTheme();
       offPack();
+      offSpacing();
       tree.cleanUp();
     },
   };

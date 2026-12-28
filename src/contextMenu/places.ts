@@ -14,6 +14,7 @@ import { getActiveDockHost } from '../ui/dock/host';
 import { RAIL_ICONS, RAIL_LABELS, SIDE_ICONS, SIDE_LABELS } from '../ui/dock/dockMenus';
 import { DOCK_SIDES, type DockSide, RAIL_SIDES } from '../ui/dock/model';
 import { headerHeightItem } from '../ui/headerHeight';
+import { spacingItem } from '../ui/spacing';
 import { type TabBarId, hideTab, tabsButton } from '../ui/tabs';
 import { ALL_COMMANDS, type Entry, choicesOf, commandItems } from './commands';
 import { copyText } from './text';
@@ -284,11 +285,13 @@ const PLACES: Record<string, { name: string; icon: UiIconName; list: Entry[] }> 
 
 /** Every page's header, the editor's two halves included. */
 const HEADERS = '.mah-header, .gjs-pn-commands, .gjs-pn-options';
+/** The bars and headers of panels. */
+const PANEL_HEADERS = '.mjf-tabs, .mjf-head, .mjf-status, .mj-dock-rail, .mjml-dock-bar, .mhw-rail, .mhw-status, [data-code-head], [data-rail], [data-branch], [data-graph], [data-changes]';
 
 export function placeItems(at: MenuAt): MenuItem[] {
   const now = availableCommands();
-  // Whatever part of a header it is about: the header's height is there as well.
-  const end = at.path.some((e) => e.matches(HEADERS)) ? [SEP, headerHeightItem()] : [];
+  // Whatever part of a header it is about: how tall it is and the spacing are there as well.
+  const end = at.path.some((e) => e.matches(HEADERS)) ? [SEP, spacingItem(), headerHeightItem()] : at.path.some((e) => e.matches(PANEL_HEADERS)) ? [SEP, spacingItem()] : [];
   for (const el of at.path) {
     for (const part of PARTS) {
       if (!el.matches(part.at)) continue;

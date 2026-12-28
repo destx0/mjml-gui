@@ -16,6 +16,7 @@ import { readAttr, setAttrs } from './mah/editor/attrs';
 import { isMahActive } from './mah/editor/state';
 import { mahTokens } from './mah/editor/tokens';
 import { lazy } from './core/lazy';
+import { spaced } from './ui/spacing/scale';
 
 // ---------------------------------------------------------------------------
 // Toolbar actions
@@ -541,7 +542,7 @@ export default function loadRichText(editor: Editor) {
   if (typeof document !== 'undefined' && !document.getElementById('mahrt-css')) {
     const style = document.createElement('style');
     style.id = 'mahrt-css';
-    style.textContent = RICH_TEXT_CSS;
+    style.textContent = spaced(RICH_TEXT_CSS);
     document.head.appendChild(style);
   }
 }

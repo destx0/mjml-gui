@@ -21,6 +21,7 @@ import {
 } from './realOutlook';
 import { previewHtml } from './source';
 import { capturedChecks, clientList, destroyClientList, ensureClientPreviewStyles, findingsList, fitScale, markCurrent, statusOf } from './ui';
+import { spaced } from '../ui/spacing/scale';
 
 export interface PageOptions {
   layout?: 'one' | 'grid';
@@ -68,7 +69,7 @@ function ensureCss() {
   if (document.head.querySelector('style[data-mjcp-page]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjcp-page', '');
-  style.textContent = CSS;
+  style.textContent = spaced(CSS);
   document.head.appendChild(style);
 }
 

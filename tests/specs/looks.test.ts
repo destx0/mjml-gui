@@ -1,3 +1,4 @@
+import { spaced } from '../../src/ui/spacing/scale';
 import { HEADER_CSS } from '../../src/ui/headerCss';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -172,7 +173,7 @@ describe('Eight full-look structural themes', () => {
 
   test('the header: both kinds from the same tokens, every Look says its own, and its words read at 4.5:1 in all 28 palettes', () => {
     applyLook('glass');
-    expect(document.head.querySelector(`style[${LOOK_STYLE_ATTR}]`)!.textContent).toContain(HEADER_CSS);
+    expect(document.head.querySelector(`style[${LOOK_STYLE_ATTR}]`)!.textContent).toContain(spaced(HEADER_CSS));
     for (const look of LOOK_IDS.filter((l) => l !== 'classic')) expect(HEADER_CSS).toContain(`html[data-mah-look="${look}"][data-mjml-theme] {`);
     // A pseudo-element inside :is() drops the whole rule.
     expect(HEADER_CSS).not.toMatch(/:is\([^)]*::/);

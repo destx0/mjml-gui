@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.79.0',
+      date: '2026-12-28',
+      title: 'As compact or as roomy as you like',
+      summary: 'One Spacing setting makes everything on every page closer together or further apart: panel headers, rows, buttons and the room around them.',
+      improvements: [
+        'Spacing: Slimmest, Slimmer, Slim, Normal, Roomy or Roomiest. It is in the Layouts menu, in a right-click on any page or panel header, in Settings → Appearance, and in Ctrl+P.',
+        'It works at once, in every Look: the file lists, menus, the Design panel, Studio, the PNG fixer and Settings all follow. Letters and icons keep their size, and the email is never touched.',
+        'The top bar follows Spacing too, unless you chose a header height of your own.',
+      ],
+    },
+    {
       version: '1.78.0',
       date: '2026-12-28',
       title: 'Headers as slim as you like, and messages that stack',

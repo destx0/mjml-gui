@@ -10,6 +10,7 @@ import { says, wordsOf } from '../core/fuzzy';
 import { type MenuItem, SEP, pointOf, tidy, titled } from '../core/contextMenu';
 import { menu } from '../workspace/ui/menu';
 import { uiIcon } from '../icons';
+import { spaced } from '../ui/spacing/scale';
 
 export type JsonType = 'string' | 'number' | 'boolean' | 'null' | 'object' | 'array';
 export type Path = (string | number)[];
@@ -172,7 +173,7 @@ function ensureStyles() {
   if (typeof document === 'undefined' || document.getElementById(`${T}-css`)) return;
   const style = document.createElement('style');
   style.id = `${T}-css`;
-  style.textContent = CSS;
+  style.textContent = spaced(CSS);
   document.head.appendChild(style);
 }
 

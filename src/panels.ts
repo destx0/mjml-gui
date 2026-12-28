@@ -10,6 +10,7 @@ import { isSpacingGuidesOn, setSpacingGuides } from './ui/canvasInspector';
 import { mountCanvasDesk } from './ui/canvasDesk';
 import { pref } from './settings/preferences';
 import { PopoverItem, popoverMenu } from './ui/popover';
+import { spaced } from './ui/spacing/scale';
 
 export { popoverMenu };
 export type { PopoverItem };
@@ -101,7 +102,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   if (!document.head.querySelector('style[data-mjml-panels]')) {
     const style = document.createElement('style');
     style.setAttribute('data-mjml-panels', '');
-    style.textContent = PANEL_CSS;
+    style.textContent = spaced(PANEL_CSS);
     document.head.appendChild(style);
   }
 

@@ -26,6 +26,7 @@ import { readAttr } from '../mah/editor/attrs';
 import { sendStatus } from '../sendTest';
 import { loadProduction } from '../loadProduction';
 import { OutputMode, outputMode, setOutputMode } from '../outputMode';
+import { spaced } from '../ui/spacing/scale';
 
 export { cmdExportMenu, imageChecks };
 export type { ExportCheck };
@@ -339,7 +340,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
     if (document.head.querySelector('style[data-mjml-export]')) return;
     const style = document.createElement('style');
     style.setAttribute('data-mjml-export', '');
-    style.textContent = MENU_CSS;
+    style.textContent = spaced(MENU_CSS);
     document.head.appendChild(style);
   };
 

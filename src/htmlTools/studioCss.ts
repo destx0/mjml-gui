@@ -5,6 +5,7 @@
  * and the Look (ui/looks.ts); what only one Look has is at the end.
  */
 import { ensureEditorCss } from '../codeEditor/editorCss';
+import { spaced } from '../ui/spacing/scale';
 
 const STYLE_ATTR = 'data-mhw-studio';
 
@@ -16,7 +17,7 @@ const CSS = `
   --mhw-r: var(--ds-r-in); /* small keys: status bar, Inspector */
   --mhw-r-mark: min(2px, var(--ds-r-in)); /* marks in code and on the email */
   position: fixed; inset: 0; z-index: 900;
-  display: grid; grid-template-rows: var(--mj-topbar-h, 44px) minmax(0, 1fr) 26px;
+  display: grid; grid-template-rows: var(--mj-topbar-h, 44px) minmax(0, 1fr) calc(26px + var(--mah-ctl, 0px));
   background: var(--mj-bg); color: var(--mj-fg);
   font: 12px/1.35 var(--mj-font-ui);
   -webkit-font-smoothing: antialiased;
@@ -400,6 +401,6 @@ export function ensureStudioCss(): void {
   if (document.head.querySelector(`style[${STYLE_ATTR}]`)) return;
   const style = document.createElement('style');
   style.setAttribute(STYLE_ATTR, '');
-  style.textContent = CSS;
+  style.textContent = spaced(CSS);
   document.head.appendChild(style);
 }

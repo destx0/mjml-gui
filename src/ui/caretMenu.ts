@@ -5,6 +5,7 @@
  */
 import { best } from '../core/fuzzy';
 import { UiIconName, uiIcon } from '../icons';
+import { spaced } from './spacing/scale';
 
 export interface CaretItem {
   label: string;
@@ -45,7 +46,7 @@ export function caretMenu(at: { x: number; y: number }, items: CaretItem[], opts
   if (!document.head.querySelector('style[data-mah-caret]')) {
     const style = document.createElement('style');
     style.setAttribute('data-mah-caret', '');
-    style.textContent = CSS;
+    style.textContent = spaced(CSS);
     document.head.appendChild(style);
   }
   document.querySelector('.mah-caret-menu')?.remove();

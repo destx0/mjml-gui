@@ -20,6 +20,7 @@
   import * as Popover from '$lib/components/ui/popover';
   import { floatingLayerOpen } from '../../ui/kit/layers';
   import { fromStore } from '../../ui/kit/store';
+  import { onPref } from '../../settings/preferences';
   import type { CompatData, CompatFeature, Tier } from '../data';
   import { KEY_FAMILIES, TIERS, breaksIn, caniemailUrl, compatData, familyName, loadCompat, searchFeatures, targetsFor, verdict } from '../data';
   import type { IssueGroup } from '../diagnose';
@@ -128,10 +129,13 @@
     else if (current && at >= to) out.push({ f: current, at });
     return out;
   });
+  const measureRow = () => (rowH = listEl?.querySelector<HTMLElement>('[role="option"]')?.offsetHeight || untrack(() => rowH));
   $effect(() => {
     void shown;
-    rowH = listEl?.querySelector<HTMLElement>('[role="option"]')?.offsetHeight || untrack(() => rowH);
+    measureRow();
   });
+  // Once the new sizes are in the page (ui/uiPrefs.ts).
+  $effect(() => onPref(['spacing'], () => void tick().then(measureRow)));
 
   const countText = $derived.by(() => {
     if (!data) return '';

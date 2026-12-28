@@ -14,6 +14,7 @@
 import type { IconPackId } from '../icons';
 import { DS_CSS } from './designSystem';
 import { HEADER_CSS } from './headerCss';
+import { spaced } from './spacing/scale';
 
 export type LookId = 'classic' | 'glass' | 'tactile' | 'swiss' | 'terminal' | 'blender' | 'linear' | 'paper';
 
@@ -450,7 +451,7 @@ export function ensureLookCss(doc: Document | undefined = typeof document !== 'u
   if (!doc.head.querySelector(`style[${LOOK_STYLE_ATTR}]`)) {
     const style = doc.createElement('style');
     style.setAttribute(LOOK_STYLE_ATTR, '');
-    style.textContent = LOOK_CSS + DS_CSS + HEADER_CSS;
+    style.textContent = spaced(LOOK_CSS + DS_CSS + HEADER_CSS);
     doc.head.appendChild(style);
   }
 }

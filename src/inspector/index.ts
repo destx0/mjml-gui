@@ -46,6 +46,7 @@ import { type ScrollSpy, createRail, spyScroll } from './rail';
 import { collapsible, evReveal, setFold, unfoldAround } from './sections';
 import { severalBinding } from './several';
 import { undoFromFields } from './undoKeys';
+import { spaced } from '../ui/spacing/scale';
 
 export { WEIGHTS, fontOptions, typeMeta };
 
@@ -63,7 +64,7 @@ function ensureCss() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjf]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjf', '');
-  style.textContent = PANEL_CSS + FIELDS_CSS + RAIL_CSS + LOGIC_PANEL_CSS + MAH_PANEL_CSS + LINK_CSS + DESIGN_ROWS_CSS + PANEL_SEARCH_CSS + SHELL_CSS;
+  style.textContent = spaced(PANEL_CSS + FIELDS_CSS + RAIL_CSS + LOGIC_PANEL_CSS + MAH_PANEL_CSS + LINK_CSS + DESIGN_ROWS_CSS + PANEL_SEARCH_CSS + SHELL_CSS);
   document.head.appendChild(style);
 }
 

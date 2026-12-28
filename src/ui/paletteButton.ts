@@ -5,6 +5,7 @@
 import { hasPalette, openPalette } from '../core/palette';
 import { uiIcon } from '../icons';
 import { onPref, pref } from '../settings/preferences';
+import { spaced } from './spacing/scale';
 
 const CLS = 'mah-search';
 /** The shortcut to show, given by the palette (it can be changed). */
@@ -39,7 +40,7 @@ export function paletteButton(): HTMLButtonElement {
   if (!ready) {
     ready = true;
     const style = document.createElement('style');
-    style.textContent = CSS;
+    style.textContent = spaced(CSS);
     document.head.append(style);
     onPref(['paletteSearchButton'], () => all().forEach(paint));
   }

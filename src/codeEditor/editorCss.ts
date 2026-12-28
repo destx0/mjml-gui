@@ -3,6 +3,7 @@
  * and in Studio: the header of the blocks you're inside (stickyHeader.ts),
  * bookmarks and section marks, the Layers and Search views.
  */
+import { spaced } from '../ui/spacing/scale';
 const STYLE_ATTR = 'data-mhw-editor';
 
 const CSS = `
@@ -177,6 +178,6 @@ export function ensureEditorCss(): void {
   if (typeof document === 'undefined' || document.head.querySelector(`style[${STYLE_ATTR}]`)) return;
   const style = document.createElement('style');
   style.setAttribute(STYLE_ATTR, '');
-  style.textContent = CSS;
+  style.textContent = spaced(CSS);
   document.head.appendChild(style);
 }

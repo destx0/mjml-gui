@@ -21,6 +21,8 @@ import { lazy } from '../../core/lazy';
 import type { UiIconName } from '../../icons';
 import { evCodeStylesheet, getCodeDock } from '../../codeEditor/toggleCodeDock';
 import { evFiles, evRenamed, evState, OpenFile, Session } from '../session';
+import { followSpacing, treeRowHeight } from '../../ui/spacing';
+import { spaced } from '../../ui/spacing/scale';
 import { createTreeFilter } from '../../ui/treeFilter';
 import { renameInTrail } from '../trail';
 import { isMahName } from '../workspace';
@@ -469,6 +471,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
   let hasMountedTree = false;
   let lastProjectId = '';
   let destroyed = false;
+  let offSpacing = () => {};
 
   const actions = createWorkspaceFileActions(editor, session, async () => {
     await refresh();
@@ -714,6 +717,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
         flattenEmptyDirectories: false,
         sort: compareWorkspaceTreeEntries,
         density: 'compact',
+        itemHeight: treeRowHeight(),
         search: true,
         fileTreeSearchMode: 'expand-matches',
         searchBlurBehavior: 'keep',
@@ -727,7 +731,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
             mah: 'mah-file-email',
           },
         },
-        unsafeCSS: TREE_UNSAFE_CSS,
+        unsafeCSS: spaced(TREE_UNSAFE_CSS),
         getRowAttributes: (row) => (row.kind === 'file' && row.path === currentActivePath ? { 'data-active-file': 'true' } : null),
         renderRowDecoration,
         renaming: {
@@ -766,6 +770,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
         instance.cleanUp();
       } else {
         tree = instance;
+        offSpacing = followSpacing(instance);
       }
       return instance;
     }));
@@ -940,6 +945,7 @@ export function createWorkspaceFileTree(editor: Editor, session: Session, opts: 
     pickFiles: () => actions.pickFiles(),
     destroy: () => {
       destroyed = true;
+      offSpacing();
       editor.off(evFiles, onFiles);
       editor.off(evState, onState);
       editor.off('workspace:library-changed', onFiles);

@@ -1,4 +1,5 @@
 /** Workspace UI styles (home, pages, top bar, history, dialogs…), on the editor tokens. */
+import { spaced } from '../../ui/spacing/scale';
 const W = 'mjws';
 
 export const WORKSPACE_CSS = `
@@ -401,6 +402,6 @@ export function ensureWorkspaceStyles(doc: Document | undefined = typeof documen
   if (!doc || doc.getElementById('mjws-styles')) return;
   const style = doc.createElement('style');
   style.id = 'mjws-styles';
-  style.textContent = WORKSPACE_CSS;
+  style.textContent = spaced(WORKSPACE_CSS);
   doc.head.appendChild(style);
 }

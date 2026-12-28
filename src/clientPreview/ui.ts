@@ -8,6 +8,7 @@ import { clientGroupIcon } from './clientIcons';
 import { arrange, onEmulators, shownGroups } from './emulators';
 import { Findings, missingLabel } from './draw';
 import { CapturedCheck, loadModels } from './models';
+import { spaced } from '../ui/spacing/scale';
 
 /** Fits a client frame of `width` into `avail` px (never enlarges). */
 export const fitScale = (width: number, avail: number) => (avail > 0 ? Math.min(1, avail / width) : 1);
@@ -282,6 +283,6 @@ export function ensureClientPreviewStyles() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjcp]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjcp', '');
-  style.textContent = CSS;
+  style.textContent = spaced(CSS);
   document.head.appendChild(style);
 }

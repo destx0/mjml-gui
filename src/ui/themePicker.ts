@@ -21,6 +21,7 @@ import { leave } from './feel';
 import { LOOKS, type LookId, type LookInfo, applyLook, currentLook } from './looks';
 import { ResolvedThemeTokens, applyTheme, currentThemeId, currentThemeInfo, listThemes } from './theme';
 import { themeWords } from './themeWords';
+import { spaced } from './spacing/scale';
 
 const STYLE_ATTR = 'data-mjml-theme-picker-css';
 const BACKDROP_CLASS = 'mjtp-backdrop';
@@ -137,7 +138,7 @@ export function ensureThemePickerStyles() {
   if (typeof document === 'undefined' || document.head.querySelector(`style[${STYLE_ATTR}]`)) return;
   const style = document.createElement('style');
   style.setAttribute(STYLE_ATTR, '');
-  style.textContent = CSS;
+  style.textContent = spaced(CSS);
   document.head.appendChild(style);
 }
 

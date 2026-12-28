@@ -3,6 +3,7 @@
  * the Space+Tab Workspace Switcher. Uses `--mj-*` tokens exclusively so it adapts cleanly to
  * all 28 palettes and all structural looks.
  */
+import { spaced } from '../spacing/scale';
 
 const STYLE_ID = 'data-mah-views-css';
 
@@ -314,6 +315,6 @@ export function ensureViewsCss(): void {
   if (document.querySelector(`style[${STYLE_ID}]`)) return;
   const style = document.createElement('style');
   style.setAttribute(STYLE_ID, '');
-  style.textContent = CSS;
+  style.textContent = spaced(CSS);
   document.head.append(style);
 }

@@ -14,6 +14,7 @@ import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { keepReplacedAssets, writeBrotli, writeServiceWorker } from './tools/vite-offline.mjs';
+import { spacingCss, treeRowHeights } from './tools/vite-spacing.mjs';
 import { copyDevtools, copyFontAwesome, slimDeps } from './tools/vite-slim.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -237,6 +238,7 @@ export default defineConfig({
   },
   plugins: [
     slimDeps(),
+    treeRowHeights(),
     scssAsString(),
     // Svelte 5 + Tailwind v4, page by page beside the vanilla UI (src/ui/kit).
     svelte({ compilerOptions: { runes: true } }),
@@ -244,6 +246,7 @@ export default defineConfig({
     devServerRoutes(),
     buildExtras(),
   ],
+  css: { postcss: { plugins: [spacingCss()] } },
   worker: {
     format: 'es',
     rolldownOptions: { output: HASHED_NAMES },

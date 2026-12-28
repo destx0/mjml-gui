@@ -11,6 +11,7 @@ import { uiIcon } from '../icons';
 import { KEY_FAMILIES, CompatFeature, SupportCode, Target, Tier, familyName, supportIn, targetsFor, tierInfo } from './data';
 import { CompatIssue, IssueGroup, Severity, groupIssues } from './diagnose';
 import { CompatLevel, compatSettings, onCompatSettings, setCompatSettings, toggleCompatFamily } from './settings';
+import { spaced } from '../ui/spacing/scale';
 
 /** Product name of the feature (its data comes from caniemail.com). */
 export const COMPAT_NAME = 'Compatibility';
@@ -106,7 +107,7 @@ export function ensureCompatStyles() {
   if (typeof document === 'undefined' || document.head.querySelector('style[data-mjml-compat]')) return;
   const style = document.createElement('style');
   style.setAttribute('data-mjml-compat', '');
-  style.textContent = CSS;
+  style.textContent = spaced(CSS);
   document.head.appendChild(style);
 }
 

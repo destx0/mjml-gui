@@ -27,6 +27,7 @@ import { cmdClientPreview, evClientPreview, evClientFindings, getClientPreview, 
 import { clientList, destroyClientList, markCurrent } from './clientPreview/ui';
 import { evDarkChange, getDarkSettings, isDarkPreview, setDarkPreview } from './darkMode';
 import { getMahOverrides } from './mah/editor/responsive';
+import { spaced } from './ui/spacing/scale';
 
 const CLS = 'mjd';
 const DOCK_PIN_KEY = 'mjml-dock-pinned';
@@ -228,7 +229,7 @@ const ensureStyles = () => {
   if (typeof document === 'undefined' || document.querySelector(`style[data-${CLS}]`)) return;
   const style = document.createElement('style');
   style.setAttribute(`data-${CLS}`, '');
-  style.textContent = STYLES;
+  style.textContent = spaced(STYLES);
   document.head.appendChild(style);
 };
 

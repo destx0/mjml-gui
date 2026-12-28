@@ -65,6 +65,8 @@ export const PREF_FIELDS = {
   uiMotion: bool(true),
   uiScrollbars: pick('thin', ['thin', 'normal', 'hidden']),
   uiFocusRings: bool(false),
+  /** How close together everything is, on every page (ui/spacing). */
+  spacing: pick('normal', ['slimmest', 'slimmer', 'slim', 'normal', 'roomy', 'roomiest']),
   /** Every header, in px; 0: as the Look has it (ui/headerHeight.ts). */
   headerHeight: num(0, 0, 72, 0, 26),
 

@@ -15,6 +15,7 @@
   import Icon from '../ui/kit/Icon.svelte';
   import { fromStore } from '../ui/kit/store';
   import { appPreferences, onPref } from '../settings/preferences';
+  import { spacingLevel } from '../ui/spacing';
   import PaletteRow from './PaletteRow.svelte';
   import { onKeys } from './keys';
   import { chordText, keysFor } from './keys';
@@ -449,7 +450,10 @@
     };
   });
 
-  const rowH = $derived(p.paletteDense ? 30 : 36);
+  const rowH = $derived.by(() => {
+    const { ctl, bar } = spacingLevel(p.spacing);
+    return p.paletteDense ? 30 + ctl : 36 + bar;
+  });
   const width = $derived({ narrow: 520, normal: 680, wide: 860 }[p.paletteWidth]);
   const top = $derived({ top: '52px', upper: 'max(52px, 13vh)', middle: '26vh' }[p.palettePlace]);
   const hint = $derived.by(() => {

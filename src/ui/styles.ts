@@ -14,6 +14,7 @@
  * Canvas, top bar, panels and code dock all read the same variables, so
  * they can never overlap or drift apart. Colors come from theme.ts tokens.
  */
+import { spaced } from './spacing/scale';
 export const UI_STYLE_ATTR = 'data-mjml-ui';
 
 const VIEWS = 'var(--mjml-views-w, 284px)';
@@ -349,6 +350,6 @@ export function ensureUiStyles(doc: Document | undefined = typeof document !== '
   if (!doc?.head || doc.head.querySelector(`style[${UI_STYLE_ATTR}]`)) return;
   const style = doc.createElement('style');
   style.setAttribute(UI_STYLE_ATTR, '');
-  style.textContent = UI_CSS;
+  style.textContent = spaced(UI_CSS);
   doc.head.appendChild(style);
 }

@@ -4,6 +4,7 @@
  * Uses mahMail's existing `menu()`, `prompt()`, `toast()`, `undoToast()`.
  */
 import { SEP, type MenuItem, titled } from '../core/contextMenu';
+import { spacingItem } from '../ui/spacing';
 import { type MenuAnchor, menu, prompt, toast, undoToast } from '../workspace/ui/kit';
 import { isBuiltInLayout } from './builtIn';
 import type { Layout } from './model';
@@ -130,6 +131,8 @@ export function buildLayoutsMenuItems(ctx: LayoutsMenuContext = {}): MenuItem[] 
   }
 
   items.push(
+    SEP,
+    spacingItem(),
     SEP,
     { label: 'Save current layout…', icon: 'plus', run: () => void promptSaveCurrentLayout() },
     { label: 'Import layout…', icon: 'import', run: () => pickAndImportLayout((l) => void applyLayoutById(l.id)) },

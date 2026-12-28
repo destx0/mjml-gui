@@ -21,6 +21,7 @@ import {
   getThemeTokens,
   themeCssDeclarations,
 } from './themeTokens';
+import { spaced } from './spacing/scale';
 
 export { OMARCHY_THEMES, getThemePalette, getThemeTokens };
 export type { OmarchyThemePalette, ResolvedThemeTokens } from './themeTokens';
@@ -266,7 +267,7 @@ function ensureThemeCss() {
   if (!document.head.querySelector(`style[${STYLE_ATTR}]`)) {
     const style = document.createElement('style');
     style.setAttribute(STYLE_ATTR, '');
-    style.textContent = THEME_CSS;
+    style.textContent = spaced(THEME_CSS);
     document.head.appendChild(style);
   }
   ensureLookCss();

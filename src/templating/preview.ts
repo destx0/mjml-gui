@@ -36,6 +36,7 @@ import {
   setScenarioData,
   withDerived,
 } from './scenarios';
+import { spaced } from '../ui/spacing/scale';
 
 const P = 'mjtplp';
 
@@ -72,7 +73,7 @@ export default function mountDataPreview(editor: Editor) {
   if (!document.getElementById(`${P}-css`)) {
     const style = document.createElement('style');
     style.id = `${P}-css`;
-    style.textContent = CSS;
+    style.textContent = spaced(CSS);
     document.head.appendChild(style);
   }
 

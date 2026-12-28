@@ -126,7 +126,7 @@
         <button
           type="button"
           aria-expanded={on}
-          class="flex h-10 w-full items-center gap-2.5 rounded-md px-1.5 text-left hover:bg-hover"
+          class="flex min-h-10 w-full items-center gap-2.5 rounded-md px-1.5 text-left hover:bg-hover"
           onclick={() => choose(on ? null : c.name)}
           onpointerenter={() => hoverClass(editor, c.name)}
           onpointerleave={() => hoverClass(editor, null)}

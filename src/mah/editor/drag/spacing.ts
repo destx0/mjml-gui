@@ -1,10 +1,11 @@
 /**
  * Spacing changed by dragging its number on the canvas: a block's padding and
  * margin (the inspector's labels) and the gap between columns (`overlay.ts`).
- * In steps of 4 px, Shift: 1 px, Esc: back.
+ * In steps of 4 px, Shift: 1 px, Esc: back. A double click types it instead.
  */
 import type { Component, Editor } from 'grapesjs';
 import { batch } from 'grapesjs';
+import { sum } from '../../../core/math';
 import { px } from '../../lower';
 import { Side, evSpacingGuides, SIDES, isSpacingGuidesOn } from '../../../ui/canvasInspector';
 import { readAttr, setAttrs } from '../attrs';
@@ -76,6 +77,59 @@ export function dragNumber(editor: Editor, e: PointerEvent, handle: HTMLElement,
   window.addEventListener('keydown', key, true);
 }
 
+/** What was typed as whole px, or undefined when it isn't a length: `24`, `24px`, `8*3`, `+4`. */
+export function typedPx(text: string, from: number): number | undefined {
+  const s = sum(text, { num: from, unit: 'px' });
+  const n = s ? (s.unit === 'px' || !s.unit ? s.num : undefined) : /^\s*\d*[.,]?\d+\s*(px)?\s*$/i.test(text) ? parseFloat(text.replace(',', '.')) : undefined;
+  return n === undefined ? undefined : Math.max(0, Math.round(n));
+}
+
+/** A field in the number's place, to type it: Enter or a click elsewhere keeps it (one undo step), Esc doesn't. */
+export function typeNumber(editor: Editor, handle: HTMLElement, { from, write }: Pick<NumberDrag, 'from' | 'write'>): void {
+  const r = handle.getBoundingClientRect();
+  const look = getComputedStyle(handle);
+  const input = document.createElement('input');
+  input.className = 'mah-num-edit';
+  input.inputMode = 'decimal';
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', 'Spacing in px');
+  input.value = String(from);
+  Object.assign(input.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px`, background: look.backgroundColor, color: look.color });
+  const frame = editor.Canvas.getWindow();
+  let open = true;
+  const close = (keep: boolean) => {
+    if (!open) return;
+    open = false;
+    frame?.removeEventListener('scroll', done);
+    window.removeEventListener('resize', done);
+    editor.off('destroy', drop);
+    const n = typedPx(input.value, from);
+    input.remove();
+    if (keep && n !== undefined && n !== from) editor.UndoManager.group(() => write(n));
+    editor.trigger(evSpacingGuides, isSpacingGuidesOn());
+  };
+  const done = () => close(true);
+  const drop = () => close(false);
+  input.addEventListener('blur', done);
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.isComposing) return;
+    if (e.key === 'Enter') done();
+    else if (e.key === 'Escape') drop();
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const n = typedPx(input.value, from) ?? from;
+      input.value = String(Math.max(0, n + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1)));
+    } else return;
+    e.preventDefault();
+  });
+  frame?.addEventListener('scroll', done);
+  window.addEventListener('resize', done);
+  editor.on('destroy', drop);
+  document.body.appendChild(input);
+  input.focus();
+  input.select();
+}
+
 /** The four sides of a `padding`/`margin` value, or none when it's not plain lengths. */
 function sidesOf(value: string | null | undefined): Record<Side, string> | undefined {
   const parts = (value || '').trim().split(/\s+/).filter(Boolean);
@@ -98,20 +152,37 @@ export const gapOf = (row: Component): number => px(readAttr(row, 'gap') ?? '') 
 
 export default function loadSpacingDrag(editor: Editor): void {
   if (typeof document === 'undefined') return;
-  const down = (e: PointerEvent) => {
+  /** The spacing number under the pointer: what it stands for. */
+  const numberAt = (e: MouseEvent) => {
     const label = e.target instanceof HTMLElement ? (e.target.closest('.mjci-label') as HTMLElement | null) : null;
     const c = label && isMahActive(editor) && (editor.getSelected() as Component | undefined);
-    if (!label || !c) return;
+    if (!label || !c) return undefined;
     const side = label.dataset.side as Side;
-    if (!SIDES.includes(side)) return;
+    if (!SIDES.includes(side)) return undefined;
     const kind = label.dataset.kind === 'pad' ? 'padding' : 'margin';
-    dragNumber(editor, e, label, {
+    const number: NumberDrag = {
       from: Number(label.textContent) || 0,
       axis: side === 'left' || side === 'right' ? 'x' : 'y',
       sign: side === 'right' ? -1 : 1,
       write: (n) => setSpacing(c, kind, side, n),
-    });
+    };
+    return { label, number };
+  };
+  const down = (e: PointerEvent) => {
+    const at = numberAt(e);
+    if (at) dragNumber(editor, e, at.label, at.number);
+  };
+  const twice = (e: MouseEvent) => {
+    const at = numberAt(e);
+    if (!at) return;
+    e.preventDefault();
+    e.stopPropagation();
+    typeNumber(editor, at.label, at.number);
   };
   document.addEventListener('pointerdown', down, true);
-  editor.on('destroy', () => document.removeEventListener('pointerdown', down, true));
+  document.addEventListener('dblclick', twice, true);
+  editor.on('destroy', () => {
+    document.removeEventListener('pointerdown', down, true);
+    document.removeEventListener('dblclick', twice, true);
+  });
 }

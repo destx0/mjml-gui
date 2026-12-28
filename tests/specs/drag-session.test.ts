@@ -7,7 +7,7 @@ import { cmdGetSource } from '../../src/commands';
 import { compileOpenMah, loadMahSource } from '../../src/mah/editor';
 import { cmdJoin, cmdMove, joinOptions } from '../../src/mah/editor/drag';
 import { Making, perform, planFor, twinsOf } from '../../src/mah/editor/drag/drop';
-import { setSpacing } from '../../src/mah/editor/drag/spacing';
+import { setSpacing, typeNumber, typedPx } from '../../src/mah/editor/drag/spacing';
 import { Rect, Scene, spotAt } from '../../src/mah/editor/drag/spots';
 
 let editor: Editor;
@@ -270,5 +270,33 @@ describe('a new picture', () => {
       perform(making([image]), plan);
       expect(inner()).toMatch(new RegExp(`<img[^>]*width="${width}"`));
     }
+  });
+});
+
+describe('a number on the canvas, typed', () => {
+  test('px, sums and nonsense', () => {
+    expect(['24', '24px', '8*3', '+4', '7.6', '-4', '', 'wide', '50%'].map((t) => typedPx(t, 20))).toEqual([24, 24, 24, 24, 8, undefined, undefined, undefined, undefined]);
+  });
+
+  test('Enter and a click elsewhere keep it once, Esc does not', () => {
+    const write = vi.fn();
+    const label = document.body.appendChild(document.createElement('div'));
+    const field = (value: string) => {
+      typeNumber(editor, label, { from: 20, write });
+      const input = document.querySelector<HTMLInputElement>('.mah-num-edit')!;
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe('20');
+      input.value = value;
+      return input;
+    };
+    const press = (input: HTMLInputElement, key: string) => input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    press(field('32'), 'Enter');
+    expect(write.mock.calls).toEqual([[32]]);
+    press(field('40'), 'Escape');
+    expect(write).toHaveBeenCalledTimes(1);
+    field('12').blur();
+    expect(write.mock.calls).toEqual([[32], [12]]);
+    expect(document.querySelector('.mah-num-edit')).toBeNull();
+    label.remove();
   });
 });

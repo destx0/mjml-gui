@@ -11,11 +11,14 @@ import { DOCK_PRESETS } from '../../ui/dock/presets';
 import { LOOKS, applyLook, currentLook, currentLookInfo, readLook } from '../../ui/looks';
 import { applyTheme, currentThemeId, currentThemeInfo, listThemes, readThemeMode } from '../../ui/theme';
 import { openThemePicker } from '../../ui/themePicker';
+import { getActiveViewController } from '../../ui/views/bridge';
+import { openPageSwitcher, openWorkspaceSwitcher } from '../../ui/views/SwitcherPanel';
 import { canUpdateApp, checkForAppUpdate } from '../../workspace/appUpdate';
 import type { Route } from '../../workspace/router';
 import type { Session } from '../../workspace/session';
 import { LIBRARY_ID } from '../../workspace/workspace';
 import { bind, flip } from '../catalog';
+import { spaceHeld } from '../keys';
 import { lastSearch } from '../recents';
 import { revealSetting, settingCommands, settingPages } from './settings';
 
@@ -218,6 +221,12 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
       'app.settingsImport': () => pickSettingsFile(),
       'app.changed': () => void editor.runCommand(cmdSettings, { changed: true, force: true }),
       'app.settingsReset': { danger: true, run: () => resetEverything() },
+      // Last of all places: the email and Studio have modes of their own to switch.
+      'code.full': !!getActiveViewController() && {
+        title: 'Switch to another tab',
+        icon: 'layers',
+        run: () => (spaceHeld() ? openPageSwitcher(() => go({ view: 'home' }), !isHome() && !on(cmdSettings), isHome() && !covered) : openWorkspaceSwitcher()),
+      },
       'app.close': on(cmdSettings) && (() => editor.stopCommand(cmdSettings)),
       'app.reload': async () => {
         await session.flush();

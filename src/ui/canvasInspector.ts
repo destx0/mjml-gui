@@ -445,7 +445,7 @@ export function mountCanvasInspector(editor: Editor): CanvasInspector {
   box.appendChild(content);
   (['margin', 'pad'] as const).forEach((kind) =>
     SIDES.forEach((side) => {
-      const label = div(`${CLS}-label`, { 'data-kind': kind, 'data-side': side, title: `Drag to change the ${kind === 'pad' ? 'inner spacing' : 'space'} (Shift: 1 px at a time)` });
+      const label = div(`${CLS}-label`, { 'data-kind': kind, 'data-side': side, title: `Drag to change the ${kind === 'pad' ? 'inner spacing' : 'space'} (Shift: 1 px at a time), double-click to type it` });
       labels[kind][side] = label;
       box.appendChild(label);
     }),

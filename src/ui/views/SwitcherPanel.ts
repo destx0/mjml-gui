@@ -65,6 +65,29 @@ export function buildWorkspaceSwitcherOptions(opts: { immediate?: boolean } = {}
   };
 }
 
+/** The projects page in the list: not a tab, but a place to go. */
+const PROJECTS = 'projects';
+
+/**
+ * Space+Tab on a page without modes of its own (Compatibility, the PNG fixer,
+ * Settings, Projects…): the open tabs, latest first, and the projects page.
+ */
+export function openPageSwitcher(onProjects: () => unknown, onTab: boolean, isProjects: boolean): void {
+  const opts = buildWorkspaceSwitcherOptions();
+  if (!opts) return;
+  const projects = { id: PROJECTS, label: 'Projects', icon: 'folder' as const, active: isProjects, fixed: true };
+  // Settings and Projects lie over the tab that was open: none is the one on screen.
+  const tabs = (opts.views || []).map((v) => ({ ...v, active: onTab && v.active }));
+  // Where one is comes first, so a quick press goes back to the place before.
+  const here = tabs.filter((v) => v.active);
+  const others = tabs.filter((v) => !v.active);
+  openSwitcher([], () => {}, {
+    ...opts,
+    views: isProjects ? [projects, ...others] : [...here, ...others, projects],
+    onPickView: (id) => void (id === PROJECTS ? onProjects() : opts.onPickView?.(id)),
+  });
+}
+
 /** Open the Workspace & View Switcher directly (from a button or Command Palette). */
 export function openWorkspaceSwitcher(): void {
   const ctrl = getActiveViewController();

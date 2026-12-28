@@ -6,6 +6,16 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.79.1',
+      date: '2026-12-28',
+      title: 'Space+Tab on every page, and numbers you can type on the canvas',
+      summary: 'Hold Space and tap Tab anywhere to go to another tab. Double-click a spacing number on the canvas to type it.',
+      improvements: [
+        'Space+Tab lists your open tabs and the projects page on Compatibility, the PNG fixer, Send test, Settings, the release log, Projects and an empty Studio. A quick press goes back to the tab you came from.',
+        'The spacing numbers around the selected block, and the one between columns, can be typed: double-click, then Enter to keep it or Esc to leave it. Sums like 8*3 work, and it is one step to undo.',
+      ],
+    },
+    {
       version: '1.79.0',
       date: '2026-12-28',
       title: 'As compact or as roomy as you like',

@@ -6,7 +6,7 @@
  * - a chip on blocks hidden on phones or desktop (`hide-on`);
  * - grips between the columns of the selected row: drag to set their widths
  *   (in %, keeping the two columns' total); the number on it is the row's gap,
- *   changed by dragging it.
+ *   changed by dragging it, or typed after a double click.
  */
 import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../../icons';
@@ -22,7 +22,7 @@ import { BlockIssue, blockIssues } from './issues';
 import { evTemplateData } from '../../templating';
 import { refreshTextFlags } from './textFlags';
 import { evMahState, isMahActive } from './state';
-import { dragNumber, gapOf } from './drag/spacing';
+import { dragNumber, gapOf, typeNumber } from './drag/spacing';
 
 const CSS = `
 .mah-ov { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
@@ -56,6 +56,11 @@ const CSS = `
   text-align: center; cursor: ew-resize; touch-action: none; box-shadow: var(--mj-elevation-sm, 0 1px 3px rgb(0 0 0 / 0.24));
 }
 .mah-ov-gap:is(:hover, [data-drag]) { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 45%, transparent); }
+.mah-num-edit {
+  position: fixed; z-index: 5; transform: translate(-50%, -50%); width: 52px; height: 20px; box-sizing: border-box; padding: 0 4px; margin: 0; border: 0; border-radius: var(--ds-r-in, 3px);
+  font: 600 12px/20px var(--mj-font-ui, system-ui, sans-serif); font-variant-numeric: tabular-nums; text-align: center; outline: 2px solid var(--mj-accent, #a7c080); outline-offset: 1px;
+}
+.mah-num-edit::selection { background: color-mix(in srgb, currentColor 35%, transparent); }
 `;
 
 /** Columns of a row (in order). */
@@ -214,18 +219,20 @@ export default function loadMahOverlay(editor: Editor): void {
         el.appendChild(grip);
         const gap = document.createElement('div');
         gap.className = 'mah-ov-gap';
-        gap.title = 'Drag to change the space between the columns (Shift: 1 px at a time)';
+        gap.title = 'Drag to change the space between the columns (Shift: 1 px at a time), double-click to type it';
         // The gap is on the next column's side.
         const place = (n: number) => {
           el.querySelectorAll('.mah-ov-gap').forEach((g) => (g.textContent = String(n)));
           gap.style.left = `${x + ((rb.left < ra.left ? -1 : 1) * n * box.scale) / 2}px`;
         };
+        const writeGap = (n: number) => (setAttrs(row, { gap: n ? `${n}px` : '' }), place(n));
         gap.textContent = String(gapOf(row));
         place(gapOf(row));
         gap.style.top = `${parseFloat(grip.style.top) + parseFloat(grip.style.height) / 2}px`;
         gap.addEventListener('pointerdown', (e) =>
-          dragNumber(editor, e, gap, { from: gapOf(row), axis: 'x', sign: 1, write: (n) => (setAttrs(row, { gap: n ? `${n}px` : '' }), place(n)) }),
+          dragNumber(editor, e, gap, { from: gapOf(row), axis: 'x', sign: 1, write: writeGap }),
         );
+        gap.addEventListener('dblclick', () => typeNumber(editor, gap, { from: gapOf(row), write: writeGap }));
         el.appendChild(gap);
       }
     }

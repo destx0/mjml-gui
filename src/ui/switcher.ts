@@ -28,6 +28,8 @@ export interface SwitcherViewEntry {
   active?: boolean;
   pinned?: boolean;
   dirty?: boolean;
+  /** A place that can't be closed (the projects page). */
+  fixed?: boolean;
 }
 
 export interface SwitcherWorkspaceEntry {
@@ -236,7 +238,7 @@ export function openSwitcher(items: SwitcherItem[], onPick: (id: string) => void
       if (sub) {
         row.append(el('span', { class: `${CLS}-row-sub` }, sub));
       }
-      if (opts?.onCloseView) {
+      if (opts?.onCloseView && !v.fixed) {
         const del = el('button', {
           type: 'button',
           class: `${CLS}-row-del`,
@@ -271,7 +273,9 @@ export function openSwitcher(items: SwitcherItem[], onPick: (id: string) => void
       const otherIdx = viewChoices.findIndex((c) => c.kind === 'view' && !c.view.active);
       at = modeChoices.length + (otherIdx >= 0 ? otherIdx : 0);
     } else {
-      at = Math.min(1, choices.length - 1);
+      // Past the place one is at; when none of them is (Settings), the first is where one came from.
+      const first = choices[0];
+      at = first.kind === 'view' && !first.view.active ? 0 : Math.min(1, choices.length - 1);
     }
     paintSelection();
   };
@@ -279,7 +283,7 @@ export function openSwitcher(items: SwitcherItem[], onPick: (id: string) => void
   const closeHighlightedView = (explicitId?: string) => {
     const choice = choices[at];
     const targetId = explicitId ?? (choice?.kind === 'view' ? choice.view.id : undefined);
-    if (!targetId || !opts?.onCloseView) return;
+    if (!targetId || !opts?.onCloseView || allViews.some((v) => v.id === targetId && v.fixed)) return;
     opts.onCloseView(targetId);
     allViews = allViews.filter((v) => v.id !== targetId);
     const prevAt = at;
@@ -322,7 +326,8 @@ export function openSwitcher(items: SwitcherItem[], onPick: (id: string) => void
       if (picked.kind === 'mode') {
         if (picked.index > 0 || immediate) onPick(picked.item.id);
       } else {
-        opts?.onPickView?.(picked.view.id);
+        // Picking the one on screen stays there.
+        if (!picked.view.active || immediate) opts?.onPickView?.(picked.view.id);
       }
     },
     onKey: (e, repeat) => {

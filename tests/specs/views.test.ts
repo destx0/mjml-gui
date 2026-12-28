@@ -322,4 +322,33 @@ describe('upgraded Space+Tab workspace switcher', () => {
     switcherKey(new KeyboardEvent('keydown', { key: 'Delete' }), false);
     expect(closeViewCb).toHaveBeenCalledWith('v1');
   });
+
+  test('on a page without modes a quick press goes to the tab before; the projects page stays', () => {
+    const pick = vi.fn();
+    const close = vi.fn();
+    const views = [
+      { id: 'compat', label: 'Compatibility', icon: 'guide' as const, active: true },
+      { id: 'mail', label: 'Welcome.mah', icon: 'mail' as const },
+      { id: 'projects', label: 'Projects', icon: 'folder' as const, fixed: true },
+    ];
+    const open = (list = views) => openSwitcher([], vi.fn(), { views: list, onPickView: pick, onCloseView: close });
+    open();
+    releaseSwitcher();
+    expect(pick).toHaveBeenLastCalledWith('mail');
+    // Settings lies over the tab one came from: that one is first.
+    open(views.map((v) => ({ ...v, active: false })));
+    releaseSwitcher();
+    expect(pick).toHaveBeenLastCalledWith('compat');
+    open();
+    switcherKey(new KeyboardEvent('keydown', { key: 'Tab' }), false);
+    switcherKey(new KeyboardEvent('keydown', { key: 'Delete' }), false);
+    expect(close).not.toHaveBeenCalled();
+    releaseSwitcher();
+    expect(pick).toHaveBeenLastCalledWith('projects');
+    // Back round to where one is: nothing to do.
+    pick.mockClear();
+    open([views[0]]);
+    releaseSwitcher();
+    expect(pick).not.toHaveBeenCalled();
+  });
 });

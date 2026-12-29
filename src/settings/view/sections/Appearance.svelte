@@ -7,8 +7,13 @@
   import { getActiveDockHost, getDockHost } from '../../../ui/dock/host';
   import { DOCK_PRESETS, type DockPresetId } from '../../../ui/dock/presets';
   import { clearLayout } from '../../../ui/dock/store';
+  import { FOOT_ARTS, type FootArtChoice } from '../../../ui/footArt/arts';
+  import { footArtSvg } from '../../../ui/footArt/scenes';
+  import { fromStore } from '../../../ui/kit/store';
   import { LOOKS, type LookId, applyLook, currentLook, onLookChange } from '../../../ui/looks';
-  import { applyTheme, currentThemeId, listThemes, onThemeChange } from '../../../ui/theme';
+  import { applyTheme, currentThemeId, getThemePalette, listThemes, onThemeChange } from '../../../ui/theme';
+  import { onPref, pref } from '../../preferences';
+  import { setSetting, settingById } from '../../schema';
   import type { SectionContext } from '../../ui';
   import Group from '../Group.svelte';
   import LookPreview from '../LookPreview.svelte';
@@ -84,6 +89,13 @@
     revertPack();
   });
 
+  /** Drawn in the theme on screen, also one that is only pointed at. */
+  const artTheme = fromStore(() => getThemePalette(currentThemeId())!, onThemeChange);
+  const art = fromStore(() => pref('studioArt'), (fn) => onPref(['studioArt'], fn));
+  const artSetting = settingById('studioArt');
+  const ARTS: { id: FootArtChoice; label: string }[] = [{ id: 'off', label: 'Off' }, ...FOOT_ARTS];
+  const picture = (id: FootArtChoice) => (id === 'off' ? '' : `url("data:image/svg+xml,${encodeURIComponent(footArtSvg(id, 'panel', artTheme.current))}")`);
+
   const activeLookInfo = $derived(LOOKS.find((l) => l.id === lookId) ?? LOOKS[0]);
   const shown = $derived(polarity === 'all' ? themes : themes.filter((t) => t.mode === polarity));
 
@@ -130,6 +142,18 @@
   </Row>
 </Group>
 
+<Group title="Artwork">
+  <Row id="studioArt" label={artSetting.label} hint={artSetting.hint} tip={artSetting.tip} keywords="artwork {artSetting.keywords} {FOOT_ARTS.map((a) => a.label).join(' ')}" changed={art.current !== 'off'} stack>
+    <div class="grid w-full grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2" role="radiogroup" aria-label={artSetting.label}>
+      {#each ARTS as a (a.id)}
+        <OptionCard on={a.id === art.current} name={a.label} onchoose={() => setSetting(artSetting, a.id, ctx.editor)}>
+          <span class="block h-18 w-full rounded-sm" style="background:{picture(a.id) && `${picture(a.id)} 50% 100% / cover no-repeat, `}var(--mj-canvas)" data-art={a.id}></span>
+        </OptionCard>
+      {/each}
+    </div>
+  </Row>
+</Group>
+
 <Group title="Theme">
   {#snippet aside()}
     <Segmented
@@ -165,7 +189,7 @@
 </Group>
 
 <Group title="Panel layout">
-  <Row id="dockPresets" label="Dock presets" hint="Rearrange panels across Left, Right and Bottom docks." keywords="dock preset layout panels workspace default code design review focus zen">
+  <Row id="dockPresets" label="Dock presets" hint="Rearrange panels across Left, Right and Bottom docks." keywords="dock preset layout panels workspace default code design review focus zen" stack>
     <div class="flex flex-wrap items-center gap-1.5">
       {#each DOCK_PRESETS as preset (preset.id)}
         <Button size="sm" icon={preset.icon} title={preset.title} onclick={() => applyDockPreset(preset.id)}>{preset.label}</Button>
@@ -177,4 +201,4 @@
   </Row>
 </Group>
 
-<Settings section="appearance" {ctx} />
+<Settings section="appearance" without={['Artwork']} {ctx} />

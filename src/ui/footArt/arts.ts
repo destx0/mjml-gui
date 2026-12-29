@@ -1,4 +1,4 @@
-/** The artworks there are (Settings → Studio → Artwork). A leaf module: the preferences read it. */
+/** The artworks there are (Settings → Appearance → Artwork). A leaf module: the preferences read it. */
 export const FOOT_ARTS = [
   { id: 'valley', label: 'Mail valley' },
   { id: 'camp', label: 'Camp' },

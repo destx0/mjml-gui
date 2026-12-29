@@ -10,7 +10,6 @@ import { GRID_SCALE, GRID_STEPS, Prefs, VARIANTS, ZOOM_STEPS, loadPrefs, savePre
 import { CHAR_GROUPS, DEFAULT_CHARS, DEFAULT_TOOLS, TOOLS } from '../../htmlTools/toolsInfo';
 import { DEFAULT_SETTINGS, FixSettings, MAX_SIZE } from '../../pngFixer/geometry';
 import { loadPngSettings, savePngSettings } from '../../pngFixer/settings';
-import { FOOT_ARTS } from '../../ui/footArt/arts';
 import { Setting, SettingControl, SettingOption, SettingValue, fromPref as p, section } from './types';
 
 type Part = Omit<Setting, 'section' | 'group'>;
@@ -61,16 +60,6 @@ export const studio: Setting[] = section('studio', {
     left('scrollSync', 'Scroll code and preview together', true, { keywords: `${K}scroll sync link` }),
     left('widthRuler', 'Width grips', true, { hint: 'Drag the preview’s sides to try it narrower.', keywords: `${K}width ruler scrubber responsive grips breakpoints` }),
     left('inspectorOpen', 'Inspector', false, { keywords: `${K}devtools elements inspector drawer` }),
-  ],
-  Artwork: [
-    p('studioArt', {
-      label: 'Artwork at the foot',
-      hint: 'Under the preview and the file list, in the theme’s colours.',
-      tip: 'It only takes empty space: a long list or a tall email covers it. Also under a right-click on the preview’s desk.',
-      keywords: 'studio picture illustration scenery landscape background decoration theme mountains village camp lake kite harbour lighthouse town',
-      options: Object.fromEntries([['off', 'Off'], ...FOOT_ARTS.map((a) => [a.id, a.label])]),
-      list: true,
-    }),
   ],
   Speed: [
     p('studioPrefetchNeighbours', { label: 'Render ahead', hint: 'Prepare the next files and data cases while idle.', keywords: 'studio prefetch prerender background performance cpu neighbours' }),

@@ -1,7 +1,7 @@
 /**
  * Artwork at the foot of Studio: under the preview, and in the side panel
  * where its list ends. It is drawn in the theme's colours, so it changes with
- * the theme. Which one, or none: Settings → Studio, or a right-click on the
+ * the theme. Which one, or none: Settings → Appearance, or a right-click on the
  * preview's desk or the files.
  */
 import type { MenuItem } from '../../core/contextMenu';

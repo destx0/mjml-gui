@@ -85,3 +85,8 @@ test('it takes what a list leaves free, and nothing when that is little or the l
   Object.defineProperty(list, 'clientHeight', { value: 600 });
   expect(contentBottom(panel, document.getElementById('art')!)).toBe(Infinity);
 });
+
+test('it is found in Appearance, where the look of the app is', () => {
+  const s = SETTINGS.find((x) => x.id === 'studioArt')!;
+  expect([s.section, s.group]).toEqual(['appearance', 'Artwork']);
+});

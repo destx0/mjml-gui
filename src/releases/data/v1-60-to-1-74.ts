@@ -6,6 +6,16 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.85.1',
+      date: '2026-12-29',
+      title: 'Artwork is in Appearance, as pictures',
+      summary: 'Settings → Appearance shows Studio’s six scenes as pictures in the colours of your theme. Click one to use it.',
+      fixes: [
+        'The artwork was only a list under Settings → Studio, where nobody would look for it.',
+        'Dock presets, in Appearance, has its buttons under its name. They squeezed the text into one word per line.',
+      ],
+    },
+    {
       version: '1.85.0',
       date: '2026-12-29',
       title: 'Fix small Velocity mistakes in one click',
@@ -29,7 +39,7 @@ export const precision: Era = {
       summary: 'Six paper-cut scenes for the empty space under the preview and the file list, drawn in the colours of your theme.',
       features: [
         'Mail valley, Camp, Autumn lake, Kite hills, Harbour and Old town. Each one works with all 28 themes, at night in the dark ones and by day in the light ones.',
-        'Pick one in Settings → Studio → Artwork, from the search (Ctrl+P), or by right-clicking the preview’s desk or the files. It is off until you do.',
+        'Pick one in Settings → Appearance → Artwork, from the search (Ctrl+P), or by right-clicking the preview’s desk or the files. It is off until you do.',
         'In the side panel it takes only the space the list leaves, and goes away when the list is long.',
       ],
     },

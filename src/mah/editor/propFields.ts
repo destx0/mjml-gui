@@ -8,38 +8,11 @@ import type { Binding } from '../../inspector/binding';
 import { CLS, Field, colorField, escapeHtml, h, numberField, selectField, textField, toggleField } from '../../inspector/fields';
 import { variableButton } from '../../inspector/links';
 import { MahElement, MahNode, cloneNode, el as mkEl, getAttr, isBlankText, text as mkText } from '../ast';
-import { parsePlaceholderUrl } from '../../placeholderSync';
 import type { ComponentListSpec, ComponentPropSpec } from '../include';
 import { readableValue } from '../attrText';
 import { withValues } from './attrs';
 import { createMahBinding } from './binding';
-
-/**
- * What the source writes for a picture of the asset manager: the project file
- * (`assets/logo.png`, never the `blob:` address this tab shows it by). The
- * app's own placeholders are only served here: `cid:placeholder-600x300`,
- * which the canvas draws and Export asks a file for.
- */
-export function pickedSrc(asset: any): string {
-  const path = asset?.get?.('mjwsPath');
-  if (path) return String(path);
-  const src = String(asset?.getSrc?.() ?? asset?.get?.('src') ?? (typeof asset === 'string' ? asset : ''));
-  const own = parsePlaceholderUrl(src);
-  return own ? `cid:placeholder-${own.width}x${own.height}` : src;
-}
-
-/** Open the project asset manager to pick an image into a callback. */
-export function pickAssetInto(editor: Editor, onPick: (src: string) => void): void {
-  editor.runCommand('core:open-assets', {
-    types: ['image'],
-    accept: 'image/*',
-    select(asset: any, complete: boolean) {
-      const src = pickedSrc(asset);
-      if (src) onPick(src);
-      complete && editor.Modal.close();
-    },
-  });
-}
+import { choosePicture, pictureOfProp, replaceImage } from './pictureEdit';
 
 /** A text field with the variables-and-tokens button beside it. */
 export function withToken(editor: Editor, field: Field): Field {
@@ -67,8 +40,8 @@ function propTextarea(editor: Editor, b: Binding, attr: string, placeholder: str
   return withToken(editor, { el: wrap, update });
 }
 
-/** The field for one prop, read and written through `b`. */
-export function propField(editor: Editor, b: Binding, p: ComponentPropSpec): Field {
+/** The field for one prop, read and written through `b`. `use`: the one component it is a setting of. */
+export function propField(editor: Editor, b: Binding, p: ComponentPropSpec, use?: Component): Field {
   const own = p.default === undefined ? undefined : readableValue(p.default);
   const placeholder = own ?? 'required';
   if (p.kind === 'color') return colorField(b, { attr: p.name, title: p.name, placeholder });
@@ -76,12 +49,15 @@ export function propField(editor: Editor, b: Binding, p: ComponentPropSpec): Fie
     const tf = textField(b, { attr: p.name, title: p.name, placeholder: own ?? 'assets/… or cid:…', mono: true });
     const wrap = h('div', { class: 'mah-field-wrap' });
     const pick = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: `Choose image for ${p.name}`, 'aria-label': `Choose image for ${p.name}` }, uiIcon('upload'));
-    pick.addEventListener('click', () =>
-      pickAssetInto(editor, (val) => {
+    pick.addEventListener('click', () => {
+      // With the size of the picture that shows it.
+      const image = use && pictureOfProp(use, p.name);
+      if (image) return replaceImage(editor, image, pick);
+      choosePicture(editor, pick, String(b.get(p.name).value || own || ''), (val) => {
         b.set({ [p.name]: val });
         tf.update();
-      }),
-    );
+      });
+    });
     wrap.append(tf.el, pick);
     return { el: wrap, update: () => tf.update() };
   }

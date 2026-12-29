@@ -147,7 +147,7 @@ export function takeColorAround(list: Component[]): void {
   list.forEach((c) =>
     LOOKS.forEach((look) => {
       const attr = `style:${look}`;
-      // A new block with a colour of its own (Cover) gives it to its texts as well.
+      // A new block with a colour of its own gives it to its texts as well.
       let around = holds(c) ? c : c.parent();
       while (around && !(holds(around) && readAttr(around, attr))) around = around.parent();
       const value = around && readAttr(around, attr);

@@ -228,20 +228,6 @@ export default function loadMahBlocks(editor: Editor) {
     mahAttrs: [],
     components: [text('li', 'First point'), text('li', 'Second point')],
   });
-  add('bg-box', 'Text on image', 'tHero', CAT.layout, {
-    type: T.box,
-    tagName: 'div',
-    mahTag: 'box',
-    mahAttrs: [
-      { name: 'height', value: '320' },
-      { name: 'valign', value: 'middle' },
-      {
-        name: 'style',
-        value: 'background-color:#1f2d3d;background-image:url(cid:background);background-size:cover;background-position:center;padding:48px 24px;color:#ffffff;text-align:center',
-      },
-    ],
-    components: [text('h2', 'A headline over a picture'), text('p', 'Outlook gets the picture too (VML).')],
-  });
   add('grid', 'Grid', 'grid', CAT.layout, prim('grid', [{ name: 'cols', value: '3' }, { name: 'gap', value: '16px' }], [p('One'), p('Two'), p('Three')]));
   add(
     'menu',

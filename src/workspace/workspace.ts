@@ -44,6 +44,10 @@ export const READY_MADE_STYLE = `${STYLES}/system.scss`;
 /** Component file names among files by project path. */
 export const componentNamesIn = (files: Record<string, string>) =>
   Object.keys(files).flatMap((f) => (f.startsWith(`${COMPONENTS}/`) ? [f.slice(COMPONENTS.length + 1)] : []));
+/** Only the example email's own: not among the ready-made components. */
+const EXAMPLE_ONLY = new Set(['LegendItem.mah', 'PieChart.mah']);
+/** The components every project starts with and Elements offers. */
+export const readyMadeNames = (files: Record<string, string>) => componentNamesIn(files).filter((n) => !EXAMPLE_ONLY.has(n));
 const STYLE_RE = /\.(s[ac]ss|css)$/i;
 /** A stylesheet path must stay inside `styles/` (no `..`). */
 const checkStylePath = (path: string) => {
@@ -277,7 +281,7 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     async addReadyMade(names?: string[]): Promise<string[]> {
       const { MAH_DEMO_FILES } = await import('../mah/editor/demoFiles');
       const source = (name: string) => MAH_DEMO_FILES[`${COMPONENTS}/${name}`];
-      const wanted = new Set(names ?? componentNamesIn(MAH_DEMO_FILES));
+      const wanted = new Set(names ?? readyMadeNames(MAH_DEMO_FILES));
       // A Set visits what is added while it is walked.
       for (const name of wanted) mahIncludesIn(source(name) || '').forEach((n) => wanted.add(n));
       const added = new Set<string>();
@@ -308,7 +312,7 @@ export function createProject(root: DirHandle, id: string, getAuthor?: () => Aut
     /** The Nest retirement email in .mah, with its components and styles (existing files are kept). */
     async createMahDemo(wanted = 'Retirement') {
       const { MAH_DEMO_FILES } = await import('../mah/editor/demoFiles');
-      await project.addReadyMade();
+      await project.addReadyMade(componentNamesIn(MAH_DEMO_FILES));
       const name = uniqueName(safeName(wanted), (await project.emails()).map(baseName));
       const finalName = `${name}${MAH_EXT}`;
       await project.writeEmail(finalName, MAH_DEMO_FILES['emails/Retirement.mah']);

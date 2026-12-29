@@ -27,6 +27,10 @@ ${CONDITIONS_CSS}
 .mah-field-wrap > :first-child { flex: 1; min-width: 0; }
 .mah-slot-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .mah-slot-hint { line-height: 1.45; color: var(--mj-fg-2, inherit); margin: 0 4px 6px 18px; }
+.mah-part-pop { --mjf-field: var(--ds-field-h); --mjf-gap: 2px; --mjf-r: var(--ds-r-ctl); --mjf-lab: 26%; display: flex; flex-direction: column; gap: 4px; position: fixed; z-index: 40; width: 280px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 8px 10px; font: 12px/1.4 var(--mj-font-ui, system-ui, sans-serif); color: var(--mj-fg); animation: mj-pop var(--mj-mid, .18s) var(--mj-ease, ease-out); }
+.mah-part-pop *, .mah-part-pop *::before, .mah-part-pop *::after { box-sizing: border-box; }
+:where(.mah-part-pop) button { font: inherit; color: inherit; }
+.mah-part-pop svg { width: 14px; height: 14px; flex: none; }
 .mah-token-pop { flex-flow: column nowrap; width: 200px; max-height: 260px; overflow: auto; gap: 2px; padding: 5px; }
 .mah-tok-item {
   display: flex; align-items: center; flex: none; gap: 7px; width: 100%; padding: 4px 6px; border: 0; border-radius: var(--ds-r-ctl);

@@ -17,7 +17,6 @@ const BLOCK_WORDS: Record<string, string> = {
   video: 'youtube vimeo movie clip play player poster film mp4 media animation',
   spacer: 'space gap empty blank whitespace white room vertical margin padding height breathing distance',
   box: 'section container card wrapper div panel frame block group border band row full width background surface tile',
-  'bg-box': 'hero banner cover header background image overlay picture photo text over image masthead vml',
   grid: 'gallery cards products columns tiles collection catalogue 2 col 3 col side by side multi column',
   'row-icon': 'feature features benefit list media row icon beside text usp point',
   'row-2': 'two 2 col columns split side by side half halves layout row grid multi column',

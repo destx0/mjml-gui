@@ -11,7 +11,7 @@ import { cellRows, dividerRows, imageRows, imageSizeRows, menuItems, playPosterB
 import { setPicture } from '../drag/files';
 import { colsOf, fillRow, shareWidths } from '../drag/fit';
 import { isSpacer } from '../drag/kinds';
-import { pickAssetInto } from '../propFields';
+import { replaceImage } from '../pictureEdit';
 import { docStackAt } from '../types';
 import { ALIGN, VALIGN } from './choices';
 import { stackOnField } from './devices';
@@ -264,12 +264,12 @@ export function layoutRows(editor: Editor, cmp: Component, to: Sheet): void {
     const wrap = h('div', { class: 'mah-field-wrap' });
     const pick = h(
       'button',
-      { type: 'button', class: `${CLS}-icon-btn`, title: 'Choose image from project', 'aria-label': 'Choose image' },
+      { type: 'button', class: `${CLS}-icon-btn`, title: 'Choose image', 'aria-label': 'Choose image' },
       uiIcon('upload'),
     );
     pick.addEventListener('click', () =>
-      pickAssetInto(editor, (src) => {
-        srcBinding.set({ src });
+      replaceImage(editor, cmp, pick, (values) => {
+        b.set(values);
         srcField.update();
       }),
     );

@@ -11,7 +11,7 @@ import { hasStyles, linkStylesheet } from '../../mah/editor/head';
 import { evMahState, getMahState, isMahActive } from '../../mah/editor/state';
 import { projectStyleClasses } from '../../mah/editor/tokens';
 import { Session, evState } from '../session';
-import { READY_MADE_STYLE, isMahName, componentNamesIn } from '../workspace';
+import { READY_MADE_STYLE, isMahName, componentNamesIn, readyMadeNames } from '../workspace';
 import { toast } from './kit';
 
 /** The `mahb-` prefix shows them only while a .mah file is open. */
@@ -103,9 +103,9 @@ export function createComponentBlocks(editor: Editor, session: Session) {
     const [library, ready] = await Promise.all([libraryFiles(), loadReadyMade().catch(() => ({}) as Record<string, string>)]);
     if (key !== now) return; // repainted meanwhile
     clear();
-    const add = (prefix: string, category: any, files: Record<string, string>, title: string) => {
+    const add = (prefix: string, category: any, files: Record<string, string>, title: string, names = componentNamesIn(files)) => {
       const componentFiles = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith('components/')));
-      componentNamesIn(files)
+      names
         .filter((n) => !own.has(n))
         .sort((a, b) => a.localeCompare(b))
         .forEach((name) => {
@@ -123,7 +123,7 @@ export function createComponentBlocks(editor: Editor, session: Session) {
         });
     };
     add(LIB_PREFIX, { id: 'mahb-library', label: 'Library', order: -1 }, library, 'From the shared library: copied into this project when you drop or click it');
-    add(READY_PREFIX, { id: 'mahb-ready', label: 'Ready-made', order: -1 }, ready, 'Comes with mahMail: added to this project, with its styles, when you drop or click it');
+    add(READY_PREFIX, { id: 'mahb-ready', label: 'Ready-made', order: -1 }, ready, 'Comes with mahMail: added to this project, with its styles, when you drop or click it', readyMadeNames(ready));
   };
   const repaint = () => void paint();
   editor.on(evMahState, repaint);

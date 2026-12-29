@@ -80,7 +80,6 @@ const PLACES: [key: string, group: GroupId, short?: string][] = [
   ['if-else', 'layout'],
   ['grid', 'layout'],
   ['row-icon', 'layout', 'Icon row'],
-  ['bg-box', 'layout', 'Cover'],
   ['row-2', 'layout', '2 cols'],
   ['row-3', 'layout', '3 cols'],
   ['row-4', 'layout', '4 cols'],

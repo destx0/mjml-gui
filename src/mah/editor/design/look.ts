@@ -9,7 +9,7 @@ import { hasLinks, linkColorBinding, textLookBinding, textSizeBinding } from '..
 import { T } from '../convert';
 import { backgroundRows, borderRows, opacityField, typographyRows } from '../designRows';
 import { opacityBinding } from '../opacity';
-import { pickAssetInto } from '../propFields';
+import { choosePicture } from '../pictureEdit';
 import { TEXT_KINDS, textKindOf, useForAll } from '../textStyles';
 import { TEXT_ALIGN } from './choices';
 import { classField } from './classField';
@@ -56,7 +56,7 @@ export function lookRows(editor: Editor, cmp: Component, { add }: Sheet): void {
   type !== T.include && add('Opacity', opacityField(opacityBinding(b)));
   if (type === T.box || type === T.col) {
     const bg = (label: string, ...items: Field[]) => (add(label, ...items).dataset.key = `bg:${label.toLowerCase()}`);
-    backgroundRows(editor, b, bg, (onPick) => pickAssetInto(editor, onPick));
+    backgroundRows(editor, b, bg, (button, src, onPick) => choosePicture(editor, button, src, onPick));
   }
   const kind = TEXT_KINDS.find((k) => k.kind === textKindOf(cmp));
   if (kind) {

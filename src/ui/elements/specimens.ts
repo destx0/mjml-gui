@@ -44,7 +44,6 @@ const SHEETS: Record<string, string> = {
   box: '<rect x="5" y="3.5" width="24" height="17" rx="3.5" fill="currentColor" fill-opacity=".15"/>' + lines([10, 11, 14, 0.6]),
   grid: [0, 1, 2].map((i) => [0, 1].map((j) => box(4 + i * 9.2, 3 + j * 9.5, 7.6, 8)).join('')).join(''),
   'row-icon': '<circle cx="8" cy="12" r="5" fill="var(--mj-accent)" stroke="none"/>' + lines([17, 8, 14], [17, 13.5, 10]),
-  'bg-box': box(3, 2, 28, 20, 0.22, 2) + '<path d="M4 21l9-9 6 6 4-4 7 7z" fill="currentColor" fill-opacity=".25" stroke="none"/>' + box(9, 7, 16, 3, 0.95),
   'row-2': columns(1, 1),
   'row-3': columns(1, 1, 1),
   'row-4': columns(1, 1, 1, 1),

@@ -13,7 +13,6 @@ import { createMahBinding } from '../../src/mah/editor/binding';
 import { backgroundRows } from '../../src/mah/editor/designRows';
 import { setHeadValue } from '../../src/mah/editor/emailSettings';
 import { headValue } from '../../src/mah/editor/head';
-import { pickAssetInto, pickedSrc } from '../../src/mah/editor/propFields';
 import { canvasAttrs } from '../../src/mah/editor/types';
 import { Fixer } from '../../src/pngFixer/fixer.svelte';
 import { canvasOf, newSource } from '../../src/pngFixer/render';
@@ -54,29 +53,11 @@ function draw(model: any): HTMLElement {
 const BLOB = 'blob:http://127.0.0.1:24817/1234';
 
 describe('choosing a picture', () => {
-  const choose = (props: Record<string, unknown> | string) => {
-    const asset = editor.AssetManager.add(props as any) as any;
-    const got: string[] = [];
-    const run = vi.spyOn(editor, 'runCommand').mockImplementation(((_id: string, o: any) => o.select(asset, false)) as any);
-    pickAssetInto(editor, (src) => got.push(src));
-    run.mockRestore();
-    editor.AssetManager.remove(asset);
-    return got;
-  };
-
-  test('a project picture is its file, a placeholder of the app a cid:, others their address', () => {
-    expect(choose({ type: 'image', src: BLOB, mjwsPath: 'assets/big hero.png' })).toEqual(['assets/big hero.png']);
-    expect(choose({ type: 'image', src: 'http://127.0.0.1:24817/placeholders/600x300-78c5d6.png' })).toEqual(['cid:placeholder-600x300']);
-    expect(choose({ type: 'image', src: 'https://cdn.x/a.png' })).toEqual(['https://cdn.x/a.png']);
-    expect(pickedSrc('https://cdn.x/b.png')).toBe('https://cdn.x/b.png');
-    expect(pickedSrc(undefined)).toBe('');
-  });
-
   test('a background with a space is in quotes, and reads back', () => {
     open('<box><p>A</p></box>');
     const box = byTag('box');
     const rows: any[] = [];
-    backgroundRows(editor, createMahBinding(editor, box), ((_label: string, ...f: any[]) => (rows.push(...f), document.createElement('div'))) as any, (onPick) => onPick('assets/big (1) hero.png'));
+    backgroundRows(editor, createMahBinding(editor, box), ((_label: string, ...f: any[]) => (rows.push(...f), document.createElement('div'))) as any, (_button, _src, onPick) => onPick('assets/big (1) hero.png'));
     (rows[0].el as HTMLElement).querySelector<HTMLElement>('[aria-label="Choose a background image"]')!.click();
     expect(source()).toContain(`background-image:url('assets/big (1) hero.png')`);
     expect((rows[0].el as HTMLElement).querySelector('input')!.value).toBe('assets/big (1) hero.png');

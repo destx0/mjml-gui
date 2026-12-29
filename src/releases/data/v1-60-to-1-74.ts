@@ -6,6 +6,23 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.81.0',
+      date: '2026-12-29',
+      title: 'Double-click anything to edit it',
+      summary: 'One rule for every component, your own too: a double click edits what it is on. Text is typed in place, and pictures, colours and links open in a small pop-up beside them.',
+      features: [
+        'Pictures: also a video’s poster and a box’s background picture. In a component such as Hero only this one changes, as when you type in its text.',
+        'Colours, links and choices that are a component’s settings: their field opens beside the part you double-click. On a button you type its words, and its link is next to it. A repeated item leads to its setting in Design.',
+        'Placeholders: choose a size or type one, and give it your own CID name. The preview follows as you type, and Enter uses it.',
+        'Your project’s pictures are in the same pop-up, with a search when there are many. Upload, drop or paste a new one there; it takes the CID name you typed.',
+        'A picture of another shape keeps the component’s size, and one click fits its height.',
+      ],
+      improvements: [
+        'The same pop-up opens from Design and from a right-click. The old picture window and its coloured default images are gone.',
+        'Elements no longer has Cover, Pie chart and Legend item. Emails and projects that use them stay as they are.',
+      ],
+    },
+    {
       version: '1.80.2',
       date: '2026-12-29',
       title: 'The page stays still when you scroll',

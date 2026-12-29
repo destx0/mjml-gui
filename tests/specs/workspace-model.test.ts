@@ -40,11 +40,9 @@ describe('workspace', () => {
       'Hero.mah',
       'IconCard.mah',
       'IconStat.mah',
-      'LegendItem.mah',
       'LogoHeader.mah',
       'Masthead.mah',
       'Notes.mah',
-      'PieChart.mah',
       'Product.mah',
       'SignOff.mah',
     ]);
@@ -118,6 +116,8 @@ describe('workspace', () => {
     const demo = await project.createMahDemo();
     expect(demo).toBe('Retirement.mah');
     expect(await project.readData('email', demo)).toContain('Registered + FAD');
+    // It uses some that aren't offered as ready-made.
+    expect(await project.components()).toEqual(expect.arrayContaining(['PieChart.mah', 'LegendItem.mah']));
     expect(await project.readComponent('Footer.mah')).toBe(footer);
   });
 

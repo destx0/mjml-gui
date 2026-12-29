@@ -50,7 +50,7 @@ function editsOf(look: Record<string, string | null>): Record<string, string | n
 }
 
 /** Elements whose own style is the point of them. */
-const OWN_LOOK = /(?:bg-box|spacer|row-icon)$/;
+const OWN_LOOK = /(?:spacer|row-icon)$/;
 
 /** Give freshly inserted blocks (and what's in them) the project's look for their kind. Not those that were there (`isNew`): a card a button was dropped into. */
 export function applyBlockDefaults(editor: Editor, added: Component | Component[], blockId: string, isNew: (c: Component) => boolean = () => true): void {

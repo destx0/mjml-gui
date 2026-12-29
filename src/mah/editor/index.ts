@@ -33,6 +33,7 @@ import loadMahOverlay from './overlay';
 import loadMahKeys from './keys';
 import loadComponentEdit from './componentEdit';
 import loadDeepSelect from './deepSelect';
+import loadPartEdit from './partEdit';
 import loadUndoSelection from './undoSelection';
 import loadLogicEdit from './logicEdit';
 import loadAdjust from './adjust';
@@ -225,6 +226,7 @@ export default function loadMahEditor(editor: Editor) {
   loadMahDrag(editor);
   loadOpacityKeys(editor);
   loadDeepSelect(editor);
+  loadPartEdit(editor);
   loadUndoSelection(editor);
   loadAdjust(editor);
   loadSpacingDrag(editor);

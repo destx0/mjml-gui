@@ -29,6 +29,7 @@ export interface Size {
 const scaled = (s: Size, width: number): Size => ({ width, height: Math.max(1, Math.round((s.height * width) / s.width)) });
 export const sizeAttrs = (s: Size | undefined): Record<string, string> => (s ? { width: String(s.width), height: String(s.height) } : {});
 
+/** A picture's own size, at most `max` wide; undefined when it doesn't load. */
 function loadedSize(url: string, max: number): Promise<Size | undefined> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -42,6 +43,8 @@ function loadedSize(url: string, max: number): Promise<Size | undefined> {
     img.src = url;
   });
 }
+
+export const pictureSize = (url: string) => loadedSize(url, Infinity);
 
 /** The size a file goes in at. */
 export async function naturalSize(editor: Editor, file: File): Promise<Size | undefined> {

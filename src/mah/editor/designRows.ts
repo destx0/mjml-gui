@@ -123,7 +123,7 @@ export const opacityField = (b: Binding): Field =>
 /* ------------------------------------------------ background images */
 
 /** Background image with size, position and repeat (Outlook gets it through VML). */
-export function backgroundRows(editor: Editor, b: Binding, add: AddRow, pick: (onPick: (src: string) => void) => void): void {
+export function backgroundRows(editor: Editor, b: Binding, add: AddRow, pick: (button: HTMLElement, src: string, onPick: (src: string) => void) => void): void {
   const imgBinding = virtualBinding(
     b,
     () => cssUrls(b.get('style:background-image').value || '')[0] || '',
@@ -133,7 +133,7 @@ export function backgroundRows(editor: Editor, b: Binding, add: AddRow, pick: (o
   const wrap = h('div', { class: 'mah-field-wrap' });
   const btn = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: 'Choose a background image', 'aria-label': 'Choose a background image' }, uiIcon('upload'));
   btn.addEventListener('click', () =>
-    pick((value) => {
+    pick(btn, String(imgBinding.get('src').value || ''), (value) => {
       imgBinding.set({ src: value });
       src.update();
     }),

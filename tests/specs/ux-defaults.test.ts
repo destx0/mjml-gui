@@ -252,13 +252,6 @@ test('a new condition asks for its data name', async () => {
   expect(source()).toContain('#if($member)');
 });
 
-test('the texts of a new Cover are as light as it says', async () => {
-  await open('<box><p>A</p></box>');
-  pick('box');
-  insertBlock(editor, 'mahb-bg-box');
-  expect(source()).toMatch(/^<body[^>]*><box><p>A<\/p><\/box><box[^>]*><h2 style="color:#ffffff">/);
-});
-
 test('a picture’s size on Mobile is for Mobile only', async () => {
   await open('<box><img src="a.png" width="212" height="212"></box>');
   const { getResponsive } = await import('../../src/responsive');

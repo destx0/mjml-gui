@@ -37,16 +37,12 @@ function insertionPoint(editor: Editor, blockId: string): { parent: Component; a
   const sel = editor.getSelected();
   if (!sel || sel === wrapper) return { parent: wrapper, at: wrapper.components().length };
   const type = sel.get('type');
-  // What the element is made of: a Cover (`bg-box`) is a box too.
   const parts = ([] as any[]).concat((editor.Blocks as any).get(blockId)?.get('content') ?? []).map((d) => d?.mahTag);
-  const cover = blockId === `${MAH_BLOCK_PREFIX}bg-box`;
-  const takes = !parts.includes('box') || (!cover && isOuter(sel) && live(sel.components().models).length > 0);
+  const takes = !parts.includes('box') || (isOuter(sel) && live(sel.components().models).length > 0);
   if (type === T.col || type === T.slot || (type === T.box && takes)) return { parent: sel, at: sel.components().length };
   let target: Component = sel;
   // A column's or a row's own content: after the row.
   while (target.parent() && target.parent()!.get('type') === T.row) target = target.parent()!;
-  // A Cover is a band: after the one this is in.
-  if (cover) for (let p: Component | undefined = target; p; p = p.parent()) if (p.get('type') === T.box && isOuter(p)) target = p;
   const parent = target.parent();
   return parent ? { parent, at: target.index() + 1 } : { parent: wrapper, at: wrapper.components().length };
 }

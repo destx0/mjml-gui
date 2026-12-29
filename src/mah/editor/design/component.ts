@@ -96,7 +96,7 @@ export function includeSection(editor: Editor, cmp: Component, fields: Field[]):
   }
   const b = createMahBinding(editor, cmp);
   componentPropSpecs(source).forEach((p) => {
-    const field = propField(editor, b, p);
+    const field = propField(editor, b, p, cmp);
     const label = p.default === undefined ? `${p.name} *` : p.name;
     const row = rowOf(p.kind === 'boolean' ? '' : label, fields, field);
     if (p.default === undefined) row.title = `${p.name} is required: the component has no default for it`;

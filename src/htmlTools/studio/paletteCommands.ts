@@ -59,6 +59,7 @@ export interface StudioParts {
   /** The buttons' own handlers that aren't in a controller. */
   toggleWrap: () => void;
   showProblems: () => void;
+  fixVelocity: () => void;
   toggleScrollSync: () => void;
   toggleRuler: () => void;
   save: () => unknown;
@@ -272,6 +273,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.split': !!d && mode('split'),
       'studio.format': inDoc && (() => s.outline.formatInput()),
       'studio.problems': !!d && (() => s.showProblems()),
+      'studio.fixVelocity': inDoc && (() => s.fixVelocity()),
       'studio.wrap': flip(prefs.wrap, s.toggleWrap),
       'studio.copy': !!d && (() => s.edit.copyOutput()),
       'studio.download': !!d && (() => s.edit.downloadOutput()),

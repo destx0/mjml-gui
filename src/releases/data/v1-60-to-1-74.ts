@@ -6,6 +6,23 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.85.0',
+      date: '2026-12-29',
+      title: 'Fix small Velocity mistakes in one click',
+      summary: 'When Studio’s code has Velocity written slightly wrong, “Fix 5” shows beside the problem counts. Click it to see each change before anything happens.',
+      features: [
+        'It repairs what can only mean one thing: &amp;&amp; and &gt; in a condition, = instead of ==, curly quotes, #else if, #elsif, #IF, #END, #endif, a missing $ in #set or #foreach, ${ name } and a # cut from its name.',
+        'The list shows each one before and after. Fix all of them or just one, and undo it with Ctrl+Z.',
+        'Nothing is changed by itself. A missing #end, bracket or quote is only marked, because where it goes decides who sees what.',
+        'Also in the command palette: Fix Velocity mistakes.',
+      ],
+      fixes: [
+        'Velocity errors in Studio offer their fix under Ctrl+., which was missing.',
+        'Mistakes that were not marked before are now, such as #else if, #IF and ${name without its }.',
+        '“Add )” is only offered when nothing else follows the condition.',
+      ],
+    },
+    {
       version: '1.84.0',
       date: '2026-12-29',
       title: 'Artwork at the foot of Studio',

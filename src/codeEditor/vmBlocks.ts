@@ -186,6 +186,9 @@ function read(src: string): VmScan {
 /** How `#end` is written where `d` is. */
 export const endLike = (d: VmDirective): string => (d.form === 'comment' ? '<!--[vm #end]-->' : '#end');
 
+/** Only a condition stands after its `(`: the `)` belongs at the end of it, not after the text that follows. */
+const closesHere = ({ code, keyword }: VmDirective): boolean => (keyword === 'if' || keyword === 'elseif' || keyword === 'foreach' || keyword === 'set') && !expressionProblem(code.slice(code.indexOf('(') + 1), keyword);
+
 /** What Velocity would stop at: blocks that aren't closed or opened, and conditions it can't read. */
 export function velocityProblems(src: string): Diagnostic[] {
   const { directives, blocks, stray, braced = [] } = scanVm(src);
@@ -207,7 +210,7 @@ export function velocityProblems(src: string): Diagnostic[] {
     const { keyword } = d;
     if (d.broken === 'open') {
       const quotes = (d.code.match(/"/g) ?? []).length % 2 ? '"' : (d.code.match(/'/g) ?? []).length % 2 ? "'" : '';
-      report(d, 'malformed', `#${keyword}( is never closed: add ${quotes ? `the missing ${quotes} and ` : ''})`, quotes ? undefined : { title: 'Add )', text: `${d.code})` });
+      report(d, 'malformed', `#${keyword}( is never closed: add ${quotes ? `the missing ${quotes} and ` : ''})`, quotes || !closesHere(d) ? undefined : { title: 'Add )', text: `${d.code})` });
       continue;
     }
     if (keyword !== 'if' && keyword !== 'elseif' && keyword !== 'foreach' && keyword !== 'set') continue;

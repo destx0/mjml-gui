@@ -40,6 +40,7 @@ export interface ValidationError {
   code?: string;
   /** Checker name shown with the problem (default `.mah`). */
   source?: string;
+  fix?: Diagnostic['fix'];
 }
 
 /** Template code (Velocity, `{{…}}`) — values holding it are never validated. */
@@ -69,7 +70,7 @@ export function mapErrors(src: string, errors: ValidationError[]): Diagnostic[] 
     if (seen.has(key)) return;
     seen.add(key);
     const severity: DiagSeverity = e?.level === 'warning' || e?.level === 'info' ? e.level : 'error';
-    out.push({ severity, message, start: range.start, end: range.end, source: e?.source || '.mah', ...(e?.code ? { code: e.code } : {}) });
+    out.push({ severity, message, start: range.start, end: range.end, source: e?.source || '.mah', ...(e?.code ? { code: e.code } : {}), ...(e?.fix ? { fix: e.fix } : {}) });
   });
   return out;
 }

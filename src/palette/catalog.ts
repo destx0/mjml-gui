@@ -219,6 +219,7 @@ const GROUPS = {
     'studio.split': c('Input and output side by side', 'compare', 'studio diff split'),
     'studio.format': c('Format', 'code', 'studio beautify indent tidy', native('Shift+Alt+F')),
     'studio.problems': c('Show problems in the code', 'alert', 'studio errors warnings list'),
+    'studio.fixVelocity': c('Fix Velocity mistakes', 'check', 'studio vm repair broken syntax if else end condition'),
     'studio.wrap': c('Wrap lines', 'code', 'studio word wrap'),
     'studio.copy': c('Copy the output', 'copy', 'studio clipboard html'),
     'studio.download': c('Download the output', 'export', 'studio save html'),

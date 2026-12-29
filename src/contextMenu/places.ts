@@ -158,7 +158,8 @@ const EDITOR: Part[] = [
   { at: '.mjd-client-btn', name: 'Inboxes', icon: 'inbox', list: ['emu.shown', 'emu.order', 'emu.reset', '-', 'emu.worker', '-', 'compat.email'] },
   { at: '.mjd-dark-btn', name: 'Dark mode', icon: 'moon', list: [['view.client', 'See it in an inbox']] },
   { at: '.mjml-dock-compat', name: 'Compatibility', icon: 'guide', list: ['compat.feature', '-', 'compat.level', 'compat.rules', '-', 'go.compat'] },
-  { at: '.mjml-dock-problems', name: 'Problems', icon: 'alert', list: ['compat.level', 'compat.rules', '-', 'code.format', 'studio.format'] },
+  { at: '.mjml-dock-problems', name: 'Problems', icon: 'alert', list: ['compat.level', 'compat.rules', '-', 'code.format', 'studio.format', 'studio.fixVelocity'] },
+  { at: '.mjml-vfix-btn', name: 'Velocity fixes', icon: 'check', list: ['studio.fixVelocity', 'studio.problems', '-', 'studio.format'] },
   { at: '.mjf-status', name: 'Status bar', icon: 'panelLeft', list: [...PANELS, '-', ['view.preview', 'Preview alone'], 'view.fullscreen'] },
 
   // The code sidebar.
@@ -194,7 +195,7 @@ const STUDIO: Part[] = [
   { at: '.mhw-tree', name: 'Files', icon: 'folder', list: () => [...STUDIO_FILES, '-', footArtItem()] },
   { at: '[data-drawer] [data-rail]', name: 'Side panel', icon: 'panelLeft', list: [STUDIO_RAIL, 'studio.tabs', '-', 'studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', ['studio.drawer', 'Panel open']] },
   { at: '[data-drawer]', name: 'Side panel', icon: 'panelLeft', list: ['studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', STUDIO_RAIL, 'studio.drawer'] },
-  { at: '[data-code-head]', name: 'Code', icon: 'code', list: ['studio.input', 'studio.output', 'studio.split', '-', 'studio.format', 'studio.wrap', 'studio.problems', '-', 'studio.sync.scroll', 'studio.left'] },
+  { at: '[data-code-head]', name: 'Code', icon: 'code', list: ['studio.input', 'studio.output', 'studio.split', '-', 'studio.format', 'studio.wrap', 'studio.problems', 'studio.fixVelocity', '-', 'studio.sync.scroll', 'studio.left'] },
   { at: '.mhw-out-sub', name: 'Output', icon: 'code', list: ['studio.copy', 'studio.download', '-', 'studio.tools', 'studio.split'] },
   { at: '[data-case-view]', name: 'Test data', icon: 'data', list: STUDIO_CASE },
   { at: '.mhw-insp', name: 'Inspector', icon: 'inspect', list: ['studio.pick', '-', ['studio.inspector', 'Inspector open']] },

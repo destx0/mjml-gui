@@ -15,6 +15,8 @@ import { outlookCommentDiagnostics } from '../../codeEditor/outlookComments';
 import { createProblemsButton } from '../../codeEditor/problemsButton';
 import { closeProblemsList } from '../../codeEditor/problemsList';
 import { enableTagColorizer } from '../../codeEditor/tagColorizer';
+import { velocityFixDiagnostics, withoutFixable } from '../../codeEditor/velocityFixes';
+import { createVelocityFixesButton } from '../../codeEditor/velocityFixesButton';
 import { linkDiagnostics } from '../../compat/linkChecks';
 import { isRuleOff } from '../../compat/lintConfig';
 import { CompatEditorHandle, attachCompat, cmdCompatGuide } from '../../compat/monaco';
@@ -30,6 +32,7 @@ export interface CodeChecksDeps {
   variables: () => { token: string; detail: string }[];
   /** Images it can use (`cid:logo`). */
   images: () => string[];
+  say: (message: string, level?: '' | 'ok' | 'error') => void;
 }
 
 const HEX = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi;
@@ -47,7 +50,7 @@ export function sourceContext(src: string): CompletionContext {
   };
 }
 
-export function createCodeChecks({ editor, getCode, variables, images }: CodeChecksDeps) {
+export function createCodeChecks({ editor, getCode, variables, images, say }: CodeChecksDeps) {
   ensureCompatStyles();
   let monaco: any = null;
   let compat: CompatEditorHandle | null = null;
@@ -76,8 +79,44 @@ export function createCodeChecks({ editor, getCode, variables, images }: CodeChe
   const offSettings = onCompatSettings(paintCompat);
   const problems = createProblemsButton({ lens: () => lens, monaco: () => monaco, focusCode: () => getCode().focus(), before: showInput });
 
+  let input: any = null;
+  const emailModel = () => {
+    const model = input?.getModel?.();
+    return isEmail(model) ? model : null;
+  };
+  const rangeOf = (model: any, f: { start: number; end: number }) => {
+    const [a, b] = [model.getPositionAt(f.start), model.getPositionAt(f.end)];
+    return new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column);
+  };
+  const fixes = createVelocityFixesButton({
+    source: () => emailModel()?.getValue() ?? '',
+    apply(list) {
+      const model = emailModel();
+      if (!model) return;
+      input.pushUndoStop();
+      input.executeEdits('velocity-fixes', list.map((f) => ({ range: rangeOf(model, f), text: f.text })));
+      input.pushUndoStop();
+      paintFixes();
+    },
+    reveal(f) {
+      const model = emailModel();
+      if (!model) return;
+      const range = rangeOf(model, f);
+      input.setSelection(range);
+      input.revealRangeInCenterIfOutsideViewport(range);
+    },
+    focusCode: () => getCode().focus(),
+    before: showInput,
+    say: (message) => say(message, 'ok'),
+  });
+  const paintFixes = () => fixes.paint(!!emailModel());
+  /** The counts of the code: what can be fixed, and what is wrong. */
+  const problemsSlot = document.createElement('span');
+  problemsSlot.className = 'mjml-vfix-slot';
+  problemsSlot.append(fixes.el, problems.el);
+
   /** Test data (XML) and the image map (JSON) aren't sent. */
-  const isEmail = (model: any) => model?.getLanguageId?.() === 'html';
+  const isEmail = (model: any): boolean => model?.getLanguageId?.() === 'html';
   const complete = (model: any) => (): CompletionContext => {
     const src: string = model.getValue();
     return { ...sourceContext(src), variables: variables(), images: images() };
@@ -85,15 +124,24 @@ export function createCodeChecks({ editor, getCode, variables, images }: CodeChe
 
   return {
     compatButton,
-    problemsButton: problems.el,
+    problemsButton: problemsSlot,
+    fixVelocity: () => fixes.toggle(),
     showProblems: () => problems.el.click(),
     /** The code pane's input editor is ready; it calls the result when it goes. */
     attach(m: any, inputEditor: any): () => void {
       monaco = m;
+      input = inputEditor;
+      let soon: ReturnType<typeof setTimeout> | undefined;
+      const typed = inputEditor.onDidChangeModelContent?.(() => {
+        clearTimeout(soon);
+        soon = setTimeout(paintFixes, 400);
+      });
       let offColors: () => void = () => undefined;
       /** Each file has its own model: the lens and the colours are its. */
       const follow = () => {
         closeProblemsList();
+        fixes.dispose();
+        paintFixes();
         lens?.dispose();
         lens = null;
         offColors();
@@ -106,8 +154,8 @@ export function createCodeChecks({ editor, getCode, variables, images }: CodeChe
         offColors = enableTagColorizer(monaco, inputEditor);
         const off = (rule: string) => isRuleOff(editor, rule);
         lens = attachErrorLens(monaco, inputEditor, {
-          validate: checkHtml,
-          extra: (src) => [...outlookCommentDiagnostics(src, off), ...strayBrackets(src, off), ...linkDiagnostics(src, off), ...htmlQuality(src, off)],
+          validate: (src) => withoutFixable(src, checkHtml(src)),
+          extra: (src) => [...velocityFixDiagnostics(src), ...outlookCommentDiagnostics(src, off), ...strayBrackets(src, off), ...linkDiagnostics(src, off), ...htmlQuality(src, off)],
           // The gutter is for bookmarks.
           glyphs: false,
           source: 'HTML',
@@ -128,6 +176,10 @@ export function createCodeChecks({ editor, getCode, variables, images }: CodeChe
       compat = checks;
       return () => {
         sub?.dispose?.();
+        typed?.dispose?.();
+        clearTimeout(soon);
+        input = null;
+        paintFixes();
         offColors();
         lens?.dispose();
         lens = null;
@@ -136,6 +188,7 @@ export function createCodeChecks({ editor, getCode, variables, images }: CodeChe
       };
     },
     dispose() {
+      fixes.dispose();
       closeProblemsList();
       offSettings();
     },

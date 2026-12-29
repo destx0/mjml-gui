@@ -80,6 +80,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     getCode: () => code,
     variables: () => dataCtrl.variableNames(),
     images: () => imgLib.lib.images.map((i) => `cid:${i.name.replace(/\.[^.]+$/, '')}`),
+    say: (message, level) => say(message, level),
   });
   const links = appHeaderLinks(editor, () => close());
   const withDoc = (run: (d: Doc) => unknown) => () => {
@@ -779,6 +780,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     showProblems() {
       if (!prefs.left) layoutCtrl.toggleLeft();
       codeChecks.showProblems();
+    },
+    fixVelocity() {
+      if (!prefs.left) layoutCtrl.toggleLeft();
+      codeChecks.fixVelocity();
     },
     toggleScrollSync, toggleRuler, save, openDoc, close, isActive: opts.isActive,
   });

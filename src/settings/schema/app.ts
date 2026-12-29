@@ -5,7 +5,7 @@ import { createDefaultEditorDockState, getActiveDockHost, getDockHost } from '..
 import { type DockSide, type RailSide, setRailSide } from '../../ui/dock/model';
 import { DOCK_PANELS } from '../../ui/dock/presets';
 import { loadLayout, saveLayout } from '../../ui/dock/store';
-import { FOOT_ARTS } from '../../ui/footArt/arts';
+import { ALL_ARTS } from '../../ui/footArt/arts';
 import { HEADER_SIZES } from '../../ui/headerHeight';
 import { SPACINGS } from '../../ui/spacing';
 import { applyTheme, currentThemeId, followsSystem, listThemes } from '../../ui/theme';
@@ -76,10 +76,10 @@ export const appearance: Setting[] = section('appearance', {
   Artwork: [
     p('studioArt', {
       label: 'Artwork in Studio',
-      hint: 'Under the preview and the file list, in the theme’s colours.',
+      hint: 'Under the preview and the file list.',
       tip: 'It only takes empty space: a long list or a tall email covers it. Also under a right-click on the preview’s desk.',
-      keywords: 'studio picture illustration scenery landscape background decoration theme mountains village camp lake kite harbour lighthouse town',
-      options: Object.fromEntries([['off', 'Off'], ...FOOT_ARTS.map((a) => [a.id, a.label])]),
+      keywords: 'studio picture illustration scenery landscape background decoration theme mountains village camp lake kite harbour lighthouse town painting watercolour download pack linocut paper tiles bear umbrella hills garden pixel art',
+      options: Object.fromEntries([['off', 'Off'], ...ALL_ARTS.map((a) => [a.id, a.label])]),
       list: true,
     }),
   ],

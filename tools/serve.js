@@ -94,6 +94,14 @@ try {
   console.warn(`mahMail: link checks disabled (${err.message})`);
 }
 
+// The painted artworks, downloaded when chosen (/api/artwork): tools/artwork-api.js.
+let artworkApi = null;
+try {
+  artworkApi = require('./artwork-api.js').createArtworkApi();
+} catch (err) {
+  console.warn(`mahMail: no artwork downloads (${err.message})`);
+}
+
 // Updates for the portable copy (`node update.js` on the office PC): the newest package
 // without .env, from this checkout's dist-pkg/ (written by `npm run package:app`). The .br is the
 // same files packed with Brotli, for an update.js that knows it; older copies ask for the zip.
@@ -286,6 +294,7 @@ const server = http.createServer((req, res) => {
   if (workerHost.handle(req, res)) return;
   if (servePlaceholder && servePlaceholder(req, res)) return;
   if (serveLocalUpdate(req, res)) return;
+  if (artworkApi && artworkApi(req, res)) return;
   if (serveUpdate(req, res)) return;
   if (serveInstall(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {

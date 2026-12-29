@@ -6,6 +6,18 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.86.0',
+      date: '2026-12-29',
+      title: 'Nine painted artworks to download',
+      summary: 'Linocut, cut paper, Delft tiles, a rainy walk with a bear, a kite meadow, soft hills by day and by night, a water garden and a pixel street. Each is made for the space under the preview and the file list.',
+      features: [
+        'Choose one in Settings → Appearance → Artwork, or right-click the preview’s desk. It downloads the first time (10 to 310 KB) and then works offline.',
+        'Download all gets the nine at once (1.7 MB). Remove downloads deletes them again.',
+        'They are not part of the app, so the app and its updates stay as small as before.',
+        'They are softened towards your theme’s background, so light pictures also suit dark themes.',
+      ],
+    },
+    {
       version: '1.85.1',
       date: '2026-12-29',
       title: 'Artwork is in Appearance, as pictures',

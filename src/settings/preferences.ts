@@ -8,7 +8,7 @@
  */
 import { createPrefStore } from '../core/storage';
 import { PLACEHOLDER_STYLES, type PlaceholderStyle } from '../placeholderArt';
-import { FOOT_ARTS, type FootArtChoice } from '../ui/footArt/arts';
+import { ALL_ARTS, type FootArtChoice } from '../ui/footArt/arts';
 
 export type StartupPage = 'studio' | 'projects' | 'last' | 'png' | 'compatibility';
 export type LineNumbersMode = 'on' | 'off' | 'relative';
@@ -177,7 +177,7 @@ export const PREF_FIELDS = {
   studioPrefetchNeighbours: bool(true),
   studioClipWarningKb: num(102, 50, 500),
   /** The artwork at its foot (ui/footArt). */
-  studioArt: pick<FootArtChoice>('off', ['off', ...FOOT_ARTS.map((a) => a.id)]),
+  studioArt: pick<FootArtChoice>('off', ['off', ...ALL_ARTS.map((a) => a.id)]),
 
   /* ---------------- sending ---------------- */
   sendSubjectPrefix: text(''),

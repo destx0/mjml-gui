@@ -7,7 +7,10 @@
   import { getActiveDockHost, getDockHost } from '../../../ui/dock/host';
   import { DOCK_PRESETS, type DockPresetId } from '../../../ui/dock/presets';
   import { clearLayout } from '../../../ui/dock/store';
-  import { FOOT_ARTS, type FootArtChoice } from '../../../ui/footArt/arts';
+  import { ALL_ARTS, FOOT_ARTS, type FootArtChoice, type FootArtId } from '../../../ui/footArt/arts';
+  import { artReady, artsLoading, loadArt, loadAllArts, onArts, readArts, removeArts } from '../../../ui/footArt/download';
+  import { PAINTED_ARTS, type PaintedArtId } from '../../../ui/footArt/painted';
+  import { ART_THUMBS } from '../../../ui/footArt/thumbs';
   import { footArtSvg } from '../../../ui/footArt/scenes';
   import { fromStore } from '../../../ui/kit/store';
   import { LOOKS, type LookId, applyLook, currentLook, onLookChange } from '../../../ui/looks';
@@ -94,7 +97,17 @@
   const art = fromStore(() => pref('studioArt'), (fn) => onPref(['studioArt'], fn));
   const artSetting = settingById('studioArt');
   const ARTS: { id: FootArtChoice; label: string }[] = [{ id: 'off', label: 'Off' }, ...FOOT_ARTS];
-  const picture = (id: FootArtChoice) => (id === 'off' ? '' : `url("data:image/svg+xml,${encodeURIComponent(footArtSvg(id, 'panel', artTheme.current))}")`);
+  const picture = (id: FootArtChoice) => (id === 'off' ? '' : `url("data:image/svg+xml,${encodeURIComponent(footArtSvg(id as FootArtId, 'panel', artTheme.current))}")`);
+
+  /** Which painted ones are in this browser, and which are on their way. */
+  const got = fromStore(() => ({ ready: PAINTED_ARTS.filter((a) => artReady(a.id)).length, busy: artsLoading() }), onArts);
+  $effect(() => void readArts());
+  const missing = $derived(got.current && PAINTED_ARTS.filter((a) => !artReady(a.id)));
+  const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`);
+  function choosePainted(id: PaintedArtId) {
+    setSetting(artSetting, id, ctx.editor);
+    void loadArt(id);
+  }
 
   const activeLookInfo = $derived(LOOKS.find((l) => l.id === lookId) ?? LOOKS[0]);
   const shown = $derived(polarity === 'all' ? themes : themes.filter((t) => t.mode === polarity));
@@ -143,11 +156,26 @@
 </Group>
 
 <Group title="Artwork">
-  <Row id="studioArt" label={artSetting.label} hint={artSetting.hint} tip={artSetting.tip} keywords="artwork {artSetting.keywords} {FOOT_ARTS.map((a) => a.label).join(' ')}" changed={art.current !== 'off'} stack>
+  {#snippet aside()}
+    {#if got.current.busy.length}
+      <span class="text-2xs text-fg-2" role="status">Downloading… {PAINTED_ARTS.length - missing.length} of {PAINTED_ARTS.length}</span>
+    {:else if missing.length}
+      <Button size="sm" title="Keeps them in this browser, so they also work offline" onclick={() => loadAllArts()}>Download all ({size(missing.reduce((n, a) => n + a.bytes, 0))})</Button>
+    {:else}
+      <Button size="sm" title="Deletes the pictures from this browser. They can be downloaded again." onclick={() => removeArts(art.current)}>Remove downloads</Button>
+    {/if}
+  {/snippet}
+  <Row id="studioArt" label={artSetting.label} hint={artSetting.hint} tip={artSetting.tip} keywords="artwork {artSetting.keywords} {ALL_ARTS.map((a) => a.label).join(' ')} download painted" changed={art.current !== 'off'} stack>
     <div class="grid w-full grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2" role="radiogroup" aria-label={artSetting.label}>
       {#each ARTS as a (a.id)}
         <OptionCard on={a.id === art.current} name={a.label} onchoose={() => setSetting(artSetting, a.id, ctx.editor)}>
           <span class="block h-18 w-full rounded-sm" style="background:{picture(a.id) && `${picture(a.id)} 50% 100% / cover no-repeat, `}var(--mj-canvas)" data-art={a.id}></span>
+        </OptionCard>
+      {/each}
+      <span class="col-span-full pt-2 text-2xs text-fg-2">Painted, in their own colours. Each is downloaded once.</span>
+      {#each PAINTED_ARTS as a (a.id)}
+        <OptionCard on={a.id === art.current} name={a.label} detail={got.current && artReady(a.id) ? a.hint : got.current.busy.includes(a.id) ? 'Downloading…' : `Download, ${size(a.bytes)}`} onchoose={() => choosePainted(a.id)}>
+          <span class="block h-18 w-full rounded-sm" style="background:url('{ART_THUMBS[a.id]}') 50% 100% / cover no-repeat, var(--mj-canvas)" data-art={a.id}></span>
         </OptionCard>
       {/each}
     </div>

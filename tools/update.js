@@ -357,7 +357,7 @@ async function main() {
   console.log('Restart the app: Ctrl+C in the serve.js window, then  node serve.js');
 }
 
-module.exports = { check, install, local, setup, defaultDir, DEFAULT_FROM };
+module.exports = { check, download, install, local, setup, defaultDir, DEFAULT_FROM };
 
 if (require.main === module) {
   main().catch((err) => {

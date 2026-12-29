@@ -41,6 +41,10 @@
      sender and recipients are set in Settings on that PC): share the link
      only with the user, never commit `dist-pkg/`.
 
+- Studio's painted artworks (`artwork/`, painted by `tools/foot-art/`) are a
+  download, never part of the app or its package: `tools/artwork-api.js` serves
+  them at `/api/artwork/`, and a portable copy fetches them through its server.
+
 ## Commits & pull requests
 - Every commit updates the app version, in the same commit:
   `npm version patch --no-git-tag-version` (it changes `package.json` and

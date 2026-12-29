@@ -1,8 +1,9 @@
 /** The artwork at the foot of Studio: every scene in every theme, the setting, and how much room it takes. */
+import { vi } from 'vitest';
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '../../src/settings/preferences';
 import { SETTINGS } from '../../src/settings/schema';
 import { footArtCss, footArtItem, mountFootArt } from '../../src/ui/footArt';
-import { FOOT_ARTS } from '../../src/ui/footArt/arts';
+import { ALL_ARTS, FOOT_ARTS } from '../../src/ui/footArt/arts';
 import { artHeight, contentBottom } from '../../src/ui/footArt/room';
 import { ART_HEIGHT, footArtSvg } from '../../src/ui/footArt/scenes';
 import { applyTheme } from '../../src/ui/theme';
@@ -32,9 +33,9 @@ test('off at first; the setting and the menu offer the same ones', () => {
   expect(DEFAULT_APP_PREFERENCES().studioArt).toBe('off');
   expect(footArtCss('off', 'everforest')).toBe('');
   const control = SETTINGS.find((s) => s.id === 'studioArt')!.control;
-  const labels = ['Off', ...FOOT_ARTS.map((a) => a.label)];
+  const labels = ['Off', ...ALL_ARTS.map((a) => a.label)];
   expect(control.kind === 'choice' && control.options.map((o) => o.label)).toEqual(labels);
-  const items = footArtItem().items as { label: string; checked?: boolean; run: () => void }[];
+  const items = (footArtItem().items as { separator?: boolean }[]).filter((i) => !i.separator) as unknown as { label: string; checked?: boolean; run: () => void }[];
   expect(items.map((i) => i.label)).toEqual(labels);
   items[3].run();
   expect(appPreferences.get().studioArt).toBe('lake');
@@ -89,4 +90,74 @@ test('it takes what a list leaves free, and nothing when that is little or the l
 test('it is found in Appearance, where the look of the app is', () => {
   const s = SETTINGS.find((x) => x.id === 'studioArt')!;
   expect([s.section, s.group]).toEqual(['appearance', 'Artwork']);
+});
+
+describe('painted ones are downloaded', () => {
+  const PICTURE = new Uint8Array([...'RIFF\0\0\0\0WEBP'].map((c) => c.charCodeAt(0)));
+  let kept: Map<string, Response>;
+  const load = async (answer: () => Promise<Response>) => {
+    vi.resetModules();
+    const asked = vi.fn(answer);
+    vi.stubGlobal('fetch', asked);
+    vi.stubGlobal('caches', {
+      open: async () => ({
+        match: async (u: string) => kept.get(u)?.clone(),
+        put: async (u: string, r: Response) => void kept.set(u, r),
+        delete: async (u: string | { url: string }) => kept.delete(typeof u === 'string' ? u : new URL(u.url).pathname),
+        keys: async () => [...kept.keys()].map((u) => ({ url: `http://localhost${u}` })),
+      }),
+    });
+    const url = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:picture');
+    const [art, down, prefs] = await Promise.all([import('../../src/ui/footArt'), import('../../src/ui/footArt/download'), import('../../src/settings/preferences')]);
+    return { ...art, ...down, prefs: prefs.appPreferences, asked, url };
+  };
+  beforeEach(() => void (kept = new Map()));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  test('once, when chosen; the next visit has it without the server', async () => {
+    let app = await load(async () => new Response(PICTURE));
+    kept.set('/api/artwork/linocut.00000000.webp', new Response('old'));
+    const off = app.mountFootArt();
+    app.prefs.set({ studioArt: 'linocut' });
+    await vi.waitFor(() => expect(sheet()!.textContent).toContain('blob:picture'));
+    expect(app.asked).toHaveBeenCalledTimes(1);
+    // The older version of the picture went.
+    expect([...kept.keys()]).toHaveLength(1);
+    off();
+
+    app = await load(async () => new Response('', { status: 500 }));
+    await app.readArts();
+    expect(app.artReady('linocut')).toBe(true);
+    expect(app.artReady('garden')).toBe(false);
+    expect(app.asked).not.toHaveBeenCalled();
+    await app.removeArts('off');
+    expect(kept.size).toBe(0);
+    expect(app.artReady('linocut')).toBe(false);
+  });
+
+  test('a failed one shows nothing, keeps nothing and is not asked for again by itself', async () => {
+    const app = await load(async () => new Response('<html>Sign in</html>'));
+    const off = app.mountFootArt();
+    app.prefs.set({ studioArt: 'garden' });
+    await vi.waitFor(() => expect(app.artsLoading()).toEqual([]));
+    expect(app.asked).toHaveBeenCalledTimes(1);
+    expect(sheet()).toBeNull();
+    expect(kept.size).toBe(0);
+    expect(document.body.textContent).toContain('didn’t download');
+    app.asked.mockImplementation(async () => new Response(PICTURE));
+    expect(await app.loadArt('garden')).toBe(true);
+    expect(sheet()!.textContent).toContain('blob:picture');
+    off();
+    app.prefs.set({ studioArt: 'off' });
+  });
+
+  test('all of them, with one message for what didn’t come', async () => {
+    const app = await load(async () => new Response(PICTURE));
+    await app.loadAllArts();
+    expect(kept.size).toBe(9);
+    expect(app.asked).toHaveBeenCalledTimes(9);
+  });
 });

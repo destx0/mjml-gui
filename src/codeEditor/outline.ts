@@ -7,12 +7,13 @@
  * (`<!-- Hero -->`), an id, a class or its tag (header, footer…), or one of
  * several rows or blocks side by side (named by its text). `#if`/`#foreach`
  * (with their `#else` branches), whole `<!--[if mso]>` blocks,
- * `<!-- START x -->`…`<!-- END x -->` regions and `<style>` are always in it.
+ * section markers (markers.ts), `<!-- START x -->`…`<!-- END x -->` regions and `<style>` are always in it.
  * Wrappers with nothing to tell them apart are left out (what they hold
  * moves up). Half a ghost table (`<!--[if mso]><table><tr><td><![endif]-->`)
  * is skipped, not nested into.
  */
 import { Tok, tokenize } from './beautify';
+import { MARKER, readMarker } from './markers';
 
 export type OutlineKind = 'section' | 'if' | 'loop' | 'velocity' | 'branch' | 'mso' | 'region' | 'style' | 'head' | 'component';
 
@@ -121,6 +122,27 @@ function parse(src: string): Raw[] {
     switch (tok.t) {
       case 'comment': {
         const text = commentText(tok.raw);
+        const marker = readMarker(text);
+        if (marker) {
+          claim = null;
+          const name = clip(marker.name);
+          if (!marker.end) {
+            open({ type: 'region', name, head: tok.raw, start: tok.start, headStart: tok.start, headEnd: tok.end, end: src.length, whole: false, comment: '', children: [] });
+            break;
+          }
+          // Ends the open section of that name (one left open in it isn't whole).
+          for (let i = stack.length - 1; i > 0; i--) {
+            if (stack[i].type === 'region' && stack[i].name === name) {
+              cut(i, tok.start);
+              const r = stack.pop()!;
+              r.end = tok.end;
+              r.whole = true;
+              break;
+            }
+            if (isBoundary(stack[i]) && stack[i].type !== 'region') break;
+          }
+          break;
+        }
         const ro = REGION_OPEN.exec(text);
         const rc = REGION_CLOSE.exec(text);
         if (rc && !ro) {
@@ -460,7 +482,7 @@ export function flatten(nodes: OutlineNode[]): OutlineNode[] {
 }
 
 /**
- * Where "next / previous section" stops: your own sections (`<!-- #region x -->`)
+ * Where "next / previous section" stops: your own sections (markers.ts)
  * when the email has any, otherwise the top two levels of the outline.
  */
 export function sectionStops(nodes: OutlineNode[]): OutlineNode[] {
@@ -524,8 +546,8 @@ export function sectionLines(src: string, startLine: number, endLine: number): {
 
 /**
  * Wraps lines `startLine`…`endLine` (1-based, whole lines) of `src` in a
- * section of your own: `<!-- #region name -->` above, `<!-- #endregion name -->`
- * below, indented like the first line. Returns the new text and where the
+ * section of your own: its START marker above, its END marker
+ * below (markers.ts), indented like the first line. Returns the new text and where the
  * name sits in it (to select it).
  */
 export function wrapSection(src: string, startLine: number, endLine: number, name: string): { text: string; nameStart: number; nameEnd: number } {
@@ -538,9 +560,9 @@ export function wrapSection(src: string, startLine: number, endLine: number, nam
   if (b < 0) b = src.length;
   else if (src[b - 1] === '\r') b--;
   const indent = /^[ \t]*/.exec(src.slice(a))![0];
-  const open = `${indent}<!-- #region `;
-  const head = `${open}${name} -->${eol}`;
-  const tail = `${eol}${indent}<!-- #endregion ${name} -->`;
+  const open = `${indent}${MARKER.before}`;
+  const head = `${open}${name}${MARKER.start}${eol}`;
+  const tail = `${eol}${indent}${MARKER.before}${name}${MARKER.end}`;
   const text = src.slice(0, a) + head + src.slice(a, b) + tail + src.slice(b);
   return { text, nameStart: a + open.length, nameEnd: a + open.length + name.length };
 }

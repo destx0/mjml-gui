@@ -1,11 +1,12 @@
 /**
  * The sections of the open file, for every screen with the code editor (the
  * project's code view and Studio): the Layers view, the header that keeps
- * the blocks you're inside in sight, your own sections (`<!-- #region x -->`)
+ * the blocks you're inside in sight, your own sections (markers.ts)
  * marked in the code, and making, moving and stepping through them.
  */
 import type { EditorOps, SectionLine } from './editorOps';
 import { outlineOf } from './htmlLanguage';
+import { markerName } from './markers';
 import { OutlineNode, flatten, lineIndex, moveBlock, pathAt, sectionLines, stepSection, wrapSection } from './outline';
 import { createOutlinePanel } from './outlinePanel';
 import { createStickyHeader } from './stickyHeader';
@@ -70,6 +71,7 @@ export function createSections(opts: SectionsOptions) {
         if (n.kind === 'section' && !/^<|^(table|tr|td|div)\b/i.test(n.label)) name = n.label.replace(/[^\w .:&'()-]/g, '').trim() || name;
       }
     }
+    name = markerName(name);
     ({ start, end } = sectionLines(text, start, end));
     if (!code().wrapLinesAsSection(start, end, name)) {
       const r = wrapSection(text, start, end, name);

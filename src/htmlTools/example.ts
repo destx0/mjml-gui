@@ -10,6 +10,7 @@
  *   No lone last word  the <h1>
  *   Inline CSS       .copy, .card, .btn… rules (media query and :hover stay)
  *   Remove unused CSS  .legacy-banner, .promo-old, #unused-id, a plain comment
+ *   Remove section markers  HEADER_LOGO, around the first row
  *   Minify           indentation, the empty Outlook conditional
  *   Kept as written  #set, ## comment, #if/#else/#end, $!firstName, ${lead.Id},
  *                    {{lead.First Name}}, a #set inside an HTML comment
@@ -56,9 +57,11 @@ export const EXAMPLE_EMAIL = `<!doctype html>
     ## Velocity comment: greets by name, or "there" when we don't know it
     <!-- #set($utm = "utm_source=email&utm_campaign=order-sent") -->
     <table role="presentation" class="wrap" align="center" width="600" cellpadding="0" cellspacing="0" border="0">
+      <!--@@SEC:HEADER_LOGO:START@@-->
       <tr>
         <td class="bar">Little Wren Coffee</td>
       </tr>
+      <!--@@SEC:HEADER_LOGO:END@@-->
       <tr>
         <td class="hero">
           <h1 class="hero-title">Your coffee is on its way</h1>

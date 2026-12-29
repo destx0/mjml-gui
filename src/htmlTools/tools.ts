@@ -2,7 +2,7 @@
  * Studio's tools, run in this order on an uploaded email:
  *
  *   Fix characters → No lone last word → Inline CSS → Remove unused CSS
- *   → Compress class names → Minify
+ *   → Compress class names → Remove section markers → Minify
  *
  * Fix characters repairs broken and not-email-friendly entities (the code
  * view's entity checks) and writes every non-ASCII character as a numeric
@@ -26,6 +26,7 @@ import { templateRanges } from '../outputMode';
 import { headingWidows, minifyHtml, removeEmptyConditionals, removeUnusedCss } from '../production';
 import { fixEntities } from '../codeEditor/entities';
 import { dropIgnoreComments } from '../codeEditor/ignore';
+import { dropMarkers } from '../codeEditor/markers';
 import { DetergentOverrides, detergeText } from '../pasteClean';
 import { compressClassNames } from './classNames';
 import { CharOptions, DEFAULT_CHARS, ToolId, ToolProgress, ToolRun, ToolState, ToolStep, bytesOf } from './toolsInfo';
@@ -172,6 +173,7 @@ export function runTools(
     ['inline', inlineStyles],
     ['unused', (s: string) => removeUnusedCss(s).html],
     ['names', compressClassNames],
+    ['markers', dropMarkers],
     ['minify', (s: string) => minifyHtml(removeEmptyConditionals(s))],
   ].filter(([id]) => state[id as ToolId]) as [ToolId, (s: string) => string][];
 

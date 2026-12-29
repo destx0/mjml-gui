@@ -2,7 +2,7 @@
 
 import { decodeEntities } from '../core/htmlText';
 
-export type ToolId = 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'minify';
+export type ToolId = 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'markers' | 'minify';
 
 export interface ToolInfo {
   id: ToolId;
@@ -35,6 +35,11 @@ export const TOOLS: readonly ToolInfo[] = [
     id: 'names',
     label: 'Compress class names',
     title: 'Give classes the shortest names there are (hero-title becomes a), in <style> and class="" alike. Names that Velocity, [class*="…"] selectors, inboxes or sending tools may use stay as written.',
+  },
+  {
+    id: 'markers',
+    label: 'Remove section markers',
+    title: 'Take out the comments that mark sections: <!--@@SEC:NAME:START@@--> and <!--@@SEC:NAME:END@@-->, and #region ones. What is between them stays. Off: the @@SEC markers stay in the output.',
   },
   {
     id: 'minify',
@@ -132,8 +137,9 @@ export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.u
  * minified. Inline CSS stays off: .mah output is inlined already, and
  * inlining again adds ~20% for clients that read <style> anyway. Compress
  * class names is off too: the output's names then read like the source's.
+ * Remove section markers is off: whoever reads the output may look for them.
  */
-export const DEFAULT_TOOLS: ToolState = { chars: true, widows: true, inline: false, unused: true, names: false, minify: true };
+export const DEFAULT_TOOLS: ToolState = { chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true };
 
 const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 export const bytesOf = (s: string) => (encoder ? encoder.encode(s).length : s.length);

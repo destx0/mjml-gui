@@ -90,7 +90,7 @@ describe('moveBlock', () => {
   it('wraps lines in a section of your own, and steps through those sections', () => {
     const src = '<body>\n  <table class="a"><tr><td>A</td></tr></table>\n  <table class="b"><tr><td>B</td></tr></table>\n</body>';
     const r = wrapSection(src, 2, 2, 'Hero');
-    expect(r.text).toBe('<body>\n  <!-- #region Hero -->\n  <table class="a"><tr><td>A</td></tr></table>\n  <!-- #endregion Hero -->\n  <table class="b"><tr><td>B</td></tr></table>\n</body>');
+    expect(r.text).toBe('<body>\n  <!--@@SEC:Hero:START@@-->\n  <table class="a"><tr><td>A</td></tr></table>\n  <!--@@SEC:Hero:END@@-->\n  <table class="b"><tr><td>B</td></tr></table>\n</body>');
     expect(r.text.slice(r.nameStart, r.nameEnd)).toBe('Hero');
     const two = wrapSection(r.text, 5, 5, 'Footer').text;
     const nodes = buildOutline(two);
@@ -107,7 +107,7 @@ describe('moveBlock', () => {
 
   it('keeps CRLF line ends when wrapping a section', () => {
     const r = wrapSection('<p>a</p>\r\n<p>b</p>', 1, 1, 'S');
-    expect(r.text).toBe('<!-- #region S -->\r\n<p>a</p>\r\n<!-- #endregion S -->\r\n<p>b</p>');
+    expect(r.text).toBe('<!--@@SEC:S:START@@-->\r\n<p>a</p>\r\n<!--@@SEC:S:END@@-->\r\n<p>b</p>');
   });
 
   it('never puts a section comment inside a tag or a <style>', () => {

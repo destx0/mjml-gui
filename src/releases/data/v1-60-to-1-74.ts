@@ -6,6 +6,20 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.82.0',
+      date: '2026-12-29',
+      title: 'Section markers you can keep or remove',
+      summary: 'Studio reads <!--@@SEC:HEADER_LOGO:START@@--> and <!--@@SEC:HEADER_LOGO:END@@--> as a section, and a new tool takes them out of the output.',
+      features: [
+        'Remove section markers, in Studio’s Tools above Minify: the output loses the marker comments and keeps what is between them. It is off until you turn it on.',
+        'Layers lists each marked section by its name, and Ctrl+Alt+PageDown and PageUp step through them.',
+      ],
+      improvements: [
+        'Mark as a section (Ctrl+Alt+R) writes these markers now. Sections marked with #region still work.',
+        'Remove unused CSS used to take out every comment. It leaves section markers in place.',
+      ],
+    },
+    {
       version: '1.81.0',
       date: '2026-12-29',
       title: 'Double-click anything to edit it',

@@ -1,7 +1,7 @@
 /**
  * Layers, the drawer's view beside Files and Search (the outline): the open
  * email's sections, `#if`/`#foreach` and Outlook blocks as a tree
- * (outline.ts), your own sections (`<!-- #region x -->`) first among them.
+ * (outline.ts), your own sections (markers.ts) first among them.
  *
  * It follows the code both ways: the section the cursor is in is marked,
  * the sections on screen are tinted (like a minimap's view box), and a click
@@ -144,7 +144,7 @@ export function createOutlinePanel(opts: OutlinePanelOptions): OutlinePanel {
         const detail = document.createElement('span');
         detail.className = `${cls}-ol-detail`;
         detail.textContent = n.kind === 'section' || n.kind === 'mso' || n.kind === 'style' ? n.detail : '';
-        if (n.kind === 'region') row.title = `${n.label}\nYour section: from its #region comment to its #endregion${n.whole ? '\nDrag to move it' : '\nIt has no #endregion comment yet'}`;
+        if (n.kind === 'region') row.title = `${n.label}\nYour section: from its START marker to its END${n.whole ? '\nDrag to move it' : '\nIt has no END marker yet'}`;
         const fold = document.createElement('button');
         fold.type = 'button';
         fold.className = `${cls}-ol-fold`;

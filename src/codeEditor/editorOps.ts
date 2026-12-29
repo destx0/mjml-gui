@@ -10,6 +10,7 @@
 
 import { type ChangeMark, type ChangeMarks, addChangeKeys } from './changeMarks';
 import { editorActions } from './editorActions';
+import { MARKER } from './markers';
 
 /** A line where a section of your own starts or ends (marked in the code). */
 export interface SectionLine {
@@ -44,8 +45,8 @@ export interface EditorOps {
   /** The selected lines (1-based; the cursor's line when nothing is selected). */
   getSelectionLines: () => { start: number; end: number; empty: boolean };
   /**
-   * Wraps whole lines `start`…`end` in `<!-- #region name -->` …
-   * `<!-- #endregion name -->` as one undo step, with the name selected (typing
+   * Wraps whole lines `start`…`end` in a section's
+   * START and END markers (markers.ts) as one undo step, with the name selected (typing
    * renames both). False without Monaco's snippets: the page does it itself.
    */
   wrapLinesAsSection: (start: number, end: number, name: string) => boolean;
@@ -254,7 +255,7 @@ export function createEditorOps(o: EditorOpsHost): EditorOps & { ready: () => vo
       const eol = m.getEOL?.() || '\n';
       const safe = esc(name);
       // The name once, mirrored at the end: typing renames both.
-      const snippet = `${esc(indent)}<!-- #region \${1:${safe}} -->${eol}${esc(body)}${eol}${esc(indent)}<!-- #endregion \${1:${safe}} -->`;
+      const snippet = `${esc(indent)}${MARKER.before}\${1:${safe}}${MARKER.start}${eol}${esc(body)}${eol}${esc(indent)}${MARKER.before}\${1:${safe}}${MARKER.end}`;
       o.editor.focus?.();
       o.editor.setSelection?.(new o.monaco.Range(a, 1, b, m.getLineMaxColumn(b)));
       o.editor.pushUndoStop?.();

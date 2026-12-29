@@ -24,7 +24,7 @@
 
   const VIEWS: Array<{ id: DrawerView; icon: UiIconName; label: string; title: string }> = [
     { id: 'files', icon: 'folder', label: 'Files', title: 'Files' },
-    { id: 'outline', icon: 'layers', label: 'Layers', title: 'Layers: the email’s sections, your own #region sections, #if and Outlook blocks; follows the code' },
+    { id: 'outline', icon: 'layers', label: 'Layers', title: 'Layers: the email’s sections, the sections you marked, #if and Outlook blocks; follows the code' },
     { id: 'search', icon: 'search', label: 'Search', title: 'Search and replace in every email (Ctrl+Shift+F); export them all in a zip' },
     { id: 'changes', icon: 'branch', label: 'Changes', title: 'Changes: save a version' },
     { id: 'graph', icon: 'history', label: 'Graph', title: 'Graph: versions and branches' },

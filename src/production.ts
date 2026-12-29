@@ -24,6 +24,7 @@ import { removeWidows } from 'string-remove-widows';
 import { emptyCondCommentRegex } from 'regex-empty-conditional-comments';
 import { stripHtml } from 'string-strip-html';
 import { OutputMode, hasTemplateLines, outputMode, templateRanges } from './outputMode';
+import { isMarker } from './codeEditor/markers';
 import { optimizeHtml } from './optimizeHtml';
 import { appPreferences } from './settings/preferences';
 import { VELOCITY_SYNTAX_RE } from './templating/velocity';
@@ -97,8 +98,9 @@ export function removeUnusedCss(html: string): CombResult {
   html.replace(/\bhref\s*=\s*["']#([A-Za-z_][\w-]*)["']/gi, (m, id: string) => (whitelist.add(`#${id}`), m));
   // HTML comments go, except those holding template code: Velocity runs
   // what's inside `<!-- #set(…) -->`, so taking one out changes the email.
+  // Section markers stay too: Studio has a tool of its own for them.
   const notes: string[] = [];
-  const masked2 = masked.replace(/<!--(?!\[if|<!|>)[\s\S]*?-->/g, (c) => (VELOCITY_SYNTAX_RE.test(c) ? `${KEEP_NOTE}${notes.push(c) - 1}X` : c));
+  const masked2 = masked.replace(/<!--(?!\[if|<!|>)[\s\S]*?-->/g, (c) => (VELOCITY_SYNTAX_RE.test(c) || isMarker(c) ? `${KEEP_NOTE}${notes.push(c) - 1}X` : c));
 
   let res;
   try {

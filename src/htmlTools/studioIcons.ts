@@ -7,20 +7,21 @@
  * what opens, and draw their folder after it (CSS, open and closed).
  */
 import { currentIconPack, iconBody, packSvgAttrs, type IconPackId, type UiIconName } from '../icons';
-import { ICON_COLOURS, TONED_PACKS, iconColour, withLiteralColours, type IconColour, type TonedPack } from '../icons/colors';
+import { ICON_COLOURS, TONED_PACKS, iconColour, toneOf, withLiteralColours, type IconColour, type IconHue, type TonedPack } from '../icons/colors';
 import { mixHex, type ResolvedThemeTokens } from '../ui/themeTokens';
 
 /** `mix`: some of another colour in it. */
 const colours = (of: (token: string) => string, mix: (a: string, b: string, t: number) => string) => {
   const shades = (token: string) => ({ base: of(token), light: mix(of(token), '#ffffff', 0.4), deep: mix(of(token), '#000000', 0.2) });
-  const [blue, orange, green, yellow] = ['--mj-blue', '--mj-orange', '--mj-green', '--mj-yellow'].map(shades);
+  const [blue, orange, green, yellow, purple] = ['--mj-blue', '--mj-orange', '--mj-green', '--mj-yellow', '--mj-magenta'].map(shades);
   return {
     blue: blue.base,
     blueLight: blue.light,
     blueDeep: blue.deep,
     orange: orange.base,
     orangeLight: orange.light,
-    purple: of('--mj-magenta'),
+    purple: purple.base,
+    purpleDeep: purple.deep,
     green: green.base,
     greenDeep: green.deep,
     yellow: yellow.base,
@@ -35,12 +36,22 @@ const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="
 const glyph = (d: string, color: string, w = 1.35) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 
 /** Folder kinds, set on the row as data-folder (see `getRowAttributes`). */
-export type FolderKind = 'plain' | 'mail' | 'cases' | 'series' | 'images';
+export type FolderKind = 'plain' | 'vm' | 'html' | 'mail' | 'cases' | 'series' | 'images';
+
+/** On the folders of Velocity and of HTML emails: $ and </>. */
+const FOLDER_MARK = {
+  vm: 'M9.9 8.3C9.6 7.7 8.9 7.4 8 7.4c-1.1 0-1.9.5-1.9 1.3 0 1.9 3.9.8 3.9 2.7 0 .8-.8 1.3-2 1.3-1 0-1.7-.4-2-1M8 6.5v7.1',
+  html: 'M5.4 8.2 3.6 10l1.8 1.8M10.6 8.2l1.8 1.8-1.8 1.8M8.9 7.8l-1.8 4.4',
+};
 
 interface Drawings {
   files: Record<string, string>;
   folders: Record<FolderKind, { open: string; shut: string }>;
 }
+
+/** The mark on a folder smaller than Studio's own: `size` of it, around the middle of the folder's front. */
+const smallMark = (mark: keyof typeof FOLDER_MARK, color: string, size = 0.78, y = 9.6) =>
+  `<g transform="translate(8 ${y}) scale(${size}) translate(-8 -10)">${glyph(FOLDER_MARK[mark], color, 1.45)}</g>`;
 
 /** Studio's own icons (Duotone), in these colours. */
 function draw(C: Colours): Drawings {
@@ -82,6 +93,8 @@ function draw(C: Colours): Drawings {
 
   const folders: Record<FolderKind, { open: string; shut: string }> = {
     plain: { shut: folderShut(C.yellowDeep, C.yellow), open: folderOpen(C.yellowDeep, C.yellow) },
+    vm: { shut: folderShut(C.purpleDeep, C.purple) + glyph(FOLDER_MARK.vm, C.paper, 1.2), open: folderOpen(C.purpleDeep, C.purple) + glyph(FOLDER_MARK.vm, C.paper, 1.2) },
+    html: { shut: folderShut(C.blueDeep, C.blue) + glyph(FOLDER_MARK.html, C.paper, 1.2), open: folderOpen(C.blueDeep, C.blue) + glyph(FOLDER_MARK.html, C.paper, 1.2) },
     // An email with test data: the same envelope as any other.
     mail: { shut: MAIL, open: MAIL },
     cases: { shut: CARDS, open: CARDS },
@@ -102,6 +115,11 @@ function drawIn(pack: IconPackId, of: (token: string) => string): Drawings {
     `<g transform="scale(.66667)" color="${color}" fill="${a.fill}" stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-linecap="${a.strokeLinecap}" stroke-linejoin="${a.strokeLinejoin}">${iconBody(name, pack)}</g>`;
   /** Open or closed: its chevron says so. */
   const folder = (name: UiIconName, color: string) => ({ open: icon(name, color), shut: icon(name, color) });
+  /** On a filled folder the mark is the ground showing through, in an outlined one it is the folder's colour. */
+  const marked = (mark: keyof typeof FOLDER_MARK, color: string) => {
+    const body = icon('folder', color) + smallMark(mark, pack === 'solid' ? of('--mj-canvas') : color);
+    return { open: body, shut: body };
+  };
   const [blue, orange, green, yellow, magenta] = ['--mj-blue', '--mj-orange', '--mj-green', '--mj-yellow', '--mj-magenta'].map(of);
   return {
     files: {
@@ -114,6 +132,8 @@ function drawIn(pack: IconPackId, of: (token: string) => string): Drawings {
     },
     folders: {
       plain: folder('folder', yellow),
+      vm: marked('vm', magenta),
+      html: marked('html', blue),
       mail: folder('mail', blue),
       cases: folder('data', green),
       series: folder('layers', blue),
@@ -133,6 +153,7 @@ function drawColorful(of: (c: IconColour) => string, mix: Mix): Drawings {
     orange: of('orange'),
     orangeLight: mix(of('orange'), '#ffffff', 0.5),
     purple: of('purple'),
+    purpleDeep: mix(of('purple'), '#000000', 0.25),
     green: of('green'),
     greenDeep: mix(of('green'), '#000000', 0.25),
     yellow: of('amber'),
@@ -152,14 +173,24 @@ function drawColorful(of: (c: IconColour) => string, mix: Mix): Drawings {
 
 const isToned = (pack: IconPackId): pack is TonedPack => (TONED_PACKS as string[]).includes(pack);
 
+/** What a mark on a folder is drawn with; in Pastel it is the folder's own line. */
+const MARK_TONE: Partial<Record<TonedPack, string>> = { warm: 'ink', jewel: 'glint' };
+
 /** Pastel, Warm, Squircle and Jewel: every icon brings its colours, in light and dark (`withLiteralColours`). */
 function drawToned(pack: TonedPack): Drawings {
   const { files, folders } = drawIn(pack, () => 'currentColor');
-  const rose = (body: string) => body.replace(/--mj-ic-(\w+)-(?:amber|orange)/g, '--mj-ic-$1-pink');
+  const inHue = (hue: IconHue) => (body: string) => body.replace(/--mj-ic-(\w+)-(?:amber|orange)/g, `--mj-ic-$1-${hue}`);
+  const rose = inHue('pink');
+  const marked = (mark: keyof typeof FOLDER_MARK, hue: IconHue) => {
+    const own = inHue(hue)(folders.plain.shut);
+    // Squircle's folder is small, on a tile: white, with the tile's colour for the mark.
+    const body = pack === 'squircle' ? own.replaceAll('--mj-ic-squircle-ink', '--mj-ic-squircle-paper') + smallMark(mark, toneOf(pack, hue), 0.56, 9.15) : own + smallMark(mark, toneOf(pack, MARK_TONE[pack] ?? hue));
+    return { shut: body, open: body };
+  };
   return {
     // The previewed case is said in the row's colour, like in every other pack.
     files: { ...files, 'mhw-ico-eye': drawIn('solid', () => 'currentColor').files['mhw-ico-eye'] },
-    folders: { ...folders, images: { shut: rose(folders.images.shut), open: rose(folders.images.open) } },
+    folders: { ...folders, vm: marked('vm', 'purple'), html: marked('html', 'blue'), images: { shut: rose(folders.images.shut), open: rose(folders.images.open) } },
   };
 }
 
@@ -188,7 +219,7 @@ export function treeSprite(pack: IconPackId = currentIconPack()): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">${symbols.join('')}</svg>`;
 }
 
-const KINDS: FolderKind[] = ['plain', 'mail', 'cases', 'series', 'images'];
+const KINDS: FolderKind[] = ['plain', 'vm', 'html', 'mail', 'cases', 'series', 'images'];
 
 /** The folders are pictures in CSS, which can't read the theme: their drawings, to set on the tree for the theme and icon pack it has. */
 export function folderIconVars(theme: ResolvedThemeTokens, pack: IconPackId = currentIconPack()): Record<string, string> {

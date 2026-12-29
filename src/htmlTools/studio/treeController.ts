@@ -421,7 +421,7 @@ export function createTreeController(deps: TreeControllerDeps) {
       const e = entryAt(treeModel, row.path);
       const attrs: Record<string, string> = {};
       if (row.path === activePath || `${row.path}/` === activePath) attrs['data-active-file'] = 'true';
-      if (row.kind === 'directory') attrs['data-folder'] = !e || e.kind === 'dir' ? 'plain' : e.kind === 'doc' ? 'mail' : e.kind === 'series' ? 'series' : e.kind === 'images' ? 'images' : 'cases';
+      if (row.kind === 'directory') attrs['data-folder'] = !e ? 'plain' : e.kind === 'dir' ? (e.holds ?? 'plain') : e.kind === 'doc' ? 'mail' : e.kind === 'series' ? 'series' : e.kind === 'images' ? 'images' : 'cases';
       if (e && e.kind === 'case') attrs['data-case-row'] = 'true';
       if (e && e.kind === 'case') {
         const dd = allData[e.id];

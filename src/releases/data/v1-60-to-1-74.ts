@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.87.1',
+      date: '2026-12-29',
+      title: 'Folders that say VM or HTML',
+      summary: 'In Studio’s files, a folder of Velocity emails and a folder of HTML emails each have their own icon and colour.',
+      features: [
+        'A folder with only .vm emails has a $ on it, one with only .html emails has </>. A folder with both keeps the plain icon.',
+        'A folder named vm or html gets that icon whatever is in it.',
+        'They are drawn for all nine icon packs, in the colours of your theme.',
+      ],
+    },
+    {
       version: '1.87.0',
       date: '2026-12-29',
       title: 'Automatic fixes for Velocity and Outlook tags',

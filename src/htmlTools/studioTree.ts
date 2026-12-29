@@ -32,6 +32,8 @@ export interface TreeDocData {
   cases: string[];
 }
 
+export type EmailType = 'vm' | 'html';
+
 export type TreeEntry =
   | { kind: 'doc'; id: string }
   | { kind: 'xml'; id: string }
@@ -44,7 +46,8 @@ export type TreeEntry =
   | { kind: 'images' }
   | { kind: 'cidmap' }
   | { kind: 'image'; name: string }
-  | { kind: 'dir' };
+  /** A folder on disk; `holds`: its emails are all Velocity, or all HTML. */
+  | { kind: 'dir'; holds?: EmailType };
 
 export interface StudioTree {
   /** Paths in display order; folders end with "/". */
@@ -78,6 +81,10 @@ export const seriesOf = (name: string) => {
 
 /** "bad-bps.vm.html" → "bad-bps". */
 export const stemOf = (name: string) => name.replace(/(\.(html?|vm|txt))+$/i, '') || name;
+/** "promo.vm" and "promo.vm.html" are Velocity, "promo.html" is HTML. */
+const typeOf = (name: string): EmailType | null => (/\.vm(\.html?)?$/i.test(name) ? 'vm' : /\.html?$/i.test(name) ? 'html' : null);
+/** A folder named for a type is of that type, whatever is in it. */
+const NAMED: Record<string, EmailType> = { vm: 'vm', velocity: 'vm', html: 'html', htm: 'html' };
 /** A path segment can't hold "/". */
 const seg = (s: string) => s.replace(/\//g, '∕').trim() || '—';
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
@@ -215,6 +222,25 @@ export function buildStudioTree(
       });
       casePaths.set(d.id, list);
     }
+  });
+
+  // What each folder holds, in its sub-folders too.
+  const held = new Map<string, Set<EmailType | null>>();
+  ordered.forEach((d) => {
+    let acc = '';
+    baseOf(d)
+      .split('/')
+      .filter(Boolean)
+      .forEach((part) => {
+        acc += `${part}/`;
+        held.set(acc, (held.get(acc) ?? new Set()).add(typeOf(d.name)));
+      });
+  });
+  held.forEach((types, path) => {
+    const entry = entries.get(path);
+    if (entry?.kind !== 'dir' || path === `${UPLOADS_DIR}/`) return;
+    const holds = NAMED[path.slice(0, -1).split('/').pop()!.toLowerCase()] ?? (types.size === 1 ? [...types][0] : null);
+    if (holds) entry.holds = holds;
   });
 
   // The image library, after everything else.

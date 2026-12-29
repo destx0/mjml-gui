@@ -30,6 +30,17 @@ describe('Studio files tree', () => {
     expect(t.casePaths.get('a')).toHaveLength(3);
   });
 
+  test('a folder says whether its emails are Velocity or HTML; a mixed one says neither', () => {
+    const file = (path: string) => ({ id: path, name: path.split('/').pop()!, dir: path.split('/').slice(0, -1).join('/'), kind: 'folder' as const });
+    const docs = ['letters/a.vm', 'letters/uk/b.vm.html', 'web/c.html', 'web/d.htm', 'mixed/e.vm', 'mixed/f.html', 'out/HTML/g.html', 'out/vm/h.vm', 'out/vm/i.html'].map(file);
+    const t = buildStudioTree([...docs, { id: 'u', name: 'u.vm', dir: '', kind: 'upload' }], () => null, true);
+    const holds = (path: string) => {
+      const e = entryAt(t, path);
+      return e?.kind === 'dir' ? e.holds : e;
+    };
+    expect(['letters', 'letters/uk', 'web', 'mixed', 'out', 'out/HTML', 'out/vm', 'Added here'].map(holds)).toEqual(['vm', 'vm', 'html', undefined, undefined, 'html', 'vm', undefined]);
+  });
+
   test('folder files keep their folders; uploads go under "Added here"; no clash with a real folder', () => {
     const t = buildStudioTree(
       [

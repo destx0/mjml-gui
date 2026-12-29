@@ -49,8 +49,8 @@ describe('Studio’s file icons', () => {
   test.each(['colorful', ...TONED_PACKS] as const)('%s: every kind of folder is told apart, and the previewed case is in the row’s colour', (pack) => {
     for (const t of [listThemes().find((x) => x.mode === 'dark')!, listThemes().find((x) => x.mode === 'light')!]) {
       const vars = folderIconVars(t, pack);
-      const kinds = ['plain', 'mail', 'cases', 'series', 'images'].map((k) => picture(vars[`--mhw-folder-${k}`]));
-      expect(new Set(kinds).size).toBe(5);
+      const kinds = ['plain', 'vm', 'html', 'mail', 'cases', 'series', 'images'].map((k) => picture(vars[`--mhw-folder-${k}`]));
+      expect(new Set(kinds).size).toBe(7);
     }
     expect(doc(treeSprite(pack)).querySelector('#mhw-ico-eye')!.innerHTML).not.toContain('--mj-ic-');
   });

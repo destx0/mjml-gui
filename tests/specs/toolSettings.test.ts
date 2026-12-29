@@ -43,10 +43,11 @@ describe('the example email', () => {
     lexVelocity(s)
       .filter((t: any) => t.kind !== 'text')
       .map((t: any) => s.slice(t.start, t.end).trim());
-  const ALL_OFF = { chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
+  const ALL_OFF = { mso: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
 
   test('every tool has something to change in it', () => {
-    for (const t of TOOLS) {
+    // The two that repair have nothing to do in a whole email.
+    for (const t of TOOLS.filter((x) => x.id !== 'mso' && x.id !== 'velocity')) {
       const r = runTools(EXAMPLE_EMAIL, { ...ALL_OFF, [t.id]: true });
       expect([t.id, r.html !== EXAMPLE_EMAIL]).toEqual([t.id, true]);
     }
@@ -73,7 +74,7 @@ describe('the example email', () => {
     );
     runs.push([
       'everything',
-      { chars: true, widows: true, inline: true, unused: true, names: true, minify: true },
+      { mso: true, velocity: true, chars: true, widows: true, inline: true, unused: true, names: true, minify: true },
       Object.fromEntries(Object.keys(DEFAULT_CHARS).map((k) => [k, true])),
     ]);
     for (const [name, tools, chars] of runs)
@@ -89,7 +90,7 @@ describe('the example email', () => {
   });
 
   test('defaults: smaller, and no tool that grows a compiled email', () => {
-    expect(DEFAULT_TOOLS).toEqual({ chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true });
+    expect(DEFAULT_TOOLS).toEqual({ mso: true, velocity: false, chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true });
     const r = runTools(EXAMPLE_EMAIL, DEFAULT_TOOLS);
     expect(r.bytes).toBeLessThan(EXAMPLE_EMAIL.length * 0.9);
     expect(r.html).toContain('on its&nbsp;way</h1>');

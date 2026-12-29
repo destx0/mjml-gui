@@ -10,7 +10,7 @@ const fixed = (s: string) => {
   expect(repairOutlookComments(once)).toEqual({ text: once, count: 0 });
   return once;
 };
-const IDS = ['chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify'] as const;
+const IDS = ['chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify', 'velocity', 'mso'] as const;
 const toolsOf = (bits: number) => Object.fromEntries(IDS.map((id, i) => [id, !!((bits >> i) & 1)])) as ToolState;
 
 const ROW =
@@ -67,14 +67,16 @@ describe('broken Outlook comments', () => {
     expect(outlookCommentDiagnostics(src, () => true)).toEqual([]);
   });
 
-  test('Studio repairs with every tool off, and no set of tools breaks one', () => {
+  test('Studio’s tool repairs them, and no set of tools breaks one', () => {
     const tokens = (s: string) => s.match(/<!--\[if[^\]]*\]>(<!-->)?|(<!--)?<!\[endif\]-->|\[endif\]/g);
     const whole = `<html><head><style>.b{color:red}.c{color:blue}</style></head><body>\n${ROW.repeat(6)}<p>Hi</p></body></html>`;
     const broken = whole.replace(/<center><!\[/g, '<center><!\n[').replace(/<!--<!\[endif\]-->/g, '$&[endif]-->').replace(/!mso\]/g, '!mso\n]');
-    expect(runTools(broken, toolsOf(0)).html).toBe(whole);
+    const mso = 1 << IDS.indexOf('mso');
+    expect(runTools(broken, toolsOf(mso)).html).toBe(whole);
+    expect(runTools(broken, toolsOf(0)).html).toBe(broken);
     for (const velocity of ['', '#if($a)x#end'])
-      for (let bits = 0; bits < 128; bits++) {
-        const out = runTools(broken.replace('Hi', `Hi${velocity}`), toolsOf(bits)).html;
+      for (let bits = 0; bits < 256; bits++) {
+        const out = runTools(broken.replace('Hi', `Hi${velocity}`), toolsOf(bits | mso)).html;
         expect([bits, tokens(out)]).toEqual([bits, tokens(whole)]);
       }
     const pretty = beautifyHtml(whole);

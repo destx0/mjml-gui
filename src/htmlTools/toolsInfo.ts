@@ -2,7 +2,7 @@
 
 import { decodeEntities } from '../core/htmlText';
 
-export type ToolId = 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'markers' | 'minify';
+export type ToolId = 'mso' | 'velocity' | 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'markers' | 'minify';
 
 export interface ToolInfo {
   id: ToolId;
@@ -11,6 +11,16 @@ export interface ToolInfo {
 }
 
 export const TOOLS: readonly ToolInfo[] = [
+  {
+    id: 'mso',
+    label: 'Fix Outlook (MSO) tags',
+    title: 'Repair <!--[if mso]> … <![endif]--> comments another program broke: split over two lines, closed twice or missing their “<!”. Otherwise inboxes show “[endif]-->” as text. A block that is never closed is only marked in the code.',
+  },
+  {
+    id: 'velocity',
+    label: 'Fix Velocity (VM)',
+    title: 'Repair small Velocity mistakes with one clear fix: &amp;&amp; for &&, = for ==, curly quotes, #else if, #END, #set(a = 1), ${ name }. Your own code stays as it is: only the output is fixed. What needs a guess, such as a missing #end, is only marked in the code.',
+  },
   {
     id: 'chars',
     label: 'Fix characters',
@@ -132,14 +142,15 @@ export const CHAR_GROUPS: readonly { label: string; items: readonly CharOptionIn
 export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.under || o[info.under]) && (!info.overridden || !o[info.overridden]);
 
 /**
- * On unless they cost more than they give, matching the editor's export
+ * Outlook tags are repaired by default; Velocity only when asked, since a
+ * condition decides who reads what. The rest is on unless it costs more than it gives, matching the editor's export
  * (production.ts): characters fixed, no lone heading word, unused CSS out,
  * minified. Inline CSS stays off: .mah output is inlined already, and
  * inlining again adds ~20% for clients that read <style> anyway. Compress
  * class names is off too: the output's names then read like the source's.
  * Remove section markers is off: whoever reads the output may look for them.
  */
-export const DEFAULT_TOOLS: ToolState = { chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true };
+export const DEFAULT_TOOLS: ToolState = { mso: true, velocity: false, chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true };
 
 const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 export const bytesOf = (s: string) => (encoder ? encoder.encode(s).length : s.length);

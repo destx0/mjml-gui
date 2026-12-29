@@ -11,7 +11,7 @@
  *   #⏎if($a)                   a # cut from its name
  *
  * Nothing here changes code by itself: Studio lists them and the user says
- * so. What needs a guess (a missing #end, bracket or quote; `a == "x"`) is
+ * so, or turns on the tool "Fix Velocity (VM)" for the output (tools.ts). What needs a guess (a missing #end, bracket or quote; `a == "x"`) is
  * never in the list. A directive is repaired whole or not at all: what comes
  * out must be something Velocity can read (vmExpression.ts).
  *

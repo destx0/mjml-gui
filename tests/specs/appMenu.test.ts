@@ -1,4 +1,5 @@
 import { appMenuButton, appMenuItems, setAppMenuContext } from '../../src/workspace/ui/appMenu';
+import { parseRoute, routePath } from '../../src/workspace/router';
 
 describe('app menu', () => {
   const commands: string[] = [];
@@ -13,13 +14,14 @@ describe('app menu', () => {
   let home = true;
   let project: unknown = null;
   const calls: string[] = [];
+  const flush = async () => void calls.push('flush');
   setAppMenuContext(editor, {
-    session: { state: { get project() { return project; } } } as any,
+    session: { flush, state: { get project() { return project; } } } as any,
     isHome: () => home,
     goHome: () => calls.push('home'),
     settings: () => calls.push('settings'),
   });
-  setAppMenuContext(editor, { session: { state: { get project() { return project; } } } as any, openFiles: () => calls.push('files'), saveVersion: () => calls.push('save') });
+  setAppMenuContext(editor, { session: { flush, state: { get project() { return project; } } } as any, openFiles: () => calls.push('files'), saveVersion: () => calls.push('save') });
 
   beforeEach(() => {
     commands.length = 0;
@@ -33,10 +35,19 @@ describe('app menu', () => {
     expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Theme…', 'Settings…', 'Release log', 'Install on a PC…']);
     expect(items.find((i) => i.label === 'Projects')!.checked).toBe(true);
     expect(items.find((i) => i.label === 'Send test')!.disabled).toBe(true);
-    items.find((i) => i.label === 'Studio')!.run!();
-    expect(commands).toEqual(['mah-studio']);
-    items.find((i) => i.label === 'PNG fixer')!.run!();
-    expect(commands).toEqual(['mah-studio', 'mah-png-fixer']);
+  });
+
+  test('a page opens in a new browser tab, with the open email written first', async () => {
+    home = false;
+    project = {};
+    const open = vi.spyOn(window, 'open').mockImplementation((url) => (calls.push(String(url)), null));
+    for (const label of ['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Settings…', 'Release log']) await appMenuItems(editor, anchor).find((i) => i.label === label)!.run!();
+    expect(calls.filter((c) => c !== 'flush')).toEqual(['/projects', '/send', '/studio', '/png', '/compatibility', '/settings', '/releases']);
+    calls.filter((c) => c !== 'flush').forEach((path) => expect(routePath(parseRoute(path))).toBe(path));
+    expect(calls.slice(0, 2)).toEqual(['flush', '/projects']);
+    expect(open).toHaveBeenCalledWith('/studio', '_blank', 'noopener');
+    expect(commands).toEqual([]);
+    open.mockRestore();
   });
 
   test('editing an email: its places and shortcuts too, registered by home and top bar alike', () => {
@@ -52,10 +63,8 @@ describe('app menu', () => {
     code.run!();
     items.find((i) => i.label === 'Files…')!.run!();
     items.find((i) => i.label === 'Save version')!.run!();
-    items.find((i) => i.label === 'Projects')!.run!();
-    items.find((i) => i.label === 'Send test')!.run!();
-    expect(commands).toEqual(['stop:mjml-code-dock', 'mjml-send-panel']);
-    expect(calls).toEqual(['files', 'save', 'home']);
+    expect(commands).toEqual(['stop:mjml-code-dock']);
+    expect(calls).toEqual(['files', 'save']);
   });
 
   test('the chevron opens it as a menu', () => {

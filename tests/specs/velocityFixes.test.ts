@@ -7,6 +7,8 @@ import { applyVelocityFixes, velocityFixDiagnostics, velocityFixes, withoutFixab
 import { velocityProblems } from '../../src/codeEditor/vmBlocks';
 import { checkHtml } from '../../src/codeEditor/htmlChecks';
 import { EXAMPLE_EMAIL } from '../../src/htmlTools/example';
+import { runTools } from '../../src/htmlTools/tools';
+import { DEFAULT_TOOLS } from '../../src/htmlTools/toolsInfo';
 import * as MAILS from '../velocityMails';
 
 const fixed = (s: string) => {
@@ -126,4 +128,11 @@ describe('slightly broken Velocity', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60000);
+});
+
+test('Studio’s tool puts them right in the output, only when it is on', () => {
+  const src = '<p>#IF($a &amp;&amp; $n = 1)Hi ${ a }#END</p>\n<p>#if($b)never closed</p>';
+  const off = { ...DEFAULT_TOOLS, chars: false, widows: false, unused: false, minify: false };
+  expect(runTools(src, off).html).toBe(src);
+  expect(runTools(src, { ...off, velocity: true }).html).toBe('<p>#if($a && $n == 1)Hi ${a}#end</p>\n<p>#if($b)never closed</p>');
 });

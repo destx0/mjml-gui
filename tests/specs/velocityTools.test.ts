@@ -5,7 +5,7 @@ import { DEFAULT_CHARS, type ToolState } from '../../src/htmlTools/toolsInfo';
 import { lexVelocity, velocity } from '../../src/templating/velocity';
 import { DATA, MAILS } from '../velocityMails';
 
-const IDS = ['chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify'] as const;
+const IDS = ['chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify', 'velocity', 'mso'] as const;
 const toolsOf = (bits: number) => Object.fromEntries(IDS.map((id, i) => [id, !!((bits >> i) & 1)])) as ToolState;
 
 /** Every bit of template code as written (Windows line ends aside). */
@@ -38,7 +38,7 @@ describe('Velocity comes through Studio’s tools whole', () => {
   test.each(Object.keys(MAILS))('%s', (name) => {
     const src = MAILS[name];
     const want = { code: code(src), lines: lines(src) };
-    for (let bits = 0; bits < 128; bits++) {
+    for (let bits = 0; bits < 256; bits++) {
       const out = runTools(src, toolsOf(bits)).html;
       const on = IDS.filter((_, i) => (bits >> i) & 1).join(' ');
       expect({ on, code: code(out) }).toEqual({ on, code: want.code });

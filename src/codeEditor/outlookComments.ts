@@ -7,7 +7,7 @@
  *   <!--[if !mso⏎]><!-->               split: Outlook can't read the condition
  *   <!--[endif]-->                     lost its "<!"
  *
- * Studio's output is always repaired (tools.ts), Format repairs the code, and
+ * Studio's tool "Fix Outlook (MSO) tags" repairs the output (tools.ts), Format repairs the code, and
  * the code view names each one with its fix. A block that is never closed is
  * only named: where it should end is a guess.
  *
@@ -106,7 +106,7 @@ export const outlookCommentDiagnostics = (src: string, isOff: (rule: string) => 
     ? []
     : breaks(src).map((b) => ({
         severity: 'warning',
-        message: b.text === undefined ? b.message : `${b.message}. The output has it fixed`,
+        message: b.text === undefined ? b.message : `${b.message}. The tool “Fix Outlook (MSO) tags” repairs it in the output`,
         start: b.start,
         end: b.end,
         source: 'HTML',

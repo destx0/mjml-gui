@@ -306,6 +306,8 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.sync.scroll': flip(prefs.scrollSync, s.toggleScrollSync),
       'studio.ruler': flip(prefs.widthRuler, s.toggleRuler),
       'studio.tools': { step: () => ({ title: 'All tools', items: toolRows }) },
+      'studio.tool.mso': tool('mso'),
+      'studio.tool.velocity': tool('velocity'),
       'studio.tool.chars': tool('chars'),
       'studio.tool.widows': tool('widows'),
       'studio.tool.inline': tool('inline'),

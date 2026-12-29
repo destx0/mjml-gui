@@ -6,6 +6,18 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.87.0',
+      date: '2026-12-29',
+      title: 'Automatic fixes for Velocity and Outlook tags',
+      summary: 'Studio’s tools have two more switches: Fix Outlook (MSO) tags and Fix Velocity (VM). Pages you pick from the menu beside the mahMail name open in a new browser tab.',
+      features: [
+        'Fix Velocity (VM) repairs small mistakes with one clear fix in the output, such as &amp;&amp;, a single = or #END. It is off until you turn it on, and your own code stays as it is.',
+        'Fix Outlook (MSO) tags repairs broken [if mso] … [endif] comments in the output. Studio always did this; now you can turn it off.',
+        'What needs a guess, such as a missing #end, is still only marked in the code.',
+        'Projects, Send test, Studio, PNG fixer, Compatibility guide, Settings and Release log each open in their own browser tab, so what you had open stays put.',
+      ],
+    },
+    {
       version: '1.86.1',
       date: '2026-12-29',
       title: 'An orange icon on your own computer',

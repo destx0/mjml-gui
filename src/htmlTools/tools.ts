@@ -1,11 +1,12 @@
 /**
  * Studio's tools, run in this order on an uploaded email:
  *
- *   Fix characters → No lone last word → Inline CSS → Remove unused CSS
+ *   Fix Outlook tags → Fix Velocity → Fix characters → No lone last word → Inline CSS → Remove unused CSS
  *   → Compress class names → Remove section markers → Minify
  *
- * Before them, always: Outlook comments another program broke are repaired
- * (outlookComments.ts).
+ * The first two repair what is broken: Outlook comments another program split
+ * (outlookComments.ts), and Velocity mistakes with one clear fix
+ * (velocityFixes.ts).
  *
  * Fix characters repairs broken and not-email-friendly entities (the code
  * view's entity checks) and writes every non-ASCII character as a numeric
@@ -15,7 +16,8 @@
  * tree): `<style>` rules that can be inlined move into `style=""`; media
  * queries, `:hover` and other selectors that can't stay in `<style>`.
  * Compress class names is classNames.ts. The others are production.ts's passes, so the page and the editor's
- * export clean up the same way. Template code is never rewritten.
+ * export clean up the same way. Template code is only ever
+ * rewritten by Fix Velocity.
  *
  * Runs in tools.worker.ts. What the page needs to list the tools and show
  * their results is in toolsInfo.ts, without the libraries this brings in.
@@ -31,6 +33,7 @@ import { fixEntities } from '../codeEditor/entities';
 import { dropIgnoreComments } from '../codeEditor/ignore';
 import { dropMarkers } from '../codeEditor/markers';
 import { repairOutlookComments } from '../codeEditor/outlookComments';
+import { applyVelocityFixes, velocityFixes } from '../codeEditor/velocityFixes';
 import { DetergentOverrides, detergeText } from '../pasteClean';
 import { compressClassNames } from './classNames';
 import { CharOptions, DEFAULT_CHARS, ToolId, ToolProgress, ToolRun, ToolState, ToolStep, bytesOf } from './toolsInfo';
@@ -172,6 +175,8 @@ export function runTools(
   onProgress?: (p: ToolProgress) => void,
 ): ToolRun {
   const active: [ToolId, (s: string) => string][] = [
+    ['mso', (s: string) => repairOutlookComments(s).text],
+    ['velocity', (s: string) => applyVelocityFixes(s, velocityFixes(s))],
     ['chars', (s: string) => fixCharacters(s, chars)],
     ['widows', headingWidows],
     ['inline', inlineStyles],
@@ -181,8 +186,8 @@ export function runTools(
     ['minify', (s: string) => minifyHtml(removeEmptyConditionals(s))],
   ].filter(([id]) => state[id as ToolId]) as [ToolId, (s: string) => string][];
 
-  // Always: broken Outlook comments whole again, and out with the notes to the editor.
-  let out = dropIgnoreComments(repairOutlookComments(html).text);
+  // Always: out with the notes to the editor.
+  let out = dropIgnoreComments(html);
   const steps: ToolStep[] = [];
   active.forEach(([id, fn], index) => {
     onProgress?.({ id, index, total: active.length });

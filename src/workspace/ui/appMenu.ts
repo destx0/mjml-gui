@@ -5,12 +5,15 @@
  * Preview, Save version, Export) with their shortcuts, and the theme. In the
  * portable copy on this PC, also Check for updates (../appUpdate.ts).
  *
+ * A page opens in a new browser tab: what is open here stays as it is. The
+ * wordmark itself goes to Projects in this one.
+ *
  * Home and the top bar are built at different times; both read the context
  * registered here when the menu opens, so the items always match the state.
  */
 import type { Editor } from 'grapesjs';
-import { isCompatGuideOpen, leaveCompatGuide } from '../../compat/guideState';
-import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdPngFixer, cmdPreview, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { isCompatGuideOpen } from '../../compat/guideState';
+import { cmdCodeDock, cmdExportMenu, cmdPngFixer, cmdPreview, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { keyHint } from '../../core/dom';
 import { hasPalette, openPalette } from '../../core/palette';
@@ -55,6 +58,15 @@ export function setAppMenuContext(editor: Editor, ctx: Partial<AppMenuContext> &
 /** A palette command's shortcut now (Settings → Keyboard shortcuts can change it). */
 const keyOf = (id: string) => chordText(keysFor(id, commandInfo(id)?.keys)[0] || '');
 
+/** A page (its address: ../router.ts) in a new browser tab. It reads the open email from disk (Send test sends it), so edits are written first. */
+async function openInTab(session: Session | undefined, path: string) {
+  try {
+    await session?.flush();
+  } finally {
+    window.open(path, '_blank', 'noopener');
+  }
+}
+
 /** The menu's items for the current state. */
 export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   const ctx = contexts.get(editor);
@@ -65,18 +77,14 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   // A full-screen page (Studio, PNG fixer, Send test, the guide) covers the projects list.
   const pages = [cmdStudio, cmdPngFixer, cmdSendPanel, cmdSettings, cmdReleases].filter((c) => editor.Commands.isActive(c));
   const covered = pages.length > 0 || isCompatGuideOpen();
-  const toProjects = () => {
-    pages.forEach((c) => editor.stopCommand(c));
-    leaveCompatGuide();
-    ctx?.goHome();
-  };
+  const page = (path: string) => () => openInTab(ctx?.session, path);
   const items: MenuItem[] = [
-    { label: 'Projects', icon: 'folder', checked: home && !covered, run: toProjects },
+    { label: 'Projects', icon: 'folder', checked: home && !covered, run: page('/projects') },
     // Send test sends the open design (or .eml files) and sits over an open email.
-    { label: 'Send test', icon: 'send', disabled: !project, run: run(cmdSendPanel) },
-    { label: 'Studio', icon: 'studio', run: run(cmdStudio) },
-    { label: 'PNG fixer', icon: 'tImage', run: run(cmdPngFixer) },
-    { label: 'Compatibility guide', icon: 'guide', run: run(cmdCompatGuide) },
+    { label: 'Send test', icon: 'send', disabled: !project, run: page('/send') },
+    { label: 'Studio', icon: 'studio', run: page('/studio') },
+    { label: 'PNG fixer', icon: 'tImage', run: page('/png') },
+    { label: 'Compatibility guide', icon: 'guide', run: page('/compatibility') },
   ];
   hasPalette() &&
     items.unshift(
@@ -97,8 +105,8 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     );
   }
   items.push({ separator: true, label: '' }, { label: 'Theme…', icon: 'palette', hint: theme.name, run: () => void openThemePicker() });
-  items.push({ label: 'Settings…', icon: 'settings', checked: editor.Commands.isActive(cmdSettings), run: run(cmdSettings) });
-  items.push({ label: 'Release log', icon: 'release', checked: editor.Commands.isActive(cmdReleases), run: run(cmdReleases) });
+  items.push({ label: 'Settings…', icon: 'settings', checked: editor.Commands.isActive(cmdSettings), run: page('/settings') });
+  items.push({ label: 'Release log', icon: 'release', checked: editor.Commands.isActive(cmdReleases), run: page('/releases') });
   // The portable copy on this PC (node serve.js): update it in place.
   canUpdateApp() && items.push({ label: 'Check for updates', icon: 'import', run: () => void checkForAppUpdate() });
   // How to put mahMail on a Windows PC (the one-line installs; a static page beside the app).

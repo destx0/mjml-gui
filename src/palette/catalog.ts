@@ -250,6 +250,8 @@ const GROUPS = {
     'studio.sync.scroll': c('Scroll code and preview together', 'link', 'studio sync'),
     'studio.ruler': c('Width grips', 'ruler', 'studio responsive scrubber'),
     'studio.tools': c('All tools', 'settings', 'studio every toggle pipeline'),
+    'studio.tool.mso': c('Tool: Fix Outlook (MSO) tags', 'settings', 'studio repair auto conditional comments endif if mso'),
+    'studio.tool.velocity': c('Tool: Fix Velocity (VM)', 'settings', 'studio repair auto vm template mistakes'),
     'studio.tool.chars': c('Tool: Fix characters', 'settings', 'studio entities detergent'),
     'studio.tool.widows': c('Tool: No lone last word', 'settings', 'studio widows headings'),
     'studio.tool.inline': c('Tool: Inline CSS', 'settings', 'studio style'),

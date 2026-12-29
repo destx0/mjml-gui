@@ -1,4 +1,4 @@
-import { checkHtml } from '../../src/codeEditor/htmlChecks';
+import { checkHtml, strayBrackets } from '../../src/codeEditor/htmlChecks';
 
 const codes = (src: string) => checkHtml(src).map((e) => e.code);
 
@@ -30,5 +30,12 @@ describe('checks of plain HTML and Velocity', () => {
     expect(codes('#if($a)<tr class="a">#else<tr class="b">#end<td>Hi</td></tr>')).toEqual([]);
     expect(codes('<!--[if mso]><table><tr><td><![endif]--><div>Hi</div><!--[if mso]></td></tr></table><![endif]-->')).toEqual([]);
     expect(codes('<!--[if !mso]><!--><div><!--<![endif]-->Hi<!--[if !mso]><!--></div><!--<![endif]-->')).toEqual([]);
+  });
+
+  test('a > said twice', () => {
+    const src = '<a href="#">Log in</a\n>><!--[if mso]></center><![endif]--><b>x</b> > <i>y</i>';
+    const found = strayBrackets(src);
+    expect(found.map((d) => [d.start, d.end, d.fix?.text])).toEqual([[src.indexOf('>><') + 1, src.indexOf('>><') + 2, '']]);
+    expect(strayBrackets('<p>#if($a > 1)x#end</p><a href="#">Next</a> >> <a title="a>>b">b</a>')).toEqual([]);
   });
 });

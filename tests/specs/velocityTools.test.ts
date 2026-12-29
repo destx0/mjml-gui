@@ -63,7 +63,7 @@ describe('Velocity comes through Studio’s tools whole', () => {
     const src = MAILS[name];
     const r = beautifyHtml(src);
     if (!r.ok) return;
-    const flat = (l: string[]) => l.map((c) => c.replace(/\s+/g, ' '));
+    const flat = (l: string[]) => l.map((c) => c.replace(/\s+/g, ' ').replace(/\( | (?=\)$)/g, (m) => m.trim()));
     expect(flat(code(r.text))).toEqual(flat(code(src)));
     DATA.forEach((d) => expect(shown(r.text, d).replace(/\s/g, '')).toEqual(shown(src, d).replace(/\s/g, '')));
   });

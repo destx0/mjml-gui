@@ -289,7 +289,8 @@ export function minifyHtml(html: string): string {
       lineLengthLimit: 0,
       breakToTheLeftOf: HEAD_BREAKS,
     }).result;
-    const out = restore(crushed);
+    // `#333!important`: Word's own CSS reader may take it all for the colour.
+    const out = restore(crushed.replace(/\sstyle=(?:"[^"]*"|'[^']*')/gi, (m) => m.replace(/(\S)!important/gi, '$1 !important')));
     // Some of it didn't come back: the email stays as it was.
     if (out === null) return html;
     return oneLine ? wrapLines(out, exportLineLimit) : out;

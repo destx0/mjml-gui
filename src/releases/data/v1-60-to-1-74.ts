@@ -6,6 +6,22 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.83.0',
+      date: '2026-12-29',
+      title: 'Format that makes a template readable',
+      summary: 'Studio’s Format lays out Velocity, attributes and long text properly, also in a file another formatter has squeezed together.',
+      features: [
+        'Each #set, #if, #elseif, #else and #end gets a line of its own, indented by how deep it is. A condition over several lines has one part per line.',
+        'Long tags have an attribute per line and long styles a declaration per line. What fits on one line goes on one.',
+        'Long text wraps, and <br> has its own line. Lines only break where there was a space, so the email shows the same.',
+        'The code marks a doubled bracket (</a>>), which shows as > in every inbox. Its fix is under Ctrl+.',
+      ],
+      fixes: [
+        'Format no longer adds a space between an Outlook comment and the link after it.',
+        'Minify keeps the space before !important in inline styles.',
+      ],
+    },
+    {
       version: '1.82.1',
       date: '2026-12-29',
       title: 'Outlook comments repaired, Velocity left alone',

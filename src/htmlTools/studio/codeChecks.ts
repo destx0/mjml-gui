@@ -9,7 +9,7 @@ import type { CodePaneHandle } from '../../codeEditor/codePane';
 import type { CompletionContext } from '../../codeEditor/completions';
 import { cssIndex, ruleSource } from '../../codeEditor/cssClasses';
 import { ErrorLensHandle, attachErrorLens } from '../../codeEditor/errorLens';
-import { checkHtml } from '../../codeEditor/htmlChecks';
+import { checkHtml, strayBrackets } from '../../codeEditor/htmlChecks';
 import { setCompletionContext } from '../../codeEditor/mahLanguage';
 import { outlookCommentDiagnostics } from '../../codeEditor/outlookComments';
 import { createProblemsButton } from '../../codeEditor/problemsButton';
@@ -107,7 +107,7 @@ export function createCodeChecks({ editor, getCode, variables, images }: CodeChe
         const off = (rule: string) => isRuleOff(editor, rule);
         lens = attachErrorLens(monaco, inputEditor, {
           validate: checkHtml,
-          extra: (src) => [...outlookCommentDiagnostics(src, off), ...linkDiagnostics(src, off), ...htmlQuality(src, off)],
+          extra: (src) => [...outlookCommentDiagnostics(src, off), ...strayBrackets(src, off), ...linkDiagnostics(src, off), ...htmlQuality(src, off)],
           // The gutter is for bookmarks.
           glyphs: false,
           source: 'HTML',

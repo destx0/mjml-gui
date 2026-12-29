@@ -90,4 +90,41 @@ describe('beautifyHtml (Velocity-safe Format)', () => {
     const out = fmt('<div><p>#1 deal $util.fmt("<x>", 2)</p><p>#endless</p></div>');
     expect(out).toBe('<div>\n  <p>#1 deal $util.fmt("<x>", 2)</p>\n  <p>#endless</p>\n</div>');
   });
+
+  describe('templates another formatter has been through', () => {
+    const twice = (s: string) => {
+      const once = fmt(s);
+      expect(fmt(once)).toBe(once);
+      expect(squeeze(once)).toBe(squeeze(s));
+      return once;
+    };
+
+    it('gives each statement its own line', () => {
+      expect(twice('<div>\n#if($a == "x") #set($c =\n     "#111") #elseif($b) #set($c = "#222")\n #else #set($c = "#333") #end #if($d)\n<p>x</p> #end\n</div>')).toBe(
+        '<div>\n  #if($a == "x")\n    #set($c = "#111")\n  #elseif($b)\n    #set($c = "#222")\n  #else\n    #set($c = "#333")\n  #end\n  #if($d)\n    <p>x</p>\n  #end\n</div>',
+      );
+    });
+
+    it('puts each part of a condition over several lines on a line, texts in quotes as they are', () => {
+      expect(twice('<div>\n#if(($a.equals("x  y") ||\n          $b) && $c &&\n   !$d)\n<p>x</p>\n#end\n</div>')).toBe(
+        '<div>\n  #if(($a.equals("x  y") || $b) &&\n      $c &&\n      !$d)\n    <p>x</p>\n  #end\n</div>',
+      );
+    });
+
+    it('lines up attributes and long styles, and joins what fits', () => {
+      expect(twice('<div\n      class="a"\n   id="b"\n>\n<p>x</p></div\n>')).toBe('<div class="a" id="b">\n  <p>x</p>\n</div>');
+      const long = twice(`<div\n id="b" style="\n   color: red;\n background: url('a;b.png');\n   font-family: Arial, sans-serif; line-height: 24px; mso-line-height-rule: exactly; text-decoration: none; padding: 0 0 0 0;\n "><p>x</p></div>`);
+      expect(long).toContain(`<div\n  id="b"\n  style="\n    color: red;\n    background: url('a;b.png');\n`);
+      expect(long).toContain('    padding: 0 0 0 0;\n  "\n>\n  <p>x</p>\n</div>');
+      expect(twice('<div\n  #if($a)\n    id="x"\n  #end\n><p>x</p></div>')).toContain('#if($a)');
+    });
+
+    it('breaks long text only where it has spaces, and never beside code that touches a word', () => {
+      const words = 'word '.repeat(40);
+      const out = twice(`<div><span>${words}end</span>#if($a)s#end, ${words}<br><br> #if($vip) <span>${words}</span> #end</div>`);
+      expect(out).toContain('end</span>#if($a)s#end,');
+      expect(out).toMatch(/\n +<br><br>\n +#if\(\$vip\)\n/);
+      out.split('\n').forEach((l) => expect(l.length).toBeLessThanOrEqual(140));
+    });
+  });
 });

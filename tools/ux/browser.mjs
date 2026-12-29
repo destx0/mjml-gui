@@ -13,9 +13,23 @@ export async function launch() {
   const bin = BROWSERS.find((b) => b && fs.existsSync(b));
   if (!bin) throw new Error('No Chromium found: set CHROME to its path');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mah-ux-'));
-  const child = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
-  // Also when the script itself fails.
-  process.once('exit', () => child.kill());
+  const child = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore', detached: true });
+  // Also when the script itself fails, or is stopped: a profile is 120 MB, and /tmp is in RAM.
+  process.once('exit', () => {
+    try {
+      // With its helpers, which would put the profile back.
+      process.kill(-child.pid, 'SIGKILL');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    } catch {}
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {}
+  });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'])
+    process.once(signal, () => {
+      // Whoever else listens closes up by themselves.
+      if (!process.listenerCount(signal)) process.exit(128 + os.constants.signals[signal]);
+    });
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; i < 100 && !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) await sleep(100);
   const port = fs.readFileSync(portFile, 'utf8').split('\n')[0];

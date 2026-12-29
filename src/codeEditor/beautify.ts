@@ -10,8 +10,11 @@
  * - Outlook conditional comments (`<!--[if mso]>`, `<!--[if !mso]><!-->`)
  *   indent their content when it is whole; ghost-table halves
  *   (`<!--[if mso]><table><tr><td><![endif]-->`) stay on one line.
- * - An element with only text and inline tags in it stays on one line, so
- *   no whitespace is added inside cells, links or headings.
+ * - An element with only text and inline tags in it stays on one line when
+ *   it fits. A longer one is broken only where it had a space, so none is
+ *   added inside cells, links or headings.
+ * - A directive has a line of its own where it had spaces around it; long
+ *   conditions break after `&&` and `||`, long tags after each attribute.
  * - No whitespace is added next to a `display:inline-block` column (a gap
  *   there would wrap hybrid columns).
  * - `<pre>`, `<textarea>` and `<script>` are kept as they are; `<style>` is
@@ -401,9 +404,162 @@ function styleLines(raw: string): Array<[number, string]> | null {
   return [[0, open[0]], ...css.map(([d, t]): [number, string] => [d + 1, t]), [0, close[0]]];
 }
 
+/* ---------------- tags and conditions over several lines ---------------- */
+
+/** Lines longer than this are broken; deep down, at least MIN_TEXT characters fit. */
+const WIDTH = 140;
+const MIN_TEXT = 80;
+const widthAt = (indent: number) => Math.max(WIDTH, indent + MIN_TEXT);
+
+/** Splits at `sep` outside quotes, brackets and Velocity; null when that can't be told. */
+function splitStyle(value: string): string[] | null {
+  const out: string[] = [];
+  let from = 0;
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i];
+    if (c === '#' && scanDirective(value, i)) return null;
+    if (c === '$') i = Math.max(i, scanRef(value, i) - 1);
+    else if (c === '"' || c === "'" || c === '(') {
+      const e = c === '(' ? skipGroup(value, i) : skipString(value, i);
+      if (e < 0) return null;
+      i = e - 1;
+    } else if (c === '&') {
+      // The `;` of `&quot;` ends no declaration.
+      const entity = /^&#?\w+;/.exec(value.slice(i, i + 12));
+      if (entity) i += entity[0].length - 1;
+    } else if (c === ';') {
+      out.push(value.slice(from, i + 1));
+      from = i + 1;
+    }
+  }
+  out.push(value.slice(from));
+  return out.map((d) => (/["']/.test(d) ? d.trim() : d.replace(WS_RUN, ' ').trim())).filter(Boolean);
+}
+
+interface Attr {
+  /** As it is written on one line. */
+  text: string;
+  /** A style's declarations, to put one per line. */
+  decls?: string[];
+}
+
+/** A start tag's name and attributes; null: there is code between them, or something odd. */
+function readTag(raw: string): { head: string; attrs: Attr[]; end: string } | null {
+  const head = /^<[A-Za-z][\w:.-]*/.exec(raw)?.[0];
+  if (!head) return null;
+  const end = raw.endsWith('/>') ? '/>' : '>';
+  const stop = raw.length - end.length;
+  const attrs: Attr[] = [];
+  let i = head.length;
+  for (;;) {
+    while (i < stop && WS.test(raw[i])) i++;
+    if (i >= stop) return { head, attrs, end };
+    const m = /^([^\s"'=<>#$]+)(?:=(["'])?)?/.exec(raw.slice(i, stop));
+    if (!m) return null;
+    const from = i;
+    i += m[0].length;
+    if (!m[2]) {
+      while (m[0].endsWith('=') && i < stop && !WS.test(raw[i])) i = raw[i] === '$' ? Math.max(i + 1, scanRef(raw, i)) : i + 1;
+      // `width = "1"`
+      if (/^[ \t\n\r\f]*=/.test(raw.slice(i, stop)) || (m[0].endsWith('=') && WS.test(raw[from + m[0].length] || ' '))) return null;
+      attrs.push({ text: raw.slice(from, i) });
+      continue;
+    }
+    const open = i;
+    while (i < stop && raw[i] !== m[2]) {
+      const code = raw[i] === '$' ? scanRef(raw, i) : raw[i] === '#' ? scanDirective(raw, i)?.end ?? i : i;
+      i = Math.max(i + 1, code);
+    }
+    if (i >= stop) return null;
+    const value = raw.slice(open, i++);
+    const decls = m[1].toLowerCase() === 'style' ? splitStyle(value) : null;
+    const over = /[\r\n]/.test(value);
+    const said = !over ? value : decls ? decls.join(' ') : m[1].toLowerCase() === 'class' && !/[#$]/.test(value) ? value.replace(WS_RUN, ' ').trim() : value;
+    attrs.push({ text: `${m[1]}=${m[2]}${said}${m[2]}`, ...(decls && decls.length > 1 ? { decls } : null) });
+  }
+}
+
+const oneLineTag = (raw: string) => {
+  const tag = readTag(raw);
+  if (!tag) return raw;
+  const text = [tag.head, ...tag.attrs.map((x) => x.text)].join(' ');
+  return text + (tag.end === '/>' && WS.test(raw[raw.length - 3]) ? ' />' : tag.end);
+};
+/** Its length with spaces after each `;`: what decides, so formatting twice changes nothing. */
+const tagLength = (raw: string) => {
+  const tag = readTag(raw);
+  return tag ? tag.attrs.reduce((n, x) => n + 1 + (x.decls ? x.decls.join(' ').length + 8 : x.text.length), tag.head.length + 3) : raw.length;
+};
+
+/** A start tag with an attribute per line, and a long style with a declaration per line. */
+function tallTag(raw: string, indent: number): string {
+  const tag = readTag(raw);
+  if (!tag) return raw;
+  const pad = ' '.repeat(indent);
+  const lines = tag.attrs.map(({ text, decls }) => {
+    if (!decls || indent + 2 + decls.join(' ').length + 8 <= widthAt(indent)) return `${pad}  ${text}`;
+    const quote = text[6];
+    return `${pad}  style=${quote}\n${decls.map((d) => `${pad}    ${d}\n`).join('')}${pad}  ${quote}`;
+  });
+  return `${tag.head}\n${lines.join('\n')}\n${pad}${tag.end}`;
+}
+
+/** Where `&&` and `||` stand in `code`, `depth` brackets deep. */
+function operators(code: string, depth: number): number[] {
+  const at: number[] = [];
+  let deep = 0;
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c === '"' || c === "'") {
+      const e = skipString(code, i);
+      if (e < 0) return [];
+      i = e - 1;
+    } else if ('([{'.includes(c)) deep++;
+    else if (')]}'.includes(c)) deep--;
+    else if (deep === depth && (code.startsWith('&&', i) || code.startsWith('||', i))) at.push(i++ + 2);
+  }
+  return at;
+}
+
+/** Spaces and line breaks outside texts in quotes as one space each. */
+const squashCode = (code: string) =>
+  code.replace(/"[^"]*"|'[^']*'|[ \t\r\n\f]+/g, (m) => (m[0] === '"' || m[0] === "'" ? m : ' ')).replace(/^(#\{?\w+\}?[ \t]*\() /, '$1').replace(/ \)$/, ')');
+
+const cutAfter = (code: string, at: number[]) => [...at, code.length].map((e, i) => code.slice(i ? at[i - 1] : 0, e).trim()).filter(Boolean);
+
+/**
+ * A directive as it is laid out: a condition over several lines, or too long
+ * for one, has each of its parts on a line; lists and maps over several
+ * lines are only moved along.
+ */
+function directive(raw: string, indent: number): string {
+  if (!/^#\{?(?:if|elseif|set|foreach)\b/.test(raw)) return raw;
+  const tall = /[\r\n]/.test(raw.replace(/"[^"]*"|'[^']*'/g, ''));
+  if (!tall && indent + raw.length <= widthAt(indent)) return raw;
+  if (/^#\{?set\b/.test(raw) && /=\s*[[{]/.test(raw)) {
+    const last = /\n([ \t]*)[^\n]*$/.exec(raw);
+    const by = last ? indent - last[1].length : 0;
+    return by && !/"[^"]*\n[^"]*"|'[^']*\n[^']*'/.test(raw) ? raw.replace(/\n([ \t]*)/g, (_m, had: string) => `\n${' '.repeat(Math.max(0, had.length + by))}`) : raw;
+  }
+  const code = squashCode(raw);
+  const parts = cutAfter(code, operators(code, 1));
+  const pad = '\n' + ' '.repeat(indent + 4);
+  return parts
+    .map((part, i) => {
+      if (indent + 4 + part.length <= widthAt(indent)) return part;
+      // The first part has the directive's own bracket in it.
+      return cutAfter(part, operators(part, i ? 1 : 2)).join(`${pad}  `);
+    })
+    .join(pad);
+}
+
 /* ---------------- layout ---------------- */
 
-type Entry = { kind: 'tag'; name: string; ib: boolean } | { kind: 'vtl'; block: boolean } | { kind: 'cond' };
+type Entry =
+  | { kind: 'tag'; name: string; ib: boolean }
+  /** `inline`: how deep in links and spans it began; `before`, `after`: text without a space touches it (see `touch`). */
+  | { kind: 'vtl'; block: boolean; inline: number; before: boolean; after: boolean; other: boolean }
+  | { kind: 'cond' };
 
 /** Tags that end an open one of these when they start (HTML's optional end tags). */
 const AUTO_CLOSE: Record<string, string[]> = {
@@ -422,9 +578,6 @@ const isInlineTok = (tok: Tok) =>
   (tok.t === 'vtl' && tok.kind !== 'lineComment') ||
   ((tok.t === 'open' || tok.t === 'close') && !isBlockName(tok.name)) ||
   (tok.t === 'raw' && tok.name === 'textarea');
-
-/** Joins tokens as they were (one space where there was whitespace). */
-const joinToks = (toks: Tok[]) => toks.map((t, k) => (k && t.ws ? ' ' : '') + t.raw).join('');
 
 /**
  * From a block start tag (or `#if`), the index of its end when everything
@@ -475,33 +628,89 @@ function condSpan(toks: Tok[], k: number): { end: number; balanced: boolean; inl
   return null;
 }
 
+/** A tag or anything else as it is on one line: `</span⏎>` is `</span>`. */
+const flat = (tok: Tok) => (tok.t === 'open' ? oneLineTag(tok.raw) : tok.t === 'close' ? tok.raw.replace(WS_RUN, '') : tok.raw);
+
+/** Tokens on one line (one space where there was whitespace); null when they don't fit on one. */
+function oneLine(toks: Tok[], indent: number): string | null {
+  let out = '';
+  let inIf = 0;
+  let length = 0;
+  for (let k = 0; k < toks.length; k++) {
+    const tok = toks[k];
+    if (tok.t === 'vtl') {
+      if (tok.kind === 'open') inIf++;
+      else if (tok.kind === 'end') inIf--;
+      // What a condition sets reads better below it.
+      else if (tok.kind === 'line' && inIf && toks.length > 1) return null;
+    }
+    const text = flat(tok);
+    if (/[\r\n]/.test(text)) return null;
+    out += (k && tok.ws ? ' ' : '') + text;
+    length += (k && tok.ws ? 1 : 0) + (tok.t === 'open' ? tagLength(tok.raw) : text.length);
+  }
+  return indent + length <= widthAt(indent) ? out : null;
+}
+
+/** A short `#if … #end` in the middle of a text stays in it. */
+const SHORT_IF = 60;
+
 function layout(toks: Tok[]): string {
   const lines: string[] = [];
   const stack: Entry[] = [];
   let cur = '';
-  let curDepth = 0;
+  let curIndent = 0;
   /** What the current line ends with: text flows on, a block starts a new line. */
   let curKind = '' as '' | 'inline' | 'block';
+  /** Links and spans open around the text. */
+  let inline = 0;
+  /**
+   * What the reader sees last is text (or a link, an image) with no space
+   * after it: a line break here would show as one. Goes through Velocity.
+   */
+  let touch = false;
 
-  const depth = () => stack.reduce((n, e) => n + (e.kind === 'tag' || e.kind === 'cond' || e.block ? 1 : 0), 0);
+  const indentNow = () => INDENT.length * (stack.reduce((n, e) => n + (e.kind === 'tag' || e.kind === 'cond' || e.block ? 1 : 0), 0) + inline);
   const flush = () => {
-    if (cur) lines.push(INDENT.repeat(curDepth) + cur);
+    if (cur) lines.push(' '.repeat(curIndent) + cur);
     cur = '';
     curKind = '';
   };
+  /** The column the current line has come to. */
+  const column = () => {
+    const nl = cur.lastIndexOf('\n');
+    return nl < 0 ? curIndent + cur.length : cur.length - nl - 1;
+  };
   /** `glue`: no whitespace may be added before this (an inline-block column's edge). */
-  const put = (text: string, kind: 'inline' | 'block', tok: Tok, glue: boolean) => {
-    if ((glue && !tok.ws && cur !== '') || (kind === 'inline' && curKind === 'inline')) {
-      cur += (tok.ws ? ' ' : '') + text;
+  const put = (text: string | ((indent: number) => string), kind: 'inline' | 'block', tok: Tok, glue: boolean) => {
+    const say = (indent: number) => (typeof text === 'string' ? text : text(indent));
+    if (cur !== '' && !tok.ws && (glue || touch || (kind === 'inline' && curKind === 'inline'))) cur += say(curIndent);
+    else if (cur !== '' && kind === 'inline' && curKind === 'inline') {
+      const said = say(curIndent);
+      const first = said.split('\n', 1)[0];
+      if (said === first && column() + 1 + first.length <= widthAt(curIndent)) cur += ` ${said}`;
+      else {
+        flush();
+        curIndent = indentNow();
+        cur = say(curIndent);
+      }
     } else {
       flush();
-      curDepth = depth();
-      cur = text;
+      curIndent = indentNow();
+      cur = say(curIndent);
     }
     curKind = kind;
   };
+  /** The next inline thing with a space before it starts a line. */
+  const endLine = () => {
+    if (curKind === 'inline') curKind = 'block';
+  };
+  const startTag = (tok: Extract<Tok, { t: 'open' }>) => (indent: number) =>
+    indent + tagLength(tok.raw) <= widthAt(indent) && !/[\r\n]/.test(oneLineTag(tok.raw)) ? oneLineTag(tok.raw) : tallTag(tok.raw, indent);
   /** Flows with text when it comes in the middle of some; else on its own line. */
   const flowKind = (): 'inline' | 'block' => (curKind === 'inline' ? 'inline' : 'block');
+  /** A link or a word right against an Outlook comment stays there: Outlook would show the space. */
+  const leans = (t?: Tok) => !!t && !t.ws && t.t !== 'vtl' && t.t !== 'comment' && isInlineTok(t);
   const topVtl = () => {
     for (let i = stack.length - 1; i >= 0; i--) if (stack[i].kind === 'vtl') return i;
     return -1;
@@ -522,12 +731,15 @@ function layout(toks: Tok[]): string {
   let afterIb: boolean = false;
   for (let k = 0; k < toks.length; k++) {
     const tok = toks[k];
+    const next: Tok | undefined = toks[k + 1];
     const was: boolean = afterIb;
     // Most things end a column's edge; the cases that carry it on say so.
     afterIb = false;
+    if (tok.ws) touch = false;
     switch (tok.t) {
       case 'text':
         put(tok.raw, 'inline', tok, was);
+        touch = true;
         break;
       case 'comment':
         put(tok.raw, flowKind(), tok, was);
@@ -539,55 +751,88 @@ function layout(toks: Tok[]): string {
       case 'raw': {
         if (tok.name === 'textarea') {
           put(tok.raw, 'inline', tok, was);
+          touch = true;
           break;
         }
+        touch = false;
         const rel = tok.name === 'style' ? styleLines(tok.raw) : null;
         put(rel ? rel[0][1] : tok.raw, 'block', tok, was);
         if (rel && rel.length > 1) {
-          const base = curDepth;
+          const base = curIndent;
           flush();
-          rel.slice(1).forEach(([d, t]) => lines.push(INDENT.repeat(base + d) + t));
+          rel.slice(1).forEach(([d, t]) => lines.push(' '.repeat(base) + INDENT.repeat(d) + t));
         }
         break;
       }
       case 'open': {
         if (!isBlockName(tok.name)) {
-          put(tok.raw, 'inline', tok, was);
+          const br = tok.name === 'br';
+          const prev = toks[k - 1];
+          // Breaks have a line of their own, together.
+          if (br && !(prev?.t === 'open' && prev.name === 'br')) endLine();
+          put(startTag(tok), 'inline', tok, was);
+          if (br) {
+            touch = false;
+            if (next?.ws && !(next.t === 'open' && next.name === 'br')) endLine();
+          } else if (tok.void) touch = true;
+          else inline++;
           break;
         }
+        touch = false;
         const ends = AUTO_CLOSE[tok.name];
         const top = stack[stack.length - 1];
         if (ends && top?.kind === 'tag' && ends.includes(top.name)) closeTag(top.name);
         const glue = was || tok.ib;
         const end = tok.void ? k : inlineSpan(toks, k);
-        if (end >= 0) {
-          // Void, or only inline content: the whole element on one line.
-          put(joinToks(toks.slice(k, end + 1)), 'block', tok, glue);
+        const line = end >= 0 ? oneLine(toks.slice(k, end + 1), indentNow()) : null;
+        if (end >= 0 && (line !== null || tok.void)) {
+          // Void, or only a little inline content: the whole element on one line.
+          put(line ?? startTag(tok), 'block', tok, glue);
           afterIb = tok.ib;
           k = end;
           break;
         }
-        put(tok.raw, 'block', tok, glue);
+        put(startTag(tok), 'block', tok, glue);
         stack.push({ kind: 'tag', name: tok.name, ib: tok.ib });
+        // Only text in it: no space is added at its edges.
+        if (end >= 0) touch = !next?.ws;
         break;
       }
       case 'close': {
         if (!isBlockName(tok.name)) {
-          put(tok.raw, 'inline', tok, was);
+          inline = Math.max(0, inline - 1);
+          put(flat(tok), 'inline', tok, was);
           break;
         }
         const ib = closeTag(tok.name);
-        put(tok.raw, 'block', tok, false);
+        put(flat(tok), 'block', tok, false);
+        touch = false;
         afterIb = ib;
         break;
       }
       case 'condOpen': {
         const span = condSpan(toks, k);
         if (span && (span.inline || !span.balanced)) {
-          // Short, or half a ghost table: one line, as it was.
-          put(joinToks(toks.slice(k, span.end + 1)), 'block', tok, was);
+          // Short, or half a ghost table: one line.
+          const part = toks.slice(k, span.end + 1);
+          const shown = tok.raw.endsWith('<!-->') && !span.balanced;
+          // Half a table the other inboxes see: what follows is in it.
+          if (shown) part.forEach((t) => t.t === 'close' && isBlockName(t.name) && closeTag(t.name));
+          put(part.map((t, i) => (i && t.ws && part[i - 1].t !== 'condOpen' && t.t !== 'condClose' ? ' ' : '') + flat(t)).join(''), 'block', tok, was);
+          if (shown) {
+            const open: Extract<Tok, { t: 'open' }>[] = [];
+            for (const t of part) {
+              if (t.t === 'open' && !t.void && isBlockName(t.name)) open.push(t);
+              else if (t.t === 'close') {
+                const i = open.map((o) => o.name).lastIndexOf(t.name);
+                if (i >= 0) open.length = i;
+              }
+            }
+            open.forEach((t) => stack.push({ kind: 'tag', name: t.name, ib: t.ib }));
+          }
           afterIb = was;
           k = span.end;
+          touch = touch || leans(toks[k + 1]);
           break;
         }
         put(tok.raw, 'block', tok, was);
@@ -603,49 +848,64 @@ function layout(toks: Tok[]): string {
         }
         put(tok.raw, 'block', tok, was);
         afterIb = was;
+        touch = touch || leans(next);
         break;
       }
       case 'vtl': {
+        const code = (indent: number) => directive(tok.raw, indent);
         if (tok.kind === 'lineComment') {
           put(tok.raw, flowKind(), tok, was);
           // Whatever follows a ## comment must start on the next line.
           flush();
           break;
         }
+        // Spaces on both sides: it can have a line to itself.
+        const roomy = curKind !== 'inline' || (tok.ws && (!next || next.ws || !isInlineTok(next)));
         if (tok.kind === 'line' || tok.kind === 'comment') {
-          put(tok.raw, flowKind(), tok, was);
+          put(code, roomy ? 'block' : 'inline', tok, was);
           break;
         }
         if (tok.kind === 'open') {
-          const block = curKind !== 'inline';
-          const end = block ? inlineSpan(toks, k) : -1;
-          if (end > 0) {
-            put(joinToks(toks.slice(k, end + 1)), 'block', tok, was);
+          const end = inlineSpan(toks, k);
+          const line = end > 0 ? oneLine(toks.slice(k, end + 1), indentNow()) : null;
+          if (line !== null && (curKind !== 'inline' || line.length <= SHORT_IF)) {
+            const last = toks[end - 1];
+            put(line, flowKind(), tok, was);
+            touch = touch || (!toks[end].ws && last.t !== 'vtl');
             k = end;
             break;
           }
-          put(tok.raw, block ? 'block' : 'inline', tok, was);
-          stack.push({ kind: 'vtl', block });
+          const entry: Entry = { kind: 'vtl', block: roomy, inline, before: touch, after: false, other: false };
+          put(code, roomy ? 'block' : 'inline', tok, was);
+          stack.push(entry);
           break;
         }
         const i = topVtl();
         const entry = i >= 0 ? (stack[i] as Extract<Entry, { kind: 'vtl' }>) : null;
         if (!entry) {
           // A stray #else/#end: as it comes.
-          put(tok.raw, flowKind(), tok, was);
+          put(code, flowKind(), tok, was);
           break;
         }
         const kind = entry.block ? 'block' : 'inline';
+        entry.after = entry.after || touch;
         if (tok.kind === 'mid') {
           // The next branch starts where this one did, at the #if's depth.
           stack.length = i;
-          put(tok.raw, kind, tok, was);
+          inline = entry.inline;
+          put(code, kind, tok, was);
           stack.push(entry);
+          if (/^#\{?else\b/.test(tok.raw)) entry.other = true;
+          touch = entry.before;
         } else {
           // #end: tags the branch left open stay open after it.
           const left = stack.splice(i).slice(1);
-          put(tok.raw, kind, tok, was);
+          const deep = inline;
+          inline = entry.inline;
+          put(code, kind, tok, was);
           stack.push(...left);
+          inline = deep;
+          touch = entry.after || (!entry.other && entry.before);
         }
         break;
       }

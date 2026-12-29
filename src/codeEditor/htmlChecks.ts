@@ -10,13 +10,25 @@
  * may open the same row), and tags HTML closes by itself aren't reported.
  */
 import { Tok, tokenize } from './beautify';
-import type { ValidationError } from './diagnostics';
+import type { Diagnostic, ValidationError } from './diagnostics';
 import { velocityProblems } from './vmBlocks';
 
 /** HTML ends these by itself. */
 const OPTIONAL = new Set(['p', 'li', 'dt', 'dd', 'option', 'html', 'head', 'body', 'tbody', 'thead', 'tfoot', 'colgroup']);
 
 type Open = Extract<Tok, { t: 'open' }>;
+
+/** `</a>>`: the second `>` belongs to nothing, and every inbox shows it. */
+export function strayBrackets(src: string, isOff: (rule: string) => boolean = () => false): Diagnostic[] {
+  if (isOff('html/stray-bracket') || !/>>/.test(src)) return [];
+  const toks = tokenize(src);
+  return toks.flatMap((tok, i): Diagnostic[] => {
+    const before = toks[i - 1];
+    if (tok.t !== 'text' || tok.ws || tok.raw[0] !== '>' || (before?.t !== 'close' && before?.t !== 'open')) return [];
+    const end = tok.start + /^>+/.exec(tok.raw)![0].length;
+    return [{ severity: 'warning', message: 'Extra >: every inbox shows it as text', start: tok.start, end, source: 'HTML', code: 'html/stray-bracket', fix: { title: 'Remove it', text: '' } }];
+  });
+}
 
 export function checkHtml(src: string): ValidationError[] {
   const out: ValidationError[] = [];

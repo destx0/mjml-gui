@@ -7,6 +7,8 @@
   <base href="/">
   <title>mahMail</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <!-- Orange on this computer, teal on the hosted address: the tabs are told apart. -->
+  <script>if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) document.querySelector('link[rel="icon"]').href = '/favicon-local.svg';</script>
   <meta name="theme-color" content="#141a1e">
   <!-- Wordmark fonts, self-hosted (Google Fonts subsets of just its letters; SIL OFL 1.1). -->
   <style>

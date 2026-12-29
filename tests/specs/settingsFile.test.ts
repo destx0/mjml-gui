@@ -163,7 +163,7 @@ describe('settings file and reset', () => {
 
 describe('/install wears what the app wears', () => {
   const html = fs.readFileSync('install/index.html', 'utf8');
-  const early = /<script>([\s\S]*?)<\/script>/.exec(html)![1];
+  const early = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('mahmail.look'))!;
   const paint = () => {
     document.documentElement.removeAttribute('data-mah-look');
     new Function(early)();

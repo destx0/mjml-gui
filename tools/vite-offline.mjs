@@ -15,7 +15,7 @@ const brotli = promisify(zlib.brotliCompress);
 const TEXT = /\.(html|m?js|css|json|svg|txt)$/i;
 
 /** Kept from the start, beside everything in assets/: what every page draws with. */
-const SHELL = /^(index\.html|favicon\.svg|placeholders\/.+|fonts\/[^/]+\.woff2|vendor\/font-awesome\/(css\/font-awesome\.min\.css|fonts\/.+\.woff2))$/;
+const SHELL = /^(index\.html|favicon(-local)?\.svg|placeholders\/.+|fonts\/[^/]+\.woff2|vendor\/font-awesome\/(css\/font-awesome\.min\.css|fonts\/.+\.woff2))$/;
 
 /** Every file served from `dir`, as sorted relative URLs. */
 function served(dir) {

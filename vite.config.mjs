@@ -179,7 +179,7 @@ function buildExtras() {
     },
     async closeBundle() {
       const OUT = out;
-      fs.copyFileSync(path.resolve(ROOT, 'favicon.svg'), path.resolve(OUT, 'favicon.svg'));
+      for (const icon of ['favicon.svg', 'favicon-local.svg']) fs.copyFileSync(path.resolve(ROOT, icon), path.resolve(OUT, icon));
       fs.copyFileSync(path.resolve(ROOT, 'tools', 'theme-sync.js'), path.resolve(OUT, 'theme-sync.js'));
       // Standalone presentation pages (e.g. /why).
       const why = path.resolve(ROOT, 'why');

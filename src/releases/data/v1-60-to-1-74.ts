@@ -6,6 +6,13 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.86.1',
+      date: '2026-12-29',
+      title: 'An orange icon on your own computer',
+      summary: 'The browser tab’s icon is orange when mahMail runs on this computer (localhost) and stays teal on pugg.in, so you can tell the two tabs apart.',
+      features: ['It works the same on the install page and the “Why .mah” page.'],
+    },
+    {
       version: '1.86.0',
       date: '2026-12-29',
       title: 'Nine painted artworks to download',

@@ -14,6 +14,7 @@ import { cmdSettings, cmdStudio, evStudio } from '../core/contracts';
 import { pref } from '../settings/preferences';
 import { plural } from '../core/dom';
 import { pickFiles } from '../core/pickFiles';
+import { mountFootArt } from '../ui/footArt';
 import { mountComponent } from '../ui/kit';
 import { appHeaderLinks } from '../workspace/ui/appMenu';
 import { EXAMPLE_DATA, EXAMPLE_EMAIL, EXAMPLE_NAME } from './example';
@@ -55,6 +56,7 @@ export type { Studio, StudioOptions };
 export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: () => void = () => undefined): Studio {
   ensureClientPreviewStyles();
   ensureStudioCss();
+  const offArt = mountFootArt();
 
   const savedSettings = loadSettings(DEFAULT_VARIANT);
   if (!variantOf(savedSettings.current)) savedSettings.current = DEFAULT_VARIANT;
@@ -728,7 +730,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     pinsCtrl.dispose(); outlineCtrl.dispose(); dataCtrl.dispose(); folderCtrl.dispose(); caseExp.dispose();
     testData.dispose(); versionsCtrl.dispose(); treeCtrl.dispose(); workerCtrl.dispose(); prefetcher.dispose();
     zoomCtrl.dispose(); previewRen.dispose(); reals.forEach((r) => URL.revokeObjectURL(r.render.url));
-    imgLib.dispose(); cache.clear(); code.dispose(); codeChecks.dispose(); page.destroy(); onClose();
+    imgLib.dispose(); cache.clear(); code.dispose(); codeChecks.dispose(); page.destroy(); offArt(); onClose();
   };
 
   /** Opens a file by id, at a line; waits for the folder still being read when Studio has just opened. */

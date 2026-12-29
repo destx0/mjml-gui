@@ -13,6 +13,7 @@ import { type CommandId } from '../palette/catalog';
 import { getActiveDockHost } from '../ui/dock/host';
 import { RAIL_ICONS, RAIL_LABELS, SIDE_ICONS, SIDE_LABELS } from '../ui/dock/dockMenus';
 import { DOCK_SIDES, type DockSide, RAIL_SIDES } from '../ui/dock/model';
+import { footArtItem } from '../ui/footArt';
 import { headerHeightItem } from '../ui/headerHeight';
 import { spacingItem } from '../ui/spacing';
 import { type TabBarId, hideTab, tabsButton } from '../ui/tabs';
@@ -190,7 +191,7 @@ const STUDIO: Part[] = [
   { at: '[data-top]', name: 'Studio', icon: 'studio', list: ['studio.left', 'studio.right', 'studio.drawer', '-', ...PAGE] },
   ...viewPart('[data-drawer] ', 'studio', STUDIO_VIEWS),
   { at: '[data-drawer] [data-add]', name: 'New', icon: 'plus', list: ['studio.new', 'studio.add', '-', 'studio.dataAdd'] },
-  { at: '.mhw-tree', name: 'Files', icon: 'folder', list: STUDIO_FILES },
+  { at: '.mhw-tree', name: 'Files', icon: 'folder', list: () => [...STUDIO_FILES, '-', footArtItem()] },
   { at: '[data-drawer] [data-rail]', name: 'Side panel', icon: 'panelLeft', list: [STUDIO_RAIL, 'studio.tabs', '-', 'studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', ['studio.drawer', 'Panel open']] },
   { at: '[data-drawer]', name: 'Side panel', icon: 'panelLeft', list: ['studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', STUDIO_RAIL, 'studio.drawer'] },
   { at: '[data-code-head]', name: 'Code', icon: 'code', list: ['studio.input', 'studio.output', 'studio.split', '-', 'studio.format', 'studio.wrap', 'studio.problems', '-', 'studio.sync.scroll', 'studio.left'] },
@@ -198,8 +199,8 @@ const STUDIO: Part[] = [
   { at: '[data-case-view]', name: 'Test data', icon: 'data', list: STUDIO_CASE },
   { at: '.mhw-insp', name: 'Inspector', icon: 'inspect', list: ['studio.pick', '-', ['studio.inspector', 'Inspector open']] },
   { at: '.mhw-wg-grip', name: 'Preview width', icon: 'ruler', list: ['studio.ruler', '-', ...STUDIO_ZOOM] },
-  { at: '.mhw [data-empty]', name: 'No email open', icon: 'mail', list: ['studio.folder', 'studio.add', 'studio.new'] },
-  { at: '.mhw-stage', name: 'Preview', icon: 'eye', list: ['studio.client', 'studio.all', 'studio.dark', '-', { sub: 'Zoom', icon: 'search', list: STUDIO_ZOOM }, 'studio.ruler', '-', 'studio.findings', 'studio.rerender', 'studio.pick'] },
+  { at: '.mhw [data-empty]', name: 'No email open', icon: 'mail', list: () => ['studio.folder', 'studio.add', 'studio.new', '-', footArtItem()] },
+  { at: '.mhw-stage', name: 'Preview', icon: 'eye', list: () => ['studio.client', 'studio.all', 'studio.dark', '-', { sub: 'Zoom', icon: 'search', list: STUDIO_ZOOM }, 'studio.ruler', '-', 'studio.findings', 'studio.rerender', 'studio.pick', '-', footArtItem()] },
   { at: '[data-worker]', name: 'Outlook worker', icon: 'desktop', list: ['studio.worker', 'studio.engine', '-', 'emu.workerStart', 'emu.workerStop', 'emu.workerRestart', 'emu.worker'] },
   {
     at: '[data-tool]',

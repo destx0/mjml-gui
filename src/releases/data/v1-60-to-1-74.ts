@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.84.0',
+      date: '2026-12-29',
+      title: 'Artwork at the foot of Studio',
+      summary: 'Six paper-cut scenes for the empty space under the preview and the file list, drawn in the colours of your theme.',
+      features: [
+        'Mail valley, Camp, Autumn lake, Kite hills, Harbour and Old town. Each one works with all 28 themes, at night in the dark ones and by day in the light ones.',
+        'Pick one in Settings → Studio → Artwork, from the search (Ctrl+P), or by right-clicking the preview’s desk or the files. It is off until you do.',
+        'In the side panel it takes only the space the list leaves, and goes away when the list is long.',
+      ],
+    },
+    {
       version: '1.83.0',
       date: '2026-12-29',
       title: 'Format that makes a template readable',

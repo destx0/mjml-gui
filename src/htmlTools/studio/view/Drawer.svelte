@@ -11,6 +11,8 @@
   import ChangesView from '../../../versions/ChangesView.svelte';
   import GraphView from '../../../versions/GraphView.svelte';
   import { supportsFolderPicker } from '../../folderSync';
+  import { onPref, pref } from '../../../settings/preferences';
+  import { fitArt } from '../../../ui/footArt/room';
   import { fromStore } from '../../../ui/kit/store';
   import { provideTabs, tabsDots } from '../../../ui/tabs';
   import { dragOrder } from '../../../ui/tabs/dragOrder';
@@ -30,6 +32,7 @@
     { id: 'graph', icon: 'history', label: 'Graph', title: 'Graph: versions and branches' },
   ];
   const view = $derived(prefs.drawerView);
+  const art = fromStore(() => pref('studioArt') !== 'off', (fn) => onPref(['studioArt'], fn));
   const store = tabStore('studio');
   const saved = fromStore(store.get, store.subscribe);
   const ids = VIEWS.map((v) => v.id as string);
@@ -87,7 +90,7 @@
       <button type="button" class="mj-tabs-dots" title="Hide this side panel" aria-label="Hide this side panel" data-drawer-close onclick={() => act.drawerView(view)}><Icon name="close" size={15} /></button>
     </div>
   </div>
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col" role="tabpanel" aria-label={VIEWS.find((v) => v.id === view)?.label}>
+  <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" role="tabpanel" aria-label={VIEWS.find((v) => v.id === view)?.label}>
     {#if view === 'files'}
       {#if ui.pending}
         <div class="ui flex-none px-2 pt-1.5">
@@ -123,5 +126,6 @@
       <div class="min-h-0 flex-1 overflow-hidden" hidden={view !== 'changes'}><ChangesView versions={ui.versions} onhistory={act.showFile} /></div>
       <div class="min-h-0 flex-1 overflow-hidden" hidden={view !== 'graph'}><GraphView versions={ui.versions} /></div>
     {/if}
+    {#if art.current}<div class="mhw-foot" aria-hidden="true" {@attach (el: HTMLElement) => fitArt(el.parentElement!, el)}></div>{/if}
   </div>
 </aside>

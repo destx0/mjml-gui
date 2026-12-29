@@ -140,6 +140,9 @@ const CSS = `
 }
 .mhw-tree > file-tree-container { display: block; width: 100%; height: 100%; }
 
+/* The artwork where the panel's list ends (ui/footArt): as tall as what is free. */
+.mhw-foot { position: absolute; inset: auto 0 0; z-index: 1; height: 0; pointer-events: none; }
+
 /* ---------- The previews on their dotted desk ---------- */
 .mhw-center {
   display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative;

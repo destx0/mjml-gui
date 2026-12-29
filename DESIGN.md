@@ -12,6 +12,7 @@ One vocabulary for the whole app: the editor and its docks (TypeScript, `src/ui/
 | The top bar | `src/ui/headerCss.ts`, `src/ui/kit/AppHeader.svelte` |
 | Pages: utilities and components | `src/ui/kit/kit.css`, `src/ui/kit/*.svelte`, `src/lib/components/ui/*` |
 | Icons | `src/icons/` |
+| Artwork at the foot of Studio (scenes in the theme's colours) | `src/ui/footArt/` |
 
 ## Three layers
 

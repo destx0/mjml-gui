@@ -6,6 +6,15 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.80.2',
+      date: '2026-12-29',
+      title: 'The page stays still when you scroll',
+      summary: 'Scrolling over a part with nothing to scroll no longer pulls the whole app up or down.',
+      fixes: [
+        'On the canvas, in the code and on every page, only what can scroll moves. The app around it stays in place, also when a list or an email has reached its end.',
+      ],
+    },
+    {
       version: '1.80.1',
       date: '2026-12-28',
       title: 'The Inspector works in the editor again',

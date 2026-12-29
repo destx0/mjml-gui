@@ -52,6 +52,12 @@
       margin: 0;
     }
 
+    /* Only panels, lists and the canvas scroll. The page itself never does, nor stretches when a scroll reaches it. */
+    html {
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
     .cke_top {
       background: #444 !important;
     }

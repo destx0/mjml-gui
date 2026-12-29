@@ -102,9 +102,11 @@ export function removeUnusedCss(html: string): CombResult {
   const notes: string[] = [];
   const masked2 = masked.replace(/<!--(?!\[if|<!|>)[\s\S]*?-->/g, (c) => (VELOCITY_SYNTAX_RE.test(c) || isMarker(c) ? `${KEEP_NOTE}${notes.push(c) - 1}X` : c));
 
+  // And the rest of the template code: `$a > 1` in a tag would lose a space.
+  const code = maskCode(masked2);
   let res;
   try {
-    res = comb(masked2, {
+    res = comb(code.masked, {
       whitelist: Array.from(whitelist),
       backend: [
         { heads: '${', tails: '}' },
@@ -117,7 +119,9 @@ export function removeUnusedCss(html: string): CombResult {
   } catch {
     return none;
   }
-  const restored = res.result
+  const whole = code.restore(res.result);
+  if (whole === null) return none;
+  const restored = whole
     .replace(new RegExp(`${KEEP_ATTR}="(\\d+)"`, 'g'), (_m, i: string) => kept[Number(i)])
     .replace(new RegExp(`${KEEP_NOTE}(\\d+)X`, 'g'), (_m, i: string) => notes[Number(i)]);
   // Something went missing (a masked attribute the pass dropped): ship the input instead.
@@ -210,18 +214,74 @@ export function wrapLines(html: string, limit: number): string {
   return out + html.slice(from);
 }
 
+const KEEP_CODE = 'XMAHCODE';
+const KEEP_SPACE = 'XMAHSPACEX';
+/** Tags a space beside never shows: what they hold starts on its own line or in its own cell. */
+const BLOCK_TAG = /^<\/?(?:html|head|body|title|meta|link|style|table|tbody|thead|tfoot|tr|td|th|div|p|h[1-6]|ul|ol|li|center|hr|br|[vow]:\w+)\b/i;
+
+/**
+ * The template code out of html-crush's and email-comb's way, as one word
+ * each: they would take the indentation out of a condition over several
+ * lines, and one of two spaces out of a text in quotes. `keepSpaces`:
+ * Velocity drops the line break after a
+ * directive, so where text goes on below one, the indentation there may be
+ * the only space between two words: one space of it is kept.
+ */
+function maskCode(html: string, keepSpaces = false): { masked: string; restore: (out: string) => string | null } {
+  const kept: string[] = [];
+  const ranges = templateRanges(html);
+  /** Is the text next to `ranges[i]` (over other code and spaces) a block's tag? */
+  const blockBefore = (i: number): boolean => {
+    for (; i >= 0; i--) {
+      const text = html.slice(i ? ranges[i - 1][1] : 0, ranges[i][0]).trimEnd();
+      if (text) return text.endsWith('>') && BLOCK_TAG.test(text.slice(text.lastIndexOf('<')));
+    }
+    return true;
+  };
+  const blockAfter = (i: number): boolean => {
+    for (; i < ranges.length; i++) {
+      const text = html.slice(ranges[i][1], ranges[i + 1]?.[0]).trimStart();
+      if (text) return BLOCK_TAG.test(text);
+    }
+    return true;
+  };
+  let masked = '';
+  let at = 0;
+  ranges.forEach(([start, end], i) => {
+    // A line's end that belongs to the code stays outside.
+    const code = html.slice(start, end).trimEnd();
+    masked += html.slice(at, start) + `${KEEP_CODE}${kept.push(code) - 1}X`;
+    at = start + code.length;
+    const gap = keepSpaces && code[0] === '#' ? /^[ \t]*\r?\n[ \t]+/.exec(html.slice(at)) : null;
+    if (gap && !blockBefore(i) && !blockAfter(i)) {
+      masked += gap[0].replace(/[ \t]+$/, '') + KEEP_SPACE;
+      at += gap[0].length;
+    }
+  });
+  masked += html.slice(at);
+  return {
+    masked,
+    restore: (out) => {
+      let back = 0;
+      const text = out.replace(new RegExp(`${KEEP_CODE}(\\d+)X`, 'g'), (_m, i: string) => (back++, kept[Number(i)]));
+      return back === kept.length ? text.replaceAll(KEEP_SPACE, ' ') : null;
+    },
+  };
+}
+
 /**
  * Indentation and line breaks out; lines stay under the length set in
  * Settings (500 characters; SMTP allows 998) without adding a space anywhere
  * it would show (`wrapLines`). With Velocity directives or comments, line
- * breaks stay. Comments stay (Outlook conditionals are comments).
+ * breaks stay, and template code is left as written. Comments stay (Outlook conditionals are comments).
  */
 export function minifyHtml(html: string): string {
   if (!html) return html;
   const { exportLineBreaks, exportLineLimit } = appPreferences.get();
   const oneLine = exportLineBreaks && !hasTemplateLines(html);
   try {
-    const out = crush(html, {
+    const { masked, restore } = maskCode(html, true);
+    const crushed = crush(masked, {
       removeIndentations: true,
       removeLineBreaks: oneLine,
       removeHTMLComments: false,
@@ -229,6 +289,9 @@ export function minifyHtml(html: string): string {
       lineLengthLimit: 0,
       breakToTheLeftOf: HEAD_BREAKS,
     }).result;
+    const out = restore(crushed);
+    // Some of it didn't come back: the email stays as it was.
+    if (out === null) return html;
     return oneLine ? wrapLines(out, exportLineLimit) : out;
   } catch {
     return html;

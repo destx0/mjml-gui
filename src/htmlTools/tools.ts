@@ -4,6 +4,9 @@
  *   Fix characters → No lone last word → Inline CSS → Remove unused CSS
  *   → Compress class names → Remove section markers → Minify
  *
+ * Before them, always: Outlook comments another program broke are repaired
+ * (outlookComments.ts).
+ *
  * Fix characters repairs broken and not-email-friendly entities (the code
  * view's entity checks) and writes every non-ASCII character as a numeric
  * entity, so a wrong or missing charset can't garble quotes, dashes or emoji.
@@ -27,6 +30,7 @@ import { headingWidows, minifyHtml, removeEmptyConditionals, removeUnusedCss } f
 import { fixEntities } from '../codeEditor/entities';
 import { dropIgnoreComments } from '../codeEditor/ignore';
 import { dropMarkers } from '../codeEditor/markers';
+import { repairOutlookComments } from '../codeEditor/outlookComments';
 import { DetergentOverrides, detergeText } from '../pasteClean';
 import { compressClassNames } from './classNames';
 import { CharOptions, DEFAULT_CHARS, ToolId, ToolProgress, ToolRun, ToolState, ToolStep, bytesOf } from './toolsInfo';
@@ -177,8 +181,8 @@ export function runTools(
     ['minify', (s: string) => minifyHtml(removeEmptyConditionals(s))],
   ].filter(([id]) => state[id as ToolId]) as [ToolId, (s: string) => string][];
 
-  // Notes to the editor, not to the reader.
-  let out = dropIgnoreComments(html);
+  // Always: broken Outlook comments whole again, and out with the notes to the editor.
+  let out = dropIgnoreComments(repairOutlookComments(html).text);
   const steps: ToolStep[] = [];
   active.forEach(([id, fn], index) => {
     onProgress?.({ id, index, total: active.length });

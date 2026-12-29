@@ -11,6 +11,7 @@ import { cssIndex, ruleSource } from '../../codeEditor/cssClasses';
 import { ErrorLensHandle, attachErrorLens } from '../../codeEditor/errorLens';
 import { checkHtml } from '../../codeEditor/htmlChecks';
 import { setCompletionContext } from '../../codeEditor/mahLanguage';
+import { outlookCommentDiagnostics } from '../../codeEditor/outlookComments';
 import { createProblemsButton } from '../../codeEditor/problemsButton';
 import { closeProblemsList } from '../../codeEditor/problemsList';
 import { enableTagColorizer } from '../../codeEditor/tagColorizer';
@@ -106,7 +107,7 @@ export function createCodeChecks({ editor, getCode, variables, images }: CodeChe
         const off = (rule: string) => isRuleOff(editor, rule);
         lens = attachErrorLens(monaco, inputEditor, {
           validate: checkHtml,
-          extra: (src) => [...linkDiagnostics(src, off), ...htmlQuality(src, off)],
+          extra: (src) => [...outlookCommentDiagnostics(src, off), ...linkDiagnostics(src, off), ...htmlQuality(src, off)],
           // The gutter is for bookmarks.
           glyphs: false,
           source: 'HTML',

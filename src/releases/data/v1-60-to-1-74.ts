@@ -6,6 +6,20 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.82.1',
+      date: '2026-12-29',
+      title: 'Outlook comments repaired, Velocity left alone',
+      summary: 'Formatters and minifiers that don’t know Outlook’s comments break them, and “[endif]-->” shows up in the email. Studio repairs them by itself.',
+      fixes: [
+        'The preview, and everything you copy, download or send from Studio, has its Outlook comments repaired: ends split over two lines, conditions split over two lines, and an extra [endif]--> that shows as text.',
+        'The code marks each broken one, with its fix under Ctrl+. and Format (Shift+Alt+F) repairs them all in the file.',
+        'An Outlook block that is never closed is marked too. Where it should end is for you to say.',
+        'Minify leaves Velocity as you wrote it: a condition over several lines keeps its lines and indentation, and text in quotes keeps its spaces ("x  y" became "x y").',
+        'Two words with an #end and a line break between them no longer run together after Minify.',
+        'Remove unused CSS no longer takes a space out of a condition inside a tag, such as $a > 1.',
+      ],
+    },
+    {
       version: '1.82.0',
       date: '2026-12-29',
       title: 'Section markers you can keep or remove',

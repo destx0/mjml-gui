@@ -14,6 +14,9 @@ import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
 import { productionHtml } from '../../src/production';
 import { appPreferences } from '../../src/settings/preferences';
+import { runTools } from '../../src/htmlTools/tools';
+import { DEFAULT_TOOLS } from '../../src/htmlTools/toolsInfo';
+import { DATA, MAILS } from '../velocityMails';
 
 registerSass(sass);
 
@@ -67,5 +70,31 @@ const norm = (html: string) => html.replace(/\s+/g, ' ').replace(/> </g, '><').t
       expect([name, norm(java)]).toEqual([name, norm(String(velocity.render(res.html, scenarios[name])))]);
     });
     rmSync(dir, { recursive: true, force: true });
+  }, 60000);
+
+  test('Studio’s tools change nothing Java shows', () => {
+    const names = Object.keys(MAILS);
+    // One template for all of them: starting Java is what takes long.
+    const render = (finish: (html: string) => string) => {
+      const dir = mkdtempSync(join(tmpdir(), 'mah-java-'));
+      writeFileSync(join(dir, 'email.vm'), names.map((n) => finish(MAILS[n])).join('\n@@@\n'));
+      writeFileSync(join(dir, 'data.json'), JSON.stringify(Object.fromEntries(DATA.map((d, i) => [`d${i}`, d]))));
+      execFileSync('java', ['-cp', join(TOOL, 'lib/*'), join(TOOL, 'Render.java'), join(dir, 'email.vm'), join(dir, 'data.json'), dir], { stdio: 'pipe' });
+      const out = DATA.flatMap((_, i) => {
+        const mails = readFileSync(join(dir, `${i}.html`), 'utf8').split('@@@');
+        expect(mails).toHaveLength(names.length);
+        return mails.map((html, k) => {
+          const words = html.replace(/<style[\s\S]*?<\/style>|<!--(?!\[if|<!)[\s\S]*?-->/g, '').replace(/<!--\[if mso\]>\s*<!\[endif\]-->/g, '').replace(/&nbsp;/g, ' ');
+          return `${names[k]} ${i}: ${words.replace(/\s*(<[^>]*>\s*)+/g, '|').replace(/\s+/g, ' ')}`;
+        });
+      });
+      rmSync(dir, { recursive: true, force: true });
+      return out;
+    };
+    const off = { chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
+    const want = render((html) => html);
+    expect(render((html) => runTools(html, { ...off, minify: true }).html)).toEqual(want);
+    expect(render((html) => runTools(html, { ...DEFAULT_TOOLS, chars: false }).html)).toEqual(want);
+    expect(render((html) => runTools(html, { ...DEFAULT_TOOLS, chars: false, inline: true, names: true, markers: true }).html)).toEqual(want);
   }, 60000);
 });

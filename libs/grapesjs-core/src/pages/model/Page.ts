@@ -1,4 +1,4 @@
-import { forEach, result } from 'underscore';
+import { each, result } from '../../utils/helpers';
 import { PageManagerConfig } from '../types';
 import type { FrameProperties } from '../../canvas/model/Frame';
 import Frames from '../../canvas/model/Frames';
@@ -152,11 +152,11 @@ export default class Page extends Model<PagePropertiesDefined> {
     delete obj.skipFromStorage;
 
     // Remove private keys
-    forEach(obj, (value, key) => {
+    each(obj, (value, key) => {
       key.indexOf('_') === 0 && delete obj[key];
     });
 
-    forEach(defaults, (value, key) => {
+    each(defaults, (value, key) => {
       if (obj[key] === value) delete obj[key];
     });
 

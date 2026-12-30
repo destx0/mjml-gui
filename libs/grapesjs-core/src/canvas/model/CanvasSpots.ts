@@ -1,4 +1,4 @@
-import { debounce } from 'underscore';
+import { debounce } from '../../utils/helpers';
 import CanvasModule from '..';
 import { ModuleCollection } from '../../abstract';
 import { Debounced, ObjectAny } from '../../common';

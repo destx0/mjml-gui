@@ -1,4 +1,4 @@
-import { result } from 'underscore';
+import { result } from '../../utils/helpers';
 import { ModuleView } from '../../abstract';
 import Button from '../model/Button';
 import Buttons from '../model/Buttons';

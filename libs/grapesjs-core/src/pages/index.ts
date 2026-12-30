@@ -29,7 +29,7 @@
  * @module Pages
  */
 
-import { isString, bindAll, unique, flatten } from 'underscore';
+import { bindAll, isString } from '../utils/helpers';
 import { createId } from '../utils/mixins';
 import { ModuleModel } from '../abstract';
 import { ItemManagerModule } from '../abstract/Module';
@@ -230,7 +230,7 @@ export default class PageManager extends ItemManagerModule<PageManagerConfig, Pa
    */
   getAllWrappers(): ComponentWrapper[] {
     const pages = this.getAll();
-    return unique(flatten(pages.map((page) => page.getAllFrames().map((frame) => frame.getComponent()))));
+    return [...new Set(pages.flatMap((page) => page.getAllFrames().map((frame) => frame.getComponent())))];
   }
 
   /**

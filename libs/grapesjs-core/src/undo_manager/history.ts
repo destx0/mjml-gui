@@ -6,7 +6,7 @@
  * and the change is kept here. What happens in one go (one call stack) is one step, as
  * is everything in a `group`.
  */
-import { isEmpty } from 'underscore';
+import { isEmpty } from '../utils/helpers';
 import { batch } from '../dom_components/view/draw';
 import type { Store } from '../state';
 import { DocSnapshot, EmailDocument, Op, Props, PropsOp, compareSnapshots, ownerId } from './document';

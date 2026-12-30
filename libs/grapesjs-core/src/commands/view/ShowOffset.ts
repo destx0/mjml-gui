@@ -1,4 +1,4 @@
-import { isUndefined } from 'underscore';
+import { isUndefined } from '../../utils/helpers';
 import { CanvasSpotBuiltInTypes } from '../../canvas/model/CanvasSpot';
 import { $ } from '../../common';
 import Editor from '../../editor';

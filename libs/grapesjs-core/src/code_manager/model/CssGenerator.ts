@@ -1,4 +1,4 @@
-import { bindAll, isUndefined, each } from 'underscore';
+import { bindAll, each, isUndefined } from '../../utils/helpers';
 import { Model } from '../../common';
 import CssComposer from '../../css_composer';
 import CssRule from '../../css_composer/model/CssRule';

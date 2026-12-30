@@ -1,4 +1,4 @@
-import { each } from 'underscore';
+import { each } from '../../utils/helpers';
 import { HTMLParserOptions } from '../config/config';
 
 const htmlType = 'text/html';

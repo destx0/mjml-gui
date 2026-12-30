@@ -63,7 +63,7 @@
  * @module Selectors
  */
 
-import { bindAll, debounce, isArray, isObject, isString } from 'underscore';
+import { bindAll, debounce, isArray, isObject, isString } from '../utils/helpers';
 import { ItemManagerModule } from '../abstract/Module';
 import { Collection, Debounced, Model, RemoveOptions, SetOptions } from '../common';
 import Component from '../dom_components/model/Component';

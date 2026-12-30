@@ -1,4 +1,4 @@
-import { isArray, isString } from 'underscore';
+import { isArray, isString } from '../utils/helpers';
 import { AddOptions, Collection } from '../common';
 import { normalizeKey } from '../utils/mixins';
 import EditorModel from '../editor/model/Editor';

@@ -1,4 +1,4 @@
-import { bindAll, debounce, isFunction, isString } from 'underscore';
+import { bindAll, debounce, isFunction, isString } from '../../utils/helpers';
 import { ModuleView } from '../../abstract';
 import { BoxRect } from '../../common';
 import CssRulesView from '../../css_composer/view/CssRulesView';

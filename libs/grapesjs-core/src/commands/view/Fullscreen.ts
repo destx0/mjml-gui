@@ -1,4 +1,4 @@
-import { isElement } from 'underscore';
+import { isElement } from '../../utils/helpers';
 import type { CommandPublicFnFromHandler } from '../registryHelpers';
 import CommandAbstract from './CommandAbstract';
 

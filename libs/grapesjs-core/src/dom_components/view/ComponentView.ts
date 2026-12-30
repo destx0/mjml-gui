@@ -1,4 +1,4 @@
-import { each, isBoolean, isEmpty, keys, result } from 'underscore';
+import { each, isBoolean, isEmpty, keys, result } from '../../utils/helpers';
 import { CanvasSpotBuiltInTypes } from '../../canvas/model/CanvasSpot';
 import FrameView from '../../canvas/view/FrameView';
 import { DisableOptions, ExtractMethods, ObjectAny, View } from '../../common';

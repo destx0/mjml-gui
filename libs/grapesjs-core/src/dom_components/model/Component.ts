@@ -1,7 +1,7 @@
 import { Model, type ModelDestroyOptions } from '../../state';
 import {
   bindAll,
-  forEach,
+  each,
   has,
   isArray,
   isBoolean,
@@ -11,7 +11,7 @@ import {
   isUndefined,
   keys,
   result,
-} from 'underscore';
+} from '../../utils/helpers';
 import Frame from '../../canvas/model/Frame';
 import { AddOptions, ExtractMethods, ObjectAny, PrevToNewIdMap, RemoveOptions, SetOptions } from '../../common';
 import CssRule, { CssRuleJSON } from '../../css_composer/model/CssRule';
@@ -1356,7 +1356,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
 
     if (opts.withProps) {
       const props = this.toJSON();
-      forEach(props, (value, key) => {
+      each(props, (value, key) => {
         const skipProps = ['classes', 'attributes', 'components'];
         if (key[0] !== '_' && skipProps.indexOf(key) < 0) {
           attributes[`data-gjs-${key}`] =
@@ -1443,7 +1443,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
     const obj: any = res || Model.prototype.toJSON.apply(this);
     const defaults = result(this, 'defaults');
 
-    forEach(defaults, (value, key) => {
+    each(defaults, (value, key) => {
       if (['type'].indexOf(key) === -1 && obj[key] === value) {
         delete obj[key];
       }
@@ -1453,13 +1453,13 @@ export default class Component extends StyleableModel<ComponentProperties> {
       delete obj.type;
     }
 
-    forEach(['attributes', 'style'], (prop) => {
+    each(['attributes', 'style'], (prop) => {
       if (isEmpty(defaults[prop]) && isEmpty(obj[prop])) {
         delete obj[prop];
       }
     });
 
-    forEach(['classes', 'components'], (prop) => {
+    each(['classes', 'components'], (prop) => {
       if (!obj[prop] || (isEmpty(defaults[prop]) && !obj[prop].length)) {
         delete obj[prop];
       }

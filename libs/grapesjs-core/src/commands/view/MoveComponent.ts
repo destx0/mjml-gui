@@ -1,4 +1,4 @@
-import { bindAll } from 'underscore';
+import { bindAll } from '../../utils/helpers';
 import { $ } from '../../common';
 import type Component from '../../dom_components/model/Component';
 import { off, on } from '../../utils/dom';

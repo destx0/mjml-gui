@@ -34,7 +34,7 @@
  * @module Keymaps
  */
 
-import { isFunction, isString } from 'underscore';
+import { isFunction, isString } from '../utils/helpers';
 import { Module } from '../abstract';
 import EditorModel from '../editor/model/Editor';
 import keymaster from '../utils/keymaster';

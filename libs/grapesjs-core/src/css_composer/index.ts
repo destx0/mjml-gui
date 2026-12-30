@@ -27,7 +27,7 @@
  * @module Css
  */
 
-import { isArray, isString, isUndefined } from 'underscore';
+import { isArray, isString, isUndefined } from '../utils/helpers';
 import { isObject } from '../utils/mixins';
 import Selectors from '../selector_manager/model/Selectors';
 import Selector from '../selector_manager/model/Selector';

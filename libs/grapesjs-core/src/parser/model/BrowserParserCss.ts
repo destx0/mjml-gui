@@ -1,4 +1,4 @@
-import { keys } from 'underscore';
+import { keys } from '../../utils/helpers';
 import { CssRuleJSON } from '../../css_composer/model/CssRule';
 import { ObjectStrings } from '../../common';
 

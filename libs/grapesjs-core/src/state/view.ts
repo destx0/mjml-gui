@@ -1,5 +1,5 @@
 /** mahMail: the base of every view (replaces Backbone.View, same API). `$el` is a cash-dom object. */
-import { result, uniqueId } from 'underscore';
+import { result, uniqueId } from '../utils/helpers';
 import $ from '../utils/cash-dom';
 import { Emitter } from './events';
 import { extendClass } from './extend';

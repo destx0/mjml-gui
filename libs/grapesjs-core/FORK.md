@@ -14,8 +14,8 @@ code in the repo.
 
 - `src/`: the TypeScript and SCSS source (one locale, English: component names and frame titles).
 - `package.json`, `README.upstream.md`: upstream's, for reference. This folder
-  isn't installed; its runtime dependencies (`mobx-keystone`, `underscore`) are in
-  the root `package.json`.
+  isn't installed; its one runtime dependency (`mobx-keystone`) is in the root
+  `package.json`.
 
 ## Our changes
 
@@ -54,6 +54,8 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `dom_components/view/ToolbarView.ts` | `clearItems`: the buttons of the toolbar shown before are removed, with their listeners. Memory grew with every selection |
 | `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes |
 | Whole folders (v1.92.0) | Removed, as the app has its own or never used them: `storage_manager`, `asset_manager`, `style_manager`, `trait_manager`, `navigator` (layers), `data_sources`, the views of `block_manager`, `selector_manager` and `device_manager`, `domain_abstract/ui`, the colour picker (spectrum), the `open-*` and `canvas-clear` commands, `map` and `video` components, every locale but English, Font Awesome. Their config keys, events and SCSS went with them |
+| `utils/helpers.ts`, `state/collection.ts`, `state/model.ts` (v1.92.1) | `underscore` removed: the few functions in use are here, the rest is plain JavaScript. Lists and models lost its extra methods (`groupBy`, `chain`, `max`, `invoke`, `pick`…). When merging from upstream, import from `utils/helpers` |
+| `dom_components/index.ts` | `addSymbol` refuses a part inside a symbol, as documented: it tested with underscore's `isSymbol` (JavaScript symbols), so never |
 | `css_composer/styleTarget.ts` | New: which rule or component a drag or a resize writes to, and the event after it (was in the style manager) |
 | `utils/Droppable.ts` | Files dropped on the canvas are the app's (`canvas:dragdata`): nothing is uploaded here |
 

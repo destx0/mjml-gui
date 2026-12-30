@@ -1,4 +1,4 @@
-import { bindAll, each, isFunction } from 'underscore';
+import { bindAll, each, isFunction } from './helpers';
 import { ElementPosOpts } from '../canvas/view/CanvasView';
 import { Position } from '../common';
 import { off, on } from './dom';

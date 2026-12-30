@@ -1,4 +1,4 @@
-import { isUndefined, isArray, contains, toArray, keys, bindAll } from 'underscore';
+import { bindAll, isArray, isUndefined, keys } from '../../utils/helpers';
 import $ from '../../utils/cash-dom';
 import Extender from '../../utils/extender';
 import { hasWin, isEmptyObj, wait } from '../../utils/mixins';
@@ -261,7 +261,7 @@ export default class EditorModel extends Model {
     }
 
     this.attrsOrig = el
-      ? toArray(el.attributes).reduce(
+      ? Array.from(el.attributes).reduce(
           (res, next) => {
             res[next.nodeName] = next.nodeValue;
             return res;
@@ -530,7 +530,7 @@ export default class EditorModel extends Model {
     const multiple = isArray(el);
 
     if (multiple || !el) {
-      this.removeSelected(selected.filter((s) => !contains(models, s)));
+      this.removeSelected(selected.filter((s) => !models.includes(s)));
     }
 
     models.forEach((model) => {
@@ -620,7 +620,7 @@ export default class EditorModel extends Model {
       }
       opts.forceChange && this.removeSelected(model, opts);
       // Remove from selection, children of the component to select
-      const toDeselect = selected.allComponents().filter((cmp) => contains(cmp.parents(), model));
+      const toDeselect = selected.allComponents().filter((cmp) => cmp.parents().includes(model));
       toDeselect.forEach((cmp) => this.removeSelected(cmp, opts));
 
       selected.addComponent(model, opts);

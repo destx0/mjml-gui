@@ -1,5 +1,5 @@
 import { batch } from '../../dom_components/view/draw';
-import { bindAll } from 'underscore';
+import { bindAll } from '../helpers';
 import { CanvasSpotBuiltInTypes } from '../../canvas/model/CanvasSpot';
 import Component from '../../dom_components/model/Component';
 import EditorModel from '../../editor/model/Editor';

@@ -1,4 +1,4 @@
-import { bindAll, indexOf } from 'underscore';
+import { bindAll } from './helpers';
 import CanvasModule from '../canvas';
 import CanvasEvents from '../canvas/types';
 import { ObjectStrings } from '../common';
@@ -254,15 +254,15 @@ export default class Droppable {
       content = '';
     } else if (dragSource?.content) {
       content = dragSource.content;
-    } else if (indexOf(types, 'text/html') >= 0) {
+    } else if (types.includes('text/html')) {
       content = dt && dt.getData('text/html').replace(/<\/?meta[^>]*>/g, '');
-    } else if (indexOf(types, 'text/uri-list') >= 0) {
+    } else if (types.includes('text/uri-list')) {
       content = {
         type: 'link',
         attributes: { href: content },
         content: content,
       };
-    } else if (indexOf(types, 'text/json') >= 0) {
+    } else if (types.includes('text/json')) {
       const json = dt && dt.getData('text/json');
       json && (content = JSON.parse(json));
     } else if (types.length === 1 && types[0] === 'text/plain') {

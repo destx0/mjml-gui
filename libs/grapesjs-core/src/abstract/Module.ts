@@ -1,4 +1,4 @@
-import { isElement, isUndefined, isString } from 'underscore';
+import { isElement, isString, isUndefined } from '../utils/helpers';
 import { Collection, Debounced, Model, ObjectAny, View } from '../common';
 import { EditorConfigKeys } from '../editor/config/config';
 import EditorModel from '../editor/model/Editor';

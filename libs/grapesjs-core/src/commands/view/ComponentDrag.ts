@@ -1,5 +1,5 @@
 import { emitStyleUpdate } from '../../css_composer/styleTarget';
-import { keys, bindAll, each, isUndefined, debounce } from 'underscore';
+import { bindAll, debounce, each, isUndefined, keys } from '../../utils/helpers';
 import { CanvasEvents } from '../../canvas/types';
 import Dragger, { DraggerOptions } from '../../utils/Dragger';
 import type Editor from '../../editor';

@@ -1,4 +1,4 @@
-import { isEmpty, forEach, isString, isArray, isObject } from 'underscore';
+import { each, isArray, isEmpty, isObject, isString } from '../../utils/helpers';
 import { ObjectAny, ObjectHash } from '../../common';
 import StyleableModel, {
   GetStyleOpts,
@@ -451,7 +451,7 @@ export default class CssRule extends StyleableModel<CssRuleProperties> {
     if (this.em?.getConfig().avoidDefaults) {
       const defaults = this.defaults();
 
-      forEach(defaults, (value, key) => {
+      each(defaults, (value, key) => {
         if (obj[key] === value) {
           delete obj[key];
         }

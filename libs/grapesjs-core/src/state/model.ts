@@ -4,7 +4,7 @@
  * A model that belongs to the email (`_store` is set) hands each write to the
  * Keystone document first, then tells its listeners.
  */
-import * as _ from 'underscore';
+import { has, isEmpty, isEqual, isFunction, result, uniqueId } from '../utils/helpers';
 import { Emitter } from './events';
 import { extendClass } from './extend';
 import type { Collection } from './collection';
@@ -43,8 +43,12 @@ export function isSame(a: any, b: any): boolean {
   if (a == null || b == null) return false;
   if (typeof a !== 'object' && typeof b !== 'object') return a !== a && b !== b;
   if (a instanceof Emitter || b instanceof Emitter) return false;
-  return _.isEqual(a, b);
+  return isEqual(a, b);
 }
+
+/** Does it hold these very values? */
+export const hasAttributes = (attributes: ObjectHash, wanted: ObjectHash): boolean =>
+  Object.keys(wanted).every((key) => key in attributes && attributes[key] === wanted[key]);
 
 /** Just made: nothing in it had a value before. */
 const NEW: ObjectHash = Object.freeze({});
@@ -82,11 +86,11 @@ export class Model<T extends ObjectHash = any, S = ModelSetOptions, E = any> ext
     super();
     const opts: any = options || {};
     this.preinitialize(attributes, options as any);
-    this.cid = _.uniqueId(this.cidPrefix);
+    this.cid = uniqueId(this.cidPrefix);
     this.attributes = {};
     if (opts.collection) this.collection = opts.collection;
     const given: any = (opts.parse ? this.parse(attributes || {}, opts) : attributes) || {};
-    const defaults: any = _.result(this, 'defaults' as any);
+    const defaults: any = result(this, 'defaults');
     const attrs: any = {};
     for (const key in defaults) attrs[key] = defaults[key];
     for (const key in given) if (given[key] !== undefined || !(key in attrs)) attrs[key] = given[key];
@@ -116,12 +120,8 @@ export class Model<T extends ObjectHash = any, S = ModelSetOptions, E = any> ext
     return this.get(attribute) != null;
   }
 
-  escape(attribute: StringKey<T>): string {
-    return _.escape(this.get(attribute) as any);
-  }
-
   matches(attrs: any): boolean {
-    return !!_.iteratee(attrs, this)(this.attributes);
+    return isFunction(attrs) ? !!attrs.call(this, this.attributes) : hasAttributes(this.attributes, attrs);
   }
 
   set<A extends StringKey<T>>(attributeName: A, value?: T[A], options?: S): this;
@@ -204,7 +204,7 @@ export class Model<T extends ObjectHash = any, S = ModelSetOptions, E = any> ext
   }
 
   hasChanged(attribute?: StringKey<T>): boolean {
-    return attribute == null ? !_.isEmpty(this.changed) : _.has(this.changed, attribute);
+    return attribute == null ? !isEmpty(this.changed) : has(this.changed, attribute);
   }
 
   /** What the last change set, or what `diff` would. False when nothing. */
@@ -215,7 +215,7 @@ export class Model<T extends ObjectHash = any, S = ModelSetOptions, E = any> ext
       const old = this._changing ? this.previous(key as any) : this.attributes[key];
       if (!isSame(old, diff[key])) out[key] = diff[key];
     }
-    return _.isEmpty(out) ? false : out;
+    return isEmpty(out) ? false : out;
   }
 
   previous<A extends StringKey<T>>(attribute: A): T[A] | null | undefined {
@@ -259,27 +259,15 @@ export class Model<T extends ObjectHash = any, S = ModelSetOptions, E = any> ext
   }
 
   keys(): string[] {
-    return _.keys(this.attributes);
+    return Object.keys(this.attributes);
   }
 
   values(): any[] {
-    return _.values(this.attributes);
-  }
-
-  pairs(): any[] {
-    return _.pairs(this.attributes);
-  }
-
-  pick(...keys: any[]): any {
-    return (_.pick as any)(this.attributes, ...keys);
-  }
-
-  omit(...keys: any[]): any {
-    return (_.omit as any)(this.attributes, ...keys);
+    return Object.values(this.attributes);
   }
 
   isEmpty(): boolean {
-    return _.isEmpty(this.attributes);
+    return isEmpty(this.attributes);
   }
 }
 

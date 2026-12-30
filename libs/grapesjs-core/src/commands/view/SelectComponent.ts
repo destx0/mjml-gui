@@ -1,4 +1,4 @@
-import { bindAll, debounce, isElement } from 'underscore';
+import { bindAll, debounce, isElement } from '../../utils/helpers';
 import { CanvasSpotBuiltInTypes } from '../../canvas/model/CanvasSpot';
 import { CanvasEvents } from '../../canvas/types';
 import Component from '../../dom_components/model/Component';

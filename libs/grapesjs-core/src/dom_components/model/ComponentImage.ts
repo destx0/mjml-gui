@@ -1,4 +1,4 @@
-import { result } from 'underscore';
+import { result } from '../../utils/helpers';
 import Component from './Component';
 import { toLowerCase, buildBase64UrlFromSvg, hasWin } from '../../utils/mixins';
 import { ObjectStrings } from '../../common';

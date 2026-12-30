@@ -1,4 +1,4 @@
-import { each, isArray, isString, isUndefined } from 'underscore';
+import { each, isArray, isString, isUndefined } from './helpers';
 import { ObjectAny } from '../common';
 
 type vNode = {

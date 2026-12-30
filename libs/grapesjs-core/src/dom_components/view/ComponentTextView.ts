@@ -1,4 +1,4 @@
-import { bindAll } from 'underscore';
+import { bindAll } from '../../utils/helpers';
 import { AddOptions, DisableOptions, ObjectAny, WithHTMLParserOptions } from '../../common';
 import RichTextEditorModule, { RteDisableResult } from '../../rich_text_editor';
 import RichTextEditor from '../../rich_text_editor/model/RichTextEditor';

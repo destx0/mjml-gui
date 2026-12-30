@@ -23,7 +23,6 @@
  *
  * @module UndoManager
  */
-import { unique, times } from 'underscore';
 import { Module } from '../abstract';
 import EditorModel from '../editor/model/Editor';
 import defConfig, { UndoManagerConfig } from './config';
@@ -374,12 +373,12 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
       return {
         index: actions[actions.length - 1].index,
         actions,
-        labels: unique(
-          actions.reduce((res: any, item: any) => {
+        labels: Array.from(
+          new Set<string>(actions.reduce((res: any, item: any) => {
             const label = item.options?.action;
             label && res.push(label);
             return res;
-          }, []),
+          }, [])),
         ),
       };
     });
@@ -389,9 +388,7 @@ export default class UndoManagerModule extends Module<UndoManagerConfig & { name
     if (!group) return;
     const current = this.getPointer();
     const goTo = group.index - current;
-    times(Math.abs(goTo), () => {
-      this[goTo < 0 ? 'undo' : 'redo'](false);
-    });
+    for (let i = Math.abs(goTo); i > 0; i--) this[goTo < 0 ? 'undo' : 'redo'](false);
   }
 
   getPointer(): number {

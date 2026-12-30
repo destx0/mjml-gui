@@ -28,7 +28,7 @@
  * @module Canvas
  */
 
-import { isArray, isUndefined } from 'underscore';
+import { isArray, isUndefined } from '../utils/helpers';
 import { Module } from '../abstract';
 import { AddOptions, Coordinates } from '../common';
 import Component from '../dom_components/model/Component';

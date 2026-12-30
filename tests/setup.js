@@ -1,5 +1,3 @@
-import _ from "underscore";
-
 // A Map behind the Storage API: missing keys read as null, keys never clash
 // with the methods.
 const store = new Map();
@@ -14,7 +12,6 @@ const localStorage = {
   },
 };
 
-global._ = _;
 // After the globals above (imports would load it first).
 global.grapesjs = (await import("grapesjs")).default;
 global.$ = global.grapesjs.$;

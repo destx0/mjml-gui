@@ -1,6 +1,6 @@
 {
   "name": "mahmail",
-  "version": "1.92.0",
+  "version": "1.92.1",
   "private": true,
   "description": "mahMail: email builder, Studio and Velocity templates for HTML email",
   "bin": {
@@ -41,7 +41,6 @@
     "@hyper-elements/email-clients": "^0.5.5",
     "@monaco-editor/loader": "^1.7.0",
     "@pierre/trees": "^1.4.0",
-    "@types/underscore": "1.11.5",
     "buffer": "^6.0.3",
     "chii": "^1.15.5",
     "chobitsu": "^1.8.6",
@@ -64,7 +63,6 @@
     "string-remove-widows": "^4.2.11",
     "string-strip-html": "^13.7.8",
     "svelte": "^5.63.0",
-    "underscore": "^1.13.8",
     "velocityjs": "^2.1.7"
   },
   "devDependencies": {

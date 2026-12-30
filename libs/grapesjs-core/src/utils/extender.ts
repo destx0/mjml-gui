@@ -1,4 +1,4 @@
-import { isObject } from 'underscore';
+import { isObject } from './helpers';
 
 export default ({ $ }: { $: any }) => {
   if ($ && $.prototype && $.prototype.constructor.name !== 'jQuery') {

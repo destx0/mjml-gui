@@ -1,4 +1,4 @@
-import { bindAll, isFunction, isNumber } from 'underscore';
+import { bindAll, isFunction, isNumber } from '../../utils/helpers';
 import { ModuleView } from '../../abstract';
 import { BoxRect, Coordinates, CoordinatesTypes, ElementRect } from '../../common';
 import Component from '../../dom_components/model/Component';

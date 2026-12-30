@@ -1,4 +1,4 @@
-import { bindAll } from 'underscore';
+import { bindAll } from '../helpers';
 import { $ } from '../../common';
 import EditorModel from '../../editor/model/Editor';
 import { off, on } from '../dom';

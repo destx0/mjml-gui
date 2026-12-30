@@ -1,4 +1,3 @@
-import { filter } from 'underscore';
 import { Collection } from '../../common';
 import type Component from '../../dom_components/model/Component';
 import Selector from './Selector';
@@ -30,11 +29,11 @@ export default class Selectors extends Collection<Selector> {
   }
 
   getStyleable() {
-    return filter(this.models, (item) => item.getActive() && !item.get('private'));
+    return this.models.filter((item) => item.getActive() && !item.get('private'));
   }
 
   getValid({ noDisabled }: any = {}) {
-    return filter(this.models, (item) => !item.get('private')).filter((item) => (noDisabled ? item.get('active') : 1));
+    return this.models.filter((item) => !item.get('private')).filter((item) => (noDisabled ? item.get('active') : 1));
   }
 
   getFullString(collection?: Selector[] | null, opts: { sort?: boolean } = {}) {

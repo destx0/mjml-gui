@@ -1,4 +1,4 @@
-import { debounce } from 'underscore';
+import { debounce } from '../../utils/helpers';
 import { Debounced, ObjectAny } from '../../common';
 import Component from './Component';
 import Components from './Components';

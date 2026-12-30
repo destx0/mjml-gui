@@ -3,10 +3,9 @@
  * same API). A list that belongs to the email (`_store` is set) hands each
  * change to the Keystone document first, then tells its listeners.
  */
-import * as _ from 'underscore';
 import { Emitter } from './events';
 import { extendClass } from './extend';
-import { Model, ObjectHash, Silenceable, Store } from './model';
+import { hasAttributes, Model, ObjectHash, Silenceable, Store } from './model';
 
 export interface AddOptions extends Silenceable {
   at?: number;
@@ -32,18 +31,8 @@ export interface Collection<TModel extends Model = Model> {
     | string
     | { bivarianceHack(element: TModel): number | string }['bivarianceHack']
     | { bivarianceHack(compare: TModel, to?: TModel): number }['bivarianceHack'];
-  // Underscore's other names (set below).
-  collect: Collection<TModel>['map'];
-  detect: Collection<TModel>['find'];
-  select: Collection<TModel>['filter'];
-  any: Collection<TModel>['some'];
-  all: Collection<TModel>['every'];
-  include: Collection<TModel>['includes'];
+  /** Another name of `includes`. */
   contains: Collection<TModel>['includes'];
-  head: Collection<TModel>['first'];
-  take: Collection<TModel>['first'];
-  tail: Collection<TModel>['rest'];
-  drop: Collection<TModel>['rest'];
 }
 
 export class Collection<TModel extends Model = Model> extends Emitter {
@@ -299,10 +288,9 @@ export class Collection<TModel extends Model = Model> extends Emitter {
     if (typeof fn === 'function') return context === undefined ? fn : fn.bind(context);
     if (typeof fn === 'string') return (model: TModel) => model.get(fn);
     if (fn && typeof fn === 'object' && !this._isModel(fn)) {
-      const matcher = _.matcher(fn);
-      return (model: TModel) => matcher(model.attributes);
+      return (model: TModel) => hasAttributes(model.attributes, fn);
     }
-    return fn == null ? _.identity : _.iteratee(fn);
+    return fn == null ? (model: TModel) => model : (model: TModel) => model === fn;
   }
 
   each(fn: (item: TModel, index: number, list: TModel[]) => void, context?: any): TModel[] {
@@ -338,7 +326,7 @@ export class Collection<TModel extends Model = Model> extends Emitter {
   }
 
   findLastIndex(fn: Matches<TModel>, context?: any): number {
-    return _.findLastIndex(this.models, this.iteratee(fn, context));
+    return this.models.findLastIndex(this.iteratee(fn, context));
   }
 
   some(fn?: Matches<TModel>, context?: any): boolean {
@@ -349,12 +337,8 @@ export class Collection<TModel extends Model = Model> extends Emitter {
     return this.models.every(this.iteratee(fn, context));
   }
 
-  reduce<R>(fn: (memo: R, item: TModel, index: number, list: TModel[]) => R, ...memo: [memo?: R, context?: any]): R {
-    return (_.reduce as any)(this.models, fn, ...memo);
-  }
-
-  reduceRight<R>(fn: (memo: R, item: TModel, index: number, list: TModel[]) => R, ...memo: [memo?: R, context?: any]): R {
-    return (_.reduceRight as any)(this.models, fn, ...memo);
+  reduce<R>(fn: (memo: R, item: TModel, index: number, list: TModel[]) => R, ...memo: [memo?: R]): R {
+    return (this.models as any[]).reduce(fn as any, ...(memo as [any]));
   }
 
   includes(value: TModel): boolean {
@@ -381,60 +365,13 @@ export class Collection<TModel extends Model = Model> extends Emitter {
     return n == null ? this.models[this.length - 1] : this.models.slice(Math.max(0, this.length - n));
   }
 
-  initial(n = 1): TModel[] {
-    return _.initial(this.models, n);
-  }
-
-  rest(n = 1): TModel[] {
-    return this.models.slice(n);
-  }
-
-  without(...values: TModel[]): TModel[] {
-    return this.models.filter((m) => !values.includes(m));
-  }
-
-  difference(others: TModel[]): TModel[] {
-    return this.without(...others);
-  }
-
-  max(fn?: any, context?: any): TModel {
-    return _.max(this.models as any, this.iteratee(fn, context)) as any;
-  }
-
-  min(fn?: any, context?: any): TModel {
-    return _.min(this.models as any, this.iteratee(fn, context)) as any;
-  }
-
   sortBy(fn?: any, context?: any): TModel[] {
-    return _.sortBy(this.models, this.iteratee(fn, context));
-  }
-
-  groupBy(fn: any, context?: any): Record<string, TModel[]> {
-    return _.groupBy(this.models, this.iteratee(fn, context)) as any;
-  }
-
-  indexBy(fn: any, context?: any): Record<string, TModel> {
-    return _.indexBy(this.models, this.iteratee(fn, context)) as any;
-  }
-
-  countBy(fn?: any, context?: any): Record<string, number> {
-    return _.countBy(this.models, this.iteratee(fn, context)) as any;
-  }
-
-  partition(fn: any): TModel[][] {
-    return _.partition(this.models, this.iteratee(fn));
-  }
-
-  invoke(methodName: string, ...args: any[]): any {
-    return this.models.map((model) => (model as any)[methodName]?.(...args));
-  }
-
-  chain(): any {
-    return _.chain(this.models);
-  }
-
-  shuffle(): TModel[] {
-    return _.shuffle(this.models);
+    const key = this.iteratee(fn, context);
+    const order = (a: any, b: any) => (a === b ? 0 : a > b || a === undefined ? 1 : a < b || b === undefined ? -1 : 0);
+    return this.models
+      .map((model, i, list) => ({ model, key: key(model, i, list) }))
+      .sort((a, b) => order(a.key, b.key))
+      .map(({ model }) => model);
   }
 
   toArray(): TModel[] {
@@ -535,20 +472,4 @@ export class Collection<TModel extends Model = Model> extends Emitter {
 }
 
 const { prototype } = Collection as any;
-Object.assign(prototype, {
-  model: Model,
-  collect: prototype.map,
-  detect: prototype.find,
-  select: prototype.filter,
-  any: prototype.some,
-  all: prototype.every,
-  include: prototype.includes,
-  contains: prototype.includes,
-  foldl: prototype.reduce,
-  inject: prototype.reduce,
-  foldr: prototype.reduceRight,
-  head: prototype.first,
-  take: prototype.first,
-  tail: prototype.rest,
-  drop: prototype.rest,
-});
+Object.assign(prototype, { model: Model, contains: prototype.includes });

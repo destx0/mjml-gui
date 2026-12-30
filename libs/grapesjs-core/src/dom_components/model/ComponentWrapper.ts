@@ -1,4 +1,4 @@
-import { isUndefined } from 'underscore';
+import { isUndefined } from '../../utils/helpers';
 import { attrToString } from '../../utils/dom';
 import Component from './Component';
 import ComponentHead, { type as typeHead } from './ComponentHead';

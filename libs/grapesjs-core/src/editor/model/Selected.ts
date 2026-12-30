@@ -1,4 +1,4 @@
-import { isArray } from 'underscore';
+import { isArray } from '../../utils/helpers';
 import { Collection, Model } from '../../common';
 import Component from '../../dom_components/model/Component';
 

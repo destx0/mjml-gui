@@ -1,7 +1,7 @@
 // The initial version of this RTE was borrowed from https://github.com/jaredreich/pell
 // and adapted to the GrapesJS's need
 
-import { isString } from 'underscore';
+import { isString } from '../../utils/helpers';
 import RichTextEditorModule from '..';
 import EditorModel from '../../editor/model/Editor';
 import { getPointerEvent, off, on } from '../../utils/dom';

@@ -1,4 +1,4 @@
-import { isFunction } from 'underscore';
+import { isFunction } from '../helpers';
 import CanvasComponentNode from './CanvasComponentNode';
 import { getSymbolMain, getSymbolTop, isSymbol, isSymbolMain } from '../../dom_components/model/SymbolUtils';
 import Component from '../../dom_components/model/Component';

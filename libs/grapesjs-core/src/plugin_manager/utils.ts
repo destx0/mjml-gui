@@ -1,4 +1,4 @@
-import { isFunction, isString } from 'underscore';
+import { isFunction, isString } from '../utils/helpers';
 import type Editor from '../editor';
 import { getGlobal } from '../utils/mixins';
 import type { Plugin, PluginDescriptor, PluginOptions, PluginWithMeta } from './types';

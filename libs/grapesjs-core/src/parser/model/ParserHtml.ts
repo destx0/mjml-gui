@@ -1,4 +1,4 @@
-import { each, isArray, isFunction, isUndefined, result } from 'underscore';
+import { each, isArray, isFunction, isUndefined, result } from '../../utils/helpers';
 import { ObjectAny, ObjectStrings } from '../../common';
 import { ComponentDefinitionDefined, ComponentStackItem } from '../../dom_components/model/types';
 import EditorModel from '../../editor/model/Editor';

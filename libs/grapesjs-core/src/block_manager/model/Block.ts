@@ -1,5 +1,5 @@
 import { Model } from '../../common';
-import { isFunction } from 'underscore';
+import { isFunction } from '../../utils/helpers';
 import Editor from '../../editor';
 import Category, { CategoryProperties } from '../../abstract/ModuleCategory';
 import Blocks from './Blocks';

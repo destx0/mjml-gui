@@ -1,4 +1,4 @@
-import { forEach } from 'underscore';
+import { each } from '../../utils/helpers';
 import { toLowerCase } from '../../utils/mixins';
 import ComponentText from './ComponentText';
 
@@ -27,7 +27,7 @@ export default class ComponentLink extends ComponentText {
       const len = children.length;
       if (!len) delete result.editable;
 
-      forEach(children, (child) => {
+      each(children, (child) => {
         const { tagName } = child as HTMLElement;
         if (
           (child.nodeType == 3 && (child as any).textContent.trim() !== '') ||

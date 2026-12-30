@@ -1,4 +1,4 @@
-import { bindAll, isNumber, isNull, debounce } from 'underscore';
+import { bindAll, debounce, isNumber } from '../../utils/helpers';
 import { ModuleView } from '../../abstract';
 import FrameView from './FrameView';
 import { createEl, removeEl } from '../../utils/dom';
@@ -121,7 +121,7 @@ export default class FrameWrapView extends ModuleView<Frame> {
     const { noChanges, width, height } = this.__handleSize();
 
     // Set width and height from DOM (should be done only once)
-    if (isNull(width) || isNull(height)) {
+    if (width === null || height === null) {
       model.set(
         {
           ...(!width ? { width: el.offsetWidth } : {}),

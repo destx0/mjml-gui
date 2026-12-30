@@ -1,4 +1,4 @@
-import { result, forEach, keys } from 'underscore';
+import { each, keys, result } from '../../utils/helpers';
 import { Model } from '../../common';
 import EditorModel from '../../editor/model/Editor';
 import { SelectorManagerConfig } from '../config/config';
@@ -170,7 +170,7 @@ export default class Selector extends Model<SelectorPropsCustom> {
     const defaults = result(this, 'defaults');
 
     if (em?.getConfig().avoidDefaults) {
-      forEach(defaults, (value, key) => {
+      each(defaults, (value, key) => {
         if (obj[key] === value) {
           delete obj[key];
         }

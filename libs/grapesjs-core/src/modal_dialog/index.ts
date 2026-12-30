@@ -30,7 +30,7 @@
  * @module Modal
  */
 
-import { debounce, isFunction, isString } from 'underscore';
+import { debounce, isFunction, isString } from '../utils/helpers';
 import { Module } from '../abstract';
 import { EventHandler } from '../common';
 import EditorModel from '../editor/model/Editor';

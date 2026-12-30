@@ -1,4 +1,4 @@
-import { isString } from 'underscore';
+import { isString } from '../utils/helpers';
 import { Collection, Model } from '../common';
 import Categories from './ModuleCategories';
 import Category, { CategoryProperties } from './ModuleCategory';

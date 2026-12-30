@@ -1,4 +1,4 @@
-import { isArray, isUndefined } from 'underscore';
+import { isArray, isUndefined } from '../utils/helpers';
 import { AddOptions, Collection } from '../common';
 import ModuleModel from './ModuleModel';
 

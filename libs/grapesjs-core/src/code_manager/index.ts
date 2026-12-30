@@ -17,7 +17,7 @@
  *
  * @module CodeManager
  */
-import { isUndefined } from 'underscore';
+import { isUndefined } from '../utils/helpers';
 import defConfig, { CodeManagerConfig } from './config/config';
 import gHtml from './model/HtmlGenerator';
 import gCss from './model/CssGenerator';

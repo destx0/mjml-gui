@@ -27,7 +27,7 @@
  *
  * @module Devices
  */
-import { isString } from 'underscore';
+import { isString } from '../utils/helpers';
 import { ItemManagerModule } from '../abstract/Module';
 import EditorModel from '../editor/model/Editor';
 import defConfig, { DeviceManagerConfig } from './config/config';

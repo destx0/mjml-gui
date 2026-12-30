@@ -1,4 +1,4 @@
-import { isArray } from 'underscore';
+import { isArray } from '../../utils/helpers';
 import type Component from '../../dom_components/model/Component';
 import Editor from '../../editor';
 import type { CommandPublicFnFromHandler } from '../registryHelpers';

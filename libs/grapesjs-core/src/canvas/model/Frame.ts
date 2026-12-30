@@ -1,4 +1,4 @@
-import { forEach, isEmpty, isNumber, isString, keys, result } from 'underscore';
+import { each, isEmpty, isNumber, isString, keys, result } from '../../utils/helpers';
 import CanvasModule from '..';
 import { ModuleModel } from '../../abstract';
 import { BoxRect, PrevToNewIdMap } from '../../common';
@@ -319,15 +319,15 @@ export default class Frame extends ModuleModel<CanvasModule> {
     }
 
     // Remove private keys
-    forEach(obj, (value, key) => {
+    each(obj, (value, key) => {
       key.indexOf('_') === 0 && delete obj[key];
     });
 
-    forEach(defaults, (value, key) => {
+    each(defaults, (value, key) => {
       if (obj[key] === value) delete obj[key];
     });
 
-    forEach(['attributes', 'head'], (prop) => {
+    each(['attributes', 'head'], (prop) => {
       if (isEmpty(obj[prop])) delete obj[prop];
     });
 

@@ -1,4 +1,4 @@
-import { isFunction, isString } from 'underscore';
+import { isFunction, isString } from '../utils/helpers';
 import { ItemManagerModule, ModuleConfig } from '../abstract/Module';
 import BlocksEvents from '../block_manager/types';
 import DeviceEvents from '../device_manager/types';

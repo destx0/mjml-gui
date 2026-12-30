@@ -1,4 +1,4 @@
-import { each } from 'underscore';
+import { each } from '../../utils/helpers';
 import { doctypeToString } from '../../utils/dom';
 import { HTMLParserOptions } from '../config/config';
 import { ParsedNode, ParsedNodeMeta, ParsedNodeNamespace, ParsedNodeType } from '../types';

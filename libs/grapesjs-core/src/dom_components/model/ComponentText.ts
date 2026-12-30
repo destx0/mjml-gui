@@ -1,4 +1,4 @@
-import { isFunction } from 'underscore';
+import { isFunction } from '../../utils/helpers';
 import Component from './Component';
 import { ComponentOptions, ComponentProperties } from './types';
 

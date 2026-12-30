@@ -30,7 +30,7 @@
  * @module RichTextEditor
  */
 
-import { debounce, isFunction, isString } from 'underscore';
+import { debounce, isFunction, isString } from '../utils/helpers';
 import { Module } from '../abstract';
 import CanvasEvents from '../canvas/types';
 import { Debounced, DisableOptions, Model } from '../common';

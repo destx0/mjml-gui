@@ -36,7 +36,7 @@
  * @module Commands
  */
 
-import { isFunction, includes } from 'underscore';
+import { isFunction } from '../utils/helpers';
 import CommandAbstract, { Command, CommandConstructor, CommandOptions, CommandStored } from './view/CommandAbstract';
 import CanvasMove from './view/CanvasMove';
 import ComponentDelete from './view/ComponentDelete';
@@ -175,7 +175,7 @@ export default class CommandsModule extends Module<CommandsConfig & { pStylePref
 
         const mode = opts.mode || target.get('dmode') || em.get('dmode');
         const hideTlb = () => em.stopDefault(defComOptions);
-        const altMode = includes(modes, mode);
+        const altMode = modes.includes(mode);
         targets.forEach((trg) => trg.trigger('disable', { fromMove: true }));
 
         // Without setTimeout the ghost image disappears

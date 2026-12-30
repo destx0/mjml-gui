@@ -1,4 +1,3 @@
-import { flatten } from 'underscore';
 import type CssRule from '../../css_composer/model/CssRule';
 import type Component from '../../dom_components/model/Component';
 import Editor from '../../editor';
@@ -23,7 +22,7 @@ export default class CommandComponentStyleClear extends CommandAbstract<Componen
     // Find all components in the project, of the target component type
     const type = target.get('type')!;
     const wrappers = ed.Pages.getAllWrappers();
-    const len = flatten(wrappers.map((wrp) => wrp.findType(type))).length;
+    const len = wrappers.flatMap((wrp) => wrp.findType(type)).length;
 
     // Remove component related styles only if there are no more components
     // of that type in the project

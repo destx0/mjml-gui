@@ -6,6 +6,15 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.92.1',
+      date: '2026-12-30',
+      title: 'One library less',
+      summary: 'A general helper library is replaced by a small file of mahMail’s own. Nothing you use has changed.',
+      features: [
+        'A little less to load, on top of the 18% taken off in 1.92.0.',
+      ],
+    },
+    {
       version: '1.92.0',
       date: '2026-12-30',
       title: 'A lighter editor',

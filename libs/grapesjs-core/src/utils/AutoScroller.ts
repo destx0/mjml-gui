@@ -1,4 +1,4 @@
-import { bindAll } from 'underscore';
+import { bindAll } from './helpers';
 import { getPointerEvent, off, on } from './dom';
 
 export default class AutoScroller {

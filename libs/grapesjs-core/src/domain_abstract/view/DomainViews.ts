@@ -1,4 +1,3 @@
-import { includes } from 'underscore';
 import { ObjectAny, View } from '../../common';
 
 export default class DomainViews extends View {
@@ -77,7 +76,7 @@ export default class DomainViews extends View {
 
     if (itemsView[typeField]) {
       itemView = itemsView[typeField];
-    } else if (typeField && !itemsView[typeField] && !includes(inputTypes, typeField)) {
+    } else if (typeField && !itemsView[typeField] && !inputTypes.includes(typeField)) {
       this.itemViewNotFound(typeField);
     }
 

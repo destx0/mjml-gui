@@ -53,7 +53,7 @@
  *
  * @module Components
  */
-import { debounce, isArray, isEmpty, isFunction, isString, isSymbol, result } from 'underscore';
+import { debounce, isArray, isEmpty, isFunction, isString, result } from '../utils/helpers';
 import { ItemManagerModule } from '../abstract/Module';
 import { BlockProperties } from '../block_manager/model/Block';
 import { ObjectAny } from '../common';
@@ -719,7 +719,7 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
    * // cmp.getSymbolInfo(symbol).isSymbol === true;
    */
   addSymbol(component: Component) {
-    if (isSymbol(component) && !isSymbolRoot(component)) {
+    if (isSymbolComponent(component) && !isSymbolRoot(component)) {
       return;
     }
 

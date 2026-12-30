@@ -1,4 +1,4 @@
-import { bindAll } from 'underscore';
+import { bindAll } from '../../utils/helpers';
 import Frame from '../../canvas/model/Frame';
 import Editor from '../../editor';
 import { isDef } from '../../utils/mixins';

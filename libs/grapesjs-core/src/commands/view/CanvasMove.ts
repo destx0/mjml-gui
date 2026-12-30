@@ -1,4 +1,4 @@
-import { bindAll } from 'underscore';
+import { bindAll } from '../../utils/helpers';
 import { CanvasEvents } from '../../canvas/types';
 import Editor from '../../editor';
 import Dragger from '../../utils/Dragger';

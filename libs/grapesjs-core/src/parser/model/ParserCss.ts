@@ -1,4 +1,4 @@
-import { isString } from 'underscore';
+import { isString } from '../../utils/helpers';
 import { CssRuleJSON } from '../../css_composer/model/CssRule';
 import type { StyleProps } from '../../domain_abstract/model/StyleableModel';
 import EditorModel from '../../editor/model/Editor';

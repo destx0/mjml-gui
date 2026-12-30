@@ -1,4 +1,4 @@
-import { each } from 'underscore';
+import { each } from '../../utils/helpers';
 import { Model, Collection } from '../../common';
 import Component from '../../dom_components/model/Component';
 

@@ -1,4 +1,4 @@
-import { isFunction } from 'underscore';
+import { isFunction } from '../../utils/helpers';
 import CanvasModule from '..';
 import { ModuleModel } from '../../abstract';
 import { BoxRect, LiteralUnion } from '../../common';

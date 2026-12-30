@@ -1,4 +1,4 @@
-import { isUndefined } from 'underscore';
+import { isUndefined } from '../../utils/helpers';
 import FrameView from '../../canvas/view/FrameView';
 import { View } from '../../common';
 import EditorModel from '../../editor/model/Editor';

@@ -1,4 +1,4 @@
-import { bindAll } from 'underscore';
+import { bindAll } from '../../utils/helpers';
 import CanvasModule from '..';
 import { ModuleCollection } from '../../abstract';
 import type { AddOptions, RemoveOptions, SetOptions } from '../../common';

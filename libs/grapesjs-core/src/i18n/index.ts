@@ -23,7 +23,7 @@
  *
  * @module I18n
  */
-import { isUndefined, isString } from 'underscore';
+import { isString, isUndefined } from '../utils/helpers';
 import { Module } from '../abstract';
 import EditorModel from '../editor/model/Editor';
 import { hasWin, deepMerge } from '../utils/mixins';

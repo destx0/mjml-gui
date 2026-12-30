@@ -6,7 +6,7 @@
 import grapesjs, { Component, Editor } from 'grapesjs';
 import { readdirSync, readFileSync } from 'fs';
 import * as sass from 'sass';
-import { isEqual } from 'underscore';
+import { isEqual } from '../../libs/grapesjs-core/src/utils/helpers';
 import mahmail from '../../src';
 import { cmdGetSource } from '../../src/commands';
 import { registerSass } from '../../src/mah';

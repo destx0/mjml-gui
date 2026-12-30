@@ -1,4 +1,4 @@
-import { isArray, isString, keys } from 'underscore';
+import { isArray, isString, keys } from '../../utils/helpers';
 import Component, { keySymbol, keySymbolOvrd, keySymbols } from './Component';
 import { SymbolToUpOptions } from './types';
 import { copyProps } from '../../domain_abstract/model/StyleableModel';

@@ -1,4 +1,4 @@
-import { each } from 'underscore';
+import { each } from '../../utils/helpers';
 import Editor from '../../editor';
 import type { CommandPublicFnFromHandler } from '../registryHelpers';
 import CommandAbstract from './CommandAbstract';

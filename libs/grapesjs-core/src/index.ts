@@ -1,4 +1,4 @@
-import { isElement } from 'underscore';
+import { isElement } from './utils/helpers';
 import Editor from './editor';
 import { EditorConfig } from './editor/config/config';
 import { PluginInput } from './plugin_manager/types';

@@ -1,4 +1,3 @@
-import { extend } from 'underscore';
 import { Model } from '../../common';
 import Component from '../../dom_components/model/Component';
 
@@ -26,7 +25,7 @@ export default class JsGenerator extends Model {
     if (script) {
       // If the component has scripts we need to expose his ID
       let attr = model.get('attributes');
-      attr = extend({}, attr, { id });
+      attr = { ...attr, id };
       model.set('attributes', attr, { silent: true });
       // @ts-ignore
       const scrStr = model.getScriptString(script);

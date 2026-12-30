@@ -1,4 +1,4 @@
-import { bindAll, isFunction, isUndefined, result } from 'underscore';
+import { bindAll, isFunction, isUndefined, result } from './helpers';
 import { Position } from '../common';
 import { getPointerEvent, isEscKey, off, on } from './dom';
 

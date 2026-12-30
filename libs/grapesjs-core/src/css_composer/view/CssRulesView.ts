@@ -1,4 +1,4 @@
-import { bindAll } from 'underscore';
+import { bindAll } from '../../utils/helpers';
 
 import { View } from '../../common';
 import { createEl } from '../../utils/dom';

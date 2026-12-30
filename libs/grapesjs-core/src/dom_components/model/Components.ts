@@ -1,4 +1,4 @@
-import { isEmpty, isArray, isString, isFunction, each, includes, extend, flatten, keys } from 'underscore';
+import { each, isArray, isEmpty, isFunction, isString, keys } from '../../utils/helpers';
 import Component, { SetAttrOptions } from './Component';
 import { AddOptions, Collection } from '../../common';
 import { DomComponentsConfig } from '../config/config';
@@ -341,7 +341,7 @@ Component> {
       .filter(Boolean)
       .map((model: any) => this.processDef(model));
 
-    models = isArray(models) ? flatten(processedModels as any, 1) : processedModels[0];
+    models = isArray(models) ? (processedModels as any[]).flat() : processedModels[0];
 
     return super.add(models as any, opt);
   }
@@ -362,7 +362,7 @@ Component> {
       if (modelPr) {
         //@ts-ignore
         each(model, (val, key) => delete model[key]);
-        extend(model, modelPr);
+        Object.assign(model, modelPr);
       }
     }
 
@@ -377,7 +377,7 @@ Component> {
 
       each(model, (value, key) => {
         //@ts-ignore
-        if (!includes(['props', 'type'], key)) delete model[key];
+        if (!['props', 'type'].includes(key)) delete model[key];
       });
       const { props } = model;
       const comps = props.children;
@@ -396,7 +396,7 @@ Component> {
         delete model.type;
       }
 
-      extend(model, res.props);
+      Object.assign(model, res.props);
     }
 
     return model;

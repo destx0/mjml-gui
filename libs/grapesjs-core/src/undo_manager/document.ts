@@ -15,7 +15,7 @@
  * Nodes are found by the model's `cid`, never by position: the app also
  * changes the tree outside undo (drawn previews, includes), which moves them.
  */
-import { isEqual, isFunction } from 'underscore';
+import { isEqual, isFunction } from '../utils/helpers';
 import {
   Frozen,
   FrozenCheckMode,

@@ -1,4 +1,4 @@
-import { isString, isObject, isFunction } from 'underscore';
+import { isFunction, isObject, isString } from '../../utils/helpers';
 import { ModuleView } from '../../abstract';
 import Button from '../model/Button';
 import Buttons from '../model/Buttons';

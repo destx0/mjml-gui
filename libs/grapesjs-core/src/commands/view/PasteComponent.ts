@@ -1,4 +1,4 @@
-import { contains, isArray } from 'underscore';
+import { isArray } from '../../utils/helpers';
 import Component from '../../dom_components/model/Component';
 import { ComponentsEvents } from '../../dom_components/types';
 import Editor from '../../editor';
@@ -28,7 +28,7 @@ export default class CommandPasteComponent extends CommandAbstract<PasteComponen
           const at = selected.index() + 1;
           const addOpts = { at, action: opts.action || 'paste-component' };
 
-          if (contains(clp, selected) && selected.get('copyable')) {
+          if (clp.includes(selected) && selected.get('copyable')) {
             added = collection.add(selected.clone(), addOpts);
           } else {
             added = doAdd(ed, clp, selected.parent()!, addOpts);

@@ -1,4 +1,4 @@
-import { isArray, isObject, isString, keys } from 'underscore';
+import { isArray, isObject, isString, keys } from '../../utils/helpers';
 import { Model, ObjectAny, ObjectHash, SetOptions } from '../../common';
 import ParserCss from '../../parser/model/ParserCss';
 import Selectors from '../../selector_manager/model/Selectors';

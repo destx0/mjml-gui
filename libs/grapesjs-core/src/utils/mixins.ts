@@ -1,4 +1,4 @@
-import { isArray, isElement, isFunction, isUndefined, keys } from 'underscore';
+import { isArray, isElement, isFunction, isUndefined, keys } from './helpers';
 import ComponentView from '../dom_components/view/ComponentView';
 import EditorModel from '../editor/model/Editor';
 import { isTextNode } from './dom';

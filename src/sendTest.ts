@@ -1,5 +1,6 @@
 import type { Editor } from 'grapesjs';
 import { cmdGetHtml } from './core/contracts';
+import { packImages } from './clientPreview/packImages';
 import { emailWithImages } from './exportImages';
 import { getExportName } from './exportFiles';
 import { headText } from './inspector/emailSettings';
@@ -40,7 +41,8 @@ export async function sendStatus(): Promise<SendStatus> {
 /**
  * The compiled email as the server expects it: template rendered, cleaned up
  * and minified (production.ts), `cid:` images plus their parts, and the
- * plain-text version.
+ * plain-text version. Every image goes as a part, whatever the export setting:
+ * a `cid:` with no file, or this tab's own pictures, would arrive broken.
  */
 export async function sendPayload(editor: Editor, to: string[]) {
   // Together, before anything is waited for: another email may be on the canvas after.
@@ -48,8 +50,9 @@ export async function sendPayload(editor: Editor, to: string[]) {
   const rawHtml = ((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '';
   const rendered = await renderTemplateOutput(editor, rawHtml, rawSubject);
   const { plainText, productionHtml } = await loadProduction();
-  const { html, parts } = await emailWithImages(productionHtml(rendered.html), editor);
-  return { to, subject: rendered.subject, html, text: plainText(html), inline: parts };
+  const sent = await emailWithImages(productionHtml(rendered.html), editor, 'clean');
+  const { html, inline } = await packImages(sent.html, sent.parts);
+  return { to, subject: rendered.subject, html, text: plainText(html), inline };
 }
 
 export interface SendPart {

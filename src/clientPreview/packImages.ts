@@ -172,6 +172,8 @@ async function readImage(
       );
       return png ? remember(key, { bytes: png, type: 'image/png' }) : null;
     }
+    // A page answered instead (the app's own, for a path that isn't there): not a picture.
+    if (/^text\/html/.test(type)) return null;
     const bytes = new Uint8Array(await blob.arrayBuffer());
     return remember(key, { bytes, type: /^image\//.test(type) ? type : sniff(bytes) });
   } catch {

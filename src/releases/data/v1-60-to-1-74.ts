@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.87.2',
+      date: '2026-12-30',
+      title: 'Images in test emails, for Apple Mail too',
+      summary: 'Test sends give every cid: image a proper ID and always carry a picture for it.',
+      features: [
+        'Send test from the editor now sends the placeholder for a cid: image that has no file yet, as Studio did. Before, it arrived as a broken image. Exported .eml files do the same.',
+        'Each image goes out with a full ID (logo@mahmail) and the email points to exactly that, even when the two were written with different capitals or had spaces.',
+        'Pictures only this browser can open travel with the test email.',
+      ],
+    },
+    {
       version: '1.87.1',
       date: '2026-12-29',
       title: 'Folders that say VM or HTML',

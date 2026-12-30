@@ -178,6 +178,55 @@ const batchOf = (req) => {
   return /^[A-Za-z0-9_-]{6,40}$/.test(v) ? v : '';
 };
 
+/** A Content-ID as RFC 2392 wants it (`name@domain`). */
+const CID_OK = /^[\w.=+-]+@[\w.-]+$/;
+
+/**
+ * Gives every inline part a proper, unique Content-ID (`logo` → `logo@mahmail`)
+ * and points the HTML at it, letter for letter: strict clients (Apple Mail)
+ * don't match `cid:Logo` with `<logo>`, nor an ID with spaces.
+ */
+function properCids(html, parts) {
+  const exact = new Map();
+  const loose = new Map();
+  const taken = new Set();
+  for (const part of parts) {
+    const cid = part.content_id;
+    let id = cid;
+    if (!CID_OK.test(id) || taken.has(id.toLowerCase())) {
+      const base = cid.replace(/@.*$/, '').replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80) || 'image';
+      id = `${base}@mahmail`;
+      for (let n = 2; taken.has(id.toLowerCase()); n++) id = `${base}-${n}@mahmail`;
+    }
+    taken.add(id.toLowerCase());
+    part.content_id = id;
+    if (!exact.has(cid)) exact.set(cid, id);
+    if (!loose.has(cid.toLowerCase())) loose.set(cid.toLowerCase(), id);
+  }
+  const find = (name) => exact.get(name) || loose.get(name.toLowerCase());
+  const idOf = (ref) => {
+    const m = /^\s*cid:(.*)$/is.exec(ref);
+    if (!m) return '';
+    const name = m[1].replace(/&amp;/gi, '&').trim();
+    let plain = name;
+    try {
+      plain = decodeURIComponent(name);
+    } catch {
+      // As written.
+    }
+    return find(name) || find(plain) || '';
+  };
+  return html
+    .replace(/(\s(?:src|background)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi, (m, a, dq, sq, bare) => {
+      const id = idOf(dq ?? sq ?? bare ?? '');
+      return id ? `${a}"cid:${id}"` : m;
+    })
+    .replace(/url\(\s*(&quot;|&#39;|['"]?)([^'")\n]*?)\1\s*\)/gi, (m, q, ref) => {
+      const id = idOf(ref);
+      return id ? `url(${q}cid:${id}${q})` : m;
+    });
+}
+
 /** Validate the client payload and shape it for Resend. Returns { error } or { message }. */
 function buildMessage(body, cfg) {
   if (!body || typeof body !== 'object') return { error: 'Bad request.' };
@@ -212,7 +261,7 @@ function buildMessage(body, cfg) {
     if (!addPart(part, false)) return { error: 'An attachment could not be read.' };
   }
   const message = { from: fromWithName(cfg.from, body.fromName), to, subject };
-  if (html.trim()) message.html = html;
+  if (html.trim()) message.html = properCids(html, attachments.filter((a) => a.content_id));
   if (text.trim()) message.text = text;
   const replyTo = parseRecipients(body.replyTo || []).filter((a) => EMAIL_RE.test(a)).slice(0, 5);
   if (replyTo.length) message.reply_to = replyTo;

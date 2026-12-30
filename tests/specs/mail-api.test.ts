@@ -32,11 +32,27 @@ describe('mail-api rules', () => {
       from: cfg.from,
       to: ['a@b.com'],
       subject: 'Hi Bcc: x@y.z',
-      html: '<img src="cid:logo">',
-      attachments: [{ filename: 'logo.png', content: 'iVBORw0=', content_type: 'image/png', content_id: 'logo' }],
+      html: '<img src="cid:logo@mahmail">',
+      attachments: [{ filename: 'logo.png', content: 'iVBORw0=', content_type: 'image/png', content_id: 'logo@mahmail' }],
     });
     expect(buildMessage({ to: 'a@b.com', html: ' ' }, cfg).error).toBeTruthy();
     expect(buildMessage({ to: 'bad', html: '<p>x</p>' }, cfg).error).toBeTruthy();
+  });
+
+  test('every image reference is its part’s Content-ID, letter for letter', () => {
+    const part = (cid: string) => ({ cid, filename: 'a.png', contentType: 'image/png', data: 'AA==' });
+    const { message } = buildMessage(
+      {
+        to: 'a@b.com',
+        html: `<img src="cid:Logo"><img src='cid:big hero'><img src="cid:big%20hero"><td background=cid:logo style="background:url('cid:big hero')"><img src="cid:x.1@shop.com"><img src="cid:none"><p>cid:logo</p>`,
+        inline: ['logo', 'big hero', 'big-hero', 'x.1@shop.com'].map(part),
+      },
+      cfg,
+    );
+    expect(message.attachments.map((a: any) => a.content_id)).toEqual(['logo@mahmail', 'big-hero@mahmail', 'big-hero-2@mahmail', 'x.1@shop.com']);
+    expect(message.html).toBe(
+      `<img src="cid:logo@mahmail"><img src="cid:big-hero@mahmail"><img src="cid:big-hero@mahmail"><td background="cid:logo@mahmail" style="background:url('cid:big-hero@mahmail')"><img src="cid:x.1@shop.com"><img src="cid:none"><p>cid:logo</p>`,
+    );
   });
 
   test('buildMessage passes an .eml file through: text, reply-to, sender name, attachments, original To', () => {

@@ -80,7 +80,7 @@ export function imageChecks(editor: Editor, html: string): ExportCheck[] {
     checks.push({
       level: 'warn',
       text: `${missing.length} cid: image${missing.length === 1 ? '' : 's'} with no file in assets/`,
-      detail: `${missing.map((c) => `cid:${c}`).slice(0, 12).join(', ')}${missing.length > 12 ? '…' : ''}\nAdd assets/<name>.png to the project so .eml files and test sends carry ${missing.length === 1 ? 'it' : 'them'}, or upload ${missing.length === 1 ? 'it' : 'them'} to your sending tool under the same Content-ID.`,
+      detail: `${missing.map((c) => `cid:${c}`).slice(0, 12).join(', ')}${missing.length > 12 ? '…' : ''}\nAdd assets/<name>.png to the project so .eml files and test sends carry ${missing.length === 1 ? 'it' : 'them'}, or upload ${missing.length === 1 ? 'it' : 'them'} to your sending tool under the same Content-ID. Until then a test send and the .eml show a placeholder.`,
       target: pictureBlock(editor, (src) => missing.includes(assetPath(cidName(src)))),
     });
   const count = toCidImages(html, 'rfc').images.length - gone.length + found.length;

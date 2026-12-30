@@ -4,7 +4,8 @@ import { warnUnapplied } from '../codeEditor/unapplied';
 import { cmdExportCases, cmdExportEml, cmdGetHtml } from '../core/contracts';
 import { zipStore } from '../core/zip';
 import { buildEml, downloadEml, EML_DEFAULTS } from '../eml';
-import { emailWithImages } from '../exportImages';
+import { packImages } from '../clientPreview/packImages';
+import { cidMode, emailWithImages } from '../exportImages';
 import { downloadFile, downloadName, safeFileName } from '../exportFiles';
 import { appPreferences } from '../settings/preferences';
 import { headText } from '../inspector/emailSettings';
@@ -29,11 +30,11 @@ export { cmdExportEml };
 export default (editor: Editor, opts: RequiredPluginOptions) => {
   const { Commands } = editor;
 
-  /** Pictures the file goes without, named once it is made. */
+  /** Pictures with no file, which go as placeholders, named once it is made. */
   const warnMissing = (lost: Set<string>) => {
     if (!lost.size) return;
     const names = Array.from(lost, (n) => (/^assets\//.test(n) ? n : `cid:${n}`));
-    const text = `${names.length} image${names.length === 1 ? ' isn’t' : 's aren’t'} in the project, so the .eml goes without: ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}`;
+    const text = `${names.length} image${names.length === 1 ? ' isn’t' : 's aren’t'} in the project, so the .eml has placeholders for: ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}`;
     editor.log(text, { ns: cmdExportEml, level: 'warning' });
     void import('../workspace/ui/kit').then(({ toast }) => toast(text, { kind: 'error', ms: 8000 }));
   };
@@ -55,7 +56,10 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
     const rawSubject = emlOpts.subject ?? (headText(editor, 'title') || prefs.exportDefaultSubject || EML_DEFAULTS.subject);
     const rendered = hasTemplates(editor, rawHtml, rawSubject) ? await renderTemplateOutput(editor, rawHtml, rawSubject, data) : { html: rawHtml, subject: rawSubject };
     const { plainText, productionHtml } = await loadProduction();
-    const { html, parts, missing } = await emailWithImages(productionHtml(rendered.html), editor);
+    const own = await emailWithImages(productionHtml(rendered.html), editor);
+    const { missing } = own;
+    // `cid:` images with no file get the canvas's placeholder, as a test send does.
+    const { html, inline: parts } = cidMode() === 'keep' ? { html: own.html, inline: own.parts } : await packImages(own.html, own.parts);
     missing.forEach((name) => lost.add(name));
     const headers = {
       from: emlOpts.from ?? (prefs.exportDefaultFrom || EML_DEFAULTS.from),

@@ -43,11 +43,11 @@ describe('the example email', () => {
     lexVelocity(s)
       .filter((t: any) => t.kind !== 'text')
       .map((t: any) => s.slice(t.start, t.end).trim());
-  const ALL_OFF = { mso: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
+  const ALL_OFF = { mso: false, brackets: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
 
   test('every tool has something to change in it', () => {
-    // The two that repair have nothing to do in a whole email.
-    for (const t of TOOLS.filter((x) => x.id !== 'mso' && x.id !== 'velocity')) {
+    // The ones that repair have nothing to do in a whole email.
+    for (const t of TOOLS.filter((x) => !['mso', 'brackets', 'velocity'].includes(x.id))) {
       const r = runTools(EXAMPLE_EMAIL, { ...ALL_OFF, [t.id]: true });
       expect([t.id, r.html !== EXAMPLE_EMAIL]).toEqual([t.id, true]);
     }
@@ -74,7 +74,7 @@ describe('the example email', () => {
     );
     runs.push([
       'everything',
-      { mso: true, velocity: true, chars: true, widows: true, inline: true, unused: true, names: true, minify: true },
+      { mso: true, brackets: true, velocity: true, chars: true, widows: true, inline: true, unused: true, names: true, minify: true },
       Object.fromEntries(Object.keys(DEFAULT_CHARS).map((k) => [k, true])),
     ]);
     for (const [name, tools, chars] of runs)
@@ -90,7 +90,7 @@ describe('the example email', () => {
   });
 
   test('defaults: smaller, and no tool that grows a compiled email', () => {
-    expect(DEFAULT_TOOLS).toEqual({ mso: true, velocity: false, chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true });
+    expect(DEFAULT_TOOLS).toEqual({ mso: true, brackets: true, velocity: false, chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true });
     const r = runTools(EXAMPLE_EMAIL, DEFAULT_TOOLS);
     expect(r.bytes).toBeLessThan(EXAMPLE_EMAIL.length * 0.9);
     expect(r.html).toContain('on its&nbsp;way</h1>');
@@ -100,4 +100,10 @@ describe('the example email', () => {
 test('Fix characters keeps the indentation of template lines', () => {
   const src = '<p>\n  #if($a)\n    Hi "you"...\n  #else\n    Hi\n  #end\n</p>';
   expect(fixCharacters(src)).toBe('<p>\n  #if($a)\n    Hi &ldquo;you&rdquo;&hellip;\n  #else\n    Hi\n  #end\n</p>');
+});
+
+test('a formatter’s extra > after a button is gone from the output by default', () => {
+  const src = '<!--[if mso]><center><![endif]--><a href="#"\n  >Explore</a\n>><!--[if mso]></center><![endif]-->';
+  expect(runTools(src, DEFAULT_TOOLS).html).not.toMatch(/<\/a\s*>\s*(>|&gt;)/);
+  expect(runTools(src, { ...DEFAULT_TOOLS, brackets: false }).html).toMatch(/<\/a\s*>\s*(>|&gt;)/);
 });

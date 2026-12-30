@@ -57,7 +57,7 @@ type TokBody =
 /** A token, with where it is in the source (`end` exclusive). */
 export type Tok = TokBody & { start: number; end: number };
 
-const isBlockName = (name: string) => BLOCK.has(name) || name.includes(':');
+export const isBlockName = (name: string) => BLOCK.has(name) || name.includes(':');
 
 /* ---------------- scanning ---------------- */
 

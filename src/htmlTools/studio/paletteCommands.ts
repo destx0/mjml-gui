@@ -234,7 +234,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       (data.setOf(d)?.cases || []).map((c, i): PaletteItem => ({ id: `case:${i}`, title: c.label, detail: `${i + 1}`, icon: 'data', checked: data.dataOf(d)?.active === i, run: () => data.pickCase(d, i) })),
   });
   const toolRows = (): PaletteItem[] =>
-    TOOLS.map((t): PaletteItem => ({ id: `tool:${t.id}`, title: t.label, detail: t.title, icon: 'settings', group: 'Tools', checked: settings.tools[t.id], value: settings.tools[t.id] ? 'On' : 'Off', keep: true, run: () => s.edit.toggleTool(t.id) })).concat(
+    TOOLS.map((t): PaletteItem => ({ id: `tool:${t.id}`, title: t.label, detail: t.title, icon: 'settings', group: t.group, checked: settings.tools[t.id], value: settings.tools[t.id] ? 'On' : 'Off', keep: true, run: () => s.edit.toggleTool(t.id) })).concat(
       CHAR_GROUPS.reduce<PaletteItem[]>(
         (all, g) =>
           all.concat(g.items.map((o): PaletteItem => ({ id: `char:${o.id}`, title: o.label, detail: o.title, icon: 'settings', group: `Fix characters · ${g.label}`, checked: settings.chars[o.id], value: settings.chars[o.id] ? 'On' : 'Off', keep: true, run: () => s.edit.toggleCharOpt(o.id) }))),
@@ -307,6 +307,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.ruler': flip(prefs.widthRuler, s.toggleRuler),
       'studio.tools': { step: () => ({ title: 'All tools', items: toolRows }) },
       'studio.tool.mso': tool('mso'),
+      'studio.tool.brackets': tool('brackets'),
       'studio.tool.velocity': tool('velocity'),
       'studio.tool.chars': tool('chars'),
       'studio.tool.widows': tool('widows'),

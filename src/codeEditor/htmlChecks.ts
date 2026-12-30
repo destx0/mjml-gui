@@ -9,7 +9,7 @@
  * and close in another), an `#if` counts as its first branch (every branch
  * may open the same row), and tags HTML closes by itself aren't reported.
  */
-import { Tok, tokenize } from './beautify';
+import { Tok, isBlockName, tokenize } from './beautify';
 import type { Diagnostic, ValidationError } from './diagnostics';
 import { velocityProblems } from './vmBlocks';
 
@@ -18,17 +18,59 @@ const OPTIONAL = new Set(['p', 'li', 'dt', 'dd', 'option', 'html', 'head', 'body
 
 type Open = Extract<Tok, { t: 'open' }>;
 
-/** `</a>>`: the second `>` belongs to nothing, and every inbox shows it. */
-export function strayBrackets(src: string, isOff: (rule: string) => boolean = () => false): Diagnostic[] {
-  if (isOff('html/stray-bracket') || !/>>/.test(src)) return [];
+/**
+ * Each `>` said twice (`</a>>`): the second belongs to no tag, and every inbox
+ * shows it. `sure`: nothing to read comes next (Outlook's comment, the end of
+ * the cell, a new block), so it separates nothing. In `Home</a>> <a>` or
+ * `<a>></a>` someone may have meant it.
+ */
+function extraBrackets(src: string): { start: number; end: number; sure: boolean }[] {
+  if (!/>>/.test(src)) return [];
   const toks = tokenize(src);
-  return toks.flatMap((tok, i): Diagnostic[] => {
+  return toks.flatMap((tok, i) => {
     const before = toks[i - 1];
     if (tok.t !== 'text' || tok.ws || tok.raw[0] !== '>' || (before?.t !== 'close' && before?.t !== 'open')) return [];
-    const end = tok.start + /^>+/.exec(tok.raw)![0].length;
-    return [{ severity: 'warning', message: 'Extra >: every inbox shows it as text', start: tok.start, end, source: 'HTML', code: 'html/stray-bracket', fix: { title: 'Remove it', text: '' } }];
+    let n = i + 1;
+    while (toks[n]?.t === 'comment') n++;
+    const next = toks[n];
+    const newBlock = next?.t === 'open' && isBlockName(next.name);
+    const opened = before.t === 'open' && !before.void;
+    const sure =
+      tok.raw === '>' &&
+      (opened
+        ? newBlock && isBlockName(before.name)
+        : newBlock || !next || next.t === 'condOpen' || next.t === 'condClose' || (next.t === 'close' && isBlockName(next.name)));
+    return [{ start: tok.start, end: tok.start + /^>+/.exec(tok.raw)![0].length, sure }];
   });
 }
+
+/** The email without the extra `>`s that are surely a mistake, and how many there were. */
+export function repairStrayBrackets(src: string): { text: string; count: number } {
+  let text = '';
+  let at = 0;
+  let count = 0;
+  for (const b of extraBrackets(src)) {
+    if (!b.sure) continue;
+    text += src.slice(at, b.start);
+    at = b.end;
+    count++;
+  }
+  return { text: text + src.slice(at), count };
+}
+
+/** Each extra `>` on its line, with the fix. */
+export const strayBrackets = (src: string, isOff: (rule: string) => boolean = () => false): Diagnostic[] =>
+  isOff('html/stray-bracket')
+    ? []
+    : extraBrackets(src).map(({ start, end, sure }) => ({
+        severity: 'warning',
+        message: `Extra >: every inbox shows it as text${sure ? '. The tool “Fix extra >” removes it in the output' : ''}`,
+        start,
+        end,
+        source: 'HTML',
+        code: 'html/stray-bracket',
+        fix: { title: 'Remove it', text: '' },
+      }));
 
 export function checkHtml(src: string): ValidationError[] {
   const out: ValidationError[] = [];

@@ -156,6 +156,6 @@ describe('class rules and ignore comments', () => {
     const src = '<table>\n  <!-- mah-ignore-next-line html-semantics -->\n  <tr><td>a<!-- mah-ignore css-gap --></td></tr>\n  <!-- kept -->\n</table>\n';
     const out = '<table>\n  <tr><td>a</td></tr>\n  <!-- kept -->\n</table>\n';
     expect(dropIgnoreComments(src)).toBe(out);
-    expect(runTools(src, { mso: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false }).html).toBe(out);
+    expect(runTools(src, { mso: false, brackets: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false }).html).toBe(out);
   });
 });

@@ -43,8 +43,8 @@ describe('HTML tools', () => {
   });
 
   test('runTools: in order, with sizes per step', () => {
-    const run = runTools(EMAIL, { mso: true, velocity: true, chars: true, widows: true, inline: true, unused: true, names: true, markers: true, minify: true });
-    expect(run.steps.map((s) => s.id)).toEqual(['mso', 'velocity', 'chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify']);
+    const run = runTools(EMAIL, { mso: true, brackets: true, velocity: true, chars: true, widows: true, inline: true, unused: true, names: true, markers: true, minify: true });
+    expect(run.steps.map((s) => s.id)).toEqual(['mso', 'brackets', 'velocity', 'chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify']);
     expect(run.html).not.toContain('.unused');
     expect(run.html).not.toMatch(/\n\s+</);
     expect(run.html).toContain('#if($vip)VIP#end');
@@ -54,7 +54,7 @@ describe('HTML tools', () => {
 
   test('defaults: fix characters, no lone heading word, unused CSS, minify (no inlining)', () => {
     const run = runTools(EMAIL, DEFAULT_TOOLS);
-    expect(run.steps.map((s) => s.id)).toEqual(['mso', 'chars', 'widows', 'unused', 'minify']);
+    expect(run.steps.map((s) => s.id)).toEqual(['mso', 'brackets', 'chars', 'widows', 'unused', 'minify']);
     expect(run.html).toContain('<p style="font-size:14px">'); // .intro has no rule: dropped
     expect(run.html).toContain('color: #333');
   });

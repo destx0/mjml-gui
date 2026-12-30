@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { beautifyHtml } from '../../src/codeEditor/beautify';
+import { repairStrayBrackets, strayBrackets } from '../../src/codeEditor/htmlChecks';
 import { outlookCommentDiagnostics } from '../../src/codeEditor/outlookComments';
 import { runTools } from '../../src/htmlTools/tools';
 import { lexVelocity } from '../../src/templating/velocity';
@@ -26,7 +27,7 @@ const hasJava = (() => {
 })();
 
 const SCENARIOS = 40;
-const OFF = { mso: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
+const OFF = { mso: false, brackets: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
 type Level = 'exact' | 'tags';
 
 const format = (s: string) => {
@@ -34,6 +35,8 @@ const format = (s: string) => {
   if (!r.ok) throw new Error(r.error);
   return r.text;
 };
+/** Also takes out an extra > (`</a>>`), which the others keep: measured against the source without them. */
+const EVERY = 'every tool but characters';
 /** How each is made, and how much must stay: Inline CSS and class names change attributes on purpose. */
 const VARIANTS: Record<string, [Level, (src: string) => string]> = {
   minify: ['exact', (s) => runTools(s, { ...OFF, minify: true }).html],
@@ -41,7 +44,7 @@ const VARIANTS: Record<string, [Level, (src: string) => string]> = {
   'minify, then format': ['exact', (s) => format(runTools(s, { ...OFF, minify: true }).html)],
   'format, then minify': ['exact', (s) => runTools(format(s), { ...OFF, minify: true }).html],
   'unused CSS': ['tags', (s) => runTools(s, { ...OFF, unused: true }).html],
-  'every tool but characters': ['tags', (s) => runTools(s, { mso: true, velocity: true, chars: false, widows: true, inline: true, unused: true, names: true, markers: true, minify: true }).html],
+  [EVERY]: ['tags', (s) => runTools(s, { mso: true, brackets: true, velocity: true, chars: false, widows: true, inline: true, unused: true, names: true, markers: true, minify: true }).html],
 };
 
 /** Data that takes every branch now and then, from the conditions in the template. Always the same. */
@@ -127,13 +130,17 @@ const parts = (a: string[], b: string[]) => {
       expect([label, parts(marks(src), marks(out))]).toEqual([label, null]);
       expect([label, outlookCommentDiagnostics(out)]).toEqual([label, []]);
     }
+    const { text, count } = repairStrayBrackets(src);
+    expect(src.length - text.length).toBe(count);
+    expect(strayBrackets(text)).toEqual([]);
+    expect(strayBrackets(VARIANTS[EVERY][1](src))).toEqual([]);
     const once = format(src);
     expect(parts(once.split('\n'), format(once).split('\n'))).toBeNull();
   }, 60000);
 
   (hasJava ? test : test.skip).each(names)('%s: renders the same in Java', (name) => {
     const src = readFileSync(join(DIR, name), 'utf8');
-    const made = [src, ...Object.values(VARIANTS).map(([, make]) => make(src))];
+    const made = [src, repairStrayBrackets(src).text, ...Object.values(VARIANTS).map(([, make]) => make(src))];
     const dir = mkdtempSync(join(tmpdir(), 'mah-private-'));
     try {
       const data = scenarios(src);
@@ -143,13 +150,13 @@ const parts = (a: string[], b: string[]) => {
       execFileSync('java', ['-cp', join(TOOL, 'lib/*'), join(TOOL, 'Render.java'), join(dir, 'email.vm'), join(dir, 'data.json'), dir], { stdio: 'pipe' });
       const seen = new Set<string>();
       for (let i = 0; i < SCENARIOS; i++) {
-        const [was, ...now] = readFileSync(join(dir, `${i}.html`), 'utf8').split('@@@NEXT@@@');
+        const [was, repaired, ...now] = readFileSync(join(dir, `${i}.html`), 'utf8').split('@@@NEXT@@@');
         seen.add(was);
         const want = new Map<string, string[]>();
         Object.entries(VARIANTS).forEach(([label, [level]], v) => {
           for (const outlook of [true, false]) {
-            const key = `${level} ${outlook}`;
-            if (!want.has(key)) want.set(key, read(was, level, outlook));
+            const key = `${label === EVERY} ${level} ${outlook}`;
+            if (!want.has(key)) want.set(key, read(label === EVERY ? repaired : was, level, outlook));
             expect([label, i, outlook, parts(want.get(key)!, read(now[v], level, outlook))]).toEqual([label, i, outlook, null]);
           }
         });

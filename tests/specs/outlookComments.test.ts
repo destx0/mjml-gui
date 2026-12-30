@@ -10,7 +10,7 @@ const fixed = (s: string) => {
   expect(repairOutlookComments(once)).toEqual({ text: once, count: 0 });
   return once;
 };
-const IDS = ['chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify', 'velocity', 'mso'] as const;
+const IDS = ['chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify', 'velocity', 'mso', 'brackets'] as const;
 const toolsOf = (bits: number) => Object.fromEntries(IDS.map((id, i) => [id, !!((bits >> i) & 1)])) as ToolState;
 
 const ROW =
@@ -76,7 +76,7 @@ describe('broken Outlook comments', () => {
     expect(runTools(broken, toolsOf(0)).html).toBe(broken);
     for (const velocity of ['', '#if($a)x#end'])
       for (let bits = 0; bits < 256; bits++) {
-        const out = runTools(broken.replace('Hi', `Hi${velocity}`), toolsOf(bits | mso)).html;
+        const out = runTools(broken.replace('Hi', `Hi${velocity}`), { ...toolsOf(bits | mso), brackets: true }).html;
         expect([bits, tokens(out)]).toEqual([bits, tokens(whole)]);
       }
     const pretty = beautifyHtml(whole);

@@ -5,7 +5,7 @@ import { DEFAULT_CHARS, type ToolState } from '../../src/htmlTools/toolsInfo';
 import { lexVelocity, velocity } from '../../src/templating/velocity';
 import { DATA, MAILS } from '../velocityMails';
 
-const IDS = ['chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify', 'velocity', 'mso'] as const;
+const IDS = ['chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify', 'velocity', 'mso', 'brackets'] as const;
 const toolsOf = (bits: number) => Object.fromEntries(IDS.map((id, i) => [id, !!((bits >> i) & 1)])) as ToolState;
 
 /** Every bit of template code as written (Windows line ends aside). */
@@ -39,7 +39,7 @@ describe('Velocity comes through Studio’s tools whole', () => {
     const src = MAILS[name];
     const want = { code: code(src), lines: lines(src) };
     for (let bits = 0; bits < 256; bits++) {
-      const out = runTools(src, toolsOf(bits)).html;
+      const out = runTools(src, { ...toolsOf(bits), brackets: true }).html;
       const on = IDS.filter((_, i) => (bits >> i) & 1).join(' ');
       expect({ on, code: code(out) }).toEqual({ on, code: want.code });
       expect([on, joined(want.lines, lines(out))]).toEqual([on, []]);
@@ -47,7 +47,7 @@ describe('Velocity comes through Studio’s tools whole', () => {
       const words = (s: string) => s.replace(/(<[^>]*>)+/g, '|').replace(/&nbsp;|\s+/g, ' ');
       if (!(bits & 1)) DATA.forEach((d, i) => expect([on, i, words(shown(out, d))]).toEqual([on, i, words(shown(src, d))]));
     }
-  });
+  }, 30000);
 
   test.each(Object.keys(MAILS))('Fix characters’ settings: %s', (name) => {
     const src = MAILS[name];

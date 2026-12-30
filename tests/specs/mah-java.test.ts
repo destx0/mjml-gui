@@ -91,7 +91,7 @@ const norm = (html: string) => html.replace(/\s+/g, ' ').replace(/> </g, '><').t
       rmSync(dir, { recursive: true, force: true });
       return out;
     };
-    const off = { mso: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
+    const off = { mso: false, brackets: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
     const want = render((html) => html);
     expect(render((html) => runTools(html, { ...off, minify: true }).html)).toEqual(want);
     expect(render((html) => runTools(html, { ...DEFAULT_TOOLS, chars: false }).html)).toEqual(want);

@@ -3,6 +3,7 @@
  * drawer view switching (Files | Layers | Search | Changes | Graph), and HTML formatting.
  */
 import { beautifyHtml } from '../../codeEditor/beautify';
+import { repairStrayBrackets } from '../../codeEditor/htmlChecks';
 import { repairOutlookComments } from '../../codeEditor/outlookComments';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import type { OutlineNode } from '../../codeEditor/outline';
@@ -56,11 +57,16 @@ export function createOutlineController(deps: OutlineControllerDeps) {
     if (!current || getPane() !== 'doc') return say('Format works on the email’s HTML');
     const code = getCode();
     // Broken Outlook comments first: they would read as text.
-    const { text, count } = repairOutlookComments(code.getInputValue());
-    const r = beautifyHtml(text);
+    const outlook = repairOutlookComments(code.getInputValue());
+    const extra = repairStrayBrackets(outlook.text);
+    const r = beautifyHtml(extra.text);
     if (!r.ok) return say(r.error, 'error');
-    if (!r.changed && !count) return say('Already formatted');
-    if (code.replaceInputKeepingCursor(r.text)) say(`Formatted: ${count ? `${count} broken Outlook comment${count > 1 ? 's' : ''} repaired, otherwise ` : ''}only whitespace changed (Ctrl+Z undoes it)`, 'ok');
+    if (!r.changed && !outlook.count && !extra.count) return say('Already formatted');
+    const fixed = [
+      outlook.count && `${outlook.count} broken Outlook comment${outlook.count > 1 ? 's' : ''} repaired`,
+      extra.count && `${extra.count} extra > removed`,
+    ].filter(Boolean);
+    if (code.replaceInputKeepingCursor(r.text)) say(`Formatted: ${fixed.length ? `${fixed.join(', ')}, otherwise ` : ''}only whitespace changed (Ctrl+Z undoes it)`, 'ok');
     else say('Couldn’t format: the code changed meanwhile, try again', 'error');
   };
 

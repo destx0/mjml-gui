@@ -7,7 +7,7 @@ import { WORKER_DEFAULTS, WorkerOptions, lastWorkerHost, setWorkerOptions, worke
 import { STATUS_ITEMS, hiddenStatusItems, setStatusItem } from '../../htmlTools/statusBar';
 import { PageSettings, loadSettings, saveSettings } from '../../htmlTools/store';
 import { GRID_SCALE, GRID_STEPS, Prefs, VARIANTS, ZOOM_STEPS, loadPrefs, savePrefs } from '../../htmlTools/studio/types';
-import { CHAR_GROUPS, DEFAULT_CHARS, DEFAULT_TOOLS, TOOLS } from '../../htmlTools/toolsInfo';
+import { CHAR_GROUPS, DEFAULT_CHARS, DEFAULT_TOOLS, TOOLS, ToolGroup } from '../../htmlTools/toolsInfo';
 import { DEFAULT_SETTINGS, FixSettings, MAX_SIZE } from '../../pngFixer/geometry';
 import { loadPngSettings, savePngSettings } from '../../pngFixer/settings';
 import { Setting, SettingControl, SettingOption, SettingValue, fromPref as p, section } from './types';
@@ -36,6 +36,20 @@ const page = (patch: (s: PageSettings) => void) => {
   saveSettings(s);
 };
 const K = 'studio ';
+
+/** Studio's tools under one heading. */
+const tools = (group: ToolGroup): Part[] =>
+  TOOLS.filter((t) => t.group === group).map((t) => ({
+    id: `studio.tool.${t.id}`,
+    studioOwns: true,
+    label: t.label,
+    tip: t.title,
+    keywords: `studio tools ${group} pipeline minify comb crush detergent entities class names shorten default`,
+    control: { kind: 'toggle' },
+    def: DEFAULT_TOOLS[t.id],
+    get: () => !!loadSettings(DEFAULT_VARIANT).tools[t.id],
+    set: (on) => page((s) => (s.tools[t.id] = !!on)),
+  }));
 
 export const studio: Setting[] = section('studio', {
   'What it opens with': [
@@ -79,17 +93,7 @@ export const studio: Setting[] = section('studio', {
     p('studioMaxDepth', { label: 'Folders deep', keywords: 'studio folder scan depth nested', unit: 'levels' }),
     p('studioSkipFolders', { label: 'Folders to leave out', hint: 'Names, comma separated. node_modules, dist and hidden ones always are.', keywords: 'studio folder ignore exclude skip', placeholder: 'archive, old', mono: true }),
   ],
-  'Tools on new files': TOOLS.map((t): Part => ({
-    id: `studio.tool.${t.id}`,
-    studioOwns: true,
-    label: t.label,
-    tip: t.title,
-    keywords: 'studio tools pipeline minify comb crush detergent entities class names shorten default',
-    control: { kind: 'toggle' },
-    def: DEFAULT_TOOLS[t.id],
-    get: () => !!loadSettings(DEFAULT_VARIANT).tools[t.id],
-    set: (on) => page((s) => (s.tools[t.id] = !!on)),
-  })),
+  'Autofix on new files': tools('Autofix'),
   'Fix characters does': CHAR_GROUPS.reduce<Part[]>(
     (all, g) =>
       all.concat(
@@ -111,6 +115,7 @@ export const studio: Setting[] = section('studio', {
       ),
     [],
   ),
+  'Tools on new files': tools('Clean up'),
   'In the status bar': STATUS_ITEMS.map((it): Part => ({
     id: `studio.status.${it.id}`,
     studioOwns: true,

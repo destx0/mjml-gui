@@ -2,10 +2,14 @@
 
 import { decodeEntities } from '../core/htmlText';
 
-export type ToolId = 'mso' | 'velocity' | 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'markers' | 'minify';
+export type ToolId = 'mso' | 'brackets' | 'velocity' | 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'markers' | 'minify';
+
+/** Autofix repairs mistakes; the others make a sound email smaller or safer. */
+export type ToolGroup = 'Autofix' | 'Clean up';
 
 export interface ToolInfo {
   id: ToolId;
+  group: ToolGroup;
   label: string;
   title: string;
 }
@@ -13,50 +17,68 @@ export interface ToolInfo {
 export const TOOLS: readonly ToolInfo[] = [
   {
     id: 'mso',
+    group: 'Autofix',
     label: 'Fix Outlook (MSO) tags',
     title: 'Repair <!--[if mso]> … <![endif]--> comments another program broke: split over two lines, closed twice or missing their “<!”. Otherwise inboxes show “[endif]-->” as text. A block that is never closed is only marked in the code.',
   },
   {
+    id: 'brackets',
+    group: 'Autofix',
+    label: 'Fix extra >',
+    title: 'Remove a second > after a tag, as in </a>>: every inbox shows it as text, often right after a button. One that may be meant, such as Home</a>> between two links, is only marked in the code.',
+  },
+  {
     id: 'velocity',
+    group: 'Autofix',
     label: 'Fix Velocity (VM)',
     title: 'Repair small Velocity mistakes with one clear fix: &amp;&amp; for &&, = for ==, curly quotes, #else if, #END, #set(a = 1), ${ name }. Your own code stays as it is: only the output is fixed. What needs a guess, such as a missing #end, is only marked in the code.',
   },
   {
     id: 'chars',
+    group: 'Autofix',
     label: 'Fix characters',
     title: 'Repair broken entities (&nbsp without “;”, &Nbsp), swap entities some inboxes don’t know for numeric ones, write quotes, dashes, accents and emoji as &#x…; so no charset can garble them, and drop invisible control characters. Velocity, <style> and <script> are left as written.',
   },
   {
     id: 'widows',
+    group: 'Clean up',
     label: 'No lone last word',
     title: 'Join the last two words of each heading with &nbsp; so a heading never ends with one word alone on its last line.',
   },
   {
     id: 'inline',
+    group: 'Clean up',
     label: 'Inline CSS',
     title: 'Copy <style> rules into each element’s style="" (for clients that drop <style>). Media queries and :hover stay in <style>.',
   },
   {
     id: 'unused',
+    group: 'Clean up',
     label: 'Remove unused CSS',
     title: 'Remove CSS rules no element uses, and class / id names no rule uses. Velocity in class="" is kept as written.',
   },
   {
     id: 'names',
+    group: 'Clean up',
     label: 'Compress class names',
     title: 'Give classes the shortest names there are (hero-title becomes a), in <style> and class="" alike. Names that Velocity, [class*="…"] selectors, inboxes or sending tools may use stay as written.',
   },
   {
     id: 'markers',
+    group: 'Clean up',
     label: 'Remove section markers',
     title: 'Take out the comments that mark sections: <!--@@SEC:NAME:START@@--> and <!--@@SEC:NAME:END@@-->, and #region ones. What is between them stays. Off: the @@SEC markers stay in the output.',
   },
   {
     id: 'minify',
+    group: 'Clean up',
     label: 'Minify',
     title: 'Remove indentation and line breaks (kept around Velocity directives). Gmail clips emails over 102 KB.',
   },
 ];
+
+/** The tools under their headings, in the order they run. */
+export const TOOL_GROUPS = (['Autofix', 'Clean up'] as const).map((label) => ({ label, items: TOOLS.filter((t) => t.group === label) }));
 
 export type ToolState = Record<ToolId, boolean>;
 
@@ -142,7 +164,7 @@ export const CHAR_GROUPS: readonly { label: string; items: readonly CharOptionIn
 export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.under || o[info.under]) && (!info.overridden || !o[info.overridden]);
 
 /**
- * Outlook tags are repaired by default; Velocity only when asked, since a
+ * Outlook tags and extra >s are repaired by default; Velocity only when asked, since a
  * condition decides who reads what. The rest is on unless it costs more than it gives, matching the editor's export
  * (production.ts): characters fixed, no lone heading word, unused CSS out,
  * minified. Inline CSS stays off: .mah output is inlined already, and
@@ -150,7 +172,7 @@ export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.u
  * class names is off too: the output's names then read like the source's.
  * Remove section markers is off: whoever reads the output may look for them.
  */
-export const DEFAULT_TOOLS: ToolState = { mso: true, velocity: false, chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true };
+export const DEFAULT_TOOLS: ToolState = { mso: true, brackets: true, velocity: false, chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true };
 
 const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 export const bytesOf = (s: string) => (encoder ? encoder.encode(s).length : s.length);

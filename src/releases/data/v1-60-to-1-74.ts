@@ -6,6 +6,18 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.88.0',
+      date: '2026-12-30',
+      title: 'Autofix, in one place',
+      summary: 'Studio’s tools have an Autofix section, and a new fix: the extra > that shows up after a button.',
+      features: [
+        'Fix extra > removes a second > after a tag, as in </a>>, from the output. Some formatters leave one behind, and every inbox shows it as text. It is on by default.',
+        'A > that may be meant, such as one between two links, stays and is only marked in the code.',
+        'Autofix holds Fix Outlook (MSO) tags, Fix extra >, Fix Velocity (VM) and Fix characters. The other tools are under Clean up. Settings has the same sections.',
+        'Format removes the extra > from your own code too, and says how many it took out.',
+      ],
+    },
+    {
       version: '1.87.2',
       date: '2026-12-30',
       title: 'Images in test emails, for Apple Mail too',

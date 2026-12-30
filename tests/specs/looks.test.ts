@@ -244,7 +244,7 @@ describe('Eight full-look structural themes', () => {
     // Nothing kept, or something else: the defaults.
     for (const bad of [null, '', 'neon', 'line solid']) {
       for (const key of [LOOK_KEY, ICON_PACK_KEY]) bad === null ? localStorage.removeItem(key) : localStorage.setItem(key, bad);
-      expect(reload()).toEqual(['classic', 'duotone']);
+      expect(reload()).toEqual(['classic', 'cute']);
     }
   });
 

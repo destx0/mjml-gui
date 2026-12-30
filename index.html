@@ -40,7 +40,7 @@
         if (['classic', 'glass', 'tactile', 'swiss', 'terminal', 'blender', 'linear', 'paper'].indexOf(look) < 0) look = 'classic';
         document.documentElement.setAttribute('data-mah-look', look);
         var icons = localStorage.getItem('mahmail.iconPack');
-        if (['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel', 'cute'].indexOf(icons) < 0) icons = 'duotone';
+        if (['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel', 'cute'].indexOf(icons) < 0) icons = 'cute';
         document.documentElement.setAttribute('data-mah-icons', icons);
         var m = document.querySelector('meta[name="theme-color"]');
         if (m && meta) m.setAttribute('content', meta);

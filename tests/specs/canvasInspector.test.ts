@@ -163,7 +163,7 @@ describe('toolbar decoration', () => {
     expect(toolbar[1].attributes).toMatchObject({ class: 'gjs-no-touch-actions mjml-tlb-move', title: 'Drag to reorder', draggable: true });
     expect(toolbar[2].attributes.title).toMatch(/^Duplicate \((⌘|Ctrl\+)D\)$/);
     expect(toolbar[3].attributes.class).toBe('mjml-tlb-delete');
-    expect(toolbar[3].label).toContain('stroke-width="1.8"');
+    expect(toolbar[3].label).toContain('data-i="trash"');
     expect(toolbar[4]).toBe(custom);
     // idempotent
     expect(decorateToolbar(cmp)).toBe(false);

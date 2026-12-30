@@ -156,7 +156,7 @@ Ten packs (`src/icons/packs.ts`). Each one draws every `UiIconName`, on a 24 gri
 
 | Pack | id | Character | Colour |
 | --- | --- | --- | --- |
-| Duotone (the default) | `duotone` | Strokes over a soft tint | The text's |
+| Duotone | `duotone` | Strokes over a soft tint | The text's |
 | Line | `line` | 1.5 px outlines | The text's |
 | Solid | `solid` | Filled, with cutouts | The text's |
 | Sharp | `sharp` | Square corners and ends | The text's |
@@ -165,7 +165,7 @@ Ten packs (`src/icons/packs.ts`). Each one draws every `UiIconName`, on a 24 gri
 | Warm Pigment | `warm` | Earth colours under an ink line | Its own |
 | App Squircle | `squircle` | White glyphs on coloured tiles; what only steers is a plain line | Its own |
 | Studio Jewel | `jewel` | Cut stones, lit from the upper left | Its own |
-| Cute | `cute` | Chunky candy shapes, some with a face; each plays a short scene when its control is pointed at | Its own |
+| Cute (the default) | `cute` | Chunky candy shapes, some with a face; each plays a short scene when its control is pointed at | Its own |
 
 The last six take their colours from `src/icons/colors.ts`, one set for dark and one for light. On a ground that is the accent (a main button, what is chosen in Blender) and in a disabled control they are drawn in the control's own ink; a new control with such a ground goes into `ON_ACCENT` there.
 

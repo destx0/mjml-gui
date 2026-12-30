@@ -37,7 +37,7 @@ describe('settings file and reset', () => {
     setFontMode('inline');
   };
   const expectDefaults = () => {
-    expect([currentThemeId(), currentLook(), currentIconPack()]).toEqual(['everforest', 'classic', 'duotone']);
+    expect([currentThemeId(), currentLook(), currentIconPack()]).toEqual(['everforest', 'classic', 'cute']);
     expect(document.documentElement.getAttribute('data-mah-look')).toBe('classic');
     expect(keysFor('go.studio')).toEqual([]);
     expect(appPreferences.get()).toMatchObject({ uiFont: 'theme', editorFontSize: 12 });

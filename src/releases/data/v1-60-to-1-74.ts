@@ -6,6 +6,13 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.90.1',
+      date: '2026-12-30',
+      title: 'Cute is the icon pack to start with',
+      summary: 'mahMail now opens with the Cute icons. If you picked another pack yourself, it stays.',
+      features: ['To go back to the icons from before, choose Duotone in Settings, Appearance, Icon pack.'],
+    },
+    {
       version: '1.90.0',
       date: '2026-12-30',
       title: 'Cute icons that move',

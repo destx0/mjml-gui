@@ -1,5 +1,5 @@
 /**
- * Duotone, the pack mahMail starts with: 1.8px rounded lines over a soft fill
+ * Duotone: 1.8px rounded lines over a soft fill
  * of the same colour (`DUOTONE_TONES`), on a 24×24 grid. Its names are the
  * app's icon names: every other pack draws the same ones (packs.ts).
  * `mj-m` marks the part that moves on hover (ui/feel.ts), in every pack.

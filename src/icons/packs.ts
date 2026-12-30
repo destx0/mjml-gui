@@ -25,7 +25,7 @@ export type { UiIconName };
 export type IconPackId = 'duotone' | 'line' | 'solid' | 'sharp' | 'colorful' | 'pastel' | 'warm' | 'squircle' | 'jewel' | 'cute';
 
 export const ICON_PACK_KEY = 'mahmail.iconPack';
-export const DEFAULT_ICON_PACK: IconPackId = 'duotone';
+export const DEFAULT_ICON_PACK: IconPackId = 'cute';
 
 export interface IconPackInfo {
   readonly id: IconPackId;
@@ -40,7 +40,7 @@ export const ICON_PACKS: readonly IconPackInfo[] = [
     id: 'duotone',
     name: 'Duotone',
     tagline: 'Layered strokes with soft tinted fills',
-    keywords: 'duotone two-tone default layered soft icons glyphs icon style',
+    keywords: 'duotone two-tone layered soft icons glyphs icon style',
     sample: ['folder', 'mail', 'layers', 'settings', 'star', 'trash'],
   },
   {
@@ -103,7 +103,7 @@ export const ICON_PACKS: readonly IconPackInfo[] = [
     id: 'cute',
     name: 'Cute',
     tagline: 'Candy icons that play when pointed at',
-    keywords: 'cute kawaii candy sweet fun playful friendly face faces smile animated animation motion moving lively chunky bubbly cartoon multicolor color colour colorful icons glyphs icon style',
+    keywords: 'cute default kawaii candy sweet fun playful friendly face faces smile animated animation motion moving lively chunky bubbly cartoon multicolor color colour colorful icons glyphs icon style',
     sample: ['folder', 'mail', 'layers', 'palette', 'tImage', 'trash'],
   },
 ];

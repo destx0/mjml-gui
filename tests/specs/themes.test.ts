@@ -83,13 +83,13 @@ describe('Omarchy theme system', () => {
     expect(low).toEqual([]);
   });
 
-  test('Studio’s file icons are the theme’s colours, 4.5:1 on the files’ ground', () => {
+  test('Studio’s file icons in Duotone are the theme’s colours, 4.5:1 on the files’ ground', () => {
     // The sprite reads the tokens itself; the folders are drawn anew for a theme.
     expect(treeSprite('duotone')).toContain('fill="var(--mj-blue)"');
     expect(treeSprite('duotone')).not.toMatch(/fill="#|stroke="#/);
     for (const t of listThemes()) {
       for (const c of ['blue', 'orange', 'green', 'yellow', 'magenta']) expect(contrastRatio(t.vars[`--mj-${c}`], t.vars['--mj-canvas'])).toBeGreaterThanOrEqual(4.5);
-      const folder = decodeURIComponent(folderIconVars(t)['--mhw-folder-plain']);
+      const folder = decodeURIComponent(folderIconVars(t, 'duotone')['--mhw-folder-plain']);
       expect(folder).toContain(`fill="${t.vars['--mj-yellow']}"`);
     }
   });

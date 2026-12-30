@@ -13,7 +13,7 @@ import { openLintRules } from '../../compat/lintRules';
 import { cmdClasses, cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview, cmdInspectPick, cmdShareReview } from '../../core/contracts';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import { isDarkPreview, setDarkPreview } from '../../darkMode';
-import { WIDTH_PRESETS } from '../../deviceBar';
+import { WIDTH_PRESETS } from '../../deviceBar/presets';
 import { UiIconName, uiIcon } from '../../icons';
 import { getMahState, isMahActive } from '../../mah/editor/state';
 import { readAttr, setAttrs } from '../../mah/editor/attrs';

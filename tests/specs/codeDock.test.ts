@@ -1,7 +1,6 @@
 import grapesjs, { Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { cmdCodeDock } from '../../src/codeEditor/toggleCodeDock';
-import { mountDeviceBar } from '../../src/deviceBar';
 import { getLayout } from '../../src/ui/layout';
 import { createCodeDock, CodeDockDeps, readStoredWidth } from '../../src/codeEditor/dock';
 import { registerMahLanguage, setCompletionContext } from '../../src/codeEditor/mahLanguage';
@@ -49,17 +48,6 @@ describe('codeDock command wiring', () => {
     expect(cmdBtns?.length).toBe(0);
     expect(editor.Panels.getButton('commands', cmdCodeDock)).toBeFalsy();
     expect(editor.Panels.getButton('options', cmdCodeDock)).toBeFalsy();
-  });
-
-  test('mounts viewport controls as a floating dock inside the canvas (not in the top bar)', () => {
-    expect(editor.Panels.getPanel('devices-c')).toBeFalsy();
-    const bar = mountDeviceBar(editor, {} as any);
-    expect(bar).toBeTruthy();
-    const dock = editor.Canvas.getElement().querySelector('.mjd-dock');
-    expect(dock).toBeTruthy();
-    expect(dock?.querySelector('.mjd')).toBeTruthy();
-    bar?.destroy();
-    expect(editor.Canvas.getElement().querySelector('.mjd-dock')).toBeFalsy();
   });
 
   test('dock command activates and deactivates cleanly', () => {

@@ -3,7 +3,7 @@ import type { Component, Editor } from 'grapesjs';
 import { getCurrentCanvasWidth, setCustomWidth } from '../canvasResize';
 import { getClientPreview, setClientPreview } from '../clientPreview';
 import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMenu';
-import { WIDTH_PRESETS } from '../deviceBar';
+import { WIDTH_PRESETS } from '../deviceBar/presets';
 import { closest, kids, kindOf } from '../mah/editor/drag/kinds';
 import { onBoard } from '../mah/editor/boardGuard';
 import { T } from '../mah/editor/convert';

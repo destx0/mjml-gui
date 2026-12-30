@@ -328,10 +328,10 @@ const MAIN =
 /** Fields that are one element, and wrappers whose input is bare. */
 const FIELD_PARTS = '.mjf-input, .mahrt-url, .mhw-search-box, .gjs-field, [data-ds="field"]';
 const FIELD = `.mjws-input, .mjtp-search, .mah-style-search, .mah-code, .mhw-outline-filter, .mhw-input, .mah-cond-item > .mah-cond-name, .mah-cond-item > .mah-cond-code, [data-slot="input"], ${FIELD_PARTS}`;
-const SEG = '.mjws-seg, .mjtp-seg, .mjf-seg, .mjcp-seg, .mjcp-brands, .mjc-seg, .mjd-seg, [data-slot="toggle-group"], [data-ds="seg"]';
+const SEG = '.mjws-seg, .mjtp-seg, .mjf-seg, .mjcp-seg, .mjcp-brands, .mjc-seg, [data-slot="toggle-group"], [data-ds="seg"]';
 const ON = ':is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"], [data-state="on"], .is-on)';
 export const POP =
-  '.mjml-menu, .mjws-menu, .mjws-files-pop, .mjws-toast, .mjd-pop, .mjd-dock, .mjc-pop, .mjml-probs, .mah-caret-menu, .mah-style-pop, .mah-token-pop, .mah-space-pop, .mah-tok-pop, .mahrt-pop, .mjf-brand-pop, .mjml-frame-hud, .gjs-toolbar, .gjs-rte-toolbar, .sp-container, .mhw-busy-card, [data-clients-card="float"], [data-findings], [data-conflict], [data-slot="popover-content"], [data-slot="select-content"], [data-ds="pop"]';
+  '.mjml-menu, .mjws-menu, .mjws-files-pop, .mjws-toast, .mjc-pop, .mjml-probs, .mah-caret-menu, .mah-style-pop, .mah-token-pop, .mah-space-pop, .mah-tok-pop, .mahrt-pop, .mjf-brand-pop, .mjml-frame-hud, .gjs-toolbar, .gjs-rte-toolbar, .sp-container, .mhw-busy-card, [data-clients-card="float"], [data-findings], [data-conflict], [data-slot="popover-content"], [data-slot="select-content"], [data-ds="pop"]';
 export const DIALOG = '.gjs-mdl-dialog, .mjws-dialog, .mjtp-modal, .palette, .mah-switcher-panel, [data-ds="dialog"]';
 /** What is chosen, where it wears `--ds-seg-on`: the strips above, and the tabs and keys that borrow its paint. */
 export const SEG_ON = `:is(${SEG}) > button${ON}, .mjf-tab[aria-selected="true"], .mjml-dock-tab.is-active, .mjml-dock-style-tab.is-active, .mahrt-tog[aria-pressed="true"]`;
@@ -375,8 +375,6 @@ ${at(SEG)} > :where(button) { border: 0; border-radius: var(--ds-seg-r); backgro
 ${at(SEG)} > :where(button + button) { box-shadow: var(--ds-seg-rule); }
 ${at(SEG)} > :where(button:hover:not(:disabled)) { color: var(--mj-fg); }
 ${at(SEG)} > button${ON} { background: var(--ds-sheen), var(--ds-seg-on); color: var(--ds-seg-on-ink); box-shadow: var(--ds-seg-on-shadow); }
-${at('.mjd-thumb')} { border-radius: var(--ds-seg-r); background: var(--ds-sheen), var(--ds-seg-on); box-shadow: var(--ds-seg-on-shadow); }
-${at('.mjd-seg')} > button${ON} { background: none; box-shadow: none; }
 /* Blender: one bar cut by straight lines. Only its ends are round, and what is chosen fills its part to the edges. */
 ${blenderSeg} { --ds-seg-r: 0px; }
 ${blenderSeg}:has(> button:first-of-type${ON}) { --ds-seg-r: var(--ds-r-ctl) 0 0 var(--ds-r-ctl); }

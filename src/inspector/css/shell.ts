@@ -24,8 +24,6 @@ export const SHELL_CSS = `
 .mjf-status-slot { display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; }
 /* Clients and dark sit right after the viewport, behind a hairline. */
 .mjf-status-lens:not(:empty)::before { content: ''; flex: none; width: 1px; height: 14px; margin: 0 6px 0 4px; background: var(--mj-line-2, var(--mj-line)); }
-.mjf-status-lens .mjd-lenses { flex: none; }
-.mjf-status-lens .mjd-grow { display: none; }
 /* A side panel hidden: its status pane keeps only what it holds, no hairline. */
 .mjf-status:not(.mjf-status-code-on):not(.mjf-status-full) > .mjf-status-pane-l { width: auto; max-width: 45%; border-right: 0; }
 .mjf-status-right-off > .mjf-status-lenses { width: auto; border-left: 0; }

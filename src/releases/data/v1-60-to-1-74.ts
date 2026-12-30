@@ -6,6 +6,18 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.91.2',
+      date: '2026-12-30',
+      title: 'Canvas controls, tidied',
+      summary: 'Device, width, zoom, inboxes and dark mode in the status bar are rebuilt, with smaller menus and better keys.',
+      features: [
+        'Esc in the width or zoom takes back what you typed. Before, it could still be applied.',
+        'Arrow keys walk through every menu from the moment it opens.',
+        'A width outside the limits shows the limit it was set to right away.',
+        'The width in use is marked in the list of usual widths.',
+      ],
+    },
+    {
       version: '1.91.1',
       date: '2026-12-30',
       title: 'Export fits the window',

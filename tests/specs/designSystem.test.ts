@@ -141,7 +141,7 @@ function painted(): string[] {
   };
   [
     'src/ui', 'src/inspector', 'src/palette', 'src/htmlTools', 'src/clientPreview', 'src/templating', 'src/testData', 'src/codeEditor', 'src/mah/editor', 'src/workspace/ui',
-    'src/commands/exportMenu.ts', 'src/deviceBar.ts', 'src/richText.ts', 'src/panels.ts', 'src/compat/ui.ts',
+    'src/commands/exportMenu.ts', 'src/richText.ts', 'src/panels.ts', 'src/compat/ui.ts',
   ].forEach(walk);
   // The Looks and tokens themselves; Svelte pages with a design of their own; emails, which aren't the app.
   const not = /^src\/ui\/(kit\/|designSystem|looks|headerCss|themesData|themeTokens)|^src\/workspace\/ui\/home\/|^src\/htmlTools\/example|^src\/mah\/editor\/(canvas|demoFiles|starter|welcomeFiles|templates)|examples\.ts$|combine\.ts$/;

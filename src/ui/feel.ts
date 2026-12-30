@@ -39,8 +39,8 @@ const SLIDERS: [string, string, string, string, string][] = [
   ['.mjcp-seg', 'button[aria-checked="true"]', ...SEG],
   ['.mjc-seg', 'button.is-on', ...SEG],
   // A page's own strip of choices, or its list of pages.
-  ['.mj-slide:where(:not([data-slot="toggle-group"]))', ':is([data-state="on"], [aria-selected="true"], [aria-current="page"])', 'var(--ds-row-on)', 'var(--ds-row-on-shadow)', 'var(--ds-r-ctl)'],
-  ['.mj-slide[data-slot="toggle-group"]', ':is([data-state="on"], [aria-checked="true"])', ...SEG],
+  ['.mj-slide:where(:not([data-slot="toggle-group"], [data-ds="seg"]))', ':is([data-state="on"], [aria-selected="true"], [aria-current="page"])', 'var(--ds-row-on)', 'var(--ds-row-on-shadow)', 'var(--ds-r-ctl)'],
+  ['.mj-slide:is([data-slot="toggle-group"], [data-ds="seg"])', ':is([data-state="on"], [aria-checked="true"])', ...SEG],
 ];
 const sliderCss = SLIDERS.map(
   ([strip, on, mark, shadow, radius]) => `

@@ -133,7 +133,7 @@ export function fieldItems(editor: Editor, at: MenuAt): MenuItem[] {
   const row = at.path.find((e) => e.hasAttribute('data-attr'));
   if (row) return valueItems(editor, at, row);
   // The number of a size chip: the usual ones.
-  if (at.path.some((e) => e.matches('.mjd-chip, .mjd-scale-chip'))) return placeItems(at);
+  if (at.path.some((e) => e.matches('[data-viewport="width"], [data-viewport="scale"]'))) return placeItems(at);
   const variable = at.path.map((e) => e.querySelector<HTMLElement>(':scope > .mah-token-btn')).find(Boolean);
   return variable ? [{ label: 'Add variable…', icon: 'data', run: () => variable.click() }] : [];
 }

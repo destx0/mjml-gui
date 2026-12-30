@@ -332,7 +332,7 @@ async function setup(opts = {}) {
     spawn('explorer.exe', [launcher], { cwd: dir, detached: true, stdio: 'ignore' })
       .on('error', () => log(`couldn't start it: double-click ${launcher}`))
       .unref();
-    log('starting: the browser opens at http://127.0.0.1:24817/');
+    log('starting: the browser opens at http://localhost:24817/');
     log('next time: Start menu (or desktop) → mahMail');
   } else {
     log(`starting (Ctrl+C stops it). Next time: cd "${dir}" && node serve.js --open`);

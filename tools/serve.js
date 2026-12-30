@@ -453,7 +453,16 @@ function openBrowser(url) {
     // no browser to open: the address is printed above
   }
 }
-const appUrl = () => `http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/`;
+/**
+ * The address people get is localhost, not 127.0.0.1, which Zscaler and the
+ * like flag. localhost is often ::1 first, so that one is served too; if
+ * another program has ::1 on this port, localhost would open that instead.
+ */
+const LOOPBACK = HOST === '127.0.0.1';
+const server6 = LOOPBACK ? http.createServer((req, res) => server.emit('request', req, res)) : null;
+let localhostTaken = false;
+const appUrl = () => `http://${(LOOPBACK && !localhostTaken) || HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/`;
+
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE' && OPEN) {
@@ -480,10 +489,20 @@ const workerHost = require('./outlook-worker-host.js').createOutlookWorkerHost({
   off: process.argv.includes('--no-worker') || /^(off|0|false)$/i.test(process.env.MAHMAIL_WORKER || ''),
 });
 
-server.listen(PORT, HOST, () => {
+function announce() {
   console.log(`mahMail serving ${ROOT}\nOpen ${appUrl()}  (Ctrl+C to stop)`);
-  void workerHost.start();
   if (OPEN) openBrowser(appUrl());
+}
+server.listen(PORT, HOST, () => {
+  void workerHost.start();
+  if (!server6) return announce();
+  server6.once('listening', announce);
+  server6.once('error', (err) => {
+    // No IPv6 on this computer: localhost is 127.0.0.1 then.
+    localhostTaken = err.code === 'EADDRINUSE';
+    announce();
+  });
+  server6.listen({ port: PORT, host: '::1', ipv6Only: true });
 });
 
 /**
@@ -497,6 +516,8 @@ function restartForUpdate() {
   console.log('mahMail: restarting with the new version...');
   const done = () => process.exit(RESTART_CODE);
   const pc = workerHost.shutdown();
+  server6?.close();
+  server6?.closeAllConnections?.();
   server.close(() => pc.finally(done));
   server.closeAllConnections?.();
   setTimeout(done, 30000).unref();
@@ -511,6 +532,7 @@ function shutdown() {
   // The Windows worker closes its Word copies on the way out: wait for it.
   const pc = workerHost.shutdown();
   const xray = xrayApi ? xrayApi.shutdown().catch(() => undefined) : Promise.resolve();
+  server6?.close();
   server.close(() => Promise.all([farm, pc, xray]).finally(() => process.exit(0)));
   setTimeout(() => process.exit(0), 8000).unref();
 }

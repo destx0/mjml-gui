@@ -184,13 +184,22 @@ describe('service worker', () => {
 describe('Brotli', () => {
   let server: ChildProcess;
   let port = 0;
+  let said = '';
   beforeEach(async () => {
     await writeBrotli(dir);
     port = 20000 + Math.floor(Math.random() * 20000);
     server = spawn(process.execPath, ['tools/serve.js', '--port', String(port), '--no-worker'], { env: { ...process.env, ROOT: dir, OUTLOOK_BACKEND: 'off' }, stdio: ['ignore', 'pipe', 'inherit'] });
-    await new Promise((resolve) => server.stdout!.once('data', resolve));
+    said = String(await new Promise((resolve) => server.stdout!.once('data', resolve)));
   });
   afterEach(() => void server.kill('SIGKILL'));
+
+  test('gives the localhost address, and answers on both of its addresses', async () => {
+    expect(said).toContain(`http://localhost:${port}/`);
+    expect(said).not.toContain('127.0.0.1');
+    const status = (host: string) => new Promise((resolve, reject) => http.get({ host, port, path: '/', headers: { host: `localhost:${port}` } }, (res) => resolve(res.resume().statusCode)).on('error', reject));
+    expect(await status('127.0.0.1')).toBe(200);
+    if (Object.values(os.networkInterfaces()).some((all) => all?.some((a) => a.address === '::1'))) expect(await status('::1')).toBe(200);
+  });
 
   const get = (url: string, encoding: string, method = 'GET', extra: Record<string, string> = {}) =>
     new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {

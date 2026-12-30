@@ -391,6 +391,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
 
   const baseOf = (req) => {
     const at = req.socket.localAddress || '127.0.0.1';
+    if (/^(::1|(::ffff:)?127\.0\.0\.1)$/.test(at)) return `http://localhost:${req.socket.localPort}`;
     return `http://${at.includes(':') && !at.startsWith('::ffff:') ? `[${at}]` : at.replace('::ffff:', '')}:${req.socket.localPort}`;
   };
   const info = { name: 'mahmail', title: 'mahMail email X-ray', version };
@@ -443,7 +444,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
     const mcp = at === '/mcp';
     if (!mcp && at !== '/api/xray' && !at.startsWith('/api/xray/')) return false;
     if (!allowed(req, isLocal)) {
-      sendJson(res, 403, { error: 'Only for this computer: use http://127.0.0.1, not the public address.' });
+      sendJson(res, 403, { error: 'Only for this computer: use http://localhost, not the public address.' });
       return true;
     }
     if (!mcp && at === '/api/xray' && req.method === 'GET') {

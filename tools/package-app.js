@@ -106,7 +106,7 @@ Start it (Node.js 18 or newer; nothing to install, works offline):
   double-click mahMail.cmd     (opens the browser too)
   or: node serve.js
 
-Then open http://127.0.0.1:24817/ in the browser. Ctrl+C stops it.
+Then open http://localhost:24817/ in the browser. Ctrl+C stops it.
 
 Another port:  node serve.js --port 8080
 No worker:     node serve.js --no-worker
@@ -130,8 +130,9 @@ stop it, start it again or start it in its own window. By hand:
 mahMail uses whichever worker answers on the port.
 
 Your emails and projects are kept in this browser's storage for this
-address (http://127.0.0.1:24817), not in this folder: use the same
-address and port every time.
+address (http://localhost:24817), not in this folder: use the same
+address and port every time. Versions before 1.89.1 opened
+http://127.0.0.1:24817 instead: work saved there still opens there.
 
 Install on another PC (Windows PowerShell; no administrator, no .exe):
 

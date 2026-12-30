@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.89.1',
+      date: '2026-12-30',
+      title: 'localhost instead of 127.0.0.1',
+      summary: 'mahMail on your computer now opens at http://localhost:24817, which company security tools such as Zscaler don’t flag.',
+      features: [
+        'The browser, the installer, the Install page and the prompt for AI agents all use the localhost address.',
+        'Browsers keep emails and settings per address. Work you saved at http://127.0.0.1:24817 is still there: open that address to see it.',
+        'Agents connected to the old address keep working. To switch one, use http://localhost:24817/mcp.',
+      ],
+    },
+    {
       version: '1.89.0',
       date: '2026-12-30',
       title: 'An X-ray of your emails, for AI agents',

@@ -107,7 +107,7 @@
   }
   if (Test-Path -LiteralPath $launcher) {
     Start-Process -FilePath $launcher -WorkingDirectory $Dir
-    Say 'starting: the browser opens at http://127.0.0.1:24817/'
+    Say 'starting: the browser opens at http://localhost:24817/'
   } else {
     Say "done. Start it with: cd `"$Dir`"; node serve.js"
   }

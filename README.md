@@ -186,20 +186,20 @@ the hosting server mounts. It uses the [Resend](https://resend.com) API:
   read-only through a proxy or the Cloudflare Tunnel).
 
 **AI agents (MCP).** The server measures emails for agents on the same
-computer: `http://127.0.0.1:24817/mcp` (Streamable HTTP), or plain JSON at
+computer: `http://localhost:24817/mcp` (Streamable HTTP), or plain JSON at
 `/api/xray`. It draws an email in a hidden Chrome, Edge or Chromium (`CHROME`
 sets which) as each inbox shows it, and answers with sizes, colours, corners,
 fonts and distances, what each distance is made of, and an X-ray picture
 (`src/xray/`, `tools/xray-api.js`). `/install` has a prompt an agent connects
 itself with; in Claude Code:
-`claude mcp add --transport http --scope user mahmail http://127.0.0.1:24817/mcp`.
+`claude mcp add --transport http --scope user mahmail http://localhost:24817/mcp`.
 Requests through a proxy or the Cloudflare Tunnel are refused: agents name
 files by path. Classic Outlook isn't measured.
 
 **Portable copy.** `npm run package:app` writes `dist-pkg/mahmail-app.zip`:
 the built app (no source maps), `tools/serve.js` with its APIs, and the
 repo's `.env` without the Resend key (paste it in Settings on that PC). On any PC with Node 18+ (Windows included):
-unzip, then `node serve.js` and open `http://127.0.0.1:24817/`. No npm
+unzip, then `node serve.js` and open `http://localhost:24817/`. No npm
 install, no internet: Monaco, fonts and icons are all bundled. On Windows
 with Office it also starts the real Classic Outlook render worker (Windows
 PowerShell; `--no-worker` skips it).

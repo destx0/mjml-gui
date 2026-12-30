@@ -30,8 +30,8 @@
     { title: 'npx', when: 'When npm works on the PC', cmd: CMD.npx, note: 'npx' },
   ] as const;
 
-  /** Where mahMail runs on the reader's PC: agents connect to that one, never to the public address. */
-  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? `http://127.0.0.1:${location.port || 80}` : 'http://127.0.0.1:24817';
+  /** Where mahMail runs on the reader's PC (localhost, never 127.0.0.1: Zscaler and the like flag that one): agents connect to that one, never to the public address. */
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? `http://localhost:${location.port || 80}` : 'http://localhost:24817';
   const MCP = `${local}/mcp`;
   const AGENT_PROMPT = `Connect to mahMail's MCP server, so you can measure how an email looks in each inbox instead of guessing from screenshots.
 
@@ -115,10 +115,11 @@ From then on, whenever you make or change an email: email_map first, email_xray 
     <ol class="steps grid list-none gap-3 pl-0">
       <li>
         <b class="font-medium text-fg">Start menu</b> (or the desktop) → <b class="font-medium text-fg">mahMail</b>. A small black window opens and the
-        browser shows <code>http://127.0.0.1:24817/</code>.
+        browser shows <code>http://localhost:24817/</code>.
       </li>
       <li>Keep that window open while you work: closing it stops mahMail. Already running? The shortcut just opens the browser again.</li>
-      <li>Your emails and projects are kept in the browser for that address, so always open the same one (bookmark it).</li>
+      <li>Your emails and projects are kept in the browser for that address, so always open the same one (bookmark it).
+        Before v1.89.1 it was <code>127.0.0.1</code> instead of <code>localhost</code>: work saved there still opens there.</li>
     </ol>
 
     <h2 class="mb-3 mt-12 text-md font-semibold text-fg">First run</h2>

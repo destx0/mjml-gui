@@ -10,7 +10,7 @@
   larger features.
 
 ## Hosted app & shipping
-- The standalone production app is served from `dist-app/` on `http://127.0.0.1:24817`
+- The standalone production app is served from `dist-app/` on `http://localhost:24817`
   by the `mahmail.service` systemd user service (exposed via Cloudflare Tunnel).
   The server is `tools/serve.js` (Node built-ins only); `~/.local/bin/mahmail-serve`
   just requires it.

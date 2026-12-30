@@ -1,6 +1,6 @@
 {
   "name": "mahmail",
-  "version": "1.89.1",
+  "version": "1.89.2",
   "private": true,
   "description": "mahMail: email builder, Studio and Velocity templates for HTML email",
   "bin": {
@@ -45,8 +45,8 @@
     "buffer": "^6.0.3",
     "chii": "^1.15.5",
     "chobitsu": "^1.8.6",
-    "css-select": "^4.3.0",
-    "css-what": "^6.1.0",
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0",
     "detergent": "^9.4.13",
     "diff3": "0.0.4",
     "email-comb": "^7.4.6",
@@ -90,6 +90,11 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "dompurify": "^3.4.19"
+    "dompurify": "^3.4.19",
+    "@cypress/request": "^4.0.1",
+    "axios": "^1.23.0",
+    "koa": "^3.3.1",
+    "qs": "^6.17.2",
+    "uuid": "^14.0.3"
   }
 }

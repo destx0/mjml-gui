@@ -8,17 +8,26 @@
  * type-only imports: `import { SomeType }` in a component compiles to a real
  * import and fails in the browser. Only findings in Svelte files fail the
  * check; the vanilla TypeScript is covered by `npm run typecheck`.
+ *
+ * svelte-check blanks the `*.svelte` declaration in node_modules/svelte and
+ * leaves it so. `npm run typecheck` would then see other types than a fresh
+ * install does (GitHub failed for a week on errors that never showed here),
+ * so the file is put back as it was.
  */
 const { spawnSync } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const bin = require.resolve('svelte-check/bin/svelte-check');
+const TYPES = path.join(ROOT, 'node_modules/svelte/types/index.d.ts');
+const types = fs.existsSync(TYPES) ? fs.readFileSync(TYPES, 'utf8') : null;
 const res = spawnSync(process.execPath, [bin, '--tsconfig', path.join(ROOT, 'tsconfig.svelte.json'), '--output', 'machine', '--threshold', 'warning'], {
   cwd: ROOT,
   encoding: 'utf8',
   maxBuffer: 64 * 1024 * 1024,
 });
+if (types !== null && fs.readFileSync(TYPES, 'utf8') !== types) fs.writeFileSync(TYPES, types);
 const out = `${res.stdout || ''}${res.stderr || ''}`;
 const findings = out
   .split('\n')

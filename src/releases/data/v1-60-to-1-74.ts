@@ -6,6 +6,21 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.89.2',
+      date: '2026-12-30',
+      title: 'Shared Velocity files, dates, and more accessibility checks',
+      summary: 'Previews bring in the files an email uses with #parse and #include, and the checks catch what screen readers stumble over.',
+      features: [
+        'Studio fills in #parse("footer.vm") and #include from the open folder, also in exports and test sends. A file that isn’t there stays visible as code and is marked, instead of vanishing.',
+        'Previews know more Velocity Tools: $date.format, $esc.html, $esc.url, $display.list, $display.truncate and others, and $number patterns with a sign in them, such as £#,##0.00.',
+        'A ## inside double quotes starts a comment in Velocity, so $number.format("#,##0.00", $x) breaks in Java. It is now marked, and one click changes it to single quotes.',
+        'New accessibility checks: no language or text direction, layout tables without role="presentation", links with nothing in them, and linked images with empty alt text.',
+        'Emails made in the editor always state their text direction, so an Arabic or Hebrew inbox doesn’t turn them round.',
+        'In the terminal, mah check also reads .vm and .html folders, and mah cases renders every test case and tells you which letters a change touched.',
+        'Every known security notice in the packages mahMail uses is resolved.',
+      ],
+    },
+    {
       version: '1.89.1',
       date: '2026-12-30',
       title: 'localhost instead of 127.0.0.1',

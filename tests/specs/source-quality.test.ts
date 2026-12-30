@@ -44,10 +44,13 @@ describe('quality checks on their line', () => {
   test('plain HTML: its own <style> counts', () => {
     const src = '<html><head><style>.w { color: #fff } .d { background-color: #000 } .s { font-size: 11px }</style></head><body><table><tr><td class="d"><p class="w">ok</p></td><td><p class="w">bad</p><p class="s">tiny</p></td></tr></table></body></html>';
     expect(htmlQuality(src).map((d) => [d.code, src.slice(d.start, d.start + 12)])).toEqual([
+      ['lang', '<html><head>'],
+      ['dir', '<html><head>'],
+      ['layout-role', '<table><tr><'],
       ['contrast', '<p class="w"'],
       ['small-text', '<p class="s"'],
     ]);
-    expect(htmlQuality(src, (r) => r === 'contrast').map((d) => d.code)).toEqual(['small-text']);
+    expect(htmlQuality(src, (r) => r === 'contrast').map((d) => d.code)).toEqual(['lang', 'dir', 'layout-role', 'small-text']);
   });
 });
 

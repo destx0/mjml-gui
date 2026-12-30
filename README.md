@@ -132,8 +132,13 @@ System Access API.
   - missing alt text
   - missing preview text
   - dead links and images: *Check* opens each address once (needs internet)
-- `mah check <project>` runs every check in a terminal or CI, and `--urls`
-  opens the links and images too.
+  - no language, layout tables read out as data, links with nothing in them
+- `npm run mah -- check <project>` runs every check in a terminal or CI, and
+  `--urls` opens the links and images too. A folder of `.vm` / `.html` emails
+  (a Studio folder) is checked the same way.
+- `npm run mah -- cases <folder> --out <dir>` renders every email with every
+  test case and says which ones changed since the last time, and where.
+  `--compare` writes nothing and exits 1 when anything differs.
 - Export formats: HTML, Copy HTML, `.eml` with project images embedded as
   `cid:`. **Send a test** when the server has a mail key (see below).
 

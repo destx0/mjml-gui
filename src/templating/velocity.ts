@@ -3,9 +3,9 @@
  * or another tool's code in a pasted email) is kept as written, never filled in.
  */
 import Velocity from 'velocityjs';
-import { MarkerInfo, TemplateLanguage, TemplateToken } from './types';
+import { IncludeFiles, MarkerInfo, TemplateLanguage, TemplateToken } from './types';
 import { velocityGrammar } from './velocityGrammar';
-import { MATH_TOOL, NUMBER_TOOL } from './velocityTools';
+import { TOOL_CALL, toolsFor } from './velocityTools';
 
 /** Directives that are always directives (others need `(…)` to count as a macro call). */
 const BUILTIN = new Set(['if', 'elseif', 'else', 'end', 'foreach', 'set', 'macro', 'parse', 'include', 'stop', 'break', 'evaluate', 'define']);
@@ -330,9 +330,6 @@ function variables(src: string): string[] {
 }
 
 const V = Velocity as any;
-/** Always there, unless the data has a value of that name. */
-const TOOLS = { math: MATH_TOOL, number: NUMBER_TOOL };
-const TOOL_CALL = /^\$!?\{?(?:math|number)\.\w+\(/;
 const RENDER_CONFIG = { escape: false, customMethodHandlers: JAVA_METHOD_HANDLERS };
 
 /**
@@ -363,7 +360,7 @@ function javaOrder(node: any): any {
  * `sameFlag`). An override on the instance: this build is ES5, which can't
  * extend velocityjs's class.
  */
-function flagCompile(code: string): { render(ctx: Record<string, unknown>, macros: object): string } {
+function flagCompile(code: string): any {
   const c = new V.Compile(javaOrder(V.parse(code)), RENDER_CONFIG);
   const base = c.getExpression.bind(c) as (ast: any) => unknown;
   c.getExpression = (ast: any): unknown => {
@@ -379,10 +376,49 @@ function flagCompile(code: string): { render(ctx: Record<string, unknown>, macro
   return c;
 }
 
+/** Files that bring in each other end here (Java stops at 10 too: `directive.parse.max_depth`). */
+const MAX_DEPTH = 10;
+
+/** `#parse` and `#include`: the file's text, or the directive as code when there is no such file. */
+function includeMacros(c: any, files?: IncludeFiles) {
+  let depth = 0;
+  const asCode = (name: string, args: unknown[]) => `#${name}(${args.map((a) => (a === undefined || a === null ? '?' : `"${a}"`)).join(', ')})`;
+  return {
+    parse: (path: unknown) => {
+      const text = depth < MAX_DEPTH && typeof path === 'string' ? files?.(path) : undefined;
+      if (text === undefined) return asCode('parse', [path]);
+      depth++;
+      try {
+        // In the same context: what the file sets, the template can read.
+        return c.renderAstList(javaOrder(V.parse(text)), c.contextId);
+      } finally {
+        depth--;
+      }
+    },
+    include: (...paths: unknown[]) => paths.map((p) => (typeof p === 'string' ? files?.(p) : undefined) ?? asCode('include', [p])).join(''),
+  };
+}
+
+/** The code with that of the files it brings in, to tell which tools it calls. */
+function withIncluded(code: string, files: IncludeFiles, seen = new Set<string>()): string {
+  const more = Array.from(code.matchAll(/#\{?parse\}?\s*\(\s*["']([^"'$]+)["']/g), ([, path]) => {
+    if (seen.has(path)) return '';
+    seen.add(path);
+    const text = files(path);
+    return text ? withIncluded(text, files, seen) : '';
+  });
+  return [code, ...more].join('\n');
+}
+
+function run(code: string, ctx: Record<string, unknown>, files?: IncludeFiles): string {
+  const c = flagCompile(code);
+  return c.render(ctx, includeMacros(c, files));
+}
+
 /** The values after running `#set` lines on `data` (a copy): what they set, by name. */
 export function runSets(code: string, data: Record<string, unknown>): Record<string, unknown> {
-  const ctx: Record<string, unknown> = { ...TOOLS, ...data };
-  flagCompile(code).render(ctx, {});
+  const ctx: Record<string, unknown> = { ...toolsFor(code), ...data };
+  run(code, ctx);
   return ctx;
 }
 
@@ -392,8 +428,8 @@ export const velocity: TemplateLanguage = {
   hasSyntax: (src: string) => VELOCITY_SYNTAX_RE.test(src),
   lex: lexVelocity,
   describe,
-  render(html, data) {
-    return flagCompile(html).render({ ...TOOLS, ...data }, {});
+  render(html, data, files) {
+    return run(html, { ...toolsFor(files && /#\{?parse\b/.test(html) ? withIncluded(html, files) : html), ...data }, files);
   },
   variables,
   snippets: [

@@ -33,6 +33,7 @@ import { createEventsController } from './studio/eventsController';
 import { createFolderController } from './studio/folderController';
 import { createImageLibraryController } from './studio/imageLibraryController';
 import { createStudioInstanceBridge } from './studio/instanceBridge';
+import { createStudioIncludes } from './studio/includes';
 import { createLayoutController } from './studio/layoutController';
 import { createOutlineController } from './studio/outlineController';
 import { createPinsController } from './studio/pinsController';
@@ -75,7 +76,17 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   const reals = new Map<string, { hash: string; render: RealRender; slot: HTMLElement }>();
 
   const openEmulators = (setting?: string) => void editor.runCommand(cmdSettings, { section: 'emulators', setting });
+  const includes = createStudioIncludes({
+    getDocs: () => folderCtrl.getDocs(),
+    ensureRead: (docs) => folderCtrl.ensureRead(docs),
+    changed: () => {
+      dataCtrl.invalidatePreview();
+      previewRen.renderPreview();
+    },
+    isClosed: () => closed,
+  });
   const codeChecks = createCodeChecks({
+    includes: (src) => includes.problems(folderCtrl.getCurrent(), src),
     editor,
     getCode: () => code,
     variables: () => dataCtrl.variableNames(),
@@ -334,6 +345,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     isSplit: () => layoutCtrl.isSplit(),
     output: editPipe.output,
     toolsKey: editPipe.toolsKey,
+    includes,
     trackWrite: (p) => folderCtrl.trackWrite(p),
     persistPrefs: () => folderCtrl.persistPrefs(),
     persistData: (d, o) => folderCtrl.persistData(d, o),
@@ -406,6 +418,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     dataOf: dataCtrl.dataOf,
     ensureDataDir: dataCtrl.ensureDataDir,
     previewAssets: imgLib.previewAssets,
+    filesFor: includes.filesFor,
     flushSaves: folderCtrl.flushSaves,
     rereadFolder: folderCtrl.rereadFolder,
     openFolder: folderCtrl.openFolder,
@@ -432,6 +445,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     allData: dataCtrl.allData,
     ensureRead: folderCtrl.ensureRead,
     outputFor: (d) => prefetcher.outputFor(d),
+    includes,
     payloadOf: imgLib.payloadOf,
     ensureDataDir: dataCtrl.ensureDataDir,
     trackWrite: folderCtrl.trackWrite,
@@ -634,6 +648,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     getOlStatus: () => workerCtrl.getStatus(),
     selectDoc: folderCtrl.select,
     readDoc: folderCtrl.readDoc,
+    filesFor: includes.filesFor,
     toolsKey: editPipe.toolsKey,
     runs: editPipe.runs,
     dataOf: dataCtrl.dataOf,

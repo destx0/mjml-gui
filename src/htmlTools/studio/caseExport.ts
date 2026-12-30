@@ -14,6 +14,7 @@ import { createToolsRunner } from '../runner';
 import { PageSettings } from '../store';
 import { writeCasesToFolder } from '../studioFolder';
 import { titleOf } from '../toolsInfo';
+import type { StudioIncludes } from './includes';
 import { Doc, DocData, safeName } from './types';
 
 export interface CaseExportDeps {
@@ -28,6 +29,7 @@ export interface CaseExportDeps {
   allData: Record<string, DocData>;
   ensureRead: (list: Doc[]) => Promise<void>;
   outputFor: (d: Doc) => Promise<string | null>;
+  includes: StudioIncludes;
   payloadOf: (html: string) => Promise<{ html: string; inline: InlinePart[] }>;
   ensureDataDir: (d: Doc, dd: DocData) => string;
   trackWrite: <T>(p: Promise<T>) => Promise<T>;
@@ -49,6 +51,7 @@ export function createCaseExport(deps: CaseExportDeps) {
     allData,
     ensureRead,
     outputFor,
+    includes,
     payloadOf,
     ensureDataDir,
     trackWrite,
@@ -67,7 +70,8 @@ export function createCaseExport(deps: CaseExportDeps) {
     if (!c || !dd) throw new Error('No such case');
     const out = await outputFor(d);
     if (!out) throw new Error(`${d.name} has no output yet`);
-    const rendered = VELOCITY_SYNTAX_RE.test(out) ? renderCase(out, c, dd.prelude ?? '') : out;
+    await includes.ready(d, out);
+    const rendered = VELOCITY_SYNTAX_RE.test(out) ? renderCase(out, c, dd.prelude ?? '', includes.filesFor(d)) : out;
     const { html, inline } = await payloadOf(rendered);
     const { plainText } = await loadProduction();
     const eml = buildEml(html, { from: fromAddr() || EML_DEFAULTS.from, to: EML_DEFAULTS.to, subject: titleOf(html, d.name), text: plainText(html) }, new Date(), inline);
@@ -123,11 +127,12 @@ export function createCaseExport(deps: CaseExportDeps) {
       if (!out || isClosed() || getFolder() !== rootHandle) return 0;
       const stem = d.name.replace(/(\.vm)?\.html?$|\.vm$/i, '');
       const hasVm = VELOCITY_SYNTAX_RE.test(out);
+      await includes.ready(d, out);
       const { plainText } = await loadProduction();
       const renderedCases = [];
       for (let i = 0; i < set.cases.length; i++) {
         const c = set.cases[i];
-        const rendered = hasVm ? renderCase(out, c, dd.prelude ?? '') : out;
+        const rendered = hasVm ? renderCase(out, c, dd.prelude ?? '', includes.filesFor(d)) : out;
         const { html, inline } = await payloadOf(rendered);
         const eml = buildEml(html, { from: fromAddr() || EML_DEFAULTS.from, to: EML_DEFAULTS.to, subject: titleOf(html, d.name), text: plainText(html) }, new Date(), inline);
         renderedCases.push({ baseName: safeName(`${stem}-${c.label}`), html: rendered, eml });

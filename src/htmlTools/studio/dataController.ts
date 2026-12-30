@@ -18,6 +18,7 @@ import { removeEmailDataFromFolder, resolveEmailDataDir } from '../studioFolder'
 import { CID_MAP_FILE, DERIVED_NAME, stemOf } from '../studioTree';
 import { ToolRun } from '../toolsInfo';
 import { FolderFileEntry } from '../folderSync';
+import type { StudioIncludes } from './includes';
 import { DEFAULT_XML, Doc, DocData, Prefs, REAL_IDS, loadAllData, xmlNameFor } from './types';
 
 export type Pane = 'doc' | 'xml' | 'derived' | 'case' | 'cidmap';
@@ -30,6 +31,8 @@ export interface PreviewOf {
   prelude: string;
   vm: boolean;
   lib: string;
+  /** The files its `#parse` brings in. */
+  inc: string;
   html: string;
   hash: string;
   error: string;
@@ -57,6 +60,7 @@ export interface DataControllerDeps {
   output: () => string;
   toolsKey: () => string;
   trackWrite: <T>(p: Promise<T>) => Promise<T>;
+  includes: StudioIncludes;
   persistPrefs: () => void;
   persistData: (d?: Doc | null, opts?: { xml?: boolean; derived?: boolean; prevXmlName?: string }) => void;
   selectDoc: (d: Doc | null) => void;
@@ -93,6 +97,7 @@ export function createDataController(deps: DataControllerDeps) {
     output,
     toolsKey,
     trackWrite,
+    includes,
     persistPrefs,
     persistData,
     selectDoc,
@@ -154,7 +159,8 @@ export function createDataController(deps: DataControllerDeps) {
     const active = dd?.active ?? 0;
     const prelude = dd?.prelude ?? '';
     const libSig = getImgLib().libSig;
-    if (prev && prev.out === out && prev.set === set && prev.on === on && prev.active === active && prev.prelude === prelude && prev.lib === libSig) {
+    const inc = on ? includes.signature(current, out) : '';
+    if (prev && prev.out === out && prev.set === set && prev.on === on && prev.active === active && prev.prelude === prelude && prev.lib === libSig && prev.inc === inc) {
       return prev;
     }
     const vm = prev && prev.out === out ? prev.vm : VELOCITY_SYNTAX_RE.test(out);
@@ -162,7 +168,7 @@ export function createDataController(deps: DataControllerDeps) {
     let error = '';
     if (on && vm && out) {
       try {
-        html = renderCase(out, set!.cases[active], prelude);
+        html = renderCase(out, set!.cases[active], prelude, includes.filesFor(current));
       } catch (err) {
         error = err instanceof Error ? err.message : String(err);
       }
@@ -175,6 +181,7 @@ export function createDataController(deps: DataControllerDeps) {
       prelude,
       vm,
       lib: libSig,
+      inc,
       html,
       hash: hashString(libSig ? `${html}\u0000${libSig}` : html),
       error,

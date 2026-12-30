@@ -1729,6 +1729,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
             extra: async (src) => [
               ...features.linkDiagnostics(src, (rule) => isRuleOff(editor, rule)),
               ...features.velocityProblems(src),
+              ...features.velocityWarnings(src),
               ...features.tagDiagnostics(src, await features.contextOf(sourceEditor.getModel?.())),
             ],
             onChange: (counts) => (problems.paint(counts), tellEdits()),

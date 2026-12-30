@@ -4,6 +4,9 @@
  * describe a directive on the canvas, and how to render with sample data.
  */
 
+/** The text of a file a template asks for (`#parse`, `#include`), or undefined when it isn't there. */
+export type IncludeFiles = (path: string) => string | undefined;
+
 export type TokenKind =
   /** `#if(…)`, `#end`, `#set(…)`, `#myMacro(…)` */
   | 'directive'
@@ -98,7 +101,8 @@ export interface TemplateLanguage {
   /** Describe one marker's text (a directive, comment or output). */
   describe(text: string): MarkerInfo;
   /** Render a compiled email with sample data. Throws on template errors. */
-  render(html: string, data: Record<string, any>): string;
+  /** `files`: what `#parse` and `#include` bring in; without it they show as code. */
+  render(html: string, data: Record<string, any>, files?: IncludeFiles): string;
   /** Variables the template reads, as paths (`lead.FirstName`, `items`…), for sample data. */
   variables(src: string): string[];
   /** Insert-panel snippets ("#if", "#foreach"…). */

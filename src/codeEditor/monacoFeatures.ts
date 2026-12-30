@@ -11,7 +11,7 @@ export { attachClassLinks } from './classLinks';
 export { attachNameActions } from './nameActions';
 export { enableTagColorizer } from './tagColorizer';
 export { enableVmHighlight } from './vmHighlight';
-export { velocityProblems } from './vmBlocks';
+export { velocityProblems, velocityWarnings } from './vmBlocks';
 export { attachComponentLinks } from './componentLinks';
 export { cssLinter } from './cssLint';
 export { attachErrorLens } from './errorLens';

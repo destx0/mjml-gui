@@ -949,3 +949,11 @@ Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
 - A macro call, `$name` or `#[[…]]#` on its own line no longer leaves the whole email unformatted. `#[[…]]#`, `<pre>`, comments and prose stay as written.
 - Saving from the canvas writes the same. Compiled HTML / .vm stays flat between blocks.
 - Typing or picking `#end` / `#else` puts it under its `#if`.
+
+## Gaps found in an audit, closed (2026-12-30, v1.89.2)
+- GitHub's build failed since v1.30.0 on two type errors nobody saw here: `svelte-check` blanks the `*.svelte` declaration in `node_modules/svelte/types` and leaves it so. `tools/check-svelte.js` puts the file back; `mountComponent` takes both types.
+- `npm audit`: 0. css-select 7 and css-what 8 directly; axios, koa, qs, uuid and @cypress/request through `overrides` (chii and chobitsu pin old ones; none of their server code runs in the app).
+- `#parse` / `#include`: `src/templating/includes.ts` (which file is meant: folder root, then beside the email, then the only path ending so); `velocity.render(html, data, files)`. In Studio `studio/includes.ts`. Not found: shown as code.
+- `$date`, `$esc`, `$display` are there only where a template calls one of their methods, because `$date` is often a value.
+- Accessibility rules `lang`, `dir`, `layout-role`, `empty-link`, `image-link` (`src/compat/quality.ts`); `.mah` output always has `dir`.
+- CLI: `mah check` on `.vm` / `.html`, `mah cases` (`src/mah/cliEmails.ts`).

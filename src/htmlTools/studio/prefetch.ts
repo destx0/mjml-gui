@@ -15,6 +15,7 @@ import {
 import { esc, plural } from '../../core/dom';
 import { InlinePart } from '../../exportImages';
 import { appPreferences } from '../../settings/preferences';
+import type { IncludeFiles } from '../../templating/includes';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
 import { DataSet, renderCase } from '../../testData/dataSet';
 import { SummaryInfo, hashString } from '../renderCache';
@@ -31,6 +32,8 @@ export interface PrefetchDeps {
   getOlStatus: () => OutlookStatus | null;
   selectDoc: (d: Doc) => void;
   readDoc: (d: Doc) => Promise<void>;
+  /** What a file's `#parse` brings in. */
+  filesFor: (d: Doc) => IncludeFiles;
   toolsKey: () => string;
   runs: Map<string, { key: string; run: ToolRun }>;
   dataOf: (d: Doc | null) => DocData | null;
@@ -60,6 +63,7 @@ export function createPrefetcher(deps: PrefetchDeps) {
     getOlStatus,
     selectDoc,
     readDoc,
+    filesFor,
     toolsKey,
     runs,
     dataOf,
@@ -121,7 +125,7 @@ export function createPrefetcher(deps: PrefetchDeps) {
     const i = caseIdx ?? dd.active ?? 0;
     if (i < 0 || i >= set.cases.length) return null;
     try {
-      return { id: `${d.id}~${i}`, html: renderCase(out, set.cases[i], dd.prelude ?? '') };
+      return { id: `${d.id}~${i}`, html: renderCase(out, set.cases[i], dd.prelude ?? '', filesFor(d)) };
     } catch {
       return null;
     }

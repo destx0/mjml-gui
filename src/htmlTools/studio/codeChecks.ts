@@ -6,6 +6,7 @@
  */
 import type { Editor } from 'grapesjs';
 import type { CodePaneHandle } from '../../codeEditor/codePane';
+import type { Diagnostic } from '../../codeEditor/diagnostics';
 import type { CompletionContext } from '../../codeEditor/completions';
 import { cssIndex, ruleSource } from '../../codeEditor/cssClasses';
 import { ErrorLensHandle, attachErrorLens } from '../../codeEditor/errorLens';
@@ -15,6 +16,7 @@ import { outlookCommentDiagnostics } from '../../codeEditor/outlookComments';
 import { createProblemsButton } from '../../codeEditor/problemsButton';
 import { closeProblemsList } from '../../codeEditor/problemsList';
 import { enableTagColorizer } from '../../codeEditor/tagColorizer';
+import { velocityWarnings } from '../../codeEditor/vmBlocks';
 import { velocityFixDiagnostics, withoutFixable } from '../../codeEditor/velocityFixes';
 import { createVelocityFixesButton } from '../../codeEditor/velocityFixesButton';
 import { linkDiagnostics } from '../../compat/linkChecks';
@@ -32,6 +34,8 @@ export interface CodeChecksDeps {
   variables: () => { token: string; detail: string }[];
   /** Images it can use (`cid:logo`). */
   images: () => string[];
+  /** `#parse` and `#include` of a file that isn't there. */
+  includes: (src: string) => Diagnostic[];
   say: (message: string, level?: '' | 'ok' | 'error') => void;
 }
 
@@ -50,7 +54,7 @@ export function sourceContext(src: string): CompletionContext {
   };
 }
 
-export function createCodeChecks({ editor, getCode, variables, images, say }: CodeChecksDeps) {
+export function createCodeChecks({ editor, getCode, variables, images, includes, say }: CodeChecksDeps) {
   ensureCompatStyles();
   let monaco: any = null;
   let compat: CompatEditorHandle | null = null;
@@ -155,7 +159,7 @@ export function createCodeChecks({ editor, getCode, variables, images, say }: Co
         const off = (rule: string) => isRuleOff(editor, rule);
         lens = attachErrorLens(monaco, inputEditor, {
           validate: (src) => withoutFixable(src, checkHtml(src)),
-          extra: (src) => [...velocityFixDiagnostics(src), ...outlookCommentDiagnostics(src, off), ...strayBrackets(src, off), ...linkDiagnostics(src, off), ...htmlQuality(src, off)],
+          extra: (src) => [...velocityFixDiagnostics(src), ...velocityWarnings(src), ...includes(src), ...outlookCommentDiagnostics(src, off), ...strayBrackets(src, off), ...linkDiagnostics(src, off), ...htmlQuality(src, off)],
           // The gutter is for bookmarks.
           glyphs: false,
           source: 'HTML',

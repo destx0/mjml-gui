@@ -4,7 +4,8 @@
  *
  * Accessibility: text contrast (WCAG AA), heading order, file names as alt
  * text, vague link text, small text, small buttons, a missing title, the
- * preview text's length.
+ * preview text's length, the language, layout tables read out as data, links
+ * with nothing in them to read.
  * Links: malformed `mailto:` / `tel:`, local or staging hosts, relative
  * links, URL shorteners, link text naming another domain, `#anchor` links
  * with no target, `target="_blank"` without `rel`.
@@ -36,6 +37,11 @@ export const QUALITY_RULES: Record<string, { label: string; group: 'Accessibilit
   'small-text': { label: 'Text smaller than 14px', group: 'Accessibility' },
   'touch-target': { label: 'Buttons shorter than 44px', group: 'Accessibility' },
   title: { label: 'No title', group: 'Accessibility' },
+  lang: { label: 'No language, or only on <html>', group: 'Accessibility' },
+  dir: { label: 'No text direction (dir)', group: 'Accessibility' },
+  'layout-role': { label: 'Layout tables without role="presentation"', group: 'Accessibility' },
+  'empty-link': { label: 'Links with nothing in them', group: 'Accessibility' },
+  'image-link': { label: 'Linked images that say nothing', group: 'Accessibility' },
   'preheader-length': { label: 'Preview text over 150 characters', group: 'Accessibility' },
   'link-syntax': { label: 'Broken web addresses', group: 'Links' },
   'link-mailto': { label: 'Malformed mailto: or tel: links', group: 'Links' },
@@ -74,6 +80,10 @@ const textOf = (nodes: MahNode[]): string =>
   nodes.map((n) => (n.type === 'text' ? n.value : isElement(n) ? textOf(n.children) : '')).join('');
 
 const visible = (s: string) => decode(s.replace(TEMPLATE_CODE, 'x')).replace(/(?:[\s\u00a0\u200b-\u200d]|\u034f)+/g, ' ').trim();
+
+/** Velocity that may bring something to read (`#parse(…)`, a macro), or Outlook's own markup. */
+const holdsCode = (nodes: MahNode[]): boolean =>
+  nodes.some((n) => (n.type === 'directive' ? !/^#(?:#|\*|\{?(?:if|else|elseif|end|set|foreach)\b)/.test(n.value.trim()) : n.type === 'comment' ? /^<!--\[if/i.test(n.value) : isElement(n) && holdsCode(n.children)));
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -313,9 +323,38 @@ export function qualityIssues(html: string, opts: QualityOptions = {}): QualityI
       });
   }
 
+  /* ---------------- language, direction ---------------- */
+  const page = all.find((n) => n.name === 'html') ?? body;
+  if (page) {
+    // Webmail shows the email inside its own page: what <html> and <body> say is lost there.
+    const inside = (name: string) => all.some((n) => n !== body && n.name !== 'html' && !!getAttr(n, name));
+    const lang = all.some((n) => (n.name === 'html' || n === body) && !!getAttr(n, 'lang'));
+    if (!inside('lang')) {
+      const text = lang ? 'Language only on <html> or <body>, which webmail drops' : 'No language: screen readers guess how to pronounce it';
+      spot('lang', lang ? 'info' : 'warn', `${text}. Put lang="en" on the element inside <body>${lang ? ' too' : ' and on <html>'}`, page);
+      issues.push({ rule: 'lang', level: lang ? 'info' : 'warn', text: lang ? 'Language only on <html> or <body>' : 'No language', detail: 'Screen readers pick their voice by it. Webmail drops <html> and <body>, so put lang="en" on the element inside <body> too.' });
+    }
+    if (!inside('dir')) {
+      spot('dir', 'info', 'No direction inside <body>: put dir="ltr" (Arabic, Hebrew: "rtl") on the element inside it, or a right-to-left inbox turns the email round', page);
+      issues.push({ rule: 'dir', level: 'info', text: 'No text direction', detail: 'An inbox in Arabic or Hebrew shows an email without dir="ltr" right to left. Put it on the element inside <body>.' });
+    }
+  }
+
+  /* ---------------- layout tables ---------------- */
+  const isData = (t: MahElement) => {
+    const has = (list: MahNode[]): boolean => list.some((c) => isElement(c) && (c.name === 'th' || c.name === 'caption' || (c.name !== 'table' && has(c.children))));
+    return !!getAttr(t, 'summary') || has(t.children);
+  };
+  const unsaid = all.filter((n) => n.name === 'table' && !getAttr(n, 'role') && !isData(n));
+  if (unsaid.length) {
+    const text = `${plural(unsaid.length, 'layout table')} without role="presentation"`;
+    spot('layout-role', 'warn', `${text}${unsaid.length > 1 ? ', this one first' : ''}: screen readers announce rows and columns`, unsaid[0]);
+    issues.push({ rule: 'layout-role', level: 'warn', text, detail: 'Screen readers read each one out as data (“table, 3 rows, 2 columns”). role="presentation" makes them read only what is in it. A table of real data needs <th> headings instead.' });
+  }
+
   /* ---------------- links ---------------- */
   const links = all.filter((n) => (n.name === 'a' || n.name === 'area') && getAttr(n, 'href') !== undefined);
-  const bad = { syntax: [] as string[], mailto: [] as string[], local: [] as string[], short: [] as string[], mismatch: [] as string[], anchor: [] as string[], noopener: 0, vague: [] as string[] };
+  const bad = { syntax: [] as string[], mailto: [] as string[], local: [] as string[], short: [] as string[], mismatch: [] as string[], anchor: [] as string[], noopener: 0, vague: [] as string[], empty: 0, image: 0 };
   for (const a of links) {
     const href = decode(getAttr(a, 'href') || '').trim();
     const plain = plainHref(href);
@@ -340,6 +379,15 @@ export function qualityIssues(html: string, opts: QualityOptions = {}): QualityI
       }
     }
     if (getAttr(a, 'target') === '_blank' && !/noopener|noreferrer/i.test(getAttr(a, 'rel') || '')) bad.noopener++;
+    const said = text || getAttr(a, 'aria-label') || getAttr(a, 'title') || getAttr(a, 'aria-labelledby') || (a.name === 'area' && getAttr(a, 'alt'));
+    if (!said && getAttr(a, 'aria-hidden') !== 'true' && !holdsCode(a.children)) {
+      const pictures: MahElement[] = [];
+      const look = (list: MahNode[]): void => list.forEach((c) => isElement(c) && (c.name === 'img' ? pictures.push(c) : look(c.children)));
+      look(a.children);
+      if (!pictures.length) bad.empty++, spot('empty-link', 'warn', 'A link with nothing in it: nobody can see it, and screen readers read out its address', a);
+      // One with no alt at all is said on the image itself.
+      else if (pictures.every((p) => getAttr(p, 'alt') !== undefined && !getAttr(p, 'alt')!.trim())) bad.image++, spot('image-link', 'warn', 'This image is a link, but its alt text is empty: say where it goes', a);
+    }
     const hasImage = a.children.some((c) => isElement(c) && (c.name === 'img' || c.children.some((d) => isElement(d) && d.name === 'img')));
     if (!hasImage && VAGUE.has(text.toLowerCase().replace(/[.!…→>»]+$/, '').trim())) bad.vague.push(text), spot('vague-link', 'info', `“${text}” doesn’t say where it goes`, a);
   }
@@ -350,6 +398,10 @@ export function qualityIssues(html: string, opts: QualityOptions = {}): QualityI
       text: `${plural(bad.vague.length, 'link')} with vague text`,
       detail: `Screen-reader users jump from link to link: “${Array.from(new Set(bad.vague)).slice(0, 3).join('”, “')}” says nothing about where it goes. Name the destination.`,
     });
+  bad.empty &&
+    issues.push({ rule: 'empty-link', level: 'warn', text: `${plural(bad.empty, 'link')} with nothing in ${bad.empty === 1 ? 'it' : 'them'}`, detail: 'Nobody can see them, but the Tab key stops there and screen readers read out the address. Remove them, or give them text.' });
+  bad.image &&
+    issues.push({ rule: 'image-link', level: 'warn', text: `${plural(bad.image, 'linked image')} with empty alt text`, detail: 'alt="" says “decoration”, but it is a link: screen readers read out its address. Say where it goes.' });
   bad.syntax.length &&
     issues.push({ rule: 'link-syntax', level: 'warn', text: `${plural(bad.syntax.length, 'broken web address', 'broken web addresses')}`, detail: `No browser can open these.\n${bad.syntax.slice(0, 3).join('\n')}` });
   bad.mailto.length &&

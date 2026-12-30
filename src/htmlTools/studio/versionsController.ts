@@ -8,6 +8,7 @@ import { createChangeMarks } from '../../codeEditor/changeMarks';
 import type { EditorOps } from '../../codeEditor/editorOps';
 import { pref } from '../../settings/preferences';
 import { parseDataXml, renderCase } from '../../testData/dataSet';
+import type { IncludeFiles } from '../../templating/includes';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
 import { createVersions } from '../../versions/controller';
 import { leaf } from '../../versions/types';
@@ -38,6 +39,7 @@ export interface VersionsControllerDeps {
   dataOf: (d: Doc | null) => DocData | null;
   ensureDataDir: (d: Doc, dd: DocData) => string;
   previewAssets: (html: string) => string;
+  filesFor: (d: Doc) => IncludeFiles;
   flushSaves: () => Promise<void>;
   /** The files on disk were replaced: buffers and test data are read again. */
   rereadFolder: () => Promise<void>;
@@ -54,7 +56,7 @@ export interface VersionsControllerDeps {
 }
 
 export function createStudioVersions(deps: VersionsControllerDeps) {
-  const { getFolder, getPendingFolder, folderName, getDocs, getCurrent, getPane, getCode, dataOf, ensureDataDir, previewAssets, flushSaves, rereadFolder, openFolder, reconnect, openPane, openCidMap, viewShown, showView, paint } = deps;
+  const { getFolder, getPendingFolder, folderName, getDocs, getCurrent, getPane, getCode, dataOf, ensureDataDir, previewAssets, filesFor, flushSaves, rereadFolder, openFolder, reconnect, openPane, openCidMap, viewShown, showView, paint } = deps;
 
   let author: Author = { name: '', email: '' };
   void kvGet<Author>('author').then((a) => a && (author = a), () => undefined);
@@ -191,7 +193,7 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
       const derived = (await read(joinRel(dir, DERIVED_NAME))) ?? dd.prelude;
       try {
         const { cases } = parseDataXml(xml, dd.xmlName);
-        html = renderCase(text, cases[Math.min(dd.active, cases.length - 1)], derived);
+        html = renderCase(text, cases[Math.min(dd.active, cases.length - 1)], derived, filesFor(d));
       } catch {
         html = text;
       }

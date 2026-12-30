@@ -3,6 +3,7 @@
  * Executable wrapper for `src/mah/cli.ts` — runs headlessly in Node for CI builds.
  *   node tools/mah-cli.js build examples/nest-retirement --out /tmp/out
  *   node tools/mah-cli.js check examples/nest-retirement
+ *   node tools/mah-cli.js cases ~/letters --out /tmp/cases
  *   node tools/mah-cli.js format examples/nest-retirement [--write]
  *   node tools/mah-cli.js outlook-render examples/nest-retirement --out ./outlook-previews
  */
@@ -41,10 +42,14 @@ async function loadMah() {
 }
 
 async function main() {
+  // The app's settings look for it; Node only warns that it has none.
+  Object.defineProperty(globalThis, 'localStorage', { value: undefined, configurable: true });
   const { registerSass, runMahCli, checkCliUrls, fsHost, compileMah, darkMetaTags, parseDarkCss, loadCompat } = await loadMah();
   registerSass(require('sass'));
   const argv = process.argv.slice(2);
   if (argv[0] === 'check') await loadCompat();
+  // Test data is XML: Node has no parser for it.
+  if (argv[0] === 'cases') globalThis.DOMParser = new (require('happy-dom').Window)().DOMParser;
   if (argv[0] !== 'outlook-render') return runMahCli(argv, undefined, argv.includes('--urls') ? await checkCliUrls(argv, require('./url-check-api.js').checkUrls) : []);
   // Real Classic Outlook renders from the Windows worker.
   const compile = (root, rel) => {

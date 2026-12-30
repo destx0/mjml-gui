@@ -4,7 +4,7 @@
  * is (`#if($a)`), and in a comment (`<!--[vm #if($a)]-->`). Pure (no Monaco)
  * so highlighting, hover, folding and checks share one tested reading.
  */
-import { matchParen, matchReference } from '../templating/velocity';
+import { lexVelocity, matchParen, matchReference } from '../templating/velocity';
 import type { Diagnostic } from './diagnostics';
 import { expressionProblem, referenceProblem } from './vmExpression';
 
@@ -236,6 +236,37 @@ export function velocityProblems(src: string): Diagnostic[] {
     if (p) report(p, 'malformed', p.message, p.fix ? { title: `Change to ${p.fix}`, text: p.fix } : undefined);
   }
   return out.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * What runs, but not as written: a `##` in double quotes. Velocity reads code
+ * in double quotes, so the rest of the text is a comment:
+ * `$number.format("#,##0.00", $x)` asks for the pattern `#,`, which Java
+ * refuses. In single quotes text is text.
+ */
+export function velocityWarnings(src: string): Diagnostic[] {
+  if (!/"[^"\n]*##/.test(src)) return [];
+  const out: Diagnostic[] = [];
+  for (const t of lexVelocity(src)) {
+    if (t.kind !== 'directive' && t.kind !== 'reference') continue;
+    for (const m of t.text.matchAll(/'[^']*'|"([^"]*)"/g)) {
+      const text = m[1];
+      if (!text || !/(?<!\\)##/.test(text)) continue;
+      const start = t.start + m.index;
+      // With a value in it, or an apostrophe, single quotes would change what it says.
+      const plain = !/[$']|#\{?[a-z]/i.test(text);
+      out.push({
+        severity: 'warning',
+        message: `## starts a comment inside double quotes, so this is read as "${text.slice(0, text.indexOf('##'))}"${plain ? ': use single quotes' : ''}`,
+        code: 'velocity/comment-in-string',
+        start,
+        end: start + m[0].length,
+        source: 'Velocity',
+        ...(plain ? { fix: { title: 'Use single quotes', text: `'${text}'` } } : {}),
+      });
+    }
+  }
+  return out;
 }
 
 /** The block a directive opens, continues or closes. */

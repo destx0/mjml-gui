@@ -17,6 +17,7 @@
  * Java code works out) come from "derived values": Velocity `#set` lines run
  * before the template for every case. `suggestDerived` drafts them.
  */
+import type { IncludeFiles } from '../templating/includes';
 import { flagOf, runSets, velocity } from '../templating/velocity';
 
 export { MATH_TOOL, NUMBER_TOOL } from '../templating/velocityTools';
@@ -220,11 +221,11 @@ export function derivedValues(prelude: string, values: Record<string, unknown>):
   return Object.fromEntries(Array.from(derivedNames(prelude), (name) => [name, ctx[name]]));
 }
 
-/** The template rendered with one case's values (derived values first). */
-export function renderCase(template: string, c: DataCase, prelude: string): string {
+/** The template rendered with one case's values (derived values first); `files`: what its `#parse` and `#include` bring in. */
+export function renderCase(template: string, c: DataCase, prelude: string, files?: IncludeFiles): string {
   const src = prelude.trim() ? `${prelude.replace(/\s+$/, '')}\n${template}` : template;
   // The #set lines leave blank lines above the doctype.
-  return velocity.render(src, c.values).replace(/^\s+/, '');
+  return velocity.render(src, c.values, files).replace(/^\s+/, '');
 }
 
 /* ---------- one case's data, as a table ---------- */

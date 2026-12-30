@@ -3,14 +3,18 @@
  *
  *   mah build <project|file.mah> [--out <dir>] [--ext .vm|.html] [--stdout]
  *   mah check <project|file.mah> [--strict] [--json] [--urls]   (every check of the app; exits 1 on errors)
+ *   mah check <folder|file.vm|file.html>   (the same for emails that aren't .mah, a Studio folder)
+ *   mah cases <project|folder|file> --out <dir> [--compare]   (every test case rendered; which ones changed)
  *   mah format <project|file.mah> [--write]
  *   mah outlook-render …   (tools/outlook-render-cli.js, async, run by tools/mah-cli.js)
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import { darkMetaTags, parseDarkCss } from '../darkMode';
-import { Finding, checkComponent, checkEmail, checkStylesheet, projectLint } from '../compat/check';
+import { Finding, checkComponent, checkEmail, checkHtmlEmail, checkStylesheet, projectLint } from '../compat/check';
 import { EmailUrl, UrlResult, emailUrls, urlFindings } from '../compat/urlCheck';
+import { DATA_EXT } from '../workspace/workspace';
+import { RenderedCase, compareCases, htmlTarget, includesUnder, isEmailFile, mahCases, studioCases } from './cliEmails';
 import { compileMah } from './compile';
 import { formatMah } from './format';
 import { MahHost } from './include';
@@ -87,6 +91,7 @@ function parseFlags(args: string[]) {
     else if (a === '--write' || a === '-w') flags.write = true;
     else if (a === '--stdout') flags.stdout = true;
     else if (a === '--strict' || a === '--json' || a === '--quiet' || a === '--urls') flags[a.slice(2)] = true;
+    else if (a === '--compare') flags.compare = true;
     else if (a === '--only') flags.only = args[++i] || '';
     else if (a === '--help' || a === '-h') flags.help = true;
     else positional.push(a);
@@ -100,6 +105,12 @@ const HELP = `Usage:
       (format, compile, links, accessibility, Compatibility, size and the project's own rules;
        exits 1 on errors, with --strict on warnings too;
        --urls opens every link and image too, needs internet)
+  mah check <folder|file.vm|file.html> [the same options]
+      (emails that aren't .mah, as Studio opens them: Velocity, tags, #parse files, links,
+       accessibility, Compatibility and size)
+  mah cases <project|folder|file> --out <dir> [--compare] [--quiet] [--root <dir>]
+      (every email with every test case, written to <dir>; says which are new or changed since the
+       last time and where. --compare writes nothing and exits 1 when anything differs)
   mah format <project|file.mah> [--write] [--root <dir>]
   mah outlook-render <project|file.mah|file.html>... [--out <dir>] [--mode word|outlook] [--worker <url>]
       (real Classic Outlook renders from the Windows worker, http://127.0.0.1:24818)`;
@@ -112,16 +123,17 @@ const HELP = `Usage:
 export async function checkCliUrls(argv: string[], check: (urls: EmailUrl[]) => Promise<UrlResult[]>): Promise<Finding[]> {
   const { positional, flags } = parseFlags(argv);
   if (positional[0] !== 'check' || !positional[1] || !flags.urls) return [];
+  const plain = plainTarget(positional[1], flags);
   let target: ReturnType<typeof resolveTarget>;
   try {
     target = resolveTarget(positional[1], typeof flags.root === 'string' ? flags.root : undefined);
   } catch {
     return []; // runMahCli says why
   }
-  const host = fsHost(target.root);
+  const host = fsHost(plain?.root ?? target.root);
   const out: Finding[] = [];
-  for (const rel of target.emails) {
-    const { urls } = emailUrls(compileMah(rel, host).html);
+  for (const rel of plain?.files ?? target.emails) {
+    const { urls } = emailUrls(plain ? host.readFile(rel) || '' : compileMah(rel, host).html);
     if (!urls.length) continue;
     const results = await check(urls);
     if (results.every((r) => r.offline)) return [{ level: 'warning', file: rel, rule: 'dead-url', message: 'No internet: links and images were not opened' }];
@@ -133,6 +145,64 @@ export async function checkCliUrls(argv: string[], check: (urls: EmailUrl[]) => 
     });
   }
   return out;
+}
+
+/** The target's `.vm` and `.html` emails, when it has no .mah ones (null then). */
+function plainTarget(target: string, flags: Record<string, string | boolean>, except?: string) {
+  const abs = path.resolve(target);
+  if (!fs.existsSync(abs)) return null;
+  const explicit = typeof flags.root === 'string' ? flags.root : undefined;
+  if (fs.statSync(abs).isFile()) return isEmailFile(abs) ? htmlTarget(target, explicit) : null;
+  const mah = resolveTarget(target, explicit);
+  return mah.allMah.length ? null : htmlTarget(target, explicit, except);
+}
+
+/** Prints findings and what passed; the exit code. */
+function report(io: CliIo, flags: Record<string, string | boolean>, all: Finding[], summary: string[]): number {
+  const only = typeof flags.only === 'string' ? flags.only.split(',').map((r) => r.trim()) : null;
+  const shown = all.filter((f) => (!only || only.includes(f.rule)) && !(flags.quiet && f.level !== 'error'));
+  const count = (level: Finding['level']) => shown.filter((f) => f.level === level).length;
+  const failed = count('error') > 0 || (!!flags.strict && count('warning') > 0);
+  if (flags.json) {
+    io.out(JSON.stringify({ ok: !failed, errors: count('error'), warnings: count('warning'), notes: count('info'), findings: shown }, null, 2));
+    return failed ? 1 : 0;
+  }
+  const label = { error: 'error', warning: 'warn', info: 'note' };
+  shown.forEach((f) => io.err(`${label[f.level]} ${f.file}${f.line ? `:${f.line}${f.column ? `:${f.column}` : ''}` : ''}: ${f.message} [${f.rule}]`));
+  summary.forEach((line) => io.out(line));
+  if (shown.length) io.err(`${count('error')} errors, ${count('warning')} warnings, ${count('info')} notes`);
+  return failed ? 1 : 0;
+}
+
+const okLine = (rel: string, bytes: number, tables: number) => `ok ${rel} (${(bytes / 1024).toFixed(1)} KB, ${tables} tables)`;
+
+function runCases(io: CliIo, target: string, flags: Record<string, string | boolean>): number {
+  if (typeof flags.out !== 'string' || !flags.out) {
+    io.err('Say where the cases go: --out <dir>');
+    return 1;
+  }
+  const outDir = path.resolve(flags.out);
+  const plain = plainTarget(target, flags, outDir);
+  const mah = plain ? null : resolveTarget(target, typeof flags.root === 'string' ? flags.root : undefined);
+  const host = mah && fsHost(mah.root);
+  const cases: RenderedCase[] = [];
+  let failed = 0;
+  for (const rel of plain?.files ?? mah!.emails) {
+    try {
+      const list = plain ? studioCases(plain.root, rel) : mahCases(mah!.root, rel, host!, DATA_EXT);
+      if (list) cases.push(...list);
+      else if (!flags.quiet) io.out(`no test data: ${rel}`);
+    } catch (err: any) {
+      failed++;
+      io.err(`error ${rel}: ${String(err?.message || err).trim().split('\n')[0]}`);
+    }
+  }
+  const r = compareCases(outDir, cases, !!flags.compare);
+  r.added.forEach((f) => io.out(`new     ${f}`));
+  r.changed.forEach((c) => io.out(`changed ${c.file}  ${c.what}`));
+  r.gone.forEach((f) => io.out(`gone    ${f}  (no case makes it now; the file is still there)`));
+  io.out(`${cases.length} case${cases.length === 1 ? '' : 's'}: ${r.changed.length} changed, ${r.added.length} new, ${r.gone.length} gone, ${r.same} the same`);
+  return failed || (flags.compare && (r.added.length || r.changed.length || r.gone.length)) ? 1 : 0;
 }
 
 /** Run the headless CLI (`extra`: findings `mah check` adds to its own). Returns exit code (0 = ok, 1 = error). */
@@ -153,6 +223,24 @@ export function runMahCli(argv: string[], io: CliIo = defaultIo, extra: Finding[
   let resolved: ReturnType<typeof resolveTarget>;
   try {
     resolved = resolveTarget(target, typeof flags.root === 'string' ? flags.root : undefined);
+    if (cmd === 'cases') return runCases(io, target, flags);
+    const plain = cmd === 'check' ? plainTarget(target, flags) : null;
+    if (plain) {
+      if (!plain.files.length) {
+        io.err(`No emails (.mah, .vm, .html) in ${target}`);
+        return 1;
+      }
+      const files = fsHost(plain.root);
+      const lint = projectLint(files);
+      const all: Finding[] = [];
+      const summary: string[] = [];
+      for (const rel of plain.files) {
+        const res = checkHtmlEmail(rel, files.readFile(rel) || '', lint, includesUnder(plain.root, rel));
+        all.push(...res.findings);
+        res.findings.some((f) => f.level === 'error') || summary.push(okLine(rel, res.bytes, res.tables));
+      }
+      return report(io, flags, [...all, ...extra], summary);
+    }
   } catch (err: any) {
     io.err(String(err?.message || err));
     return 1;
@@ -187,7 +275,6 @@ export function runMahCli(argv: string[], io: CliIo = defaultIo, extra: Finding[
 
   if (cmd === 'check') {
     const lint = projectLint(host);
-    const only = typeof flags.only === 'string' ? flags.only.split(',').map((r) => r.trim()) : null;
     const all: Finding[] = [];
     const summary: string[] = [];
     for (const rel of allMah) {
@@ -199,7 +286,7 @@ export function runMahCli(argv: string[], io: CliIo = defaultIo, extra: Finding[
       const res = checkEmail(rel, host.readFile(rel) || '', host, lint);
       all.push(...res.findings);
       const failed = res.findings.some((f) => f.level === 'error');
-      failed || summary.push(`ok ${rel} (${(res.bytes / 1024).toFixed(1)} KB, ${res.tables} tables)`);
+      failed || summary.push(okLine(rel, res.bytes, res.tables));
     }
     // A project's stylesheets: Compatibility reads them too.
     if (allMah.length > 1 || fs.statSync(path.resolve(target)).isDirectory()) {
@@ -210,19 +297,7 @@ export function runMahCli(argv: string[], io: CliIo = defaultIo, extra: Finding[
           .sort()
           .forEach((f) => all.push(...checkStylesheet(`styles/${f}`, host.readFile(`styles/${f}`) || '', lint)));
     }
-    all.push(...extra);
-    const shown = all.filter((f) => (!only || only.includes(f.rule)) && !(flags.quiet && f.level !== 'error'));
-    const count = (level: Finding['level']) => shown.filter((f) => f.level === level).length;
-    const failed = count('error') > 0 || (!!flags.strict && count('warning') > 0);
-    if (flags.json) {
-      io.out(JSON.stringify({ ok: !failed, errors: count('error'), warnings: count('warning'), notes: count('info'), findings: shown }, null, 2));
-      return failed ? 1 : 0;
-    }
-    const label = { error: 'error', warning: 'warn', info: 'note' };
-    shown.forEach((f) => io.err(`${label[f.level]} ${f.file}${f.line ? `:${f.line}${f.column ? `:${f.column}` : ''}` : ''}: ${f.message} [${f.rule}]`));
-    summary.forEach((line) => io.out(line));
-    if (shown.length) io.err(`${count('error')} errors, ${count('warning')} warnings, ${count('info')} notes`);
-    return failed ? 1 : 0;
+    return report(io, flags, [...all, ...extra], summary);
   }
 
   if (cmd === 'build') {

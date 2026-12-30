@@ -54,6 +54,12 @@ img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: b
 a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
 .mah-ul, .mah-ol, .mah-grid, .mah-menu, .mah-social { font-size: inherit; font-weight: inherit; font-style: inherit; line-height: inherit; }`;
 
+/** Written right to left. */
+const RTL = /^(?:ar|arc|ckb|dv|fa|he|iw|ks|ps|sd|ug|ur|yi)(?![a-z])/i;
+/** Always said, so an inbox in the other direction doesn't turn the email round (a language from data says nothing). */
+const directionOf = ({ dir, lang }: { dir?: string; lang: string }): MahAttr[] =>
+  dir || !/[$#{]/.test(lang) ? [{ name: 'dir', value: dir || (RTL.test(lang) ? 'rtl' : 'ltr') }] : [];
+
 const PREHEADER_FILL = '&#847;&zwnj;&nbsp;'.repeat(30);
 
 const byteLength = (s: string) => {
@@ -232,7 +238,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
     { name: 'aria-roledescription', value: 'email' },
     ...(doc.title ? [{ name: 'aria-label', value: doc.title }] : []),
     { name: 'lang', value: doc.lang },
-    ...(doc.dir ? [{ name: 'dir', value: doc.dir }] : []),
+    ...directionOf(doc),
     ...doc.rootAttrs.map((a) => ({ ...a })),
     // A word too long for its line (a long link) breaks rather than widening the email on a phone.
     { name: GENERATED_STYLE_ATTR, value: 'overflow-wrap:break-word;word-break:break-word' },
@@ -315,7 +321,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
     'html',
     [
       { name: 'lang', value: doc.lang },
-      ...(doc.dir ? [{ name: 'dir', value: doc.dir }] : []),
+      ...directionOf(doc),
       { name: 'xmlns:v', value: 'urn:schemas-microsoft-com:vml' },
       { name: 'xmlns:o', value: 'urn:schemas-microsoft-com:office:office' },
     ],

@@ -1,15 +1,17 @@
 /** What is taken away with what made it, and what isn't read again for nothing. */
 import grapesjs, { Editor } from 'grapesjs';
+import { flushSync } from 'svelte';
 import mahmail from '../../src';
 import { CLIENT_VARIANTS } from '../../src/clientPreview/clients';
 import { resetEmulators, setEmulatorsHidden } from '../../src/clientPreview/emulators';
-import { clientList, destroyClientList, markCurrent } from '../../src/clientPreview/ui';
+import Clients from '../../src/clientPreview/view/Clients.svelte';
 import { attachClassLinks } from '../../src/codeEditor/classLinks';
 import * as cssClasses from '../../src/codeEditor/cssClasses';
 import { createCodePane } from '../../src/codeEditor/codePane';
 import * as htmlLanguage from '../../src/codeEditor/htmlLanguage';
 import { createSections } from '../../src/codeEditor/sections';
 import { loadMahSource } from '../../src/mah/editor';
+import { mountComponent } from '../../src/ui/kit/mount';
 
 const monaco = vi.hoisted(() => ({ current: undefined as any }));
 vi.mock('../../src/codeEditor/monacoLoader', () => ({ loadMonaco: async () => monaco.current, whenMonaco: () => undefined }));
@@ -78,19 +80,22 @@ describe('the code pane', () => {
 
 describe('the clients’ list', () => {
   afterEach(() => resetEmulators());
-  test('follows Settings until it is destroyed', () => {
-    const list = clientList({ current: null, onPick: () => undefined });
-    const before = list.innerHTML;
-    setEmulatorsHidden(CLIENT_VARIANTS, CLIENT_VARIANTS.filter((v) => v.group === 'AOL').map((v) => v.id), true);
-    expect(list.innerHTML).not.toBe(before);
-    destroyClientList(list);
-    const last = list.innerHTML;
-    resetEmulators();
-    expect(list.innerHTML).toBe(last);
-    // A second time, or for something else, is no harm.
-    destroyClientList(list);
-    destroyClientList(document.createElement('div'));
-    markCurrent(list, null);
+  test('follows Settings until it is taken away', () => {
+    const host = document.createElement('div');
+    const pick = vi.fn();
+    const list = mountComponent(Clients, { current: null, onpick: pick }, host);
+    const aol = () => host.querySelector('[data-group="AOL"]');
+    const hide = (on: boolean) => {
+      setEmulatorsHidden(CLIENT_VARIANTS, CLIENT_VARIANTS.filter((v) => v.group === 'AOL').map((v) => v.id), on);
+      flushSync();
+    };
+    expect(aol()).toBeTruthy();
+    hide(true);
+    expect(aol()).toBeNull();
+    list.destroy();
+    expect(host.innerHTML.replace(/<!---->/g, '')).toBe('');
+    hide(false);
+    expect(aol()).toBeNull();
   });
 });
 

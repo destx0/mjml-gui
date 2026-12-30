@@ -328,7 +328,7 @@ const MAIN =
 /** Fields that are one element, and wrappers whose input is bare. */
 const FIELD_PARTS = '.mjf-input, .mahrt-url, .mhw-search-box, .gjs-field, [data-ds="field"]';
 const FIELD = `.mjws-input, .mah-style-search, .mah-code, .mhw-outline-filter, .mhw-input, .mah-cond-item > .mah-cond-name, .mah-cond-item > .mah-cond-code, [data-slot="input"], ${FIELD_PARTS}`;
-const SEG = '.mjws-seg, .mjf-seg, .mjcp-seg, .mjcp-brands, .mjc-seg, [data-slot="toggle-group"], [data-ds="seg"]';
+const SEG = '.mjws-seg, .mjf-seg, .mjc-seg, [data-slot="toggle-group"], [data-ds="seg"]';
 const ON = ':is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"], [data-state="on"], .is-on)';
 export const POP =
   '.mjml-menu, .mjws-menu, .mjws-files-pop, .mjws-toast, .mjc-pop, .mjml-probs, .mah-caret-menu, .mah-style-pop, .mah-token-pop, .mah-space-pop, .mah-tok-pop, .mahrt-pop, .mjf-brand-pop, .mjml-frame-hud, .gjs-toolbar, .gjs-rte-toolbar, .sp-container, .mhw-busy-card, [data-clients-card="float"], [data-findings], [data-conflict], [data-slot="popover-content"], [data-slot="select-content"], [data-ds="pop"]';
@@ -338,7 +338,7 @@ export const SEG_ON = `:is(${SEG}) > button${ON}, .mjf-tab[aria-selected="true"]
 const RAIL_BTN = '.mjf-cat, .mj-dock-rail-btn, .mhw-rail-tab';
 /** Where an outline outside the control would be cut off. */
 const CLIPS =
-  '.mj-dock-rail, .mjf-rail, .mhw-rail, .mjf-status, .mjf-tablist, .mjf-sec, .mjf-head, .mjf-seg, .mhw-drawer, .mhw-outline, .mhw-search, .mj-path, .mjws-seg, .mjcp-brands, [role="listbox"], [role="menu"], [role="tree"], [data-ds="clip"]';
+  '.mj-dock-rail, .mjf-rail, .mhw-rail, .mjf-status, .mjf-tablist, .mjf-sec, .mjf-head, .mjf-seg, .mhw-drawer, .mhw-outline, .mhw-search, .mj-path, .mjws-seg, [role="listbox"], [role="menu"], [role="tree"], [data-ds="clip"]';
 
 const at = (roles: string) => `html[data-mjml-theme] :where(${roles})`;
 
@@ -349,7 +349,7 @@ export const DS_CSS = `
 ${TOKENS_CSS}
 /* ==================== Controls ==================== */
 /* Everything reads in the Look's own spacing; buttons and fields too, which browsers leave out. */
-:where(html[data-mjml-theme]) :where(.gjs-editor-cont, .ui, .mhw, .mjcp-page, ${POP}, ${DIALOG}, #mj-tip, #mj-hint) { letter-spacing: var(--mj-tracking); }
+:where(html[data-mjml-theme]) :where(.gjs-editor-cont, .ui, .mhw, ${POP}, ${DIALOG}, #mj-tip, #mj-hint) { letter-spacing: var(--mj-tracking); }
 :where(html[data-mjml-theme]) :where(button, input, select, textarea) { letter-spacing: inherit; }
 :where(html[data-mjml-theme]) :where(.monaco-editor) { letter-spacing: normal; }
 

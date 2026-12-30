@@ -35,7 +35,6 @@ const SLIDERS: [string, string, string, string, string][] = [
   ['.mjws-mode', 'button[aria-checked="true"]', 'var(--mj-bar-on)', 'var(--mj-bar-on-shadow)', 'var(--mj-bar-r)'],
   ['.mjws-seg', 'button[aria-checked="true"]', ...SEG],
   ['.mjf-seg[role="radiogroup"]', '.mjf-seg-btn[aria-checked="true"]', ...SEG],
-  ['.mjcp-seg', 'button[aria-checked="true"]', ...SEG],
   ['.mjc-seg', 'button.is-on', ...SEG],
   // A page's own strip of choices, or its list of pages.
   ['.mj-slide:where(:not([data-slot="toggle-group"], [data-ds="seg"]))', ':is([data-state="on"], [aria-selected="true"], [aria-current="page"])', 'var(--ds-row-on)', 'var(--ds-row-on-shadow)', 'var(--ds-r-ctl)'],

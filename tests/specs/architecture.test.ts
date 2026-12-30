@@ -68,7 +68,7 @@ describe('architecture', () => {
       expect(getClientPreview(editor)!.name).toBe('Classic Outlook (Windows)');
       const stage = canvasEl.querySelector('.mjcp-stage') as HTMLElement;
       expect(stage).toBeTruthy();
-      expect(stage.querySelector('.mjcp-name')!.textContent).toBe('Classic Outlook (Windows)');
+      expect(stage.querySelector('[data-name]')!.textContent).toBe('Classic Outlook (Windows)');
       // Switching keeps one stage.
       setClientPreview(editor, 'gmail-app.iphone');
       expect(getClientPreview(editor)!.model).toBe('gmail-app-ios');

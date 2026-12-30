@@ -1,5 +1,6 @@
 <!-- The middle: the previews on their desk, and what floats over them. -->
 <script lang="ts">
+  import Findings from '../../../clientPreview/view/Findings.svelte';
   import Button from '../../../ui/kit/Button.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
   import { holds, type StudioUi } from '../ui.svelte';
@@ -41,7 +42,7 @@
         {ui.findings.client}
         <IconButton size="sm" icon="close" label="Close" onclick={() => (ui.findings = null)} />
       </div>
-      {#key ui.findings}<div {@attach holds(ui.findings.list)}></div>{/key}
+      <Findings findings={ui.findings.found} />
     </div>
   {/if}
 

@@ -1,9 +1,11 @@
+import { flushSync } from 'svelte';
 import { CLIENT_VARIANTS } from '../../src/clientPreview/clients';
 import { arrange, emulatorGroups, isEmulatorHidden, moved, onEmulators, orderEmulators, orderGroups, resetEmulators, setEmulatorsHidden, shownGroups, shownId } from '../../src/clientPreview/emulators';
-import { clientList, markCurrent } from '../../src/clientPreview/ui';
+import Clients from '../../src/clientPreview/view/Clients.svelte';
 import { WORKER_ADVICE, WORKER_DEFAULTS, workerArguments, workerCommands } from '../../src/clientPreview/workerHost';
 import { VARIANTS } from '../../src/htmlTools/studio/types';
 import { settingById } from '../../src/settings/schema';
+import { mountComponent } from '../../src/ui/kit/mount';
 
 const ids = (list: { id: string }[]) => list.map((v) => v.id);
 
@@ -43,24 +45,35 @@ describe('emulators: order and visibility', () => {
     expect(ids(arrange(VARIANTS))).toContain('aol');
   });
 
+  /** The ids listed, and the one checked. */
+  const listed = () => Array.from(document.querySelectorAll<HTMLElement>('[data-id]'), (b) => b.dataset.id);
+  const checked = () => document.querySelector<HTMLElement>('[data-id][aria-checked="true"]')?.dataset.id;
+
   test('an open list of clients follows', () => {
-    const list = clientList({ current: 'outlook-com', onPick: () => undefined });
-    document.body.append(list);
+    const list = mountComponent(Clients, { current: 'outlook-com', onpick: () => undefined });
+    expect(listed()).toContain('outlook');
     setEmulatorsHidden(CLIENT_VARIANTS, ['outlook'], true);
-    const shown = Array.from(list.querySelectorAll<HTMLElement>('.mjcp-client'));
-    expect(shown.map((b) => b.dataset.id)).not.toContain('outlook');
-    expect(list.querySelector<HTMLElement>('.mjcp-client[aria-checked="true"]')!.dataset.id).toBe('outlook-com');
-    list.remove();
+    flushSync();
+    expect(listed()).not.toContain('outlook');
+    expect(checked()).toBe('outlook-com');
+    list.destroy();
   });
 
   test('a brand icon shows that brand’s first client', () => {
     const picked: [string, boolean][] = [];
-    const list = clientList({ current: 'outlook-com', onPick: (v, keep) => (picked.push([v.id, keep]), markCurrent(list, v.id)) });
-    list.querySelector<HTMLElement>('[data-group="Gmail"]')!.click();
+    const onpick = (v: { id: string }, keep: boolean) => void picked.push([v.id, keep]);
+    const click = (sel: string) => (document.querySelector<HTMLElement>(sel)!.click(), flushSync());
+    const list = mountComponent(Clients, { current: 'outlook-com', onpick });
+    click('[data-group="Outlook"]');
+    expect(picked).toEqual([]);
+    click('[data-group="Gmail"]');
     expect(picked).toEqual([['gmail', true]]);
-    expect(list.querySelector<HTMLElement>('.mjcp-client[aria-checked="true"]')!.dataset.id).toBe('gmail');
-    list.querySelector<HTMLElement>('[data-id="gmail-app"]')!.click();
+    list.destroy();
+    const gmail = mountComponent(Clients, { current: 'gmail', onpick });
+    expect(checked()).toBe('gmail');
+    click('[data-id="gmail-app"]');
     expect(picked[1]).toEqual(['gmail-app', false]);
+    gmail.destroy();
   });
 
   test('Studio’s first client is chosen from the ones shown', () => {

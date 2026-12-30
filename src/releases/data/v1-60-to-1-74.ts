@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.91.4',
+      date: '2026-12-30',
+      title: 'Inbox previews, tidied',
+      summary: 'The inbox previews over the canvas, full screen and side by side are rebuilt in the app’s own design.',
+      features: [
+        'A check or a warning sign says how a draw went, in place of a coloured dot',
+        'The list of inboxes is the same one in the status bar and on the full screen',
+        'Full screen: a tooltip no longer sends you to the Design panel for what is listed beside it',
+      ],
+    },
+    {
       version: '1.91.3',
       date: '2026-12-30',
       title: 'Trying on looks and themes',

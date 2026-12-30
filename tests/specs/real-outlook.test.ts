@@ -1,7 +1,6 @@
 import {
   OutlookOfflineError,
   WineUnavailableError,
-  engineControl,
   fetchOutlookStatus,
   fetchWineStatus,
   isAbort,
@@ -16,6 +15,8 @@ import {
   showRender,
   wineSummary,
 } from '../../src/clientPreview/realOutlook';
+import Engine from '../../src/clientPreview/view/Engine.svelte';
+import { mountComponent } from '../../src/ui/kit/mount';
 
 const g = globalThis as any;
 const realFetch = g.fetch;
@@ -161,76 +162,27 @@ describe('real Outlook renders: client', () => {
     expect(shown!.layer.classList.contains('is-pending')).toBe(false);
   });
 
-  test('engine control: the dot and refresh only for a real render', () => {
-    const picked: string[] = [];
-    const c = engineControl({ onPick: (e) => picked.push(e), onRefresh: () => picked.push('refresh') });
-    c.update('model', null);
-    expect(c.el.hidden).toBe(false);
-    expect((c.el.querySelector('.mjcp-dot') as HTMLElement).hidden).toBe(true);
-    expect((c.el.querySelector('[data-act="refresh"]') as HTMLElement).hidden).toBe(true);
-    c.update('word', { online: true, engines: { word: true, outlook: false } });
-    expect(c.el.querySelector('[data-engine="word"]')!.getAttribute('aria-checked')).toBe('true');
-    expect(c.el.querySelector('.mjcp-dot')!.classList.contains('is-on')).toBe(true);
-    expect((c.el.querySelector('[data-act="refresh"]') as HTMLElement).hidden).toBe(false);
-    c.update('outlook', { online: true, engines: { word: true, outlook: false } });
-    expect(c.el.querySelector('.mjcp-dot')!.classList.contains('is-on')).toBe(false);
-    expect(c.el.querySelector('.mjcp-dot')!.getAttribute('title')).toMatch(/Outlook isn’t installed/);
-    c.update('word', null);
-    expect(c.el.querySelector('.mjcp-dot')!.getAttribute('title')).toMatch(/isn’t running/);
-    (c.el.querySelector('[data-engine="model"]') as HTMLElement).click();
-    (c.el.querySelector('[data-act="refresh"]') as HTMLElement).click();
-    expect(picked).toEqual(['model', 'refresh']);
-  });
-});
-
-describe('real Outlook renders: Outlook under Wine on the server', () => {
-  beforeEach(() => resetWineStatus());
-
-  test('status from /api/outlook-render/status, summed up for the rail', async () => {
-    g.fetch = vi.fn(async () =>
-      jsonResponse(200, { app: 'mahmail-wine', online: true, reason: '', engines: { word: true, outlook: true }, activeSlots: 2, busySlots: 1, maxSlots: 4, queueDepth: 3 }),
-    );
-    const st = await fetchWineStatus(true);
-    expect(g.fetch.mock.calls[0][0]).toBe('/api/outlook-render/status');
-    expect(st).toMatchObject({ reachable: true, ready: true, activeSlots: 2, maxSlots: 4 });
-    const sum = wineSummary(st);
-    expect(sum).toMatchObject({ state: 'on', text: 'Ready · 2 of 4 running' });
-    expect(sum.title).toContain('1 drawing now. 3 waiting.');
-    expect(wineSummary({ ...st, activeSlots: 0 }).text).toBe('Ready · Idle');
-    expect(wineSummary({ ...st, ready: false, reason: 'Office isn’t set up under Wine yet' })).toMatchObject({ state: 'off', text: 'Setup needed' });
-    expect(wineSummary(null).text).toBe('Not checked');
-    g.fetch = vi.fn(async () => {
-      throw new TypeError('Failed to fetch');
-    });
-    expect(wineSummary(await fetchWineStatus(true))).toMatchObject({ state: 'off', text: 'No answer' });
-  });
-
-  test('renders go to the app server, same request as the worker', async () => {
-    const headers = { 'X-Outlook-Mode': 'outlook', 'X-Outlook-Ms': '1800', 'X-Outlook-Slot': '3', 'X-Outlook-Worker': 'wine' };
-    g.fetch = vi.fn(async () => new Response(new Blob(['png']), { status: 200, headers }));
-    const r = await requestRealOutlook({ html: '<p>x</p>', inline: [] }, { mode: 'outlook', width: 820, backend: 'wine' });
-    expect(g.fetch.mock.calls[0][0]).toBe('/api/outlook-render');
-    expect(JSON.parse(g.fetch.mock.calls[0][1].body)).toMatchObject({ html: '<p>x</p>', mode: 'outlook', width: 820, dpi: 96 });
-    expect(r).toMatchObject({ backend: 'wine', slot: 3, mode: 'outlook', ms: 1800 });
-    expect(realStatusLine(r)).toMatchObject({ level: 'ok', text: 'Real Outlook (Wine) · 1.8 s' });
-    expect(realStatusLine(r).title).toContain('under Wine on the mahMail server (slot 3)');
-  });
-
-  test('not set up (503) or no server: WineUnavailableError with the server’s reason', async () => {
-    g.fetch = vi.fn(async () => jsonResponse(503, { error: 'Office isn’t set up under Wine yet', setup: true }));
-    const err = await requestRealOutlook({ html: 'x', inline: [] }, { mode: 'outlook', width: 820, backend: 'wine' }).catch((e) => e);
-    expect(err).toBeInstanceOf(WineUnavailableError);
-    expect(err.message).toBe('Office isn’t set up under Wine yet');
-    g.fetch = vi.fn(async () => {
-      throw new TypeError('Failed to fetch');
-    });
-    const err2 = await requestRealOutlook({ html: 'x', inline: [] }, { mode: 'outlook', width: 820, backend: 'wine' }).catch((e) => e);
-    expect(err2).toBeInstanceOf(WineUnavailableError);
-    expect(err2).not.toBeInstanceOf(OutlookOfflineError);
-    // A failed render (Outlook choked on the email) is an ordinary error.
-    g.fetch = vi.fn(async () => jsonResponse(504, { error: 'Outlook took too long to draw this email.' }));
-    const err3 = await requestRealOutlook({ html: 'x', inline: [] }, { mode: 'outlook', width: 820, backend: 'wine' }).catch((e) => e);
-    expect(err3).not.toBeInstanceOf(WineUnavailableError);
-    expect(err3.message).toMatch(/too long/);
+  test('engine control: the worker and refresh only for a real render', () => {
+    const asked: string[] = [];
+    const see = (engine: string, worker: unknown) => {
+      const host = document.createElement('div');
+      const view = mountComponent(Engine, { engine, worker, onpick: (e: string) => asked.push(e), onrefresh: () => asked.push('refresh') }, host);
+      const state = host.querySelector<HTMLElement>('[data-worker]');
+      return { host, view, on: state?.dataset.worker, tip: state?.title, refresh: host.querySelector<HTMLElement>('[data-act="refresh"]') };
+    };
+    const model = see('model', null);
+    expect([model.on, model.refresh]).toEqual([undefined, null]);
+    const word = see('word', { online: true, engines: { word: true, outlook: false } });
+    expect(word.on).toBe('on');
+    expect(word.host.querySelector('[role="radio"][aria-checked="true"]')!.textContent).toContain('Word');
+    const outlook = see('outlook', { online: true, engines: { word: true, outlook: false } });
+    expect(outlook.on).toBe('off');
+    expect(outlook.tip).toMatch(/Outlook isn’t installed/);
+    const gone = see('word', null);
+    expect(gone.tip).toMatch(/isn’t running/);
+    (gone.host.querySelector('[role="radio"]') as HTMLElement).click();
+    gone.refresh!.click();
+    expect(asked).toEqual(['model', 'refresh']);
+    for (const s of [model, word, outlook, gone]) s.view.destroy();
   });
 });

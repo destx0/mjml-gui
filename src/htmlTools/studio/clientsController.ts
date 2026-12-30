@@ -4,7 +4,6 @@
  */
 import { arrange, shownId } from '../../clientPreview/emulators';
 import { Findings } from '../../clientPreview/draw';
-import { findingsList } from '../../clientPreview/ui';
 import { SummaryInfo } from '../renderCache';
 import { ToolRun } from '../toolsInfo';
 import { DEFAULT_SHOWN, Doc, REAL_IDS, VARIANTS, variantOf, variantTitle } from './types';
@@ -50,7 +49,7 @@ export function createClientsController(deps: ClientsControllerDeps) {
     if (ui.findings) return closeFindings();
     if (settings.view !== 'one' || !getCurrent()) return;
     const f = REAL_IDS[settings.current] ? null : findingsBy.get(keyFor(settings.current));
-    ui.findings = { client: variantOf(settings.current)!.name, list: findingsList(f || null) };
+    ui.findings = { client: variantOf(settings.current)!.name, found: f || null };
   };
 
   const pickClient = (id: string) => {

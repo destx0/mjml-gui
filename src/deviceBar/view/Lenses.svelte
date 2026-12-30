@@ -1,8 +1,8 @@
 <!-- How the canvas is seen: as an inbox draws it, and in dark mode. -->
 <script lang="ts">
   import type { Editor } from 'grapesjs';
-  import { cmdClientPreview, getClientPreview, lastClientId, setClientPreview } from '../../clientPreview';
-  import { clientList, destroyClientList, markCurrent } from '../../clientPreview/ui';
+  import { cmdClientPreview, lastClientId, setClientPreview } from '../../clientPreview';
+  import Clients from '../../clientPreview/view/Clients.svelte';
   import { cmdSettings } from '../../core/contracts';
   import { setDarkPreview } from '../../darkMode';
   import Icon from '../../ui/kit/Icon.svelte';
@@ -22,13 +22,6 @@
     open = false;
     run();
   };
-
-  function clients(host: HTMLElement) {
-    const list = clientList({ current: getClientPreview(editor)?.id ?? null, onPick: (v, keep) => ((open = keep), setClientPreview(editor, v.id)) });
-    host.append(list);
-    $effect(() => markCurrent(list, client?.id ?? null));
-    return () => destroyClientList(list);
-  }
 
   const darkTip = $derived.by(() => {
     if (client && !client.dark) return `${client.name}’s dark mode isn’t modeled: it draws light. Apple Mail, Outlook for Mac, Yahoo and AOL have dark mode.`;
@@ -62,7 +55,7 @@
 
 <Menu bind:open anchor={button} label="Inbox previews" class="w-57">
   <MenuRow icon="outline" label="Editable canvas" title="Back to editing (Esc)" checked={!client} onclick={pick(() => setClientPreview(editor, null))} />
-  <div class="py-0.5" {@attach clients}></div>
+  <div class="py-0.5"><Clients menu current={client?.id ?? null} onpick={(v, keep) => ((open = keep), setClientPreview(editor, v.id))} /></div>
   <hr class="mx-1.5 my-1 h-px border-0 bg-line-2" />
   <MenuRow icon="fullscreen" label="Full screen" title="One inbox at a time, with what it changed" onclick={pick(() => editor.runCommand(cmdClientPreview, { layout: 'one', id: client?.id || lastClientId() }))} />
   <MenuRow icon="grid" label="Compare all inboxes" title="Every inbox side by side" onclick={pick(() => editor.runCommand(cmdClientPreview, { layout: 'grid' }))} />

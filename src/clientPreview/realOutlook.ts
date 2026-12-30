@@ -436,56 +436,6 @@ export function realStatusLine(r: Pick<RealRender, 'mode' | 'ms' | 'cached' | 'f
   return { level: r.fallback || r.missing ? 'warn' : 'ok', text: parts.join(' · '), title };
 }
 
-export interface EngineControl {
-  el: HTMLElement;
-  /** Repaint: the chosen engine, the worker's status, whether a refresh makes sense. */
-  update(engine: OutlookEngine, status: OutlookStatus | null): void;
-}
-
-/**
- * Model · Word · Outlook, with the worker's online dot and Refresh (both only
- * for a real render: the model never asks the worker).
- */
-export function engineControl(opts: { onPick(engine: OutlookEngine): void; onRefresh(): void }): EngineControl {
-  const el = document.createElement('span');
-  el.className = 'mjcp-engine';
-  el.hidden = true;
-  el.innerHTML = `
-    <span class="mjcp-seg" role="radiogroup" aria-label="Classic Outlook render">
-      <button type="button" role="radio" data-engine="model" title="Model: instant, redrawn as you edit (approximate)">Model</button>
-      <button type="button" role="radio" data-engine="word" title="Real render by Word, Classic Outlook’s HTML engine, on this Windows PC (about 2 s; needs the mahMail worker)">Word</button>
-      <button type="button" role="radio" data-engine="outlook" title="Real render in Classic Outlook itself on this Windows PC (slower; needs the mahMail worker)">Outlook</button>
-    </span>
-    <i class="mjcp-dot" role="img"></i>
-    <button type="button" class="mjcp-btn" data-act="refresh" title="Render again, skipping the server’s cache">${uiIcon('reset')}</button>`;
-  const dot = el.querySelector('.mjcp-dot') as HTMLElement;
-  const refresh = el.querySelector('[data-act="refresh"]') as HTMLButtonElement;
-  el.addEventListener('click', (ev) => {
-    const t = ev.target as HTMLElement;
-    const pick = t.closest<HTMLElement>('[data-engine]')?.dataset.engine as OutlookEngine | undefined;
-    if (pick) opts.onPick(pick);
-    else if (t.closest('[data-act="refresh"]')) opts.onRefresh();
-  });
-  return {
-    el,
-    update(engine, status) {
-      el.hidden = false;
-      el.querySelectorAll<HTMLElement>('[data-engine]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.engine === engine)));
-      const online = engine !== 'model' && Boolean(status?.engines[engine]);
-      dot.hidden = engine === 'model';
-      dot.classList.toggle('is-on', online);
-      const label = online
-        ? `The mahMail worker is running on this PC (${engine === 'word' ? 'Word' : 'Outlook'})`
-        : status?.online
-          ? 'The worker is running, but Outlook isn’t installed on this PC: use Word'
-          : `The mahMail worker isn’t running on this PC. ${WORKER_HINT}`;
-      dot.title = label;
-      dot.setAttribute('aria-label', label);
-      refresh.hidden = engine === 'model';
-    },
-  };
-}
-
 /** The notice shown in place of the render when the worker isn't running. */
 export function offlineNotice(message: string, onModel: () => void, modelLabel = 'Use model', backend: RealBackend = 'worker', onSetup?: () => void): HTMLElement {
   const box = document.createElement('div');

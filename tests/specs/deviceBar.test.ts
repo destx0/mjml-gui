@@ -150,7 +150,7 @@ describe('device bar', () => {
     const inboxes = lenses.querySelector<HTMLElement>('[data-viewport="client"]')!;
     press(inboxes);
     expect(menu()!.textContent).toContain('Compare all inboxes');
-    press(menu()!.querySelector<HTMLElement>('.mjcp-client[data-id]')!);
+    press(menu()!.querySelector<HTMLElement>('[data-id]')!);
     expect(getClientPreview(editor)).toBeTruthy();
     expect(menu()).toBeNull();
     expect(inboxes.getAttribute('aria-pressed')).toBe('true');

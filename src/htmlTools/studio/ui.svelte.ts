@@ -6,6 +6,7 @@
  */
 import { untrack } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
+import type { Findings } from '../../clientPreview/draw';
 import type { CodePaneMode } from '../../codeEditor/codePane';
 import type { SummaryInfo } from '../renderCache';
 import type { PageSettings } from '../store';
@@ -164,7 +165,7 @@ export class StudioUi {
   /** Where one was in the inboxes, the same in the card and the panel: a brand looked at, what is unfolded, how far down. */
   clientsAt = $state<{ browsed: { group: string; from: string } | null; chars: boolean; top: number }>({ browsed: null, chars: false, top: 0 });
   summary = $state.raw<SummaryInfo | null>(null);
-  findings = $state.raw<{ client: string; list: HTMLElement } | null>(null);
+  findings = $state.raw<{ client: string; found: Findings | null } | null>(null);
   worker = $state.raw({ state: 'unknown', text: '', title: '', busy: false });
   /** Bytes in and out, and what each tool changed. */
   size = $state.raw<{ input: number; output: number | null; steps: Partial<Record<ToolId, string>> } | null>(null);

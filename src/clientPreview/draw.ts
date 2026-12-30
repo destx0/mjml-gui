@@ -85,7 +85,7 @@ async function loadFaces(doc: Document, faces: readonly string[], deadline: numb
 }
 
 /** Waits for every image; one that failed (or is still loading) becomes a gray box of its size. */
-async function settleImages(doc: Document, deadline: number): Promise<string[]> {
+export async function settleImages(doc: Document, deadline: number): Promise<string[]> {
   const images = Array.from(doc.images);
   for (const img of images) if (img.loading === 'lazy') img.loading = 'eager';
   const done = (img: HTMLImageElement) =>
@@ -196,6 +196,11 @@ export interface DrawOptions {
    * The baseline frame never runs scripts.
    */
   inspect?: { sandbox: string; prepare: (html: string) => string };
+  /**
+   * Names the email's elements after the client measured it (Gmail's clip), so
+   * the names don't count: `html` as given, up to `limit` where it is cut.
+   */
+  mark?: (html: string, limit?: number) => string;
 }
 
 /**
@@ -234,7 +239,7 @@ export async function drawEmail(models: Models, host: HTMLElement, html: string,
     const faces = pkg.facesToLoad(model, computer).filter((face) => !skip.families.some((family) => face.endsWith(`"${family}"`)) && !isFallback(face.replace(/^.*"([^"]+)"$/, '$1')));
     const standInList = pkg.standIns(model, computer).filter((family) => !isFallback(family));
     // HTML from the editor names no blocks: nothing to mark (Studio's Inspector ids, data-el-path, pass through as they are).
-    const mark = (text: string) => text;
+    const mark = opts.mark ?? ((text: string) => text);
     const processed = browser.process(model, html, { mark, dark: useDark, fonts: fontSources, computer });
     findings.removed = Object.entries(processed.removed).map(([what, count]) => ({ what, count }));
     const fontCss = withoutFaces(browser.fontCss(model, fontSources), skip.families);

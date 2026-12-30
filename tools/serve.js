@@ -102,6 +102,14 @@ try {
   console.warn(`mahMail: no artwork downloads (${err.message})`);
 }
 
+// Emails measured for agents, over MCP (/mcp) and plain JSON (/api/xray), this computer only: tools/xray-api.js.
+let xrayApi = null;
+try {
+  xrayApi = require('./xray-api.js').createXrayApi();
+} catch (err) {
+  console.warn(`mahMail: no X-ray for agents (${err.message})`);
+}
+
 // Updates for the portable copy (`node update.js` on the office PC): the newest package
 // without .env, from this checkout's dist-pkg/ (written by `npm run package:app`). The .br is the
 // same files packed with Brotli, for an update.js that knows it; older copies ask for the zip.
@@ -295,6 +303,7 @@ const server = http.createServer((req, res) => {
   if (servePlaceholder && servePlaceholder(req, res)) return;
   if (serveLocalUpdate(req, res)) return;
   if (artworkApi && artworkApi(req, res)) return;
+  if (xrayApi && xrayApi(req, res)) return;
   if (serveUpdate(req, res)) return;
   if (serveInstall(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -501,7 +510,8 @@ function shutdown() {
   const farm = outlookApi ? outlookApi.shutdown().catch(() => undefined) : Promise.resolve();
   // The Windows worker closes its Word copies on the way out: wait for it.
   const pc = workerHost.shutdown();
-  server.close(() => Promise.all([farm, pc]).finally(() => process.exit(0)));
+  const xray = xrayApi ? xrayApi.shutdown().catch(() => undefined) : Promise.resolve();
+  server.close(() => Promise.all([farm, pc, xray]).finally(() => process.exit(0)));
   setTimeout(() => process.exit(0), 8000).unref();
 }
 

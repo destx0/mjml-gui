@@ -53,7 +53,7 @@ export function writeServiceWorker(out, template) {
   const files = served(out).filter((file) => file !== 'sw.js');
   const hash = crypto.createHash('sha256').update(fs.readFileSync(template));
   for (const file of files) hash.update(`\0${file}\0`).update(fs.readFileSync(path.join(out, file)));
-  const precache = files.filter((file) => (file.startsWith('assets/') && !file.startsWith('assets/install.')) || SHELL.test(file)).map((file) => `/${file}`);
+  const precache = files.filter((file) => (file.startsWith('assets/') && !/^assets\/(install|xray)\./.test(file)) || SHELL.test(file)).map((file) => `/${file}`);
   const source = fs
     .readFileSync(template, 'utf8')
     .replace("'__VERSION__'", () => JSON.stringify(hash.digest('hex').slice(0, 16)))

@@ -30,6 +30,25 @@
     { title: 'npx', when: 'When npm works on the PC', cmd: CMD.npx, note: 'npx' },
   ] as const;
 
+  /** Where mahMail runs on the reader's PC: agents connect to that one, never to the public address. */
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? `http://127.0.0.1:${location.port || 80}` : 'http://127.0.0.1:24817';
+  const MCP = `${local}/mcp`;
+  const AGENT_PROMPT = `Connect to mahMail's MCP server, so you can measure how an email looks in each inbox instead of guessing from screenshots.
+
+1. Check that it runs: GET ${local}/api/xray should answer with JSON. If it doesn't, ask me to start mahMail on this computer (how: ${origin}/install), then try again.
+2. Add an MCP server named "mahmail" to your own configuration, for all my projects. Transport: Streamable HTTP. URL: ${MCP}. No login or key.
+   - Claude Code: claude mcp add --transport http --scope user mahmail ${MCP}
+   - Codex: codex mcp add mahmail --url ${MCP}
+   - VS Code, in mcp.json: {"servers":{"mahmail":{"type":"http","url":"${MCP}"}}}
+   - Cursor, in ~/.cursor/mcp.json: {"mcpServers":{"mahmail":{"url":"${MCP}"}}}
+   - Anything else: add it the way its documentation says for an HTTP server.
+   Keep the servers that are already there.
+3. Reload your MCP servers, or tell me to restart you. The tools are email_map, email_xray, email_gap, email_inspect, email_find, email_compare and email_check.
+4. No MCP support? The same tools answer plain requests: POST ${local}/api/xray/map with {"path":"/absolute/path/email.html"}. The GET address from step 1 describes them all.
+5. Then try email_map on an email file of mine (ask me for one) and tell me what you see.
+
+From then on, whenever you make or change an email: email_map first, email_xray for one section at a time, email_gap for a distance, and email_check before you say it is done.`;
+
   const themes = listThemes().map((t) => ({ value: t.id, label: t.name }));
   let theme = $state(currentThemeId());
   const setTheme = (id: string) => {
@@ -116,6 +135,21 @@
       </li>
       <li>Or run the install line again, or <code>node update.js</code> in the mahMail folder.</li>
     </ul>
+
+    <section aria-labelledby="agents">
+      <h2 id="agents" class="mb-3 mt-12 text-md font-semibold text-fg">Connect an AI agent (MCP)</h2>
+      <p class="mb-3 max-w-[66ch]">
+        Claude Code, Codex, Cursor and others can measure your emails in 14 inboxes: distances, colours, corners and fonts, as exact numbers. Paste this to
+        your agent and it connects itself:
+      </p>
+      <CopyCommand command={AGENT_PROMPT} prose />
+      <p class="mb-2 mt-5 max-w-[66ch] text-sm">Or add it yourself, in Claude Code:</p>
+      <CopyCommand command={`claude mcp add --transport http --scope user mahmail ${MCP}`} />
+      <p class="mt-3 max-w-[66ch] text-sm">
+        Any other agent: an HTTP server at <code>{MCP}</code>. mahMail has to be running, with Chrome, Edge or Chromium on the PC. Only this PC can use it,
+        and it never changes your files.
+      </p>
+    </section>
 
     <h2 class="mb-1 mt-12 text-md font-semibold text-fg">More</h2>
     <div class="border-b border-border">

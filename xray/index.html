@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mahMail X-ray</title>
+<!-- Not for people: tools/xray-api.js opens it in a hidden browser and draws emails in it. -->
+<style>
+  html, body { margin: 0; background: #fff; }
+  .xray-host { position: absolute; left: 0; top: 0; visibility: hidden; transform-origin: 0 0; }
+  .xray-host iframe { display: block; border: 0; background: #fff; }
+  #picture { position: absolute; left: 0; top: 0; z-index: 2; }
+  #picture svg { display: block; }
+</style>
+</head>
+<body>
+<div id="picture"></div>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

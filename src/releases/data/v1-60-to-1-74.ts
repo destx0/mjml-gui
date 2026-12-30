@@ -6,6 +6,20 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.89.0',
+      date: '2026-12-30',
+      title: 'An X-ray of your emails, for AI agents',
+      summary: 'Claude Code, Codex, Cursor and other agents can connect to mahMail on your computer and measure how an email is drawn in 14 inboxes, instead of guessing from a screenshot.',
+      features: [
+        'For every text, button, image and card: background, font and button colour, rounded corners, font size, and the distance to the next thing, as exact numbers with the line in the code.',
+        'A distance says what it is made of, such as 36 = 10 margin + 20 empty row + 6 padding, through however many tables and divs.',
+        'An X-ray picture of a section shows the same things as a skeleton: real colours and corners, with the space between them measured and coloured by its cause. Two or three inboxes fit side by side.',
+        'Long emails stay readable: the agent gets a map of sections first, then asks for one section, one thing or one distance. It can also find what stands out, compare inboxes, see what its last edit changed, and check your design rules.',
+        'It warns about rounded corners that are set but don’t show, emails Gmail cuts off, images without alt text, and things too wide for the screen.',
+        'To connect one, copy the prompt on the Install page (Connect an AI agent) and paste it to your agent. Only your own computer can use it, and it never changes your files.',
+      ],
+    },
+    {
       version: '1.88.0',
       date: '2026-12-30',
       title: 'Autofix, in one place',

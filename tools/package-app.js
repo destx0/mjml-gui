@@ -46,7 +46,7 @@ const UPDATE_BR = path.join(OUT, 'mahmail-update.br');
 
 /** The server's files: serve.js, what it requires, and what those require. */
 // The painted artworks (artwork/) stay out: the app downloads them (tools/artwork-api.js).
-const TOOLS = ['serve.js', 'artwork-api.js', 'mail-api.js', 'url-check-api.js', 'placeholders.js', 'outlook-render-api.js', 'outlook-worker-host.js', 'wine-outlook-farm.js', 'wine-outlook/driver.js', 'wine-outlook/slot-helper.js'];
+const TOOLS = ['serve.js', 'artwork-api.js', 'mail-api.js', 'url-check-api.js', 'xray-api.js', 'xray-browser.js', 'placeholders.js', 'outlook-render-api.js', 'outlook-worker-host.js', 'wine-outlook-farm.js', 'wine-outlook/driver.js', 'wine-outlook/slot-helper.js'];
 
 if (!fs.existsSync(path.join(APP, 'index.html'))) {
   console.error('No build in dist-app/: run `npm run build:app` first (or `npm run package:app`).');

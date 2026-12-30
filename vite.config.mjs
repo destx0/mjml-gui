@@ -159,6 +159,9 @@ function devServerRoutes() {
       server.middlewares.use(outlookRenderMiddleware());
       const artwork = require('./tools/artwork-api').createArtworkApi();
       server.middlewares.use((req, res, next) => artwork(req, res) || next());
+      const agents = require('./tools/xray-api').createXrayApi();
+      server.middlewares.use((req, res, next) => agents(req, res) || next());
+      server.httpServer?.once('close', () => void agents.shutdown());
       const checkUrls = require('./tools/url-check-api').createUrlCheckApi();
       server.middlewares.use((req, res, next) => checkUrls(req, res) || next());
     },
@@ -268,11 +271,12 @@ export default defineConfig({
     // Dart Sass (for .mah styles) alone is ~3 MB, loaded on demand.
     chunkSizeWarningLimit: 4096,
     rolldownOptions: {
-      // The app, and the standalone /install page (no app code, works offline in the portable copy).
-      input: { main: path.resolve(ROOT, 'index.html'), install: path.resolve(ROOT, 'install', 'index.html') },
+      // The app, the standalone /install page (no app code, works offline in the portable copy), and the
+      // page tools/xray-api.js draws emails in for agents.
+      input: { main: path.resolve(ROOT, 'index.html'), install: path.resolve(ROOT, 'install', 'index.html'), xray: path.resolve(ROOT, 'xray', 'index.html') },
       output: {
         ...HASHED_NAMES,
-        entryFileNames: (chunk) => (chunk.name === 'install' ? 'assets/install.[hash].js' : 'assets/app.[hash].js'),
+        entryFileNames: (chunk) => (chunk.name === 'install' || chunk.name === 'xray' ? `assets/${chunk.name}.[hash].js` : 'assets/app.[hash].js'),
       },
       onLog(level, log, handler) {
         // Modules both imported and lazy-loaded stay in the main chunk, as they did with webpack.

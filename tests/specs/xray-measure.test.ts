@@ -1,0 +1,145 @@
+/**
+ * @vitest-environment node
+ * What the X-ray measures, in a real browser: the emails here have known distances, colours and corners.
+ * Without a browser on the computer it is skipped.
+ */
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { rolldown } from 'rolldown';
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { browsers, openHidden } = require('../../tools/xray-browser.js');
+
+const card = (over = '') => `<!doctype html><html><head><style>
+.t{font-size:16px} @media(max-width:480px){.sp{height:12px!important}}
+</style></head><body style="margin:0;font-family:Arial">
+<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#eef1f5"><tr><td style="padding:20px">
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr><td style="background:#fff;border-radius:12px;padding:24px">
+<p class="t" style="margin:0 0 10px;line-height:24px;color:#333">Review your <b style="color:#c00">plan</b></p>
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td class="sp" height="20" style="height:20px;font-size:0;line-height:0">&nbsp;</td></tr></table>
+<div><div style="padding-top:6px"><a href="https://x.test" style="display:inline-block;background:#0a6;color:#fff;border-radius:8px;font:bold 16px/20px Arial;padding:12px 24px">Review plan</a></div></div>
+${over}</td></tr></table></td></tr></table></body></html>`;
+
+describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', () => {
+  let page: any;
+  let server: http.Server;
+  beforeAll(async () => {
+    const entry = path.resolve('xray/main.ts');
+    const bundle = await rolldown({ input: entry, plugins: [{ name: 'url', resolveId: (id) => (id.endsWith('?url') ? '\0url' : null), load: (id) => (id === '\0url' ? 'export default ""' : null) }], external: ['sass'] });
+    const { output } = await bundle.generate({ format: 'esm', codeSplitting: false });
+    await bundle.close();
+    server = http.createServer((req, res) => {
+      const js = req.url === '/main.js';
+      res.writeHead(200, { 'Content-Type': js ? 'text/javascript' : 'text/html' });
+      res.end(js ? output[0].code : '<!doctype html><style>.xray-host{position:absolute;left:0;top:0;visibility:hidden}</style><div id="picture"></div><script type="module" src="/main.js"></script>');
+    });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    page = await openHidden(`http://127.0.0.1:${(server.address() as any).port}/`);
+  }, 40000);
+  afterAll(async () => {
+    await page?.close();
+    server?.close();
+  });
+  let n = 0;
+  const ask = async (tool: string, source: string, args: any = {}, more: any = {}) => {
+    const r = await page.run(`xray(${JSON.stringify({ tool, id: `t${++n}`, input: { kind: 'html', name: 'a.html', source }, args: { clients: ['width:600'], ...args }, ...more })})`);
+    if (r.error) throw new Error(r.bug || r.error);
+    return r;
+  };
+
+  test('a gap through wrappers, and what it is made of, per width', async () => {
+    const { data, text } = await ask('gap', card(), { from: 'Review your', to: 'button', clients: ['width:600', 'width:375'] });
+    expect(data.map((d: any) => d.gap)).toEqual([36, 28]);
+    expect(data[0].parts.map((p: any) => [p.kind, p.px])).toEqual([['margin', 10], ['spacer', 20], ['padding', 6]]);
+    expect(text).toContain('margin-bottom of <p> line 6');
+  });
+
+  test('an empty line made by <br>, and a height someone set', async () => {
+    const p = (t: string) => `<div style="font:16px/20px Arial">${t}</div>`;
+    const br = await ask('gap', `${p('First words')}<br>${p('Second words')}`, { from: 'First', to: 'Second' });
+    expect(br.data[0].parts).toEqual([{ kind: 'spacer', px: br.data[0].gap, what: 'line break <br> line 1' }]);
+    const tall = await ask('gap', `<div style="height:80px">${p('First words')}</div>${p('Second words')}`, { from: 'First', to: 'Second' });
+    expect(tall.data[0]).toMatchObject({ gap: 60, parts: [{ kind: 'space', what: 'free height in <div> line 1 (height 80px)' }] });
+  });
+
+  test('colours, fonts and corners of each thing', async () => {
+    const { data } = await ask('xray', card());
+    const [box, words, button] = data[0].items;
+    expect(box).toMatchObject({ kind: 'box', background: '#FFFFFF', corners: '12', width: 560, left: 20 });
+    expect(words).toMatchObject({ kind: 'text', 'font-size': 16, 'line-height': 24, color: '#333333', background: '#FFFFFF', 'gap-below': 36 });
+    expect(button).toMatchObject({ kind: 'button', name: 'Review plan', background: '#00AA66', color: '#FFFFFF', corners: '8', 'font-weight': 700, height: 44, padding: '12 24', href: 'https://x.test' });
+  });
+
+  test('corners that are set but don’t show', async () => {
+    const square = '<table width="100%" cellpadding="0" cellspacing="0" style="border-radius:12px;ROUND"><tr><td style="background:#123456;color:#fff;padding:16px">Hello card</td></tr></table>';
+    const of = async (html: string) => (await ask('xray', html, { items: ['box'] })).data[0].items[0];
+    expect((await of(square)).corners).toBe('0');
+    expect((await ask('map', square)).text).toContain('corners set to 12 don\'t show');
+    expect((await of(square.replace('ROUND', 'overflow:hidden'))).corners).toBe('12');
+    expect((await of('<div style="background:#eee;border-radius:12px"><div style="background:#123;color:#fff">Top to edge</div><p style="margin:0;padding:20px">Below</p></div>')).corners).toBe('0 0 12 12');
+    const bordered = (own: string, cell = '') => `<table cellspacing="0" style="border-collapse:${own}"><tr><td style="border:2px solid #f00;border-radius:8px;padding:12px;${cell}">Hi there you</td></tr></table>`;
+    expect((await of(bordered('collapse'))).corners).toBe('0');
+    expect((await of(bordered('separate', 'border-collapse:collapse'))).corners).toBe('8');
+  });
+
+  test('a cell around a link is the button, a coloured word is not', async () => {
+    const { data } = await ask('find', '<table><tr><td bgcolor="#0044cc" style="border-radius:6px;padding:10px 20px"><a href="#a" style="color:#fff">Buy now</a></td></tr></table><p>Read <a href="#b" style="background:#ff0">this page</a> first</p>');
+    expect(data[0].items.map((i: any) => [i.kind, i.name])).toEqual([['button', 'Buy now'], ['text', 'Read this page first']]);
+    expect(data[0].items[0]).toMatchObject({ background: '#0044CC', corners: '6', href: '#a' });
+  });
+
+  test('hidden preview text and 1px pictures are not things', async () => {
+    const { data } = await ask('find', '<div style="display:none">Secret</div><div style="max-height:0;overflow:hidden">Preview &#847;&zwnj;</div><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="1" height="1"><p>Seen</p>');
+    expect(data[0].items.map((i: any) => i.name)).toEqual(['Seen']);
+  });
+
+  test('the odd one out', async () => {
+    const buttons = [8, 8, 0, 8].map((r, i) => `<p style="margin:0 0 ${i === 1 ? 22 : 16}px"><a href="#" style="display:inline-block;padding:10px 20px;background:#06c;color:#fff;border-radius:${r}px">Go ${i}</a></p>`).join('');
+    const { data } = await ask('find', buttons, { odd: true });
+    expect(data[0].odd.join('\n')).toMatch(/Go 2.*corners 0, the other buttons have 8/);
+    expect(data[0].odd.join('\n')).toMatch(/Go 1.*gap-below 22/);
+  });
+
+  test('rules pass and fail with the numbers', async () => {
+    const rules = [
+      { item: 'button', property: 'border-radius', equals: '8px' },
+      { item: 'button', property: 'fill', equals: '#0a6' },
+      { gap: ['Review your', 'button "Review plan"'], min: 30, max: 40 },
+      { item: 'text', property: 'font-size', min: 18 },
+    ];
+    const { data, text } = await ask('check', card(), { rules, clients: ['width:600', 'width:375'] });
+    expect(data.results.map((r: any) => r.pass)).toEqual([true, true, false, false]);
+    expect(text).toContain('width:375: 28 = ');
+    expect(text).toContain('everywhere: #2 has 16');
+  });
+
+  test('before and after an edit: what changed, nothing else', async () => {
+    const before = { before: 'old', beforeInput: { kind: 'html', name: 'a.html', source: card() } };
+    const { data } = await ask('compare', card().replace('margin:0 0 10px', 'margin:0 0 18px').replace('#0a6', '#c00'), {}, before);
+    expect(data[0]).toMatchObject({ gone: [], new: [] });
+    const all = Object.assign({}, ...data[0].changes);
+    expect(all).toMatchObject({ 'gap-below': '36 → 44', background: '#00AA66 → #CC0000' });
+    const same = await ask('compare', card(), {}, { before: 'old2', beforeInput: before.beforeInput });
+    expect(same.text).toContain('No change in what is seen');
+  });
+
+  test('inspect names the rule that sets a value; Velocity gets its data', async () => {
+    const vm = { input: { kind: 'vm', name: 'a.vm', source: '#set($x = 1)\n<style>.big{font-size:20px}</style>\n#foreach($p in $people)\n<p class="big">Hi $p.name</p>\n#end', data: { name: 'd.json', text: '{"people":[{"name":"Ana"},{"name":"Bo"}]}' } } };
+    const { text } = await ask('inspect', '', { item: 'Hi Bo', properties: ['font-size'] }, vm);
+    expect(text).toContain('font-size: 20');
+    expect(text).toContain('.big line 2: font-size: 20px');
+    await expect(ask('inspect', '', { item: 'text' }, vm)).rejects.toThrow(/2 things/);
+  });
+
+  test('a box and what is in it: the distance to each side', async () => {
+    const { text } = await ask('gap', card(), { from: 1, to: 2 });
+    expect(text).toContain('top 24');
+  });
+
+  test('a picture of it', async () => {
+    const { picture } = await ask('xray', card(), { layers: ['real'] });
+    const png: Buffer = await page.shot(picture.width, picture.height);
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect(picture.width).toBeLessThanOrEqual(1700);
+  });
+});

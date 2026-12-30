@@ -1,5 +1,5 @@
 {
-  "include": ["src", "tests", "dev", "install", "libs/grapesjs-core/src"],
+  "include": ["src", "tests", "dev", "install", "xray", "libs/grapesjs-core/src"],
   "exclude": ["tests/tmp", "src/lib", "src/**/*.svelte.ts"],
   "compilerOptions": {
     "target": "es2022",

@@ -465,6 +465,15 @@ export function createSession(editor: Editor) {
       refreshStatus();
       return path;
     },
+    async importEmail(name: string, src: string) {
+      if (!state.project || state.project.isLibrary) throw new Error('Open a project first');
+      await session.flush();
+      const made = await state.project.createMahEmail(name, src.endsWith('\n') ? src : `${src}\n`);
+      filesChanged();
+      await session.openFile({ kind: 'email', name: made });
+      refreshStatus();
+      return made;
+    },
     async saveProjectSettings(patch: Record<string, unknown>) {
       if (!state.project) return;
       await state.project.setMeta(patch as any);

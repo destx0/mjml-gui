@@ -179,6 +179,7 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
       { label: 'Library', icon: 'layers', run: () => void ctrl.openTarget({ kind: 'library' }) },
       { label: 'Compatibility', icon: 'guide', run: () => void ctrl.openTarget({ kind: 'compat', tab: 'features' }) },
       { label: 'PNG fixer', icon: 'tImage', run: () => void ctrl.openTarget({ kind: 'png' }) },
+      { label: 'Email forensics', icon: 'inspect', run: () => void ctrl.openTarget({ kind: 'forensics' }) },
       { label: 'Release log', icon: 'release', run: () => void ctrl.openTarget({ kind: 'releases' }) },
       SEP,
       { label: 'New workspace…', icon: 'folder', run: () => void ctrl.createWorkspace() },

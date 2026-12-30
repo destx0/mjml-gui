@@ -158,7 +158,7 @@ describe('the header with tabs', () => {
 });
 
 describe('the sources', () => {
-  const files = ['src/ui/kit', 'src/lib', 'src/workspace/ui/home', 'src/settings', 'src/compat/view', 'src/pngFixer', 'src/send', 'src/releases', 'src/versions'].flatMap((dir) =>
+  const files = ['src/ui/kit', 'src/lib', 'src/workspace/ui/home', 'src/settings', 'src/compat/view', 'src/pngFixer', 'src/forensics', 'src/send', 'src/releases', 'src/versions'].flatMap((dir) =>
     fs
       .readdirSync(dir, { recursive: true, encoding: 'utf8' })
       .filter((f) => f.endsWith('.svelte'))

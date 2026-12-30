@@ -27,6 +27,8 @@ interface PoolEntry {
   closed: boolean;
   pendingMode?: StudioOptions['mode'];
   blank?: HTMLElement;
+  /** It loads: whoever asks for it meanwhile waits here. */
+  opening?: Promise<Studio | null>;
   usedAt: number;
 }
 
@@ -112,7 +114,16 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
     });
   };
 
-  const open = async (id = 'default', opts: StudioOptions = {}): Promise<Studio | null> => {
+  const open = (id = 'default', opts: StudioOptions = {}): Promise<Studio | null> => {
+    const loading = entries.get(id)?.opening;
+    const got = show(id, opts);
+    if (loading) return got.then(() => loading);
+    const entry = entries.get(id);
+    if (entry?.loading) entry.opening = got.finally(() => (entry.opening = undefined));
+    return got;
+  };
+
+  const show = async (id = 'default', opts: StudioOptions = {}): Promise<Studio | null> => {
     const existingEntry = entries.get(id);
     if (existingEntry && !existingEntry.closed) {
       existingEntry.usedAt = Date.now();

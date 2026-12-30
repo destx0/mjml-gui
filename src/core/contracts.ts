@@ -11,6 +11,10 @@ export const evStudio = 'mah:studio';
 
 export const cmdPngFixer = 'mah-png-fixer';
 export const evPngFixer = 'mah:png-fixer';
+export const cmdShareReview = 'mah-share-review';
+export const cmdReviews = 'mah-reviews';
+export const cmdForensics = 'mah-forensics';
+export const evForensics = 'mah:forensics';
 
 export const cmdReleases = 'mah-releases';
 export const evReleases = 'mah:releases';

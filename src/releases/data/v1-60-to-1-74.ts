@@ -6,6 +6,24 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.91.0',
+      date: '2026-12-30',
+      title: 'Take any email apart, and get yours approved in one file',
+      summary: 'Drop an email you received to see who sent it, what it tracks and how it was built. And send your own as one file that people comment on and approve, with no login.',
+      features: [
+        'Email forensics: drop a .eml or .msg anywhere in mahMail, or paste an email’s source (Gmail: Show original).',
+        'It finds hidden tracking pixels and counted links, says where the links really go, and marks them in the email.',
+        'SPF, DKIM, DMARC and ARC as the receiving server found them, each server it went through with its delay, the MIME parts and every header.',
+        'What it was built with and sent through: MJML, Stripo, Klaviyo, Salesforce, ghost tables, VML, AMP and more.',
+        'Clone into Studio, or Clone as .mah: the email as your starting point, without its trackers.',
+        'Nothing in it is loaded from the web until you press Load images, and tracking pixels never are.',
+        'Review page: one HTML file for Slack, Teams or email. It opens in any browser, also offline.',
+        'Reviewers switch between desktop, mobile, dark mode, inboxes and test data, click the email to comment, then approve or request changes.',
+        'Drop the small file they send back anywhere in mahMail: each comment takes you to its place in the canvas or the code.',
+        'Find it in Export, beside Download in Studio, or as “Make a review page” in Ctrl+P.',
+      ],
+    },
+    {
       version: '1.90.1',
       date: '2026-12-30',
       title: 'Cute is the icon pack to start with',

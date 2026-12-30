@@ -79,8 +79,8 @@ describe('export menu', () => {
     const contentEl = editor.Modal.getContentEl() as HTMLElement;
     expect(Array.from(contentEl.querySelectorAll('.is-primary')).map((b) => b.textContent)).toEqual(['Copy HTML']);
     const rows = Array.from(contentEl.querySelectorAll('.mjml-export-files > .mjml-export-row'));
-    expect(rows.map((r) => r.querySelector('.mjml-export-desc')!.textContent!.split(' ')[0])).toEqual(['.html', '.eml', '.vm', '.mah']);
-    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([1, 1, 1, 1]);
+    expect(rows.map((r) => r.querySelector('.mjml-export-desc')!.textContent!.split(' ')[0])).toEqual(['.html', '.eml', '.vm', 'One', '.mah']);
+    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([1, 1, 1, 1, 1]);
     const more = contentEl.querySelector('.mjml-export-more') as HTMLElement;
     expect(more.hidden).toBe(true);
     expect(more.querySelector('[data-output]')).toBeTruthy();

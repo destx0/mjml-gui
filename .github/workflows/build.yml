@@ -16,5 +16,9 @@ jobs:
           node-version: '24.x'
           registry-url: 'https://registry.npmjs.org'
       - run: npm ci
+      # The X-ray tests draw in a real browser. Ubuntu lets Google Chrome have its
+      # sandbox; the runner's own Chromium (which would be found first) can't.
       - run: npm run check
+        env:
+          CHROME: /usr/bin/google-chrome
       - run: npm run build:app

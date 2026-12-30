@@ -15,6 +15,7 @@ describe('app routes', () => {
     ['/send', { view: 'send' }],
     ['/studio', { view: 'studio' }],
     ['/png', { view: 'png' }],
+    ['/forensics', { view: 'forensics' }],
     ['/releases', { view: 'releases' }],
     ['/settings', { view: 'settings' }],
     ['/settings/editor', { view: 'settings', section: 'editor' }],

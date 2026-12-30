@@ -141,6 +141,14 @@ System Access API.
   `--compare` writes nothing and exits 1 when anything differs.
 - Export formats: HTML, Copy HTML, `.eml` with project images embedded as
   `cid:`. **Send a test** when the server has a mail key (see below).
+- **Email forensics** (`/forensics`): drop any `.eml` or `.msg` to see who
+  vouches for it (SPF, DKIM, DMARC, ARC), the servers it passed, its hidden
+  pixels and counted links, what it was built with, and its MIME parts. Clone
+  it into Studio or as `.mah`, without the trackers. Nothing in it is loaded
+  from the web until you ask.
+- **Review pages**: the email as one HTML file (test cases, inboxes, mobile,
+  dark mode) that anyone opens offline, comments on by clicking, and approves.
+  The small `.review.json` they send back is dropped anywhere in mahMail.
 
 ## Getting started
 

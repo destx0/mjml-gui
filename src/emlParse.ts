@@ -77,7 +77,7 @@ export async function readEmlFile(file: Blob): Promise<string> {
   return bytesToBinary(new Uint8Array(buf));
 }
 
-const b64decode = (s: string) => {
+export const b64decode = (s: string) => {
   const clean = s.replace(/[^A-Za-z0-9+/]/g, '');
   try {
     return atob(clean + '==='.slice((clean.length + 3) % 4));
@@ -112,9 +112,9 @@ function parseHeaderBlock(block: string): [string, string][] {
 }
 
 /** Header value as text: raw 8-bit bytes read as UTF-8 (common in practice), then encoded words. */
-const headerText = (bin: string) => decodeWords(/[\x80-\xff]/.test(bin) ? decodeCharset(bin) : bin);
+export const headerText = (bin: string) => decodeWords(/[\x80-\xff]/.test(bin) ? decodeCharset(bin) : bin);
 
-const getHeader = (headers: [string, string][], name: string) => headers.find(([k]) => k.toLowerCase() === name)?.[1] ?? '';
+export const getHeader = (headers: [string, string][], name: string) => headers.find(([k]) => k.toLowerCase() === name)?.[1] ?? '';
 
 /**
  * `type/sub; a=1; b="two"` → { value, params }. RFC 2231 values (`name*=utf-8''…`)
@@ -188,12 +188,12 @@ function headerAddresses(bin: string): EmlAddress[] {
   return list.length ? list : parseAddressList(headerText(bin));
 }
 
-interface Entity {
+export interface Entity {
   headers: [string, string][];
   body: string;
 }
 
-const splitEntity = (raw: string): Entity => {
+export const splitEntity = (raw: string): Entity => {
   const m = raw.match(/\r?\n\r?\n/);
   if (!m || m.index === undefined) return { headers: parseHeaderBlock(raw), body: '' };
   return { headers: parseHeaderBlock(raw.slice(0, m.index)), body: raw.slice(m.index + m[0].length) };
@@ -201,7 +201,7 @@ const splitEntity = (raw: string): Entity => {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function splitMultipart(body: string, boundary: string): string[] {
+export function splitMultipart(body: string, boundary: string): string[] {
   const parts = body.split(new RegExp(`(?:^|\\r?\\n)--${escapeRe(boundary)}`));
   const out: string[] = [];
   for (const part of parts.slice(1)) {
@@ -211,7 +211,7 @@ function splitMultipart(body: string, boundary: string): string[] {
   return out;
 }
 
-const decodeBody = (body: string, cte: string) =>
+export const decodeBody = (body: string, cte: string) =>
   cte === 'base64' ? b64decode(body) : cte === 'quoted-printable' ? qpDecode(body) : body;
 
 export function parseEml(raw: string): ParsedEml {

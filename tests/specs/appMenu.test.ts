@@ -32,7 +32,7 @@ describe('app menu', () => {
     home = true;
     project = null;
     const items = appMenuItems(editor, anchor);
-    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Theme…', 'Settings…', 'Release log', 'Install on a PC…']);
+    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Email forensics', 'Compatibility guide', 'Theme…', 'Settings…', 'Release log', 'Install on a PC…']);
     expect(items.find((i) => i.label === 'Projects')!.checked).toBe(true);
     expect(items.find((i) => i.label === 'Send test')!.disabled).toBe(true);
   });
@@ -41,8 +41,8 @@ describe('app menu', () => {
     home = false;
     project = {};
     const open = vi.spyOn(window, 'open').mockImplementation((url) => (calls.push(String(url)), null));
-    for (const label of ['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Settings…', 'Release log']) await appMenuItems(editor, anchor).find((i) => i.label === label)!.run!();
-    expect(calls.filter((c) => c !== 'flush')).toEqual(['/projects', '/send', '/studio', '/png', '/compatibility', '/settings', '/releases']);
+    for (const label of ['Projects', 'Send test', 'Studio', 'PNG fixer', 'Email forensics', 'Compatibility guide', 'Settings…', 'Release log']) await appMenuItems(editor, anchor).find((i) => i.label === label)!.run!();
+    expect(calls.filter((c) => c !== 'flush')).toEqual(['/projects', '/send', '/studio', '/png', '/forensics', '/compatibility', '/settings', '/releases']);
     calls.filter((c) => c !== 'flush').forEach((path) => expect(routePath(parseRoute(path))).toBe(path));
     expect(calls.slice(0, 2)).toEqual(['flush', '/projects']);
     expect(open).toHaveBeenCalledWith('/studio', '_blank', 'noopener');
@@ -55,7 +55,7 @@ describe('app menu', () => {
     project = {};
     active.add('mjml-code-dock');
     const items = appMenuItems(editor, anchor);
-    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Compatibility guide', 'Files…', 'Code view', 'Full-page code', 'Preview', 'Save version', 'Export…', 'Theme…', 'Settings…', 'Release log', 'Install on a PC…']);
+    expect(labels()).toEqual(['Projects', 'Send test', 'Studio', 'PNG fixer', 'Email forensics', 'Compatibility guide', 'Files…', 'Code view', 'Full-page code', 'Preview', 'Save version', 'Export…', 'Theme…', 'Settings…', 'Release log', 'Install on a PC…']);
     const code = items.find((i) => i.label === 'Code view')!;
     expect(code.checked).toBe(true);
     expect(code.hint).toMatch(/`$/);

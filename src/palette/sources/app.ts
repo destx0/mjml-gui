@@ -1,6 +1,7 @@
 /** What works everywhere: pages, themes, every setting, updates. */
 import type { Editor } from 'grapesjs';
-import { cmdPngFixer, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { openCount } from '../../review/inbox';
+import { cmdForensics, cmdPngFixer, cmdReleases, cmdReviews, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { PaletteItem, PaletteStep, openPalette, providePlace } from '../../core/palette';
 import { isCompatGuideOpen } from '../../compat/guideState';
 import { exportSettings, pickSettingsFile, resetEverything } from '../../settings/snapshot';
@@ -100,7 +101,12 @@ export function iconPackStep(): PaletteStep {
   };
 }
 
-export const isPageOpen = (editor: Editor) => isCompatGuideOpen() || [cmdStudio, cmdPngFixer, cmdSendPanel, cmdSettings, cmdReleases].some((c) => editor.Commands.isActive(c));
+const reviewCount = () => {
+  const n = openCount();
+  return n ? `${n} to do` : undefined;
+};
+
+export const isPageOpen = (editor: Editor) => isCompatGuideOpen() || [cmdStudio, cmdPngFixer, cmdForensics, cmdSendPanel, cmdSettings, cmdReleases].some((c) => editor.Commands.isActive(c));
 
 export function provideApp({ editor, session, go, isHome }: AppPlaces): () => void {
   const reveal = revealSetting(editor);
@@ -184,6 +190,9 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
       'go.studio': !on(cmdStudio) && (() => go({ view: 'studio' })),
       'go.send': !on(cmdSendPanel) && inEmail && (() => go({ view: 'send' })),
       'go.png': !on(cmdPngFixer) && (() => go({ view: 'png' })),
+      'review.open': { detail: reviewCount(), run: () => editor.runCommand(cmdReviews) },
+      'review.import': () => editor.runCommand(cmdReviews, { pick: true }),
+      'go.forensics': !on(cmdForensics) && (() => go({ view: 'forensics' })),
       'go.compat': !isCompatGuideOpen() && (() => go({ view: 'guide', slug: '', tab: 'features', query: '' })),
       'go.settings': !on(cmdSettings) && (() => go({ view: 'settings' })),
       'go.releases': !on(cmdReleases) && { detail: 'All releases and what’s new', run: () => go({ view: 'releases' }) },

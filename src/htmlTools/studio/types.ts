@@ -316,6 +316,8 @@ export interface Studio {
   /** Hide/inert or reveal this Studio instance inside the multi-view pool. */
   setVisible?: (visible: boolean) => void;
   /** Snapshot of the open folder/document and dirty flag for tab labels. */
+  /** Goes to those words in the code (of the file `id`, opened first). */
+  showWords?: (quote: string, id?: string) => Promise<'yes' | 'no' | 'gone'>;
   getViewState?: () => { folder?: string; doc?: string; dirty: boolean };
 }
 

@@ -16,6 +16,7 @@ export const VIEW_KIND_META: Record<ViewKind, ViewKindMeta> = {
   library: { kind: 'library', label: 'Library', icon: 'layers' },
   compat: { kind: 'compat', label: 'Compatibility', icon: 'guide' },
   png: { kind: 'png', label: 'PNG fixer', icon: 'tImage' },
+  forensics: { kind: 'forensics', label: 'Email forensics', icon: 'inspect' },
   checker: { kind: 'checker', label: 'Email checker', icon: 'inspect' },
   send: { kind: 'send', label: 'Send test', icon: 'send' },
   releases: { kind: 'releases', label: 'Release log', icon: 'release' },

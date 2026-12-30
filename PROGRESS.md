@@ -957,3 +957,13 @@ Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
 - `$date`, `$esc`, `$display` are there only where a template calls one of their methods, because `$date` is often a value.
 - Accessibility rules `lang`, `dir`, `layout-role`, `empty-link`, `image-link` (`src/compat/quality.ts`); `.mah` output always has `dir`.
 - CLI: `mah check` on `.vm` / `.html`, `mah cases` (`src/mah/cliEmails.ts`).
+
+## Email forensics and review pages (2026-12-30, v1.91.0)
+- `/forensics` (`src/forensics/`): `analyze.ts` reads a `.eml` or `.msg` (own reader, `msg.ts`: compound file, packed RTF, code pages) into one report. `headers.ts` (SPF, DKIM, DMARC, ARC, hops), `trackers.ts`, `stack.ts`, `clone.ts`. The page and readers load on first use.
+- Signatures are not checked again (that needs the sender's DNS): results are the receiving server's, and only the DKIM hash of the body is worked out here.
+- The preview (`marked.ts`) puts a policy before anything else in the email, so nothing loads; Load images allows pictures, never pixels. Checked with a server that logs requests.
+- Dropping `.eml` / `.msg` anywhere opens it (a listener in `page.ts`), but in Send, which takes them itself.
+- Review page (`src/review/`): `snapshot.ts` draws each test case in each inbox, files inside; `build.ts` packs it (each page and picture once, gzip) around `viewer/` (plain JS, only that script may run). The client models' code and fonts are not in it, so an inbox is a picture of what it draws, with the reader's own fonts.
+- Coming back: `*.review.json`, checked in `types.ts` (it comes from outside), kept in localStorage (`inbox.ts`). A comment finds its place by its words (`words.ts`, `show.ts`), so changed test data doesn't matter.
+- A picture from a server that doesn't let pages read it stays on the web, and the page is told so.
+- GitHub's build: the hidden browser of the X-ray test needs `CHROME=/usr/bin/google-chrome` there (Ubuntu's Chromium can't start its sandbox).

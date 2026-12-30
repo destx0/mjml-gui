@@ -7,7 +7,7 @@
  * without mutating its input.
  */
 
-export type ViewKind = 'email' | 'studio' | 'library' | 'compat' | 'png' | 'checker' | 'send' | 'releases';
+export type ViewKind = 'email' | 'studio' | 'library' | 'compat' | 'png' | 'forensics' | 'checker' | 'send' | 'releases';
 
 export type ViewMode = 'canvas' | 'code' | 'preview';
 
@@ -22,6 +22,7 @@ export type ViewTarget =
   | { kind: 'library'; root?: string; file?: { kind: 'component'; name: string } }
   | { kind: 'compat'; slug?: string; tab?: 'features' | 'email'; query?: string; url?: string }
   | { kind: 'png'; url?: string }
+  | { kind: 'forensics'; url?: string }
   | { kind: 'checker'; url?: string }
   | { kind: 'send'; root?: string; project?: string; file?: string; fileKind?: 'component'; url?: string }
   | { kind: 'releases'; url?: string };
@@ -99,6 +100,8 @@ export function targetKey(t: ViewTarget): string {
       return `compat:${t.tab || 'features'}`;
     case 'png':
       return 'png';
+    case 'forensics':
+      return 'forensics';
     case 'checker':
       return 'checker';
     case 'send':
@@ -125,6 +128,8 @@ export function baseViewLabel(view: View): string {
       return t.tab === 'email' ? 'This email · Compat' : 'Compatibility';
     case 'png':
       return 'PNG fixer';
+    case 'forensics':
+      return 'Email forensics';
     case 'checker':
       return 'Email checker';
     case 'send':

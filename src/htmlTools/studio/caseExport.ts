@@ -30,6 +30,7 @@ export interface CaseExportDeps {
   ensureRead: (list: Doc[]) => Promise<void>;
   outputFor: (d: Doc) => Promise<string | null>;
   includes: StudioIncludes;
+  previewAssets: (html: string) => string;
   payloadOf: (html: string) => Promise<{ html: string; inline: InlinePart[] }>;
   ensureDataDir: (d: Doc, dd: DocData) => string;
   trackWrite: <T>(p: Promise<T>) => Promise<T>;
@@ -52,6 +53,7 @@ export function createCaseExport(deps: CaseExportDeps) {
     ensureRead,
     outputFor,
     includes,
+    previewAssets,
     payloadOf,
     ensureDataDir,
     trackWrite,
@@ -76,6 +78,17 @@ export function createCaseExport(deps: CaseExportDeps) {
     const { plainText } = await loadProduction();
     const eml = buildEml(html, { from: fromAddr() || EML_DEFAULTS.from, to: EML_DEFAULTS.to, subject: titleOf(html, d.name), text: plainText(html) }, new Date(), inline);
     return { name: emlName(d, c.label), eml };
+  }
+
+  /** The email once for each test case (once, without), as the preview shows it. */
+  async function casesOf(d: Doc): Promise<{ name: string; html: string }[]> {
+    const out = await outputFor(d);
+    if (!out) throw new Error(`${d.name} is empty`);
+    const set = setOf(d);
+    const dd = dataOf(d);
+    if (!set?.cases.length || !dd || !VELOCITY_SYNTAX_RE.test(out)) return [{ name: '', html: previewAssets(out) }];
+    await includes.ready(d, out);
+    return set.cases.map((c) => ({ name: c.label, html: previewAssets(renderCase(out, c, dd.prelude ?? '', includes.filesFor(d))) }));
   }
 
   async function exportCaseEml(d: Doc, i: number) {
@@ -202,6 +215,7 @@ export function createCaseExport(deps: CaseExportDeps) {
 
   return {
     casesTimers,
+    casesOf,
     exportCaseEml,
     exportAllEml,
     saveCasesForDoc,

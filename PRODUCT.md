@@ -37,7 +37,7 @@ behaviour (emulated clients, real Classic Outlook renders) next to the code.
   copy runs with `node serve.js` on Windows and installs from the `/install`
   page with a single PowerShell line.
 - Routes: `/studio`, `/projects/…`, `/library`, `/compatibility/<feature>`,
-  `/settings`, `/png`, `/releases`, `/check`, `/install`.
+  `/settings`, `/png`, `/forensics`, `/releases`, `/check`, `/install`.
 
 ## Capabilities and Constraints
 

@@ -41,12 +41,12 @@ const choices = (id: CommandId, now: PaletteItem[]): MenuItem[] => {
   return Array.isArray(got) ? got : [];
 };
 
-const PAGES: Entry[] = ['go.editor', 'go.projects', 'go.studio', 'go.send', 'go.png', 'go.compat', 'go.settings', 'go.releases', 'go.shortcuts', 'go.library'];
+const PAGES: Entry[] = ['go.editor', 'go.projects', 'go.studio', 'go.send', 'go.png', 'go.forensics', 'go.compat', 'go.settings', 'go.releases', 'go.shortcuts', 'go.library'];
 const GO: Entry = { sub: 'Go to', icon: 'arrowLeft', list: PAGES };
 const tail = (): Entry[] => ['-', ALL_COMMANDS(), GO];
 
 const NEW: Entry = { sub: 'New', icon: 'plus', list: ['file.newEmail', 'file.newComponent', 'file.newStylesheet', 'file.newShared', '-', 'file.import', 'file.paste'] };
-const EXPORTS: Entry[] = ['export.copy', '-', 'export.html', 'export.vm', 'export.eml', 'export.emlAll', 'export.source', '-', 'export.urls', ['export.menu', 'Everything about it…']];
+const EXPORTS: Entry[] = ['export.copy', '-', 'export.html', 'export.vm', 'export.eml', 'export.emlAll', 'export.source', 'review.share', '-', 'export.urls', ['export.menu', 'Everything about it…']];
 const EXPORT: Entry = { sub: 'Export', icon: 'export', list: EXPORTS };
 const BRANCH: Entry[] = ['branch.switch', 'branch.new', 'branch.merge', '-', 'version.changes', 'version.graph', '-', 'branch.delete'];
 const VERSIONS: Entry = { sub: 'Versions', icon: 'history', list: ['version.save', 'version.changes', 'version.history', 'version.graph', '-', 'branch.switch', 'branch.new', 'branch.merge'] };
@@ -188,7 +188,7 @@ const STUDIO: Part[] = [
   { at: '[data-top] [data-version-save]', name: 'Version', icon: 'branch', list: ['version.changes', 'version.file', 'version.graph', '-', ...BRANCH.slice(0, 3)] },
   { at: '[data-top] [data-clients]', name: 'Inboxes and tools', icon: 'panelRight', list: ['studio.clientsPlace', '-', 'studio.left', 'studio.drawer'] },
   { at: '[data-top] [aria-label^="Copy the output"]', name: 'Copy', icon: 'copy', list: ['studio.output', 'studio.tools'] },
-  { at: '[data-top] [aria-label^="Download the output"]', name: 'Download', icon: 'export', list: ['studio.zip', '-', 'studio.eml', 'studio.emlAll'] },
+  { at: '[data-top] [aria-label^="Download the output"]', name: 'Download', icon: 'export', list: ['studio.zip', 'review.share', '-', 'studio.eml', 'studio.emlAll'] },
   { at: '[data-top]', name: 'Studio', icon: 'studio', list: ['studio.left', 'studio.right', 'studio.drawer', '-', ...PAGE] },
   ...viewPart('[data-drawer] ', 'studio', STUDIO_VIEWS),
   { at: '[data-drawer] [data-add]', name: 'New', icon: 'plus', list: ['studio.new', 'studio.add', '-', 'studio.dataAdd'] },
@@ -238,6 +238,12 @@ const PNG: Part[] = [
   { at: '[data-page="png"] [data-empty]', name: 'No image yet', icon: 'tImage', list: ['png.add'] },
 ];
 
+const FORENSICS: Part[] = [
+  { at: '[data-page="forensics"] header', name: 'Email forensics', icon: 'inspect', list: PAGE },
+  { at: '[data-page="forensics"] [data-empty]', name: 'No email yet', icon: 'mail', list: ['mail.open', 'mail.paste'] },
+  { at: '[data-page="forensics"] [data-report-tab="headers"]', name: 'Headers', icon: 'code', list: ['mail.headers'] },
+];
+
 const SETTINGS: Part[] = [
   { at: '[data-page="settings"] nav [data-section]', name: textOf, icon: 'settings', list: ['app.changed', ['go.shortcuts', 'Keyboard shortcuts']] },
   { at: '[data-page="settings"] [data-settings-section="shortcuts"]', name: 'Keyboard shortcuts', icon: 'keyboard', list: ['app.changed', 'palette.commands', '-', 'app.settingsExport'] },
@@ -260,18 +266,18 @@ const PROJECTS: Part[] = [
   { at: '.mjws-home header', name: 'Projects', icon: 'folder', list: ['project.new', '-', ...PAGE] },
 ];
 
-const PARTS: Part[] = [...HEADER, ...EDITOR, ...SHARED, ...STUDIO, ...SEND, ...PNG, ...SETTINGS, ...COMPAT, ...RELEASES, ...PROJECTS];
+const PARTS: Part[] = [...HEADER, ...EDITOR, ...SHARED, ...STUDIO, ...SEND, ...PNG, ...FORENSICS, ...SETTINGS, ...COMPAT, ...RELEASES, ...PROJECTS];
 
 /* ---------- the pages: where nothing smaller is ---------- */
 
 const PLACES: Record<string, { name: string; icon: UiIconName; list: Entry[] }> = {
-  email: { name: 'Email', icon: 'mail', list: ['edit.undo', 'edit.redo', '-', 'edit.insert', '-', NEW, EXPORT, VERSIONS] },
+  email: { name: 'Email', icon: 'mail', list: ['edit.undo', 'edit.redo', '-', 'edit.insert', '-', NEW, EXPORT, VERSIONS, 'review.open'] },
   projects: { name: 'Projects', icon: 'folder', list: ['project.new', 'project.open', ['workspace.folder', 'Switch folder…'], ['workspace.vscode', 'Open the folder in VS Code'], '-', 'go.library'] },
   studio: {
     name: 'Studio',
     icon: 'studio',
     list: [
-      'studio.copy', 'studio.download', 'studio.send', { sub: 'Test data', icon: 'data', list: STUDIO_CASE },
+      'studio.copy', 'studio.download', 'studio.send', 'review.share', 'review.open', { sub: 'Test data', icon: 'data', list: STUDIO_CASE },
       '-',
       { sub: 'Preview', icon: 'eye', list: STUDIO_PREVIEW },
       { sub: 'Files', icon: 'folder', list: [...STUDIO_FILES, 'studio.remove'] },
@@ -279,6 +285,7 @@ const PLACES: Record<string, { name: string; icon: UiIconName; list: Entry[] }> 
     ],
   },
   png: { name: 'Image', icon: 'tImage', list: ['png.copy', 'png.download', '-', { sub: 'Place it', icon: 'fullscreen', list: [['png.fit', 'Fit inside'], ['png.fill', 'Fill'], 'png.align'] }, { sub: 'Turn and flip', icon: 'redo', list: ['png.left', 'png.right', 'png.flipH', 'png.flipV'] }, 'png.applyAll', 'png.reset', '-', 'png.grid', '-', 'png.add', 'png.remove'] },
+  forensics: { name: 'Email', icon: 'mail', list: ['mail.studio', 'mail.mah', '-', 'mail.images', 'mail.marks', '-', 'mail.headers', 'mail.html', '-', 'mail.open', 'mail.paste', 'mail.next', 'mail.remove'] },
   send: { name: 'Send', icon: 'send', list: ['send.go', 'send.to', '-', 'send.view', '-', 'send.add', 'send.folder', 'send.refresh'] },
   'settings-page': { name: 'Settings', icon: 'settings', list: ['app.changed', 'go.shortcuts', '-', 'app.settingsExport', 'app.settingsImport', 'app.update', '-', 'app.settingsReset'] },
   'releases-page': { name: 'Release log', icon: 'release', list: [['palette.symbols', 'Go to a version…'], '-', 'app.update'] },

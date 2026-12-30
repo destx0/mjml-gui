@@ -24,6 +24,7 @@ import { SessionRenderCache, SummaryInfo, renderCacheKey } from './renderCache';
 import { loadSettings } from './store';
 import { ensureStudioCss } from './studioCss';
 import { createCaseExport } from './studio/caseExport';
+import { createStudioReview } from './studio/review';
 import { createTestDataView } from './studio/testDataView';
 import { createClientsController } from './studio/clientsController';
 import { createCodeChecks } from './studio/codeChecks';
@@ -108,6 +109,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     send: () => send.open(),
     copyOutput: () => void editPipe.copyOutput(),
     downloadOutput: () => editPipe.downloadOutput(),
+    shareReview: () => void review.share(),
     addMenu: (anchor) => treeCtrl.openAddMenu(anchor),
     addFiles,
     newFile: () => void folderCtrl.newFile(),
@@ -446,6 +448,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     ensureRead: folderCtrl.ensureRead,
     outputFor: (d) => prefetcher.outputFor(d),
     includes,
+    previewAssets: imgLib.previewAssets,
     payloadOf: imgLib.payloadOf,
     ensureDataDir: dataCtrl.ensureDataDir,
     trackWrite: folderCtrl.trackWrite,
@@ -771,7 +774,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     code.focus();
     return true;
   };
+  const review = createStudioReview({ editor, getDocs: folderCtrl.getDocs, getCurrent: folderCtrl.getCurrent, ensureRead: folderCtrl.ensureRead, casesOf: caseExp.casesOf, openDoc, say });
   place = provideStudioPlace({
+    review,
     prefs,
     settings,
     code,
@@ -833,6 +838,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     treePaths: () => treeCtrl.treeModel.paths.slice(),
     openPath: (path: string) => treeCtrl.openPath(path),
     openDoc,
+    showWords: review.showWords,
     activePath: () => treeCtrl.activePath,
     pane: () => dataCtrl.getPane(),
     setMode: (m) => code.setMode(m),

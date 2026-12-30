@@ -6,6 +6,7 @@ import { forgetKeys, keyOverrides, keysFor, normalChord, setKeys } from './keys'
 const PAGE: Record<string, string> = {
   Studio: 'studio',
   'PNG fixer': 'png',
+  'Email forensics': 'forensics',
   Sending: 'send',
   Edit: 'email',
   View: 'email',

@@ -41,6 +41,7 @@ const GROUPS = {
     'go.studio': c('Studio', 'studio', 'page html preview code'),
     'go.send': c('Send test', 'send', 'page email eml'),
     'go.png': c('PNG fixer', 'tImage', 'page image resize'),
+    'go.forensics': c('Email forensics', 'inspect', 'page eml msg inspect dissect trackers pixels spf dkim dmarc arc headers mime received source'),
     'go.compat': c('Compatibility guide', 'guide', 'page caniemail inbox support'),
     'go.settings': c('Settings', 'settings', 'page preferences options', keys('Mod+,')),
     'go.releases': c('Release log', 'release', 'page changelog what\'s new version history releases updates news'),
@@ -286,6 +287,11 @@ const GROUPS = {
     'studio.remove': c('Remove this file', 'trash', 'studio delete email'),
     'studio.recent': c('Previous file', 'history', 'studio last switch'),
   },
+  Review: {
+    'review.share': c('Make a review page', 'external', 'share deck html offline comments approve stakeholders client feedback file'),
+    'review.open': c('Review comments', 'mail', 'feedback approve pins changes requested'),
+    'review.import': c('Open a review file', 'import', 'comments json feedback'),
+  },
   'PNG fixer': {
     'png.add': c('Add images', 'plus', 'open upload choose'),
     'png.download': c('Download this PNG', 'export', 'save'),
@@ -305,6 +311,18 @@ const GROUPS = {
     'png.grid': c('Pixel grid', 'grid', 'toggle'),
     'png.next': c('Next image', 'arrowLeft', 'source'),
     'png.zoom': c('Zoom to fit', 'search', 'view'),
+  },
+  'Email forensics': {
+    'mail.open': c('Open an email', 'mail', 'eml msg file received inspect dissect'),
+    'mail.paste': c('Paste an email’s source', 'paste', 'show original headers gmail'),
+    'mail.studio': c('Clone into Studio', 'studio', 'copy template html start'),
+    'mail.mah': c('Clone as .mah', 'code', 'copy template editor project start'),
+    'mail.images': c('Load its images', 'tImage', 'show pictures remote web'),
+    'mail.marks': c('Show trackers in the email', 'eye', 'highlight pixels links'),
+    'mail.headers': c('Copy the headers', 'copy', 'clipboard source'),
+    'mail.html': c('Copy its HTML', 'copy', 'clipboard source code'),
+    'mail.next': c('Next email', 'arrowLeft', 'switch file'),
+    'mail.remove': c('Close this email', 'close', 'remove file'),
   },
   Sending: {
     'send.go': c('Send now', 'send', 'test email', { ...native('Mod+Enter'), fixed: true }),

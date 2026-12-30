@@ -19,6 +19,7 @@ import type { OutlineNode } from '../../codeEditor/outline';
 import type { PageSettings } from '../store';
 import { CHAR_GROUPS, TOOLS, ToolId } from '../toolsInfo';
 import type { createCaseExport } from './caseExport';
+import type { createStudioReview } from './review';
 import type { createClientsController } from './clientsController';
 import type { createDataController } from './dataController';
 import type { createEditPipeline } from './editPipeline';
@@ -49,6 +50,7 @@ export interface StudioParts {
   zoom: ReturnType<typeof createZoomController>;
   edit: ReturnType<typeof createEditPipeline>;
   cases: ReturnType<typeof createCaseExport>;
+  review: ReturnType<typeof createStudioReview>;
   send: StudioSend;
   addFiles: () => void;
   prefetch: ReturnType<typeof createPrefetcher>;
@@ -335,6 +337,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.inspector': !!insp && flip(insp.isOpen(), () => insp.toggle()),
       'studio.pick': !!insp && !!d && (() => (layout.showPreview(), insp.inspect())),
       'studio.send': !!d && (() => s.send.open()),
+      'review.share': !!d && (() => s.review.share(d)),
       'studio.eml': !!d && !!set && { detail: set.cases[dd!.active]?.label, run: () => s.cases.exportCaseEml(d, dd!.active) },
       'studio.emlAll': !!d && !!set && { detail: `${set.cases.length} cases`, run: () => s.cases.exportAllEml(d) },
       'studio.casesSave': !!d && !!set && !!conn && d.kind === 'folder' && (() => s.cases.saveCasesForDoc(d)),

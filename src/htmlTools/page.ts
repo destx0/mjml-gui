@@ -26,9 +26,11 @@ export default function registerStudio(editor: Editor) {
       const id = opts.viewId || pool.activeId() || 'default';
       const wasShown = shown;
       shown = true;
-      void pool.open(id, opts);
+      const ready = pool.open(id, opts);
       if (!wasShown) editor.trigger(evStudio, true);
       return {
+        /** The page itself, once it is here (null: closed before that, or it didn’t load). */
+        ready,
         close: () => {
           pool.closeInstance(id);
         },

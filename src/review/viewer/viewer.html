@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="%POLICY%">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Review: %TITLE%</title>
+<style>%CSS%</style>
+</head>
+<body>
+<header>
+  <div id="what"><h1></h1><p id="subject"></p></div>
+  <div id="tools">
+    <label id="case-box" hidden><span>Test data</span><select id="case"></select></label>
+    <label id="view-box" hidden><span>Inbox</span><select id="view"></select></label>
+    <div class="seg" role="group" aria-label="Width"><button type="button" id="desktop" aria-pressed="true">Desktop</button><button type="button" id="mobile" aria-pressed="false">Mobile</button></div>
+    <button type="button" id="dark" class="toggle" aria-pressed="false">Dark mode</button>
+  </div>
+</header>
+<main>
+  <div id="stage" tabindex="0" aria-label="The email. Click anywhere on it to comment."><div id="sheet"><div id="pins"></div></div><p id="blank" hidden>This one wasn’t included.</p></div>
+  <aside aria-label="Comments">
+    <p id="ask" hidden></p>
+    <div id="list-head"><h2>Comments</h2><span id="count"></span></div>
+    <ol id="list"></ol>
+    <p id="empty">Click anywhere on the email to leave a comment.</p>
+    <form id="finish" autocomplete="off">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="80" autocomplete="name">
+      <div class="two"><button type="submit" value="changes" id="changes">Request changes</button><button type="submit" value="approve" id="approve" class="main">Approve</button></div>
+      <p id="said" role="status"></p>
+    </form>
+  </aside>
+</main>
+<noscript><p>This page needs JavaScript. It runs only on your computer.</p></noscript>
+<script type="application/octet-stream" id="deck">%DATA%</script>
+<script>%JS%</script>
+</body>
+</html>

@@ -33,6 +33,8 @@ export function routeToTarget(route: Route, rootId?: string): ViewTarget | null 
       };
     case 'png':
       return { kind: 'png' };
+    case 'forensics':
+      return { kind: 'forensics' };
     case 'send':
       return { kind: 'send' };
     case 'releases':
@@ -58,6 +60,8 @@ export function targetToRoute(target: ViewTarget): Route {
       return { view: 'guide', tab: target.tab ?? 'features', slug: target.slug ?? '', query: target.query ?? '' };
     case 'png':
       return { view: 'png' };
+    case 'forensics':
+      return { view: 'forensics' };
     case 'send':
       return { view: 'send' };
     case 'releases':

@@ -17,6 +17,8 @@ import exportEml from './exportEml';
 import exportMenu from './exportMenu';
 import sendPanel from '../send/page';
 import studio from '../htmlTools/page';
+import forensics from '../forensics/page';
+import review from '../review';
 import pngFixer from '../pngFixer/page';
 import releases from '../releases/page';
 import settings from '../settings/command';
@@ -48,6 +50,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   sendPanel(editor);
   studio(editor);
   pngFixer(editor);
+  forensics(editor);
+  review(editor);
   settings(editor);
   releases(editor);
 

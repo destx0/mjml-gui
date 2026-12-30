@@ -1,7 +1,7 @@
 /**
  * The app menu: a chevron beside the mahMail wordmark (projects screen and
  * editor top bar) listing every page (Projects, Send test, Studio, PNG fixer,
- * Compatibility guide, Release log), the open email's own places (Files, Code view,
+ * Email forensics, Compatibility guide, Release log), the open email's own places (Files, Code view,
  * Preview, Save version, Export) with their shortcuts, and the theme. In the
  * portable copy on this PC, also Check for updates (../appUpdate.ts).
  *
@@ -13,7 +13,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen } from '../../compat/guideState';
-import { cmdCodeDock, cmdExportMenu, cmdPngFixer, cmdPreview, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { cmdCodeDock, cmdExportMenu, cmdForensics, cmdPngFixer, cmdPreview, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { keyHint } from '../../core/dom';
 import { hasPalette, openPalette } from '../../core/palette';
@@ -55,6 +55,12 @@ export function setAppMenuContext(editor: Editor, ctx: Partial<AppMenuContext> &
   contexts.set(editor, { isHome: () => false, goHome: () => undefined, ...was, ...ctx } as AppMenuContext);
 }
 
+/** Is a project (not the shared library) open to add files to? */
+export const hasOpenProject = (editor: Editor) => {
+  const project = contexts.get(editor)?.session.state.project;
+  return !!project && !project.isLibrary;
+};
+
 /** A palette command's shortcut now (Settings → Keyboard shortcuts can change it). */
 const keyOf = (id: string) => chordText(keysFor(id, commandInfo(id)?.keys)[0] || '');
 
@@ -75,7 +81,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
   const theme = currentThemeInfo();
   // A full-screen page (Studio, PNG fixer, Send test, the guide) covers the projects list.
-  const pages = [cmdStudio, cmdPngFixer, cmdSendPanel, cmdSettings, cmdReleases].filter((c) => editor.Commands.isActive(c));
+  const pages = [cmdStudio, cmdPngFixer, cmdForensics, cmdSendPanel, cmdSettings, cmdReleases].filter((c) => editor.Commands.isActive(c));
   const covered = pages.length > 0 || isCompatGuideOpen();
   const page = (path: string) => () => openInTab(ctx?.session, path);
   const items: MenuItem[] = [
@@ -84,6 +90,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     { label: 'Send test', icon: 'send', disabled: !project, run: page('/send') },
     { label: 'Studio', icon: 'studio', run: page('/studio') },
     { label: 'PNG fixer', icon: 'tImage', run: page('/png') },
+    { label: 'Email forensics', icon: 'inspect', run: page('/forensics') },
     { label: 'Compatibility guide', icon: 'guide', run: page('/compatibility') },
   ];
   hasPalette() &&

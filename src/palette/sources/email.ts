@@ -10,7 +10,7 @@ import { arrange } from '../../clientPreview/emulators';
 import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
 import { cmdCopyHtml, cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm } from '../../commands/exportMenu';
 import { openLintRules } from '../../compat/lintRules';
-import { cmdClasses, cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview, cmdInspectPick } from '../../core/contracts';
+import { cmdClasses, cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview, cmdInspectPick, cmdShareReview } from '../../core/contracts';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import { isDarkPreview, setDarkPreview } from '../../darkMode';
 import { WIDTH_PRESETS } from '../../deviceBar';
@@ -404,6 +404,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'export.eml': run(cmdExportEml),
       'export.emlAll': () => exportCases(),
       'export.source': run(cmdDownloadSource),
+      'review.share': run(cmdShareReview),
       'edit.undo': um?.hasUndo?.() && run('core:undo'),
       'edit.redo': um?.hasRedo?.() && run('core:redo'),
       'edit.find': findable && { keyWhen: onCanvas, run: () => openFind(editor) },

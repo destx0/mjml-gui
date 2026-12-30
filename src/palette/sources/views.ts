@@ -23,6 +23,7 @@ export function provideViews(): () => void {
         { id: 'views.new.library', title: 'Library', icon: 'layers', run: () => void ctrl.openTarget({ kind: 'library' }) },
         { id: 'views.new.compat', title: 'Compatibility', icon: 'guide', run: () => void ctrl.openTarget({ kind: 'compat', tab: 'features' }) },
         { id: 'views.new.png', title: 'PNG fixer', icon: 'tImage', run: () => void ctrl.openTarget({ kind: 'png' }) },
+        { id: 'views.new.forensics', title: 'Email forensics', icon: 'inspect', run: () => void ctrl.openTarget({ kind: 'forensics' }) },
         { id: 'views.new.releases', title: 'Release log', icon: 'release', run: () => void ctrl.openTarget({ kind: 'releases' }) },
         { id: 'views.new.send', title: 'Send test', icon: 'send', run: () => void ctrl.openTarget({ kind: 'send' }) },
         { id: 'views.new.workspace', title: 'New workspace…', icon: 'folder', run: () => void ctrl.createWorkspace() },

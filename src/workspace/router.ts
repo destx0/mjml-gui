@@ -12,6 +12,7 @@
  *   /studio                             Studio: any email HTML, code + previews + tools
  *                                       (/check, /tools, and /minify in Split: old addresses)
  *   /png                                PNG fixer: resize PNGs onto a transparent canvas
+ *   /forensics                          Email forensics: what a received .eml or .msg is made of
  *   /releases[#v1.60.0]                 Release log (/changelog: the same)
  *   /can-i-email/…                        old name, still opens it
  *
@@ -23,12 +24,14 @@ import type { Editor } from 'grapesjs';
 import { GuidePlace, closeCompatGuide } from '../compat/guideState';
 import {
   cmdCompatGuide,
+  cmdForensics,
   cmdPngFixer,
   cmdReleases,
   cmdSendPanel,
   cmdSettings,
   cmdStudio,
   evCompatGuide,
+  evForensics,
   evPngFixer,
   evReleases,
   evSendPanel,
@@ -52,6 +55,7 @@ export type Route =
   /** `split`: the old /minify address (Studio with input and output side by side); `viewId`: specific Studio view tab. */
   | { view: 'studio'; mode?: 'split'; viewId?: string }
   | { view: 'png' }
+  | { view: 'forensics' }
   | { view: 'releases' }
   | { view: 'settings'; section?: SettingsSectionId };
 
@@ -62,6 +66,7 @@ const THIS_EMAIL = 'this-email';
 const SEND = 'send';
 const STUDIO = 'studio';
 const PNG = 'png';
+const FORENSICS = 'forensics';
 const SETTINGS = 'settings';
 const RELEASES = 'releases';
 /** What people type for it. */
@@ -98,6 +103,7 @@ export function parseRoute(pathname: string, search = ''): Route {
   }
   if (a === OLD_MINIFY && !b) return { view: 'studio', mode: 'split' };
   if (a === PNG && !b) return { view: 'png' };
+  if (a === FORENSICS && !b) return { view: 'forensics' };
   if ((a === RELEASES || a === CHANGELOG) && !b) return { view: 'releases' };
   if (a === SETTINGS && !c) {
     if (!b) return { view: 'settings' };
@@ -112,6 +118,7 @@ export function routePath(route: Route): string {
   if (route.view === 'send') return `/${SEND}`;
   if (route.view === 'studio') return route.viewId ? `/${STUDIO}?view=${enc(route.viewId)}` : `/${STUDIO}`;
   if (route.view === 'png') return `/${PNG}`;
+  if (route.view === 'forensics') return `/${FORENSICS}`;
   if (route.view === 'releases') return `/${RELEASES}`;
   if (route.view === 'settings') return route.section && route.section !== 'general' ? `/${SETTINGS}/${enc(route.section)}` : `/${SETTINGS}`;
   if (route.view === 'guide') {
@@ -142,6 +149,8 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   let studio = false;
   /** Whether the PNG fixer is open (it owns the address meanwhile). */
   let png = false;
+  /** Whether Email forensics is open (it owns the address meanwhile). */
+  let forensics = false;
   /** Whether the Release log is open (it owns the address meanwhile). */
   let releases = false;
   /** Active Settings section while Settings is open (null when closed). */
@@ -155,12 +164,13 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   };
 
   const title = () => {
-    setCovered(editor, 'page', !!(guide || sending || studio || png || releases || settingsSection));
+    setCovered(editor, 'page', !!(guide || sending || studio || png || forensics || releases || settingsSection));
     const { project, projectName, file } = session.state;
     if (guide) document.title = `Compatibility · ${APP}`;
     else if (sending) document.title = `Send test · ${APP}`;
     else if (studio) document.title = `Studio · ${APP}`;
     else if (png) document.title = `PNG fixer · ${APP}`;
+    else if (forensics) document.title = `Email forensics · ${APP}`;
     else if (releases) document.title = `Release log · ${APP}`;
     else if (settingsSection) document.title = `Settings · ${APP}`;
     else if (home.isLibrary()) document.title = `Library · ${APP}`;
@@ -183,7 +193,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     if (!next) return;
     const prev = base;
     base = next;
-    if (guide || sending || studio || png || releases || settingsSection) return; // an overlay owns the address until it closes
+    if (guide || sending || studio || png || forensics || releases || settingsSection) return; // an overlay owns the address until it closes
     // Opening a project shows `/projects/x` for a moment, then its first file: one entry.
     const fillIn = prev?.view === 'project' && next.view === 'project' && prev.project === next.project && !prev.file && next.project !== LIBRARY_ID;
     go(routePath(next), isApplying() || !prev || fillIn);
@@ -191,7 +201,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
 
   /** One full-screen page at a time: opening one (the app menu) closes the others. */
   const closeOthers = (opening: string) => {
-    const open: [boolean, string][] = [[studio, cmdStudio], [png, cmdPngFixer], [!!settingsSection, cmdSettings], [releases, cmdReleases]];
+    const open: [boolean, string][] = [[studio, cmdStudio], [png, cmdPngFixer], [forensics, cmdForensics], [!!settingsSection, cmdSettings], [releases, cmdReleases]];
     applying++;
     open.forEach(([on, cmd]) => on && cmd !== opening && editor.stopCommand(cmd));
     applying--;
@@ -283,6 +293,25 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     } else go(routePath(base || { view: 'home' }), true);
   });
 
+  editor.on(evForensics, (open: boolean) => {
+    if (open) {
+      if (forensics) return;
+      closeOthers(cmdForensics);
+      forensics = true;
+      title();
+      go(routePath({ view: 'forensics' }), isApplying(), isApplying() ? {} : { forensics: true });
+      return;
+    }
+    if (!forensics) return;
+    forensics = false;
+    title();
+    if (isApplying()) return;
+    if (history.state?.forensics) {
+      ownBack = true;
+      history.back();
+    } else go(routePath(base || { view: 'home' }), true);
+  });
+
   editor.on(evReleases, (open: boolean) => {
     if (open) {
       if (releases) return;
@@ -335,6 +364,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
         guide && (closeCompatGuide(), (guide = null));
         studio && editor.stopCommand(cmdStudio);
         png && editor.stopCommand(cmdPngFixer);
+        forensics && editor.stopCommand(cmdForensics);
         settingsSection && editor.stopCommand(cmdSettings);
         releases && editor.stopCommand(cmdReleases);
         editor.runCommand(cmdSendPanel);
@@ -350,6 +380,7 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       if (route.view === 'studio') {
         guide && (closeCompatGuide(), (guide = null));
         png && editor.stopCommand(cmdPngFixer);
+        forensics && editor.stopCommand(cmdForensics);
         settingsSection && editor.stopCommand(cmdSettings);
         editor.runCommand(cmdStudio, { mode: route.mode, viewId: route.viewId, force: true });
         return;
@@ -358,10 +389,18 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       if (route.view === 'png') {
         guide && (closeCompatGuide(), (guide = null));
         settingsSection && editor.stopCommand(cmdSettings);
+        forensics && editor.stopCommand(cmdForensics);
         editor.runCommand(cmdPngFixer);
         return;
       }
       png && editor.stopCommand(cmdPngFixer);
+      if (route.view === 'forensics') {
+        guide && (closeCompatGuide(), (guide = null));
+        settingsSection && editor.stopCommand(cmdSettings);
+        editor.runCommand(cmdForensics);
+        return;
+      }
+      forensics && editor.stopCommand(cmdForensics);
       if (route.view === 'settings') {
         guide && (closeCompatGuide(), (guide = null));
         editor.runCommand(cmdSettings, { section: route.section || 'general', force: true });
@@ -425,6 +464,9 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
       } else if (route.view === 'png') {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdPngFixer);
+      } else if (route.view === 'forensics') {
+        await home.start({ kind: 'resume' });
+        editor.runCommand(cmdForensics);
       } else if (route.view === 'releases') {
         await home.start({ kind: 'resume' });
         editor.runCommand(cmdReleases);

@@ -25,6 +25,7 @@ export interface StudioActs {
   send: () => void;
   copyOutput: () => void;
   downloadOutput: () => void;
+  shareReview: () => void;
   addMenu: (anchor: HTMLElement) => void;
   addFiles: () => void;
   newFile: () => void;

@@ -162,6 +162,8 @@ export interface LibraryActions {
   isShared?(path: string): boolean;
   /** Store an image in the project's `assets/`; resolves with its path (`assets/name.png`). */
   addAsset?(file: File): Promise<string>;
+  /** A new email of the open project, from `.mah` source, opened; resolves with its name. */
+  importEmail?(name: string, src: string): Promise<string>;
   /** Merge settings into the project's `project.json` (lint rules, saved links…). */
   saveProjectSettings?(patch: Record<string, unknown>): Promise<void>;
 }

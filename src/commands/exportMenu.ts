@@ -1,6 +1,6 @@
 import type { Component, Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
-import { cmdCompatGuide, cmdExportCases, cmdExportEml, cmdExportMenu, cmdGetHtml, cmdGetSource, cmdSendPanel } from '../core/contracts';
+import { cmdCompatGuide, cmdExportCases, cmdExportEml, cmdExportMenu, cmdGetHtml, cmdGetSource, cmdSendPanel, cmdShareReview } from '../core/contracts';
 import { showUnapplied, unappliedCode, unappliedText, warnUnapplied } from '../codeEditor/unapplied';
 import { downloadFile, downloadName, fileText } from '../exportFiles';
 import { CidMode, cidMode, resolveCidRefs, setCidMode, toCidImages } from '../exportImages';
@@ -720,6 +720,7 @@ export default (editor: Editor, _opts: RequiredPluginOptions) => {
         htmlRow,
         emlRow,
         row(t('vmTitle'), t('vmDesc'), button(t('download'), 'export', false, download(cmdDownloadVm))),
+        row('Review page', 'One file to send: they click to comment and approve, with no login.', button('Make one…', 'external', false, () => (editor.Modal.close(), Commands.run(cmdShareReview)))),
         row(t('mahTitle'), t('mahDesc'), button(t('download'), 'export', false, download(cmdDownloadSource))),
       );
 

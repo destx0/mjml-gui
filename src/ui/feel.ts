@@ -81,6 +81,10 @@ const parts: [string, string][] = [
   ['layers', 'translate: 0 -1.5px'],
 ];
 
+/** The icons that move as a whole, and those that have a part that does. */
+export const MOVES = moves.map(([icon]) => icon);
+export const PARTS = parts.map(([icon]) => icon);
+
 export const FEEL_CSS = `
 html[data-mjml-theme] {
   --mj-ease: cubic-bezier(.16, 1, .3, 1); --mj-fast: .15s; --mj-mid: .18s; --mj-slow: .24s;

@@ -1,6 +1,6 @@
 /**
  * The colours of the packs that have their own: Colorful's `--mj-ic-<hue>`, and
- * `--mj-ic-<pack>-<tone>` for Pastel, Warm, Squircle and Jewel. All are on
+ * `--mj-ic-<pack>-<tone>` for Pastel, Warm, Squircle, Jewel and Cute. All are on
  * <html>, one set for dark themes and one for light, so an icon follows a theme
  * switch by itself. On a ground that is a colour already (a primary button) and
  * in a disabled control they become the control's own ink.
@@ -52,7 +52,7 @@ export const ICON_COLOURS: Record<'dark' | 'light', Record<IconColour, string>> 
   },
 };
 
-export type TonedPack = 'pastel' | 'warm' | 'squircle' | 'jewel';
+export type TonedPack = 'pastel' | 'warm' | 'squircle' | 'jewel' | 'cute';
 /** A colour in dark themes and in light ones. */
 type Tone = readonly [dark: string, light: string];
 type Hues = Record<IconHue, Tone>;
@@ -145,6 +145,31 @@ const JEWEL_DEEP: Hues = {
   teal: ['#1c879f', '#086b81'],
   slate: ['#738297', '#51617a'],
 };
+/** Cute: candy, and the darker side of each. */
+const CANDY: Hues = {
+  blue: ['#5ab4ff', '#2f8ee6'],
+  indigo: ['#8b95ff', '#6d75ee'],
+  purple: ['#b18cff', '#9a6cf0'],
+  pink: ['#ff8fc3', '#ea5296'],
+  red: ['#ff7a6e', '#ee5a50'],
+  orange: ['#ffa04d', '#e26c0c'],
+  amber: ['#ffcb3d', '#e99f12'],
+  green: ['#4fd6a0', '#1fa073'],
+  teal: ['#45d0dc', '#149aaa'],
+  slate: ['#a9b5d0', '#7f8eb2'],
+};
+const CANDY_DEEP: Hues = {
+  blue: ['#2f8ae6', '#1f70c8'],
+  indigo: ['#636cea', '#4c52cc'],
+  purple: ['#8a62ea', '#7747d2'],
+  pink: ['#ec5f9f', '#cb3d7d'],
+  red: ['#e44f45', '#c93b34'],
+  orange: ['#e87828', '#c65b0e'],
+  amber: ['#f09e22', '#d98408'],
+  green: ['#25ad7f', '#14825c'],
+  teal: ['#1ea9b8', '#0c7f8e'],
+  slate: ['#7a88ab', '#5b698e'],
+};
 const named = (hues: Hues, suffix: string) => Object.fromEntries(Object.entries(hues).map(([hue, tone]) => [hue + suffix, tone]));
 
 export const PACK_TONES: Record<TonedPack, Record<string, Tone>> = {
@@ -152,6 +177,7 @@ export const PACK_TONES: Record<TonedPack, Record<string, Tone>> = {
   warm: { ...PIGMENT, ...named(BRUSH, '-brush'), ink: ['#eadcc3', '#4d3d31'] },
   squircle: { ...TILE, paper: ['#ffffff', '#ffffff'], ink: ['#3b2700', '#3b2700'], quiet: ['#a4afb9', '#66727d'], tint: ['#5da2f7', '#1f6fe8'], go: ['#4cc474', '#1f8e43'], hot: ['#f27068', '#d93a32'], warm: ['#f0944a', '#c9590a'], bloom: ['#bd8bec', '#8f45cf'] },
   jewel: { ...JEWEL_LIT, ...named(JEWEL_DEEP, '-deep'), glint: ['#ffffff', '#ffffff'] },
+  cute: { ...CANDY, ...named(CANDY_DEEP, '-deep'), paper: ['#f6f8ff', '#ffffff'], ink: ['#2a2140', '#2a2140'], mist: ['#d3dcf2', '#d5ddf0'] },
 };
 export const TONED_PACKS = Object.keys(PACK_TONES) as TonedPack[];
 
@@ -182,6 +208,7 @@ const inOneInk: Record<TonedPack, (tone: string, ground: string) => string> = {
   warm: (t) => (t in PIGMENT ? thin(38) : 'currentColor'),
   squircle: (t) => (t in TILE ? thin(24) : 'currentColor'),
   jewel: (t, ground) => (t === 'glint' ? ground : t.endsWith('-deep') ? thin(62) : 'currentColor'),
+  cute: (t, ground) => (t === 'paper' || t === 'ink' ? ground : t === 'mist' ? thin(30) : t.endsWith('-deep') ? thin(66) : 'currentColor'),
 };
 
 /** Blender fills what is chosen with the accent: a tab, one of a few, a pressed tool. */

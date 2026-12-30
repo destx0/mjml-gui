@@ -6,6 +6,7 @@
  * their own with a rose folder for the image library. Files take them from a sprite (`byPath`); folders keep the tree's chevron, so you can see
  * what opens, and draw their folder after it (CSS, open and closed).
  */
+import { faceless } from '../icons/cute/pen';
 import { currentIconPack, iconBody, packSvgAttrs, type IconPackId, type UiIconName } from '../icons';
 import { ICON_COLOURS, TONED_PACKS, iconColour, toneOf, withLiteralColours, type IconColour, type IconHue, type TonedPack } from '../icons/colors';
 import { mixHex, type ResolvedThemeTokens } from '../ui/themeTokens';
@@ -174,15 +175,16 @@ function drawColorful(of: (c: IconColour) => string, mix: Mix): Drawings {
 const isToned = (pack: IconPackId): pack is TonedPack => (TONED_PACKS as string[]).includes(pack);
 
 /** What a mark on a folder is drawn with; in Pastel it is the folder's own line. */
-const MARK_TONE: Partial<Record<TonedPack, string>> = { warm: 'ink', jewel: 'glint' };
+const MARK_TONE: Partial<Record<TonedPack, string>> = { warm: 'ink', jewel: 'glint', cute: 'paper' };
 
-/** Pastel, Warm, Squircle and Jewel: every icon brings its colours, in light and dark (`withLiteralColours`). */
+/** Pastel, Warm, Squircle, Jewel and Cute: every icon brings its colours, in light and dark (`withLiteralColours`). */
 function drawToned(pack: TonedPack): Drawings {
   const { files, folders } = drawIn(pack, () => 'currentColor');
   const inHue = (hue: IconHue) => (body: string) => body.replace(/--mj-ic-(\w+)-(?:amber|orange)/g, `--mj-ic-$1-${hue}`);
   const rose = inHue('pink');
   const marked = (mark: keyof typeof FOLDER_MARK, hue: IconHue) => {
-    const own = inHue(hue)(folders.plain.shut);
+    // Cute's folder smiles, unless it has a mark to show.
+    const own = faceless(inHue(hue)(folders.plain.shut));
     // Squircle's folder is small, on a tile: white, with the tile's colour for the mark.
     const body = pack === 'squircle' ? own.replaceAll('--mj-ic-squircle-ink', '--mj-ic-squircle-paper') + smallMark(mark, toneOf(pack, hue), 0.56, 9.15) : own + smallMark(mark, toneOf(pack, MARK_TONE[pack] ?? hue));
     return { shut: body, open: body };

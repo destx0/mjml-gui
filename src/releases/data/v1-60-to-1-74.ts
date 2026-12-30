@@ -6,6 +6,19 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.90.0',
+      date: '2026-12-30',
+      title: 'Cute icons that move',
+      summary: 'A tenth icon pack: chunky, candy-coloured icons that act out a short scene when you point at them. Some of them smile.',
+      features: [
+        'All 173 icons are drawn anew. The bin opens and takes a scrap, the folder shows what is in it, the clock runs a round, the plane takes off.',
+        'Folder, bin, lock, sun, moon, star, screens and a few more have a small face that blinks.',
+        'An icon plays once when you point at its button, row or tab, and never on its own. If your computer asks for less motion, they stay still.',
+        'Each colour has a version for dark and for light themes, and Studio’s files and folders wear the pack too.',
+        'Turn it on in Settings, Appearance, Icon pack, or press Ctrl+P and type cute.',
+      ],
+    },
+    {
       version: '1.89.2',
       date: '2026-12-30',
       title: 'Shared Velocity files, dates, and more accessibility checks',

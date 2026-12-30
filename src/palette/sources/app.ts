@@ -211,6 +211,7 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
       'app.iconPack.warm': { checked: currentIconPack() === 'warm', run: () => void applyIconPack('warm', true) },
       'app.iconPack.squircle': { checked: currentIconPack() === 'squircle', run: () => void applyIconPack('squircle', true) },
       'app.iconPack.jewel': { checked: currentIconPack() === 'jewel', run: () => void applyIconPack('jewel', true) },
+      'app.iconPack.cute': { checked: currentIconPack() === 'cute', run: () => void applyIconPack('cute', true) },
       'app.update': canUpdateApp() && (() => checkForAppUpdate()),
       'view.fullscreen': !!document.documentElement.requestFullscreen && {
         checked: !!document.fullscreenElement,

@@ -1,6 +1,6 @@
 /**
  * Whole-app switchable icon packs: duotone, line, solid and sharp in the text's
- * own colour; colorful, pastel, warm, squircle and jewel in theirs (colors.ts).
+ * own colour; colorful, pastel, warm, squircle, jewel and cute in theirs (colors.ts).
  *
  * Every pack covers 100% of registered `UiIconName` entries offline, with
  * zero CDN URLs and zero CSS filters. Switching packs updates:
@@ -11,6 +11,7 @@
  */
 import { COLORFUL } from './colorful';
 import { ensureIconColours } from './colors';
+import { CUTE, ensureCuteMotion } from './cute';
 import { DUOTONE, DUOTONE_TONES, type UiIconName } from './duotone';
 import { JEWEL } from './jewel';
 import { LINE } from './line';
@@ -21,7 +22,7 @@ import { SQUIRCLE } from './squircle';
 import { WARM } from './warm';
 
 export type { UiIconName };
-export type IconPackId = 'duotone' | 'line' | 'solid' | 'sharp' | 'colorful' | 'pastel' | 'warm' | 'squircle' | 'jewel';
+export type IconPackId = 'duotone' | 'line' | 'solid' | 'sharp' | 'colorful' | 'pastel' | 'warm' | 'squircle' | 'jewel' | 'cute';
 
 export const ICON_PACK_KEY = 'mahmail.iconPack';
 export const DEFAULT_ICON_PACK: IconPackId = 'duotone';
@@ -98,6 +99,13 @@ export const ICON_PACKS: readonly IconPackInfo[] = [
     keywords: 'jewel studio gem stone facet deep rich two-tone two-color cobalt emerald ruby marigold plum linear arc pro multicolor color colour colorful icons glyphs icon style',
     sample: ['folder', 'mail', 'layers', 'palette', 'tImage', 'trash'],
   },
+  {
+    id: 'cute',
+    name: 'Cute',
+    tagline: 'Candy icons that play when pointed at',
+    keywords: 'cute kawaii candy sweet fun playful friendly face faces smile animated animation motion moving lively chunky bubbly cartoon multicolor color colour colorful icons glyphs icon style',
+    sample: ['folder', 'mail', 'layers', 'palette', 'tImage', 'trash'],
+  },
 ];
 
 export interface PackSvgAttrs {
@@ -157,6 +165,7 @@ const PACK_ATTRS: Record<IconPackId, PackSvgAttrs> = {
   warm: COLOURED,
   squircle: COLOURED,
   jewel: { ...COLOURED, strokeLinecap: 'butt', strokeLinejoin: 'miter' },
+  cute: COLOURED,
 };
 
 export const UI_ICON_NAMES = Object.keys(DUOTONE) as UiIconName[];
@@ -247,6 +256,10 @@ export function iconBody(icon: UiIconName, pack: IconPackId = currentIconPack())
     case 'jewel':
       ensureIconColours();
       return JEWEL[name];
+    case 'cute':
+      ensureIconColours();
+      ensureCuteMotion(name);
+      return CUTE[name];
     case 'duotone':
     default:
       return duotoneBody(name);

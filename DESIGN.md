@@ -152,7 +152,7 @@ An outline and nothing else: `--ds-focus`, 2 px of the accent, on `:focus-visibl
 
 ## Icons
 
-Nine packs (`src/icons/packs.ts`). Each one draws every `UiIconName`, on a 24 grid, from the build.
+Ten packs (`src/icons/packs.ts`). Each one draws every `UiIconName`, on a 24 grid, from the build.
 
 | Pack | id | Character | Colour |
 | --- | --- | --- | --- |
@@ -165,12 +165,13 @@ Nine packs (`src/icons/packs.ts`). Each one draws every `UiIconName`, on a 24 gr
 | Warm Pigment | `warm` | Earth colours under an ink line | Its own |
 | App Squircle | `squircle` | White glyphs on coloured tiles; what only steers is a plain line | Its own |
 | Studio Jewel | `jewel` | Cut stones, lit from the upper left | Its own |
+| Cute | `cute` | Chunky candy shapes, some with a face; each plays a short scene when its control is pointed at | Its own |
 
-The last five take their colours from `src/icons/colors.ts`, one set for dark and one for light. On a ground that is the accent (a main button, what is chosen in Blender) and in a disabled control they are drawn in the control's own ink; a new control with such a ground goes into `ON_ACCENT` there.
+The last six take their colours from `src/icons/colors.ts`, one set for dark and one for light. On a ground that is the accent (a main button, what is chosen in Blender) and in a disabled control they are drawn in the control's own ink; a new control with such a ground goes into `ON_ACCENT` there.
 
 A pack is changed in place, without a reload, so an icon is always asked for by name: `<Icon name="folder" />` in Svelte, `uiIcon('folder')` elsewhere. Never paste an SVG into a component.
 
-**A new icon** goes into every pack: `duotone.ts` first (it is the list of names), then `line.ts`, `solid.ts`, `sharp.ts`, `colorful.ts`, and once into `scenes.ts`, which Pastel, Warm, Squircle and Jewel draw with their own pens. If it is a thing or a tool, also into `TILES` of `squircle.ts`.
+**A new icon** goes into every pack: `duotone.ts` first (it is the list of names), then `line.ts`, `solid.ts`, `sharp.ts`, `colorful.ts`, and once into `scenes.ts`, which Pastel, Warm, Squircle and Jewel draw with their own pens. If it is a thing or a tool, also into `TILES` of `squircle.ts`. For Cute it gets a scene in `cute/things.ts` or `cute/signs.ts`, on a 64 grid (`cute/pen.ts` says how): at least one part does what the thing does, and it ends as it began.
 
 ## Never
 

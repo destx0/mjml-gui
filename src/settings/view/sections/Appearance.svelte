@@ -142,8 +142,8 @@
 <Group title="Icon pack">
   <Row id="iconPack" label="Icon style" keywords="pack icon style colorful multicolor {ICON_PACKS.map((p) => p.keywords).join(' ')}" stack bare>
     <!-- svelte-ignore a11y_interactive_supports_focus (its radios take the focus) -->
-    <!-- Three to a row at most: nine packs are three full rows. -->
-    <div class="grid w-full grid-cols-[repeat(auto-fill,minmax(max(150px,calc((100%-16px)/3)),1fr))] gap-2 pt-1" role="radiogroup" aria-label="Icon pack" onpointerleave={revertPack}>
+    <!-- Ten packs: five full rows. -->
+    <div class="grid w-full grid-cols-2 gap-2 pt-1" role="radiogroup" aria-label="Icon pack" onpointerleave={revertPack}>
       {#each ICON_PACKS as p (p.id)}
         <OptionCard on={p.id === packId} name={p.name} detail={p.tagline} ontry={() => previewPack(p.id)} onchoose={() => choosePack(p.id)}>
           <span class="flex h-10 items-center justify-between px-1 text-fg">

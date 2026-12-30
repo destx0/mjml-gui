@@ -4,7 +4,7 @@
  * Works on every page in the SPA (Projects, Editor, Studio, PNG Fixer,
  * Compatibility Guide, Send Test). Brings together:
  *   - 8 Structural Looks (each pictured in its own tokens + optional suggested palette button)
- *   - 9 Switchable Icon Packs (with real sample icons rendered in each pack's style)
+ *   - 10 Switchable Icon Packs (with real sample icons rendered in each pack's style)
  *   - 28 Omarchy Color Palettes (with Dark/Light filter, keyboard nav, live hover preview)
  * All three filter live via fuzzy search; Esc/backdrop reverts uncommitted previews.
  */
@@ -72,7 +72,7 @@ const CSS = `
 
 /* A card to choose: one paint for Looks, icon packs and palettes (data-ds="option"). */
 .mjtp-looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.mjtp-icons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mjtp-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .mjtp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
 .mjtp-look-card, .mjtp-icon-card, .mjtp-card {
   display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 8px; text-align: left; font: 12px/16px var(--mj-font-ui); cursor: pointer;

@@ -15,6 +15,8 @@ import {
   uiIcon,
 } from '../../src/icons';
 import { ICON_COLOURS, ICON_COLOUR_CSS, ICON_HUES, PACK_TONES, TONED_PACKS, type TonedPack, withLiteralColours } from '../../src/icons/colors';
+import { cuteIcon } from '../../src/icons/cute';
+import { faceless } from '../../src/icons/cute/pen';
 import { TILES } from '../../src/icons/squircle';
 import { _resetIconPackState } from '../../src/icons/packs';
 import { compileMahSource } from '../../src/mah/compile';
@@ -24,7 +26,7 @@ import { CATALOG } from '../../src/palette/catalog';
 import { listThemes } from '../../src/ui/theme';
 import { contrastRatio } from '../../src/ui/themeTokens';
 
-const PACK_IDS: IconPackId[] = ['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel'];
+const PACK_IDS: IconPackId[] = ['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel', 'cute'];
 
 test('an unknown icon name never gets into the page: a known icon is drawn', () => {
   const box = document.createElement('div');
@@ -48,11 +50,11 @@ describe('Whole-app switchable icon packs', () => {
     _resetIconPackState();
   });
 
-  test('registers 9 distinct packs covering 100% of icon names (including base) with valid SVG markup', () => {
+  test('registers 10 distinct packs covering 100% of icon names (including base) with valid SVG markup', () => {
     expect(ICON_PACKS.map((p) => p.id)).toEqual(PACK_IDS);
     expect(UI_ICON_NAMES).toContain('base');
     expect(UI_ICON_NAMES.length).toBe(173);
-    expect(new Set(ICON_PACKS.map((p) => p.name)).size).toBe(9);
+    expect(new Set(ICON_PACKS.map((p) => p.name)).size).toBe(10);
 
     for (const name of UI_ICON_NAMES) {
       const rendered = new Set<string>();
@@ -73,8 +75,8 @@ describe('Whole-app switchable icon packs', () => {
         // A path that starts in the wrong place, or a sum gone wrong.
         expect(body, `${pack}:${name}`).not.toMatch(/NaN|undefined|Infinity|z\s*m(?=[\d.-])/);
       }
-      // Every icon must have 9 distinct SVG renderings across the 9 packs.
-      expect(rendered.size, `distinct SVG across packs for "${name}"`).toBe(9);
+      // Every icon must have 10 distinct SVG renderings across the 10 packs.
+      expect(rendered.size, `distinct SVG across packs for "${name}"`).toBe(10);
       // Duotone, Line and Sharp share a few lines and differ in weight; the coloured packs share none.
       expect(bodies.size, `drawings of "${name}"`).toBeGreaterThanOrEqual(6);
     }
@@ -198,6 +200,36 @@ describe('Whole-app switchable icon packs', () => {
     expect(iconBody('folder', 'squircle')).toContain('rx="4.8"');
   });
 
+  test('Cute: every icon plays a scene of its own, and its keyframes come with it, once', () => {
+    const rules = (name: string) => {
+      const sheet = document.querySelector<HTMLStyleElement>('style[data-mah-cute]')!.sheet!;
+      return Array.from(sheet.cssRules).filter((r) => (r as CSSKeyframesRule).name?.startsWith(`ck-${name}-`));
+    };
+    for (const name of UI_ICON_NAMES) {
+      const body = iconBody(name, 'cute');
+      const { css } = cuteIcon(name);
+      // The spinner turns by itself (ui/feel.ts).
+      if (name === 'spinner') expect(css).toEqual([]);
+      else expect(css.length, name).toBeGreaterThan(0);
+      const played = new Set(Array.from(body.matchAll(/--ck:(ck-[\w-]+) /g), (m) => m[1]));
+      expect([...played].sort(), name).toEqual(css.map((c) => /^@keyframes (\S+)\{0%\{.*\}100%\{.*\}\}$/.exec(c)![1]).sort());
+      expect(css.join(''), name).not.toMatch(/NaN|undefined/);
+      iconBody(name, 'cute');
+      expect(rules(name).length, name).toBeGreaterThanOrEqual(css.length);
+      expect(new Set(rules(name)).size).toBe(rules(name).length);
+    }
+    expect(document.querySelectorAll('style[data-mah-cute]')).toHaveLength(1);
+    // Nobody who asked for less motion sees it.
+    expect(document.querySelector('style[data-mah-cute]')!.textContent).toContain('prefers-reduced-motion: no-preference');
+  });
+
+  test('Cute: a faceless folder keeps everything but its face', () => {
+    const folder = iconBody('folder', 'cute');
+    expect(folder).toContain('ck-face');
+    expect(faceless(folder)).not.toMatch(/ck-face|--mj-ic-cute-ink/);
+    expect(parses(`<svg xmlns:x="x">${faceless(folder)}</svg>`)).toBe(true);
+  });
+
   test('Solid’s layers are three, inside the frame', () => {
     // A joined path that went on from where the one before it began put the lowest one below the icon.
     expect(iconBody('layers', 'solid')).toContain('M4.7 15.9l7.3 4');
@@ -224,18 +256,20 @@ describe('Whole-app switchable icon packs', () => {
     warm: (t) => t === 'ink' || t.endsWith('-brush'),
     squircle: (t) => ['quiet', 'tint', 'go', 'hot', 'warm', 'bloom'].includes(t),
     jewel: (t) => t !== 'glint' && !t.endsWith('-deep'),
+    // The pale one lies behind, on a frame or a track.
+    cute: (t) => !['paper', 'ink', 'mist'].includes(t) && !t.endsWith('-deep'),
   };
   test.each(TONED_PACKS)('%s stands out from every theme’s panels', (pack) => {
     for (const t of listThemes()) {
       for (const [tone, colours] of Object.entries(PACK_TONES[pack]).filter(([tone]) => CARRIES[pack](tone))) {
-        // Jewel's amber only ever fills whole shapes, with their shaded side.
-        const least = t.mode === 'dark' ? 3 : pack === 'jewel' && tone === 'amber' ? 1.6 : 2.4;
+        // Jewel's and Cute's amber only ever fill whole shapes, with their shaded side.
+        const least = t.mode === 'dark' ? 3 : (pack === 'jewel' || pack === 'cute') && tone === 'amber' ? 1.6 : 2.4;
         for (const ground of ['--mj-bg', '--mj-canvas']) expect(contrastRatio(colours[t.mode === 'dark' ? 0 : 1], t.vars[ground]), `${t.id} ${tone} on ${ground}`).toBeGreaterThanOrEqual(least);
       }
     }
   });
 
-  test('the four packs’ colours: a set for dark and one for light, one ink on a button, red for an error', () => {
+  test('the five packs’ colours: a set for dark and one for light, one ink on a button, red for an error', () => {
     const [dark, light] = ['html {\n', 'html[data-mjml-theme="light"] {\n'].map((head) => ICON_COLOUR_CSS.slice(ICON_COLOUR_CSS.lastIndexOf(head)).split('\n}')[0]);
     const line = (pack: string, has: string) => ICON_COLOUR_CSS.split('\n').find((l) => l.includes(`svg[data-pack="${pack}"]`) && l.includes(has))!;
     for (const pack of TONED_PACKS) {
@@ -255,7 +289,7 @@ describe('Whole-app switchable icon packs', () => {
     }
   });
 
-  test('all nine packs switch live, one after another, and each is kept over a reload', () => {
+  test('all ten packs switch live, one after another, and each is kept over a reload', () => {
     document.body.innerHTML = `<button>${uiIcon('trash', 'mine', 'duotone')}</button>`;
     const svg = document.querySelector('svg')!;
     for (const pack of PACK_IDS) {
@@ -321,7 +355,7 @@ describe('Whole-app switchable icon packs', () => {
     off();
   });
 
-  test('exported email HTML is byte-identical across all 9 icon packs', () => {
+  test('exported email HTML is byte-identical across all 10 icon packs', () => {
     const sample = `
       <head><style>.lead { color: #222222; font-size: 16px; }</style></head>
       <body width="600">
@@ -335,7 +369,7 @@ describe('Whole-app switchable icon packs', () => {
         </box>
       </body>
     `;
-    expect(PACK_IDS).toHaveLength(9);
+    expect(PACK_IDS).toHaveLength(10);
     const outputs = PACK_IDS.map((pack) => {
       applyIconPack(pack, false);
       return compileMahSource(sample, { path: 'emails/Welcome.mah', host: { readFile: () => undefined } as any }).html;
@@ -355,7 +389,7 @@ describe('Whole-app switchable icon packs', () => {
     }
 
     const ids = new Set(CATALOG.map((c) => c.id));
-    for (const id of ['app.iconPack', 'app.iconPack.duotone', 'app.iconPack.line', 'app.iconPack.solid', 'app.iconPack.sharp', 'app.iconPack.colorful', 'app.iconPack.pastel', 'app.iconPack.warm', 'app.iconPack.squircle', 'app.iconPack.jewel']) {
+    for (const id of ['app.iconPack', 'app.iconPack.duotone', 'app.iconPack.line', 'app.iconPack.solid', 'app.iconPack.sharp', 'app.iconPack.colorful', 'app.iconPack.pastel', 'app.iconPack.warm', 'app.iconPack.squircle', 'app.iconPack.jewel', 'app.iconPack.cute']) {
       expect(ids.has(id), id).toBe(true);
     }
   });

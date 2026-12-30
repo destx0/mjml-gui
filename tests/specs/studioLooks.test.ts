@@ -18,7 +18,7 @@ const picture = (url: string) => decodeURIComponent(url.slice('url("data:image/s
 
 describe('Studio’s file icons', () => {
   test('nine packs, eight Looks', () => {
-    expect(PACKS).toEqual(['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel']);
+    expect(PACKS).toEqual(['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel', 'cute']);
     expect(LOOK_IDS).toEqual(['classic', 'glass', 'tactile', 'swiss', 'terminal', 'blender', 'linear', 'paper']);
   });
 

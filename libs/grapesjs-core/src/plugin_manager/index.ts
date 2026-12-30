@@ -6,7 +6,6 @@ import { ComponentsEvents } from '../dom_components/types';
 import EditorModel from '../editor/model/Editor';
 import type { EditorEvent, EditorEventCallbacks } from '../editor/types';
 import { KeymapsEvents } from '../keymaps/types';
-import { StyleManagerEvents } from '../style_manager/types';
 import PluginModel, { createPluginAdded } from './model/Plugin';
 import Plugins from './model/Plugins';
 import { Plugin, PluginCleanup, PluginInput, PluginItem, PluginOptions, PluginsEvents, PluginTarget } from './types';
@@ -118,13 +117,6 @@ export default class PluginManager extends ItemManagerModule<ModuleConfig, Plugi
       if (!id || added.devices.includes(id)) return;
       added.devices.push(id);
       cleanup.push(() => editor.Devices.remove(id));
-    });
-
-    listen(StyleManagerEvents.sectorAdd, (sector) => {
-      const id = sector.get('id');
-      if (!id || added.styleSectors.includes(id)) return;
-      added.styleSectors.push(id);
-      cleanup.push(() => editor.StyleManager.removeSector(id));
     });
 
     return {

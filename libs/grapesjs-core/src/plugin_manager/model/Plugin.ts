@@ -7,10 +7,6 @@ export const createPluginAdded = (): PluginAdded => ({
   keymaps: [],
   componentTypes: [],
   devices: [],
-  traitTypes: [],
-  styleTypes: [],
-  assetTypes: [],
-  styleSectors: [],
 });
 
 export default class PluginModel extends Model<PluginItemProps> {

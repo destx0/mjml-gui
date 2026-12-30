@@ -33,7 +33,7 @@ const undoes = async (before: string) => {
 };
 
 beforeAll(async () => {
-  editor = grapesjs.init({ container: '#gjs', storageManager: false, plugins: [mahmail] });
+  editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
   await new Promise((r) => {
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', r);

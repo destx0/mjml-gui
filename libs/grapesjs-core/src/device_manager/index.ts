@@ -33,7 +33,6 @@ import EditorModel from '../editor/model/Editor';
 import defConfig, { DeviceManagerConfig } from './config/config';
 import Device, { DeviceProperties } from './model/Device';
 import Devices from './model/Devices';
-import DevicesView from './view/DevicesView';
 import DeviceEvents from './types';
 
 export default class DeviceManager extends ItemManagerModule<
@@ -42,7 +41,6 @@ export default class DeviceManager extends ItemManagerModule<
 > {
   devices: Devices;
   events!: typeof DeviceEvents;
-  view?: DevicesView;
 
   Device = Device;
 
@@ -180,16 +178,6 @@ export default class DeviceManager extends ItemManagerModule<
 
   getAll() {
     return this.devices;
-  }
-
-  render() {
-    const { em } = this;
-    this.view?.remove();
-    this.view = new DevicesView({
-      collection: this.devices,
-      config: { em, ...this.config },
-    });
-    return this.view.render().el;
   }
 
   destroy() {

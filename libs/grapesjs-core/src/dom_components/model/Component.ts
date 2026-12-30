@@ -15,22 +15,16 @@ import {
 import Frame from '../../canvas/model/Frame';
 import { AddOptions, ExtractMethods, ObjectAny, PrevToNewIdMap, RemoveOptions, SetOptions } from '../../common';
 import CssRule, { CssRuleJSON } from '../../css_composer/model/CssRule';
-import { DataCollectionStateMap } from '../../data_sources/model/data_collection/types';
-import { DataCollectionKeys } from '../../data_sources/types';
-import { checkAndGetSyncableCollectionItemId } from '../../data_sources/utils';
 import StyleableModel, {
   GetStyleOpts,
   StyleProps,
   UpdateStyleOptions,
+  copyProps,
 } from '../../domain_abstract/model/StyleableModel';
 import EditorModel from '../../editor/model/Editor';
-import ItemView from '../../navigator/view/ItemView';
 import { ParsedNode } from '../../parser/types';
 import Selector from '../../selector_manager/model/Selector';
 import Selectors from '../../selector_manager/model/Selectors';
-import Trait from '../../trait_manager/model/Trait';
-import Traits from '../../trait_manager/model/Traits';
-import { TraitProperties } from '../../trait_manager/types';
 import {
   capitalize,
   escapeAltQuoteAttrValue,
@@ -45,7 +39,6 @@ import { ActionLabelComponents, ComponentsEvents } from '../types';
 import ComponentView from '../view/ComponentView';
 import { batch } from '../view/draw';
 import Components from './Components';
-import { DataWatchersOptions } from './ModelResolverWatcher';
 import {
   getSymbolInstances,
   getSymbolMain,
@@ -74,8 +67,8 @@ import {
 } from './types';
 
 export interface IComponent extends ExtractMethods<Component> {}
-export interface SetAttrOptions extends SetOptions, UpdateStyleOptions, DataWatchersOptions {}
-export interface ComponentSetOptions extends SetOptions, DataWatchersOptions {}
+export interface SetAttrOptions extends SetOptions, UpdateStyleOptions {}
+export interface ComponentSetOptions extends SetOptions {}
 export interface CheckIdOptions {
   keepIds?: string[];
   idMap?: PrevToNewIdMap;
@@ -152,16 +145,15 @@ const idsMapCounter = Symbol('idsMapCounter');
  * @property {Object} [style={}] Component default style, eg. `{ width: '100px', height: '100px', 'background-color': 'red' }`
  * @property {String} [styles=''] Component related styles, eg. `.my-component-class { color: red }`
  * @property {String} [content=''] Content of the component (not escaped) which will be appended before children rendering. Default: `''`
- * @property {String} [icon=''] Component's icon, this string will be inserted before the name (in Layers and badge), eg. it can be an HTML string '<i class="fa fa-square-o"></i>'. Default: `''`
+ * @property {String} [icon=''] Component's icon, this string will be inserted before the name (in Layers and badge), eg. it can be an HTML string '<svg …></svg>'. Default: `''`
  * @property {String|Function} [script=''] Component's javascript. More about it [here](/modules/Components-js.html). Default: `''`
  * @property {String|Function} [script-export=''] You can specify javascript available only in export functions (eg. when you get the HTML).
  * If this property is defined it will overwrite the `script` one (in export functions). Default: `''`
- * @property {Array<Object|String>} [traits=''] Component's traits. More about it [here](/modules/Traits.html). Default: `['id', 'title']`
  * @property {Array<String>} [propagate=[]] Indicates an array of properties which will be inhereted by all NEW appended children.
  *  For example if you create a component likes this: `{ removable: false, draggable: false, propagate: ['removable', 'draggable'] }`
  *  and append some new component inside, the new added component will get the exact same properties indicated in the `propagate` array (and the `propagate` property itself). Default: `[]`
  * @property {Array<Object>} [toolbar=null] Set an array of items to show up inside the toolbar when the component is selected (move, clone, delete).
- * Eg. `toolbar: [ { attributes: {class: 'fa fa-arrows'}, command: 'tlb-move' }, ... ]`.
+ * Eg. `toolbar: [ { attributes: {class: 'my-move'}, command: 'tlb-move' }, ... ]`.
  * By default, when `toolbar` property is falsy the editor will add automatically commands `core:component-exit` (select parent component, added if there is one), `tlb-move` (added if `draggable`) , `tlb-clone` (added if `copyable`), `tlb-delete` (added if `removable`).
  * @property {Collection<Component>} [components=null] Children components. Default: `null`
  * @property {Object} [delegate=null] Delegate commands to other components. Available commands `remove` | `move` | `copy` | `select`. eg. `{ remove: (cmp) => cmp.closestType('other-type') }`
@@ -204,7 +196,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
       'script-props': '',
       'script-export': '',
       attributes: {},
-      traits: ['id', 'title'],
       propagate: '',
       dmode: '',
       toolbar: null,
@@ -223,10 +214,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
 
   get classes() {
     return this.get('classes')!;
-  }
-
-  get traits() {
-    return this.get('traits')!;
   }
 
   get content() {
@@ -287,7 +274,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
   ccid!: string;
   views!: ComponentView[];
   view?: ComponentView;
-  viewLayer?: ItemView;
   rule?: CssRule | null;
   prevColl?: Components;
   __hasUm?: boolean;
@@ -301,7 +287,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
     const em = opt.em;
     super(props, opt);
 
-    bindAll(this, '__upSymbProps', '__upSymbCls', '__upSymbComps', 'syncOnComponentChange');
+    bindAll(this, '__upSymbProps', '__upSymbCls', '__upSymbComps');
 
     // Propagate properties from parent if indicated
     const parent = this.parent();
@@ -330,13 +316,11 @@ export default class Component extends StyleableModel<ComponentProperties> {
       ...(result(this, 'defaults').attributes || {}),
       ...(this.get('attributes') || {}),
     };
-    const attrs = this.dataResolverWatchers.getValueOrResolver('attributes', defaultAttrs);
-    this.setAttributes(attrs);
+    this.setAttributes(defaultAttrs);
     this.ccid = Component.createId(this, opt as any);
     this.preInit();
     this.initClasses();
     this.initComponents();
-    this.initTraits();
     this.initToolbar();
     this.initScriptProps();
     this.listenTo(this, 'change:script', this.scriptUpdated);
@@ -349,7 +333,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
     this.views = [];
 
     // Register global updates for collection properties
-    ['classes', 'traits', 'components'].forEach((name) => {
+    ['classes', 'components'].forEach((name) => {
       const events = `add remove reset ${name !== 'components' ? 'change' : ''}`;
       this.listenTo(this.get(name), events.trim(), (...args) => this.emitUpdate(name, ...args));
     });
@@ -368,54 +352,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
       isSymbol(this) && initSymbol(this);
       em?.trigger(ComponentsEvents.create, this, opt);
     }
-
-    if (avoidInline(em)) {
-      this.dataResolverWatchers.disableStyles();
-    }
-  }
-
-  onCollectionsStateMapUpdate(collectionsStateMap: DataCollectionStateMap) {
-    super.onCollectionsStateMapUpdate(collectionsStateMap);
-    this._getStyleRule()?.onCollectionsStateMapUpdate(collectionsStateMap);
-
-    const cmps = this.components();
-    cmps.forEach((cmp) => cmp.onCollectionsStateMapUpdate(collectionsStateMap));
-  }
-
-  syncComponentsCollectionState() {
-    this.stopListening(this.components(), 'add remove reset', this.syncOnComponentChange);
-    this.listenTo(this.components(), 'add remove reset', this.syncOnComponentChange);
-    this.components().forEach((cmp) => cmp.syncComponentsCollectionState());
-  }
-
-  protected stopSyncComponentCollectionState() {
-    this.stopListening(this.components(), 'add remove reset', this.syncOnComponentChange);
-    this.collectionsStateMap = {};
-    this.components().forEach((cmp) => cmp.stopSyncComponentCollectionState());
-  }
-
-  protected syncOnComponentChange(model: Component, collection: Components, opts: any) {
-    if (!this.collectionsStateMap || !Object.keys(this.collectionsStateMap).length) return;
-    const options = opts || collection || {};
-
-    // Reset (in reset, 'model' is Collection, 'collection' is opts )
-    if (!opts) {
-      const modelsRemoved = options.previousModels || [];
-      modelsRemoved.forEach((cmp: Component) => cmp.stopSyncComponentCollectionState());
-      this.components().forEach((cmp) => {
-        cmp.syncComponentsCollectionState();
-        cmp.onCollectionsStateMapUpdate(this.collectionsStateMap);
-      });
-    } else if (options.add) {
-      // Add
-      const modelAdded = model;
-      modelAdded.syncComponentsCollectionState();
-      modelAdded.onCollectionsStateMapUpdate(this.collectionsStateMap);
-    } else {
-      // Remove
-      const modelRemoved = model;
-      modelRemoved.stopSyncComponentCollectionState();
-    }
   }
 
   __postAdd(opts: { recursive?: boolean } = {}) {
@@ -431,7 +367,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
   __onChange(m: any, opts: any) {
     const changed = this.changedAttributes() || {};
     keys(changed).forEach((prop) => this.emitUpdate(prop));
-    ['status', 'open', 'toolbar', 'traits'].forEach((name) => delete changed[name]);
+    ['status', 'open', 'toolbar'].forEach((name) => delete changed[name]);
     // Propagate component prop changes
     if (!isEmptyObj(changed)) {
       this.em?.trigger(keyUpdate, this);
@@ -441,7 +377,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
   }
 
   __onStyleChange(newStyles: StyleProps, opts?: UpdateStyleOptions) {
-    const { collectionsStateMap, em } = this;
+    const { em } = this;
     if (!em || opts?.noEvent) return;
 
     const styleKeys = keys(newStyles);
@@ -449,28 +385,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
 
     this.emitWithEditor(ComponentsEvents.styleUpdate, this, pros);
     styleKeys.forEach((key) => this.emitWithEditor(`${ComponentsEvents.styleUpdateProperty}${key}`, this, pros));
-
-    const parentCollectionIds = Object.keys(collectionsStateMap).filter((key) => key !== DataCollectionKeys.rootData);
-
-    if (parentCollectionIds.length === 0) return;
-
-    const isAtInitialPosition = parentCollectionIds.every((id) => {
-      const collection = collectionsStateMap[id] as DataCollectionStateMap;
-      return collection.currentIndex === collection.startIndex;
-    });
-    if (!isAtInitialPosition) return;
-
-    const componentsToUpdate = getSymbolsToUpdate(this);
-    componentsToUpdate.forEach((component) => {
-      const componentCollectionsState = component.collectionsStateMap;
-      const componentParentCollectionIds = Object.keys(componentCollectionsState);
-
-      const isChildOfOriginalCollections = componentParentCollectionIds.every((id) => parentCollectionIds.includes(id));
-
-      if (isChildOfOriginalCollections) {
-        component.addStyle({ ...newStyles }, { noEvent: true });
-      }
-    });
   }
 
   __changesUp(options: any, data: Record<string, any> = {}) {
@@ -564,7 +478,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @example
    * component.setSymbolOverride(['children', 'classes']);
    */
-  setSymbolOverride(value: boolean | string | string[], options: DataWatchersOptions = {}) {
+  setSymbolOverride(value: boolean | string | string[], options: SetOptions = {}) {
     this.set(
       {
         [keySymbolOvrd]: (isString(value) ? [value] : value) ?? 0,
@@ -774,7 +688,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @example
    * component.setAttributes({ id: 'test', 'data-key': 'value' });
    */
-  setAttributes(attrs: ObjectAny, opts: SetAttrOptions = { skipWatcherUpdates: false, fromDataSource: false }) {
+  setAttributes(attrs: ObjectAny, opts: SetAttrOptions = {}) {
     this.set('attributes', { ...attrs }, opts);
 
     return this;
@@ -789,10 +703,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * component.addAttributes({ 'data-key': 'value' });
    */
   addAttributes(attrs: ObjectAny, opts: SetAttrOptions = {}) {
-    const previousAttrs = this.dataResolverWatchers.getValueOrResolver(
-      'attributes',
-      this.getAttributes({ noClass: true, noStyle: true }),
-    );
+    const previousAttrs = this.getAttributes({ noClass: true, noStyle: true });
     return this.setAttributes(
       {
         ...previousAttrs,
@@ -833,7 +744,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
     const isPropString = isString(prop);
     const resolvedProp = isPropString ? prop : '';
     const resolvedOpts = isPropString ? opts : prop;
-    const skipResolve = !!resolvedOpts?.skipResolve;
 
     if (avoidInline(em) && !resolvedOpts?.inline) {
       const state = em.get('state');
@@ -842,7 +752,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
       this.rule = rule;
 
       if (rule) {
-        return rule.getStyle(resolvedProp, { skipResolve });
+        return rule.getStyle(resolvedProp);
       }
 
       // Return empty style if no rule have been found. We cannot return inline style with the next return
@@ -850,7 +760,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
       return {};
     }
 
-    return super.getStyle.call(this, resolvedProp, { skipResolve });
+    return super.getStyle.call(this, resolvedProp);
   }
 
   /**
@@ -869,7 +779,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
       styleProps = { ...(style as any), ...styleProps };
       const state = em.get('state');
       const cc = em.Css;
-      const propOrig = this.getStyle({ ...opts, skipResolve: true });
+      const propOrig = this.getStyle(opts as GetComponentStyleOpts);
       this.rule = cc.setIdRule(this.getId(), styleProps, { state, ...opts });
       const diff = shallowDiff(propOrig, styleProps);
       this.set('style', '', { silent: true });
@@ -889,13 +799,10 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * Return all component's attributes
    * @return {Object}
    */
-  getAttributes(opts: { noClass?: boolean; noStyle?: boolean; skipResolve?: boolean } = {}) {
+  getAttributes(opts: { noClass?: boolean; noStyle?: boolean } = {}) {
     const { em } = this;
     const classes: string[] = [];
-    const resolvedAttrs = { ...this.get('attributes')! };
-    const attributes = opts?.skipResolve
-      ? this.dataResolverWatchers.getValueOrResolver('attributes', resolvedAttrs)
-      : resolvedAttrs;
+    const attributes = { ...this.get('attributes')! };
     const sm = em?.Selectors;
     const id = this.getId();
 
@@ -1045,30 +952,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
     comps.on('add remove reset', this.__upSymbComps);
     // @ts-ignore
     this.listenTo(...toListen);
-    return this;
-  }
-
-  initTraits(changed?: any) {
-    const { em } = this;
-    const event = 'change:traits';
-    this.off(event, this.initTraits);
-    this.__loadTraits();
-    const attrs = { ...this.get('attributes') };
-    const traits = this.traits;
-    traits.each((trait) => {
-      const name = trait.getName();
-      const value = trait.getInitValue();
-
-      if (trait.changeProp) {
-        isUndefined(this.get(name)) && this.set(name, value);
-      } else {
-        if (name && value) attrs[name] = value;
-      }
-    });
-    const resolvedAttributes = this.dataResolverWatchers.getValueOrResolver('attributes', attrs);
-    traits.length && this.setAttributes(resolvedAttributes);
-    this.on(event, this.initTraits);
-    changed && em && em.trigger(ComponentsEvents.toggled);
     return this;
   }
 
@@ -1253,138 +1136,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
     }
   }
 
-  __loadTraits(tr?: Traits | TraitProperties[], opts = {}) {
-    let traitsI = tr || this.traits;
-
-    if (!(traitsI instanceof Traits)) {
-      traitsI = (isFunction(traitsI) ? traitsI(this) : traitsI) as TraitProperties[];
-      const traits = new Traits([], this.opt as any);
-      traits.setTarget(this);
-
-      if (traitsI.length) {
-        traits.add(traitsI);
-      }
-
-      this.set({ traits }, opts);
-    }
-
-    return this;
-  }
-
-  /**
-   * Get traits.
-   * @returns {Array<Trait>}
-   * @example
-   * const traits = component.getTraits();
-   * console.log(traits);
-   * // [Trait, Trait, Trait, ...]
-   */
-  getTraits(): Trait[] {
-    this.__loadTraits();
-    return [...this.traits.models];
-  }
-
-  /**
-   * Replace current collection of traits with a new one.
-   * @param {Array<Object>} traits Array of trait definitions
-   * @returns {Array<Trait>}
-   * @example
-   * const traits = component.setTraits([{ type: 'checkbox', name: 'disabled'}, ...]);
-   * console.log(traits);
-   * // [Trait, ...]
-   */
-  setTraits(traits: TraitProperties[]) {
-    const tr = isArray(traits) ? traits : [traits];
-    // @ts-ignore
-    this.set({ traits: tr });
-    return this.getTraits();
-  }
-
-  /**
-   * Get the trait by id/name.
-   * @param  {String} id The `id` or `name` of the trait
-   * @return {Trait|null} Trait getModelToStyle
-   * @example
-   * const traitTitle = component.getTrait('title');
-   * traitTitle && traitTitle.set('label', 'New label');
-   */
-  getTrait(id: string) {
-    return (
-      this.getTraits().filter((trait) => {
-        return trait.get('id') === id || trait.get('name') === id;
-      })[0] || null
-    );
-  }
-
-  /**
-   * Update a trait.
-   * @param  {String} id The `id` or `name` of the trait
-   * @param  {Object} props Object with the props to update
-   * @return {this}
-   * @example
-   * component.updateTrait('title', {
-   *  type: 'select',
-   *  options: [ 'Option 1', 'Option 2' ],
-   * });
-   */
-  updateTrait(id: string, props: Partial<TraitProperties>) {
-    const trait = this.getTrait(id);
-    trait && trait.set(props);
-    this.em?.trigger(ComponentsEvents.toggled);
-    return this;
-  }
-
-  /**
-   * Get the trait position index by id/name. Useful in case you want to
-   * replace some trait, at runtime, with something else.
-   * @param  {String} id The `id` or `name` of the trait
-   * @return {Number} Index position of the current trait
-   * @example
-   * const traitTitle = component.getTraitIndex('title');
-   * console.log(traitTitle); // 1
-   */
-  getTraitIndex(id: string) {
-    const trait = this.getTrait(id);
-    return trait ? this.traits.indexOf(trait) : -1;
-  }
-
-  /**
-   * Remove trait/s by id/s.
-   * @param  {String|Array<String>} id The `id`/`name` of the trait (or an array)
-   * @return {Array<Trait>} Array of removed traits
-   * @example
-   * component.removeTrait('title');
-   * component.removeTrait(['title', 'id']);
-   */
-  removeTrait(id: string | string[]) {
-    const ids = isArray(id) ? id : [id];
-    const toRemove = ids.map((id) => this.getTrait(id));
-    const { traits } = this;
-    const removed = toRemove.length ? traits.remove(toRemove) : [];
-    this.em?.trigger(ComponentsEvents.toggled);
-    return isArray(removed) ? removed : [removed];
-  }
-
-  /**
-   * Add new trait/s.
-   * @param  {String|Object|Array<String|Object>} trait Trait to add (or an array of traits)
-   * @param  {Options} opts Options for the add
-   * @return {Array<Trait>} Array of added traits
-   * @example
-   * component.addTrait('title', { at: 1 }); // Add title trait (`at` option is the position index)
-   * component.addTrait({
-   *  type: 'checkbox',
-   *  name: 'disabled',
-   * });
-   * component.addTrait(['title', {...}, ...]);
-   */
-  addTrait(trait: Parameters<Traits['add']>[0], opts: AddOptions = {}) {
-    this.__loadTraits();
-    const added = this.traits.add(trait, opts);
-    this.em?.trigger(ComponentsEvents.toggled);
-    return isArray(added) ? added : [added];
-  }
-
   /**
    * Normalize input classes from array to array of objects
    * @param {Array} arr
@@ -1408,13 +1159,12 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @ts-ignore */
   clone(opt: { symbol?: boolean; symbolInv?: boolean; frame?: Frame } = {}): this {
     const em = this.em;
-    const attr = this.dataResolverWatchers.getProps(this.attributes);
+    const attr: ObjectAny = copyProps(this.attributes);
     const opts = { ...this.opt, frame: opt.frame ?? undefined };
     const id = this.getId();
     const cssc = em?.Css;
     attr.components = [];
     attr.classes = [];
-    attr.traits = [];
 
     if (isSymbolRoot(this)) {
       opt.symbol = true;
@@ -1423,9 +1173,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
     this.get('components')!.each((md, i) => {
       // @ts-ignore
       attr.components[i] = md.clone({ ...opt, _inner: 1 });
-    });
-    this.get('traits')!.each((md, i) => {
-      attr.traits[i] = md.clone();
     });
     this.get('classes')!.each((md, i) => {
       attr.classes[i] = md.get('name');
@@ -1664,19 +1411,12 @@ export default class Component extends StyleableModel<ComponentProperties> {
    */
   toJSON(opts: ObjectAny = {}): ComponentDefinition {
     let obj = super.toJSON(opts, { attributes: this.getAttributes() });
-    delete obj.dataResolverWatchers;
     delete obj.attributes.class;
     delete obj.toolbar;
-    delete obj.traits;
     delete obj.status;
     delete obj.open; // used in Layers
     delete obj._undoexc;
     delete obj.delegate;
-    if (this.collectionsStateMap && Object.getOwnPropertyNames(this.collectionsStateMap).length > 0) {
-      delete obj[keySymbol];
-      delete obj[keySymbolOvrd];
-      delete obj[keySymbols];
-    }
 
     if (!opts.fromUndo) {
       const symbol = obj[keySymbol];
@@ -1733,11 +1473,7 @@ export default class Component extends StyleableModel<ComponentProperties> {
    * @return {String}
    */
   getId(): string {
-    let attrs = this.get('attributes') || {};
-    const { shouldSync, itemId } = checkAndGetSyncableCollectionItemId(this);
-    if (shouldSync) {
-      attrs.id = itemId;
-    }
+    const attrs = this.get('attributes') || {};
     return attrs.id || this.ccid || this.cid;
   }
 
@@ -1903,8 +1639,6 @@ export default class Component extends StyleableModel<ComponentProperties> {
   }
 
   destroy(options?: ModelDestroyOptions | undefined): any {
-    this.stopListening(this.components(), 'add remove reset', this.syncOnComponentChange);
-    this.dataResolverWatchers.destroy();
     this.__onDestroy();
     return super.destroy(options);
   }
@@ -2037,8 +1771,8 @@ export default class Component extends StyleableModel<ComponentProperties> {
 
     if (avoidInline(this.em) && hasInlineStyle) {
       const opts = { avoidStore: true, noUndo: true, state: '', mediaText: '' };
-      const style = this.getStyle({ inline: true, skipResolve: true });
-      const baseStyle = this.getStyle({ ...opts, skipResolve: true });
+      const style = this.getStyle({ inline: true });
+      const baseStyle = this.getStyle(opts as GetComponentStyleOpts);
       this.setStyle({ ...baseStyle, ...style }, { ...opts, addStyle: style });
     }
   }

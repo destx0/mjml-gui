@@ -91,33 +91,6 @@ export const getUiClass = (em: EditorModel, defCls: string) => {
 };
 
 /**
- * Import styles asynchronously
- * @param {String|Array<String>} styles
- */
-const appendStyles = (styles: {}, opts: { unique?: boolean; prepand?: boolean } = {}) => {
-  const stls = isArray(styles) ? [...styles] : [styles];
-
-  if (stls.length) {
-    const href = stls.shift();
-
-    if (href && (!opts.unique || !document.querySelector(`link[href="${href}"]`))) {
-      const { head } = document;
-      const link = document.createElement('link');
-      link.href = href;
-      link.rel = 'stylesheet';
-
-      if (opts.prepand) {
-        head.insertBefore(link, head.firstChild);
-      } else {
-        head.appendChild(link);
-      }
-    }
-
-    appendStyles(stls);
-  }
-};
-
-/**
  * Returns shallow diff between 2 objects
  * @param  {Object} objOrig
  * @param  {Objec} objNew
@@ -320,7 +293,6 @@ export {
   capitalize,
   getViewEl,
   setViewEl,
-  appendStyles,
   isObject,
   isEmptyObj,
   createId,

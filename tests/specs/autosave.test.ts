@@ -7,7 +7,7 @@ describe('changes without a storage', () => {
   let editor: Editor;
 
   beforeEach(() => new Promise<void>((done) => {
-    editor = grapesjs.init({ container: '#gjs', storageManager: false, plugins: [mahmail] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   }));

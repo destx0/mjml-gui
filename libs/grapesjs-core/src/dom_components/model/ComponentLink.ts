@@ -11,7 +11,6 @@ export default class ComponentLink extends ComponentText {
       ...super.defaults,
       type,
       tagName: 'a',
-      traits: ['title', 'href', 'target'],
     };
   }
 

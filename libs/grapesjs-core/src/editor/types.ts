@@ -1,24 +1,18 @@
-import { AssetEvent, AssetsEventCallback } from '../asset_manager/types';
 import { BlockEvent, BlocksEventCallback } from '../block_manager/types';
 import type { LiteralUnion, ObjectAny } from '../common';
+import type { ProjectData } from '../abstract/Module';
 import { CanvasEvent, CanvasEventCallback } from '../canvas/types';
 import { CommandEvent, CommandsEventCallback } from '../commands/types';
-import { DataSourceEvent, DataSourcesEventCallback } from '../data_sources/types';
 import { DeviceEvent, DevicesEventCallback } from '../device_manager/types';
 import { ComponentEvent, ComponentsEventCallback } from '../dom_components/types';
 import { I18nEvent, I18nEventCallback } from '../i18n/types';
 import { KeymapEvent, KeymapsEventCallback } from '../keymaps/types';
 import { ModalEvent, ModalEventCallback } from '../modal_dialog/types';
-import { LayerEvent, LayerEventCallback } from '../navigator/types';
 import { PageEvent, PagesEventCallback } from '../pages/types';
 import { ParserEvent, ParserEventCallback } from '../parser/types';
 import { PluginEvent, PluginsEventCallback } from '../plugin_manager/types';
 import { RichTextEditorEvent, RichTextEditorEventCallback } from '../rich_text_editor';
 import { SelectorEvent, SelectorEventCallback } from '../selector_manager/types';
-import type { ProjectData } from '../storage_manager';
-import { StorageEvent, StorageEventCallback } from '../storage_manager/types';
-import { StyleManagerEvent, StyleManagerEventCallback } from '../style_manager/types';
-import { TraitEvent, TraitEventCallback } from '../trait_manager/types';
 import { EditorConfig } from './config/config';
 import type EditorModel from './model/Editor';
 import type { EditorLoadOptions } from './model/Editor';
@@ -32,23 +26,17 @@ type EditorCoreEvent = `${EditorEvents}` | EditorLogEvent | 'canvasScroll';
 
 type EditorBuiltInEvents =
   | EditorCoreEvent
-  | DataSourceEvent
   | DeviceEvent
   | I18nEvent
   | ComponentEvent
   | BlockEvent
-  | AssetEvent
   | KeymapEvent
-  | LayerEvent
   | PageEvent
   | ParserEvent
   | PluginEvent
-  | StyleManagerEvent
-  | StorageEvent
   | CanvasEvent
   | SelectorEvent
   | RichTextEditorEvent
-  | TraitEvent
   | ModalEvent
   | CommandEvent;
 
@@ -97,25 +85,19 @@ export interface EditorEventCoreCallbacks {
 
 export interface EditorEventCallbacks
   extends EditorEventCoreCallbacks,
-    AssetsEventCallback,
     BlocksEventCallback,
     CanvasEventCallback,
     CommandsEventCallback,
-    DataSourcesEventCallback,
     DevicesEventCallback,
     ComponentsEventCallback,
     I18nEventCallback,
     KeymapsEventCallback,
-    LayerEventCallback,
     ModalEventCallback,
     PagesEventCallback,
     ParserEventCallback,
     PluginsEventCallback,
     RichTextEditorEventCallback,
-    SelectorEventCallback,
-    StorageEventCallback,
-    StyleManagerEventCallback,
-    TraitEventCallback {
+    SelectorEventCallback {
   [key: string]: any[];
 }
 

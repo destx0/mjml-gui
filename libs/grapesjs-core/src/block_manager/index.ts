@@ -26,26 +26,18 @@
  *
  * @module Blocks
  */
-import { debounce, isArray } from 'underscore';
 import { ItemManagerModule } from '../abstract/Module';
-import FrameView from '../canvas/view/FrameView';
-import Component from '../dom_components/model/Component';
 import EditorModel from '../editor/model/Editor';
 import defConfig, { BlockManagerConfig } from './config/config';
 import Block, { BlockProperties } from './model/Block';
 import Blocks from './model/Blocks';
 import Categories from '../abstract/ModuleCategories';
 import Category, { getItemsByCategory } from '../abstract/ModuleCategory';
-import { BlocksByCategory, BlocksCustomData, BlocksEvents } from './types';
-import BlocksView from './view/BlocksView';
+import { BlocksByCategory, BlocksEvents } from './types';
 
 export default class BlockManager extends ItemManagerModule<BlockManagerConfig, Blocks> {
   blocks: Blocks;
-  blocksVisible: Blocks;
   categories: Categories;
-  blocksView?: BlocksView;
-  _dragBlock?: Block;
-  _bhv?: Record<string, any>;
   events = BlocksEvents;
 
   Block = Block;
@@ -61,20 +53,13 @@ export default class BlockManager extends ItemManagerModule<BlockManagerConfig, 
   constructor(em: EditorModel) {
     super(em, 'BlockManager', new Blocks([], { em }), BlocksEvents, defConfig());
     this.blocks = this.all;
-    this.blocksVisible = new Blocks(this.blocks.models, { em });
     this.categories = new Categories([], { em, events: { update: BlocksEvents.categoryUpdate } });
-    this.__onAllEvent = debounce(() => this.__trgCustom(), 0);
 
     return this;
   }
 
   onInit() {
-    const { config, blocks, blocksVisible } = this;
-    // Setup the sync between the global and public collections
-    blocks.on('add', (model) => blocksVisible.add(model));
-    blocks.on('remove', (model) => blocksVisible.remove(model));
-    blocks.on('reset', (coll) => blocksVisible.reset(coll.models));
-    blocks.add(config.blocks || []);
+    this.blocks.add(this.config.blocks || []);
   }
 
   /**
@@ -83,113 +68,6 @@ export default class BlockManager extends ItemManagerModule<BlockManagerConfig, 
    * @function
    * @return {Object}
    */
-
-  __trgCustom() {
-    this.em.trigger(this.events.custom, this.__customData());
-  }
-
-  __customData(): BlocksCustomData {
-    const bhv = this.__getBehaviour();
-    return {
-      bm: this as BlockManager,
-      blocks: this.getAll().models,
-      container: bhv.container,
-      dragStart: (block: Block, ev?: Event) => this.startDrag(block, ev),
-      drag: (ev: Event) => this.__drag(ev),
-      dragStop: (cancel?: boolean) => this.endDrag(cancel),
-    };
-  }
-
-  __startDrag(block: Block, ev?: Event) {
-    const { em, events, blocks } = this;
-    const content = block.getContent ? block.getContent() : block;
-    this._dragBlock = block;
-    em.set({
-      dragResult: null,
-      dragSource: {
-        content,
-        dragDef: block.getDragDef(),
-      },
-    });
-    [em, blocks].map((i) => i.trigger(events.dragStart, block, ev));
-  }
-
-  __drag(ev: Event) {
-    const { em, events, blocks } = this;
-    const block = this._dragBlock;
-    [em, blocks].map((i) => i.trigger(events.drag, block, ev));
-  }
-
-  __endDrag(opts: { component?: Component } = {}) {
-    const { em, events, blocks } = this;
-    const block = this._dragBlock;
-    const cmp = opts.component || em.get('dragResult');
-    delete this._dragBlock;
-
-    if (cmp && block) {
-      const oldKey = 'activeOnRender';
-      const oldActive = cmp.get && cmp.get(oldKey);
-      const toActive = block.get('activate') || oldActive;
-      const toSelect = block.get('select');
-      const first = isArray(cmp) ? cmp[0] : cmp;
-      const selected = toSelect || (toActive && toSelect !== false);
-
-      if (selected) {
-        em.setSelected(first, { activate: toActive });
-      } else if (toActive) {
-        first.trigger('active');
-      }
-
-      if (toActive && oldActive) {
-        first.unset(oldKey);
-      }
-
-      if (block.get('resetId')) {
-        first.onAll((cmp: any) => cmp.resetId());
-      }
-    }
-
-    em.set({ dragResult: null, dragSource: undefined });
-
-    if (block) {
-      [em, blocks].map((i) => i.trigger(events.dragEnd, cmp, block));
-    }
-  }
-
-  __getFrameViews(): FrameView[] {
-    return this.em.Canvas.getFrames()
-      .map((frame) => frame.view!)
-      .filter(Boolean);
-  }
-
-  __behaviour(opts = {}) {
-    return (this._bhv = {
-      ...(this._bhv || {}),
-      ...opts,
-    });
-  }
-
-  __getBehaviour() {
-    return this._bhv || {};
-  }
-
-  startDrag(block: Block, ev?: Event) {
-    this.__startDrag(block, ev);
-    this.__getFrameViews().forEach((fv) => fv.droppable?.startCustom());
-  }
-
-  endDrag(cancel?: boolean) {
-    this.__getFrameViews().forEach((fv) => fv.droppable?.endCustom(cancel));
-    this.__endDrag();
-  }
-
-  postRender() {
-    const { categories, config, em } = this;
-    const collection = this.blocksVisible;
-    this.blocksView = new BlocksView({ collection, categories }, { ...config, em });
-    this.__appendTo(collection.models);
-    this.__trgCustom();
-  }
 
   /**
    * Add new block.
@@ -238,14 +116,6 @@ export default class BlockManager extends ItemManagerModule<BlockManagerConfig, 
   }
 
   /**
-   * Return the visible collection, which containes blocks actually rendered
-   * @returns {Collection<[Block]>}
-   */
-  getAllVisible() {
-    return this.blocksVisible;
-  }
-
-  /**
    * Remove block.
    * @param {String|[Block]} block Block or block ID
    * @returns {[Block]} Removed block
@@ -269,23 +139,6 @@ export default class BlockManager extends ItemManagerModule<BlockManagerConfig, 
   }
 
   /**
-   * Return the Blocks container element
-   * @return {HTMLElement}
-   */
-  getContainer() {
-    return this.blocksView?.el;
-  }
-
-  /**
-   * Returns currently dragging block.
-   * Updated when the drag starts and cleared once it's done.
-   * @returns {[Block]|undefined}
-   */
-  getDragBlock() {
-    return this._dragBlock;
-  }
-
-  /**
    * Get blocks by category.
    * @example
    * blockManager.getBlocksByCategory();
@@ -302,60 +155,9 @@ export default class BlockManager extends ItemManagerModule<BlockManagerConfig, 
     return getItemsByCategory<Block>(blocks || this.getAll().models);
   }
 
-  /**
-   * Render blocks
-   * @param  {Array} blocks Blocks to render, without the argument will render all global blocks
-   * @param  {Object} [opts={}] Options
-   * @param  {Boolean} [opts.external] Render blocks in a new container (HTMLElement will be returned)
-   * @param  {Boolean} [opts.ignoreCategories] Render blocks without categories
-   * @return {HTMLElement} Rendered element
-   * @example
-   * // Render all blocks (inside the global collection)
-   * blockManager.render();
-   *
-   * // Render new set of blocks
-   * const blocks = blockManager.getAll();
-   * const filtered = blocks.filter(block => block.get('category') == 'sections')
-   *
-   * blockManager.render(filtered);
-   * // Or a new set from an array
-   * blockManager.render([
-   *  {label: 'Label text', content: '<div>Content</div>'}
-   * ]);
-   *
-   * // Back to blocks from the global collection
-   * blockManager.render();
-   *
-   * // You can also render your blocks outside of the main block container
-   * const newBlocksEl = blockManager.render(filtered, { external: true });
-   * document.getElementById('some-id').appendChild(newBlocksEl);
-   */
-  render(blocks?: Block[], opts: { external?: boolean } = {}) {
-    const { categories, config, em } = this;
-    const toRender = blocks || this.getAll().models;
-
-    if (opts.external) {
-      const collection = new Blocks(toRender, { em });
-      return new BlocksView({ collection, categories }, { em, ...config, ...opts }).render().el;
-    }
-
-    if (this.blocksView) {
-      this.blocksView.updateConfig(opts);
-      this.blocksView.collection.reset(toRender);
-
-      if (!this.blocksView.rendered) {
-        this.blocksView.render();
-        this.blocksView.rendered = true;
-      }
-    }
-
-    return this.getContainer();
-  }
-
   destroy() {
-    const colls = [this.blocks, this.blocksVisible, this.categories];
+    const colls = [this.blocks, this.categories];
     colls.map((c) => c.stopListening());
     colls.map((c) => c.reset());
-    this.blocksView?.remove();
   }
 }

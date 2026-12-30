@@ -1,3 +1,4 @@
+import { emitStyleUpdate } from '../../css_composer/styleTarget';
 import { keys, bindAll, each, isUndefined, debounce } from 'underscore';
 import { CanvasEvents } from '../../canvas/types';
 import Dragger, { DraggerOptions } from '../../utils/Dragger';
@@ -356,7 +357,7 @@ export default class CommandComponentDrag extends CommandAbstract<ComponentDragO
       target.addStyle(styleUp, { avoidStore: !end });
     }
 
-    em.Styles.__emitCmpStyleUpdate(styleUp, { components: em.getSelected() });
+    emitStyleUpdate(em, styleUp, em.getSelected());
   }
 
   _getDragData() {

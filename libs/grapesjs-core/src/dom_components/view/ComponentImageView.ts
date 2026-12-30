@@ -1,4 +1,3 @@
-import { isString } from 'underscore';
 import { ObjectAny } from '../../common';
 import ComponentImage from '../model/ComponentImage';
 import ComponentView from './ComponentView';
@@ -13,7 +12,6 @@ export default class ComponentImageView<TComp extends ComponentImage = Component
 
   events(): ObjectAny {
     return {
-      dblclick: 'onActive',
       click: 'initResize',
       error: 'onError',
       load: 'onLoad',
@@ -25,35 +23,6 @@ export default class ComponentImageView<TComp extends ComponentImage = Component
     super.initialize(props);
     this.listenTo(this.model, 'change:src', this.updateSrc);
     this.classEmpty = `${this.ppfx}plh-image`;
-    this.fetchFile();
-  }
-
-  /**
-   * Fetch file if exists
-   */
-  fetchFile() {
-    if (this.modelOpt.temporary) return;
-    const { model, em } = this;
-    const file = model.get('file');
-
-    if (file && em) {
-      const fu = em.Assets.FileUploader();
-      fu?.uploadFile(
-        {
-          dataTransfer: { files: [file] },
-        } as unknown as DragEvent,
-        (res) => {
-          const obj = res && res.data && res.data[0];
-          const src = obj && (isString(obj) ? obj : obj.src);
-          src && model.set({ src });
-        },
-        {
-          componentView: this,
-          file,
-        },
-      );
-      model.set('file', '');
-    }
   }
 
   /**
@@ -72,29 +41,6 @@ export default class ComponentImageView<TComp extends ComponentImage = Component
     const srcExists = model.getSrcResult() && !model.isDefaultSrc();
     const method = srcExists ? 'remove' : 'add';
     el.classList[method](classEmpty);
-  }
-
-  /**
-   * Open dialog for image changing
-   * @param  {Object}  e  Event
-   * @private
-   * */
-  onActive(ev: Event) {
-    ev?.stopPropagation();
-    const { em, model } = this;
-    const am = em?.Assets;
-
-    if (am && model.get('editable')) {
-      am.open({
-        select(asset, complete) {
-          model.set({ src: asset.getSrc() });
-          complete && am.close();
-        },
-        target: model,
-        types: ['image'],
-        accept: 'image/*',
-      });
-    }
   }
 
   onError() {

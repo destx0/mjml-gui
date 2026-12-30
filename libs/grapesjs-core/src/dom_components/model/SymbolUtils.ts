@@ -1,9 +1,9 @@
 import { isArray, isString, keys } from 'underscore';
 import Component, { keySymbol, keySymbolOvrd, keySymbols } from './Component';
 import { SymbolToUpOptions } from './types';
+import { copyProps } from '../../domain_abstract/model/StyleableModel';
 import { isEmptyObj } from '../../utils/mixins';
 import Components from './Components';
-import { keyCollectionDefinition } from '../../data_sources/model/data_collection/constants';
 
 export const isSymbolMain = (cmp: Component) => isArray(cmp.get(keySymbols));
 
@@ -134,7 +134,7 @@ export const updateSymbolProps = (symbol: Component, opts: SymbolToUpOptions = {
   const changedAttributes = symbol.changedAttributes();
   if (!changedAttributes) return;
 
-  let resolvedProps = symbol.dataResolverWatchers.getProps(changedAttributes);
+  let resolvedProps = copyProps(changedAttributes);
   cleanChangedProperties(resolvedProps);
 
   if (!isEmptyObj(resolvedProps)) {
@@ -164,33 +164,12 @@ const cleanChangedProperties = (changed: Record<string, any>): void => {
 const filterPropertiesForPropagation = (props: Record<string, any>, component: Component) => {
   const filteredProps = { ...props };
   keys(props).forEach((prop) => {
-    if (!shouldPropagateProperty(props, prop, component)) {
+    if (isSymbolOverride(component, prop)) {
       delete filteredProps[prop];
     }
   });
 
   return filteredProps;
-};
-
-const hasCollectionId = (obj: Record<string, any> | undefined): boolean => {
-  if (!obj) return false;
-  return Object.values(obj).some((val: any) => Boolean(val?.collectionId));
-};
-
-const isCollectionVariableDefinition = (props: Record<string, any>, prop: string): boolean => {
-  switch (prop) {
-    case 'attributes':
-    case 'style':
-      return hasCollectionId(props[prop]);
-    default:
-      return Boolean(props[prop]?.collectionId);
-  }
-};
-
-const shouldPropagateProperty = (props: Record<string, any>, prop: string, component: Component): boolean => {
-  const isCollectionVar = isCollectionVariableDefinition(props, prop);
-
-  return !isSymbolOverride(component, prop) || isCollectionVar;
 };
 
 export const updateSymbolCls = (symbol: Component, opts: any = {}) => {
@@ -223,9 +202,6 @@ export const updateSymbolComps = (symbol: Component, m: Component, c: Components
     toUp.forEach((rel) => {
       const relCmps = rel.components();
       const toReset = cmps.map((cmp, i) => {
-        if (symbol.get(keyCollectionDefinition)) {
-          return cmp.clone({ symbol: isSymbol(cmp) });
-        }
         // This particular case here is to handle reset from `resetFromString`
         // where we can receive an array of regulat components or already
         // existing symbols (updated already before reset)

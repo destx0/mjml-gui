@@ -29,7 +29,7 @@ const compile = (body: string, attrs = '', css = 'p { margin: 0 0 16px; color: #
   compileMahSource(`<head><style>${css}</style></head><body width="600"${attrs}>${body}</body>`, { path: 'emails/T.mah', host: { readFile: () => undefined } }).html;
 
 beforeAll(async () => {
-  editor = grapesjs.init({ container: '#gjs', storageManager: false, plugins: [mahmail] });
+  editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
   await new Promise((r) => {
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', r);

@@ -85,30 +85,12 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
 
   const t = (label: string) => editor.I18n.t(`grapesjs-mjml.panels.buttons.${label}`);
 
-  // Remove core's Export (View code) button — code export now lives
-  // in the left panel's Code tab (.mah + HTML) and the Export menu.
-  // The underlying `export-template` command is untouched.
-  Panels.removeButton('options', 'export-template');
-
-  // Drop core's empty placeholder button from the left commands panel.
-  // Code view is accessed from the left panel's Code tab (and ⌘/Ctrl+`).
-  try {
-    const cmdBtns = Panels.getPanel('commands')?.get('buttons');
-    cmdBtns?.remove?.(cmdBtns.filter((btn: any) => !btn.get('id')), { silent: true });
-  } catch {
-    // Ignore if commands panel has no buttons collection.
-  }
-
   if (!document.head.querySelector('style[data-mjml-panels]')) {
     const style = document.createElement('style');
     style.setAttribute('data-mjml-panels', '');
     style.textContent = spaced(PANEL_CSS);
     document.head.appendChild(style);
   }
-
-  // Preview and Send test live in the app menu (the wordmark's chevron),
-  // not the bar. The `preview` command stays.
-  Panels.removeButton('options', 'preview');
 
   // --- Right: [undo redo] | [save*] [Export] [⋯] ---
   const optBtns: any = Panels.getPanel('options')?.get('buttons');
@@ -136,19 +118,8 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   editor.on('update undo redo load', syncUndo);
   syncUndo();
 
-  // The old right-hand views (Style Manager / Settings / Layers / Blocks
-  // tabs) are replaced by the shell's Layers/Code and Design/Elements panels.
-  try {
-    const viewBtns: any = Panels.getPanel('views')?.get('buttons');
-    viewBtns?.reset?.([]);
-  } catch {
-    // no views panel
-  }
-
   // Rarely used view switches live in one "More" menu at the far right edge:
   // outlines, spacing guides, fullscreen, theme and VS Code.
-  Panels.removeButton('options', 'sw-visibility');
-  Panels.removeButton('options', 'fullscreen');
   const optionsPanelEl = () => (Panels.getPanel('options') as any)?.view?.el as HTMLElement | undefined;
   const moreBtn: any = Panels.addButton('options', {
     id: 'mjml-more',
@@ -185,10 +156,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
   editor.onReady(() => mountCanvasDesk());
 
   if (opts.resetDevices) {
-    // The viewport controls (in the status bar, or a floating canvas dock)
-    // replace the core devices select. The `set-device-*` commands stay for
-    // programmatic use.
-    editor.getConfig().showDevices = false;
+    // The viewport controls live in the status bar.
     const mount = (shell: Shell) => mountDeviceBar(editor, opts, { viewport: shell.status.canvas, lenses: shell.status.lenses });
     // The shell mounts on ready too, maybe after us: wait for its status bar.
     editor.onReady(() => {

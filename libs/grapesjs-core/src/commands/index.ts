@@ -38,7 +38,6 @@
 
 import { isFunction, includes } from 'underscore';
 import CommandAbstract, { Command, CommandConstructor, CommandOptions, CommandStored } from './view/CommandAbstract';
-import CanvasClear from './view/CanvasClear';
 import CanvasMove from './view/CanvasMove';
 import ComponentDelete from './view/ComponentDelete';
 import ComponentDrag from './view/ComponentDrag';
@@ -50,11 +49,6 @@ import ComponentStyleClear from './view/ComponentStyleClear';
 import CopyComponent from './view/CopyComponent';
 import CommandFullscreen from './view/Fullscreen';
 import MoveComponent from './view/MoveComponent';
-import OpenAssets from './view/OpenAssets';
-import OpenBlocks from './view/OpenBlocks';
-import OpenLayers from './view/OpenLayers';
-import OpenStyleManager from './view/OpenStyleManager';
-import OpenTraitManager from './view/OpenTraitManager';
 import PasteComponent from './view/PasteComponent';
 import Preview from './view/Preview';
 import Resize from './view/Resize';
@@ -88,12 +82,6 @@ const commandsDef = [
   ['copy', CopyComponent],
   ['paste', PasteComponent],
   ['canvas-move', CanvasMove],
-  ['canvas-clear', CanvasClear],
-  ['open-layers', OpenLayers, 'open-layers'],
-  ['open-styles', OpenStyleManager, 'open-sm'],
-  ['open-traits', OpenTraitManager, 'open-tm'],
-  ['open-blocks', OpenBlocks, 'open-blocks'],
-  ['open-assets', OpenAssets, 'open-assets'],
   ['component-select', SelectComponent, 'select-comp'],
   ['component-outline', SwitchVisibility, 'sw-visibility'],
   ['component-offset', ShowOffset, 'show-offset'],

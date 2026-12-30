@@ -15,16 +15,10 @@ import type { ComponentDragCommandRegistryRun } from './view/ComponentDrag';
 import type { CopyComponentCommandRegistryRun } from './view/CopyComponent';
 import type { PasteComponentCommandRegistryRun } from './view/PasteComponent';
 import type { CanvasMoveCommandRegistryRun, CanvasMoveCommandRegistryStop } from './view/CanvasMove';
-import type { CanvasClearCommandRegistryRun } from './view/CanvasClear';
-import type { OpenAssetsCommandRegistryRun, OpenAssetsCommandRegistryStop } from './view/OpenAssets';
-import type { OpenLayersCommandRegistryRun, OpenLayersCommandRegistryStop } from './view/OpenLayers';
-import type { OpenBlocksCommandRegistryRun, OpenBlocksCommandRegistryStop } from './view/OpenBlocks';
 import type { MoveComponentCommandRegistryRun, MoveComponentCommandRegistryStop } from './view/MoveComponent';
 import type { SelectComponentCommandRegistryRun, SelectComponentCommandRegistryStop } from './view/SelectComponent';
 import type { ShowOffsetCommandRegistryRun, ShowOffsetCommandRegistryStop } from './view/ShowOffset';
 import type { SwitchVisibilityCommandRegistryRun, SwitchVisibilityCommandRegistryStop } from './view/SwitchVisibility';
-import type { OpenStyleManagerCommandRegistryRun, OpenStyleManagerCommandRegistryStop } from './view/OpenStyleManager';
-import type { OpenTraitManagerCommandRegistryRun, OpenTraitManagerCommandRegistryStop } from './view/OpenTraitManager';
 
 type CommandRegistryHandler = (...args: any[]) => any;
 type CommandRegistryEntry<TRegistry, TId extends string> = TId extends keyof TRegistry
@@ -47,13 +41,7 @@ export interface CommandRegistryRun
     CopyComponentCommandRegistryRun,
     PasteComponentCommandRegistryRun,
     CanvasMoveCommandRegistryRun,
-    CanvasClearCommandRegistryRun,
     MoveComponentCommandRegistryRun,
-    OpenAssetsCommandRegistryRun,
-    OpenBlocksCommandRegistryRun,
-    OpenLayersCommandRegistryRun,
-    OpenStyleManagerCommandRegistryRun,
-    OpenTraitManagerCommandRegistryRun,
     SelectComponentCommandRegistryRun,
     ShowOffsetCommandRegistryRun,
     SwitchVisibilityCommandRegistryRun {}
@@ -64,11 +52,6 @@ export interface CommandRegistryStop
     ResizeCommandRegistryStop,
     CanvasMoveCommandRegistryStop,
     MoveComponentCommandRegistryStop,
-    OpenAssetsCommandRegistryStop,
-    OpenBlocksCommandRegistryStop,
-    OpenLayersCommandRegistryStop,
-    OpenStyleManagerCommandRegistryStop,
-    OpenTraitManagerCommandRegistryStop,
     SelectComponentCommandRegistryStop,
     ShowOffsetCommandRegistryStop,
     SwitchVisibilityCommandRegistryStop {}

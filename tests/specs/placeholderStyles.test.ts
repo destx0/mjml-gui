@@ -37,7 +37,7 @@ test.each(PLACEHOLDER_STYLES)('%s: valid at any size, the same for the same name
 
 test('the canvas redraws at once, and neither the source nor undo knows', async () => {
   document.body.innerHTML = '<div id="gjs"></div>';
-  const editor: Editor = grapesjs.init({ container: '#gjs', storageManager: false, plugins: [mahmail] });
+  const editor: Editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
   await new Promise<void>((done) => {
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());

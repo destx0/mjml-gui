@@ -30,7 +30,7 @@ const tick = () => new Promise((r) => setTimeout(r, 3));
 
 let editor: Editor;
 beforeAll(async () => {
-  editor = grapesjs.init({ container: '#gjs', storageManager: false, undoManager: { maximumStackLength: 100000 }, plugins: [mahmail] });
+  editor = grapesjs.init({ container: '#gjs', undoManager: { maximumStackLength: 100000 }, plugins: [mahmail] });
   editor.UndoManager.getInstance().setMaxLength(Infinity);
   await new Promise((r) => {
     editor.getModel().loadOnStart();

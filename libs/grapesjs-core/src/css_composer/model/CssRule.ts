@@ -138,7 +138,7 @@ export default class CssRule extends StyleableModel<CssRuleProperties> {
     this.opt = opt;
     this.em = opt.em;
     this.ensureSelectors(null, null, {});
-    this.setStyle(this.get('style'), { skipWatcherUpdates: true });
+    this.setStyle(this.get('style'));
     this.on('change', this.__onChange);
   }
 
@@ -207,15 +207,15 @@ export default class CssRule extends StyleableModel<CssRuleProperties> {
   }
 
   protected __getStyleForExtend() {
-    return this.getStyle('', { skipResolve: true, withNested: true });
+    return this.getStyle('', { withNested: true });
   }
 
   protected __getStyleForUpdate(opts: UpdateStyleOptions = {}) {
-    return this.getStyle('', { skipResolve: true, withNested: true });
+    return this.getStyle('', { withNested: true });
   }
 
   protected __onStyleUpdate(prevStyle: StyleProps, opts: UpdateStyleOptions = {}) {
-    const nextStyle = this.getStyle('', { withNested: true, skipResolve: true });
+    const nextStyle = this.getStyle('', { withNested: true });
 
     Object.keys(prevStyle).forEach((key) => {
       const prevRule = prevStyle[key];
@@ -436,7 +436,7 @@ export default class CssRule extends StyleableModel<CssRuleProperties> {
 
   toJSON(opts?: ObjectAny) {
     const obj = super.toJSON(opts);
-    const style = this.getStyle('', { withNested: true, skipResolve: true });
+    const style = this.getStyle('', { withNested: true });
     const styleJson = { ...style };
 
     Object.keys(styleJson).forEach((key) => {

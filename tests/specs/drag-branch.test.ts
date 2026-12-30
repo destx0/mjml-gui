@@ -28,7 +28,7 @@ const drag = (from: string, mode: Mode, target: Component, copy = false) => {
 };
 
 beforeAll(() => new Promise<void>((done) => {
-  editor = grapesjs.init({ container: '#gjs', storageManager: false, plugins: [mahmail] });
+  editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
   editor.getModel().loadOnStart();
   editor.on('change:readyLoad', () => done());
 }));

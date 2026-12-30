@@ -143,8 +143,6 @@ describe('editor layout + sidebar resize', () => {
       /\.gjs-cv-canvas \{[^}]*width: calc\(100% - var\(--mjml-left-w, 240px\) - var\(--mjml-dock-l, 0px\) - var\(--mjml-dock-r, 0px\) - var\(--mjml-views-w, 284px\)\)/,
     );
     expect(UI_CSS).toMatch(/\.gjs-cv-canvas \{[^}]*left: calc\(var\(--mjml-left-w, 240px\) \+ var\(--mjml-dock-l, 0px\)\)/);
-    // The core views panel is replaced by the Design panel.
-    expect(UI_CSS).toMatch(/\.gjs-pn-views,\s*\.gjs-editor-cont \.gjs-pn-views-container \{ display: none !important; \}/);
   });
 
   test('mounts one handle on the editor element (not inside the scrolling sidebar)', () => {

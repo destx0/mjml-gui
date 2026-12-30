@@ -42,8 +42,7 @@
  * ## Methods
  * @module docsjs.Editor
  */
-import { IBaseModule } from '../abstract/Module';
-import AssetManager from '../asset_manager';
+import { IBaseModule, ProjectData } from '../abstract/Module';
 import BlockManager from '../block_manager';
 import CanvasModule from '../canvas';
 import CodeManagerModule from '../code_manager';
@@ -52,8 +51,8 @@ import type { CommandRunArgs, CommandRunResult, CommandStopArgs, CommandStopResu
 import { AddOptions, EventHandler } from '../common';
 import CssComposer from '../css_composer';
 import CssRule from '../css_composer/model/CssRule';
+import { getModelToStyle } from '../css_composer/styleTarget';
 import CssRules from '../css_composer/model/CssRules';
-import DataSourceManager from '../data_sources';
 import DeviceManager from '../device_manager';
 import ComponentManager from '../dom_components';
 import Component from '../dom_components/model/Component';
@@ -64,7 +63,6 @@ import StyleableModel from '../domain_abstract/model/StyleableModel';
 import I18nModule from '../i18n';
 import KeymapsModule from '../keymaps';
 import ModalModule from '../modal_dialog';
-import LayerManager from '../navigator';
 import PageManager from '../pages';
 import PanelManager from '../panels';
 import PluginManager from '../plugin_manager';
@@ -73,9 +71,6 @@ import { CustomParserCss } from '../parser/config/config';
 import RichTextEditorModule from '../rich_text_editor';
 import { CustomRTE } from '../rich_text_editor/config/config';
 import SelectorManager from '../selector_manager';
-import StorageManager, { ProjectData, StorageOptions } from '../storage_manager';
-import StyleManager from '../style_manager';
-import TraitManager from '../trait_manager';
 import UndoManagerModule from '../undo_manager';
 import UtilsModule from '../utils';
 import html from '../utils/html';
@@ -169,29 +164,11 @@ export default class Editor implements IBaseModule<EditorConfig> {
   get DomComponents(): ComponentManager {
     return this.em.Components;
   }
-  get Layers(): LayerManager {
-    return this.em.Layers;
-  }
-  get LayerManager(): LayerManager {
-    return this.em.Layers;
-  }
   get Css(): CssComposer {
     return this.em.Css;
   }
   get CssComposer(): CssComposer {
     return this.em.Css;
-  }
-  get Storage(): StorageManager {
-    return this.em.Storage;
-  }
-  get StorageManager(): StorageManager {
-    return this.em.Storage;
-  }
-  get Assets(): AssetManager {
-    return this.em.Assets;
-  }
-  get AssetManager(): AssetManager {
-    return this.em.Assets;
   }
   get Blocks(): BlockManager {
     return this.em.Blocks;
@@ -199,23 +176,11 @@ export default class Editor implements IBaseModule<EditorConfig> {
   get BlockManager(): BlockManager {
     return this.em.Blocks;
   }
-  get Traits(): TraitManager {
-    return this.em.Traits;
-  }
-  get TraitManager(): TraitManager {
-    return this.em.Traits;
-  }
   get Selectors(): SelectorManager {
     return this.em.Selectors;
   }
   get SelectorManager(): SelectorManager {
     return this.em.Selectors;
-  }
-  get Styles(): StyleManager {
-    return this.em.Styles;
-  }
-  get StyleManager(): StyleManager {
-    return this.em.Styles;
   }
   get Devices(): DeviceManager {
     return this.em.Devices;
@@ -223,10 +188,6 @@ export default class Editor implements IBaseModule<EditorConfig> {
   get DeviceManager(): DeviceManager {
     return this.em.Devices;
   }
-  get DataSources(): DataSourceManager {
-    return this.em.DataSources;
-  }
-
   get EditorModel() {
     return this.em;
   }
@@ -399,7 +360,7 @@ export default class Editor implements IBaseModule<EditorConfig> {
     let selected = this.em.getSelected();
 
     if (selected) {
-      return this.StyleManager.getModelToStyle(selected);
+      return getModelToStyle(this.em, selected);
     }
   }
 
@@ -517,31 +478,6 @@ export default class Editor implements IBaseModule<EditorConfig> {
    */
   stopCommand<const TId extends string>(id: TId, ...args: CommandStopArgs<TId>): CommandStopResult<TId> {
     return this.Commands.stop(id, ...(args as any)) as CommandStopResult<TId>;
-  }
-
-  /**
-   * Store data to the current storage.
-   * This will reset the counter of changes (`editor.getDirtyCount()`).
-   * @param {Object} [options] Storage options.
-   * @returns {Object} Stored data.
-   * @example
-   * const storedData = await editor.store();
-   */
-  async store<T extends StorageOptions>(options?: T) {
-    return await this.em.store(options);
-  }
-
-  /**
-   * Load data from the current storage.
-   * @param {Object} [options] Storage options.
-   * @param {Object} [loadOptions={}] Load options.
-   * @param {Boolean} [loadOptions.clear=false] Clear the editor state (eg. dirty counter, undo manager, etc.).
-   * @returns {Object} Loaded data.
-   * @example
-   * const data = await editor.load();
-   */
-  async load<T extends StorageOptions>(options?: T, loadOptions: EditorLoadOptions = {}) {
-    return await this.em.load(options, loadOptions);
   }
 
   /**

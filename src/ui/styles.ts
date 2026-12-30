@@ -38,8 +38,6 @@ export const UI_CSS = `
 }
 .gjs-editor-cont .gjs-pn-commands { left: 0; width: 100%; height: ${TOP}; }
 .gjs-editor-cont .gjs-pn-options { right: 0; top: 0; height: ${TOP}; }
-.gjs-editor-cont .gjs-pn-views,
-.gjs-editor-cont .gjs-pn-views-container { display: none !important; }
 
 /* ---------- splitter handles ---------- */
 .mjml-splitter {

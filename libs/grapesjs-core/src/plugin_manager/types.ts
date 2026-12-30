@@ -16,10 +16,6 @@ export interface PluginAdded {
   keymaps: string[];
   componentTypes: string[];
   devices: string[];
-  traitTypes: string[];
-  styleTypes: string[];
-  assetTypes: string[];
-  styleSectors: string[];
 }
 
 export type PluginCleanup = () => void;

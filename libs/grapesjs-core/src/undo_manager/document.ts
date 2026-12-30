@@ -118,7 +118,7 @@ const isClasses = (id: string) => id.endsWith(CLASSES);
 export const ownerId = (id: string) => (isClasses(id) ? id.slice(0, -CLASSES.length) : id);
 
 /** State of the view, not of the email; `components` and `classes` are lists of the node. */
-const NOT_TRACKED = new Set(['components', 'classes', 'traits', 'toolbar', 'status', 'open', 'delegate', 'dataResolverWatchers', '_undo', '_undoexc']);
+const NOT_TRACKED = new Set(['components', 'classes', 'toolbar', 'status', 'open', 'delegate', '_undo', '_undoexc']);
 
 const isComponent = (model: any): boolean => isFunction(model?.components) && !!model.ccid;
 const isList = (obj: any): boolean => Array.isArray(obj?.models);

@@ -36,7 +36,7 @@ const undoes = async (before: string) => {
 const errors = () => compileOpenMah(editor)!.diagnostics.filter((d) => d.level === 'error');
 
 beforeAll(async () => {
-  editor = grapesjs.init({ container: '#gjs', storageManager: false, plugins: [mahmail] });
+  editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
   await new Promise((r) => {
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', r);

@@ -70,14 +70,12 @@ import Component from '../dom_components/model/Component';
 import { ComponentsEvents } from '../dom_components/types';
 import StyleableModel from '../domain_abstract/model/StyleableModel';
 import EditorModel from '../editor/model/Editor';
-import { StyleModuleParam } from '../style_manager';
 import { isComponent, isRule } from '../utils/mixins';
 import defConfig, { SelectorManagerConfig } from './config/config';
 import Selector from './model/Selector';
 import Selectors from './model/Selectors';
 import State from './model/State';
 import { SelectorEvents, SelectorStringObject } from './types';
-import ClassTagsView from './view/ClassTagsView';
 
 export type SelectorEvent = `${SelectorEvents}`;
 
@@ -93,13 +91,9 @@ export default class SelectorManager extends ItemManagerModule<SelectorManagerCo
 
   model: Model;
   states: Collection<State>;
-  selectorTags?: ClassTagsView;
-  selected: Selectors;
   all: Selectors;
   events = SelectorEvents;
   storageKey = '';
-  __update: Debounced;
-  __ctn?: HTMLElement;
   /**
    * Get configuration object
    * @name getConfig
@@ -109,67 +103,28 @@ export default class SelectorManager extends ItemManagerModule<SelectorManagerCo
 
   constructor(em: EditorModel) {
     super(em, 'SelectorManager', new Selectors([]), SelectorEvents, defConfig(), { skipListen: true });
-    bindAll(this, '__updateSelectedByComponents');
     const { config, events } = this;
     const ppfx = config.pStylePrefix;
     if (ppfx) config.stylePrefix = ppfx + config.stylePrefix;
 
     this.all = new Selectors(config.selectors);
-    this.selected = new Selectors([], { em, config });
     this.states = new Collection<State>(
       config.states!.map((state: any) => new State(state)),
       { model: State },
     );
     this.model = new Model({ cFirst: config.componentFirst, _undo: true });
-    this.__update = debounce(() => this.__trgCustom(), 0);
     this.__initListen({
-      collections: [this.states, this.selected],
+      collections: [this.states],
       propagate: [{ entity: this.states, event: events.state }],
     });
     em.on('change:state', (m, value) => em.trigger(events.state, value));
     this.model.on('change:cFirst', (m, value) => em.trigger('selector:type', value));
-    const eventCmpUpdateCls = `${ComponentsEvents.update}:classes`;
-    em.on(`${ComponentsEvents.toggled} ${eventCmpUpdateCls}`, this.__updateSelectedByComponents);
-    const listenTo = `${ComponentsEvents.toggled} ${eventCmpUpdateCls} change:device styleManager:update selector:state selector:type style:target`;
-    this.model.listenTo(em, listenTo, () => this.__update());
-  }
-
-  __trgCustom(opts?: any) {
-    this.em.trigger(this.events.custom, this.__customData(opts));
   }
 
   getAll<T extends { array?: boolean }>(opts: T = {} as T) {
     return (this.all ? (opts.array ? [...this.all.models] : this.all) : []) as T['array'] extends true
       ? Selector[]
       : Selectors;
-  }
-
-  __customData(opts: any = {}) {
-    this.__ctn = this.__ctn || opts.container;
-    return {
-      states: this.getStates(),
-      selected: this.getSelected(),
-      container: this.__ctn,
-    };
-  }
-
-  postRender() {
-    this.__appendTo();
-    this.__trgCustom();
-  }
-
-  select(value: StyleModuleParam<'select', 0>, opts: StyleModuleParam<'select', 1> = {}) {
-    const targets = Array.isArray(value) ? value : [value];
-    const toSelect: any[] = this.em.Styles.select(targets, opts);
-    this.selected.reset(this.__getCommonSelectors(toSelect));
-    const selTags = this.selectorTags;
-    const res = toSelect
-      .filter((i) => i)
-      .map((sel) =>
-        isComponent(sel) ? sel : isRule(sel) && !sel.get('selectorsAdd') ? sel : sel.getSelectorsString(),
-      );
-    selTags && selTags.componentChanged({ targets: res });
-    return this;
   }
 
   addSelector(name: SelectorStringObject | Selector, opts = {}, cOpts = {}): Selector {
@@ -358,93 +313,6 @@ export default class SelectorManager extends ItemManagerModule<SelectorManagerCo
   }
 
   /**
-   * Get commonly selected selectors, based on all selected components.
-   * @returns {Array<[Selector]>}
-   * @example
-   * const selected = selectorManager.getSelected();
-   * console.log(selected.map(s => s.toString()))
-   */
-  getSelected() {
-    return this.__getCommon();
-  }
-
-  /**
-   * Get selected selectors.
-   * @returns {Array<[Selector]>}
-   * @example
-   * const selected = selectorManager.getSelectedAll();
-   * console.log(selected.map(s => s.toString()))
-   */
-  getSelectedAll() {
-    return [...this.selected.models];
-  }
-
-  /**
-   * Add new selector to all selected components.
-   * @param {Object|String} props Selector properties or string identifiers, eg. `{ name: 'my-class', label: 'My class' }`, `.my-cls`
-   * @example
-   * selectorManager.addSelected('.new-class');
-   */
-  addSelected(props: SelectorStringObject) {
-    const added = this.add(props);
-    this.em.getSelectedAll().forEach((target) => {
-      target.getSelectors().add(added);
-    });
-    // TODO: update selected collection
-  }
-
-  /**
-   * Remove a common selector from all selected components.
-   * @param {String|[Selector]} selector Selector instance or Selector string identifier
-   * @example
-   * selectorManager.removeSelected('.myclass');
-   */
-  removeSelected(selector: Selector) {
-    this.em.getSelectedAll().forEach((trg) => {
-      !selector.get('protected') && trg && trg.getSelectors().remove(selector);
-    });
-  }
-
-  duplicateSelected(selector: Selector, opts: { suffix?: string } = {}) {
-    const { em } = this;
-    const commonSelectors = this.getSelected();
-    if (commonSelectors.indexOf(selector) < 0) return;
-
-    const state = this.getState();
-    const media = em.getCurrentMedia();
-    const rule = em.Css.get(commonSelectors, state, media);
-    const styleToApply = rule?.getStyle();
-
-    em.getSelectedAll().forEach((component) => {
-      const selectors = component.getSelectors();
-      if (selectors.includes(selector)) {
-        const suffix = opts.suffix || ' copy';
-        const label = selector.getLabel();
-        const newSelector = this.addSelector(`${label}${suffix}`);
-        const at = selectors.indexOf(selector);
-        selectors.remove(selector);
-        selectors.add(newSelector, { at });
-      }
-    });
-
-    if (styleToApply) {
-      const newRule = em.Css.add(this.getSelected(), state, media);
-      newRule.setStyle(styleToApply);
-    }
-  }
-
-  /**
-   * Get the array of currently selected targets.
-   * @returns {Array<[Component]|[CssRule]>}
-   * @example
-   * const targetsToStyle = selectorManager.getSelectedTargets();
-   * console.log(targetsToStyle.map(target => target.getSelectorsString()))
-   */
-  getSelectedTargets(): StyleableModel[] {
-    return this.em.Styles.getSelectedAll();
-  }
-
-  /**
    * Update component-first option.
    * If the component-first is enabled, all the style changes will be applied on selected components (ID rules) instead
    * of selectors (which would change styles on all components with those classes).
@@ -481,69 +349,13 @@ export default class SelectorManager extends ItemManagerModule<SelectorManagerCo
     return escapeName ? escapeName(name) : Selector.escapeName(name);
   }
 
-  /**
-   * Render class selectors. If an array of selectors is provided a new instance of the collection will be rendered
-   * @param {Array<Object>} selectors
-   * @return {HTMLElement}
-   * @private
-   */
-  render(selectors: any[]) {
-    const { selectorTags } = this;
-    const config = this.getConfig();
-    const el = selectorTags?.el;
-    this.selected.reset(selectors);
-    this.selectorTags = new ClassTagsView({
-      el,
-      collection: this.selected,
-      //@ts-ignore
-      module: this,
-      config,
-    });
-
-    return this.selectorTags.render().el;
-  }
-
   destroy() {
-    const { selectorTags, model } = this;
-    model.stopListening();
-    this.__update.cancel();
+    this.model.stopListening();
     this.__destroy();
-    selectorTags?.remove();
-    this.selectorTags = undefined;
   }
 
   // Need for the IStorableModule to run the clenup
   load() {}
   store() {}
 
-  /**
-   * Get common selectors from the current selection.
-   * @return {Array<Selector>}
-   * @private
-   */
-  __getCommon() {
-    return this.__getCommonSelectors(this.em.getSelectedAll());
-  }
-
-  __getCommonSelectors(components: Component[], opts = {}) {
-    const selectors = components.map((cmp) => cmp.getSelectors && cmp.getSelectors().getValid(opts)).filter(Boolean);
-    return this.__common(...selectors);
-  }
-
-  __common(...args: any): Selector[] {
-    if (!args.length) return [];
-    if (args.length === 1) return args[0];
-    if (args.length === 2) return args[0].filter((item: any) => args[1].indexOf(item) >= 0);
-
-    return (
-      args
-        .slice(1)
-        //@ts-ignore
-        .reduce((acc, item) => this.__common(acc, item), args[0])
-    );
-  }
-
-  __updateSelectedByComponents() {
-    this.selected.reset(this.__getCommon());
-  }
 }

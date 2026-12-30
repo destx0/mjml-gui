@@ -6,6 +6,16 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.92.0',
+      date: '2026-12-30',
+      title: 'A lighter editor',
+      summary: 'The parts of the editor’s engine that mahMail never used are gone, so there is less to load. Nothing you use has changed.',
+      features: [
+        'The main script is 18% smaller, and an old icon font is no longer shipped.',
+        'Gone from the inside: the engine’s own layers, style, settings and picture windows, its storage, its colour picker and 20-odd languages. mahMail has its own for all it needs.',
+      ],
+    },
+    {
       version: '1.91.4',
       date: '2026-12-30',
       title: 'Inbox previews, tidied',

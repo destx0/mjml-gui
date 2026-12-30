@@ -1,6 +1,6 @@
 {
   "name": "mahmail",
-  "version": "1.91.4",
+  "version": "1.92.0",
   "private": true,
   "description": "mahMail: email builder, Studio and Velocity templates for HTML email",
   "bin": {
@@ -50,7 +50,6 @@
     "detergent": "^9.4.13",
     "diff3": "0.0.4",
     "email-comb": "^7.4.6",
-    "font-awesome": "4.7.0",
     "html-crush": "^6.3.6",
     "html-entities-not-email-friendly": "^0.10.1",
     "isomorphic-git": "^1.45.14",

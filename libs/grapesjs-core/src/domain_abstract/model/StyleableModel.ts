@@ -8,15 +8,10 @@ import CssRuleView from '../../css_composer/view/CssRuleView';
 import ComponentView from '../../dom_components/view/ComponentView';
 import Frame from '../../canvas/model/Frame';
 import { ToCssOptions } from '../../css_composer/model/CssRule';
-import { ModelDataResolverWatchers } from '../../dom_components/model/ModelDataResolverWatchers';
-import { DataCollectionStateMap } from '../../data_sources/model/data_collection/types';
-import { DataWatchersOptions } from '../../dom_components/model/ModelResolverWatcher';
-import { DataResolverProps } from '../../data_sources/types';
-import type { StringKey } from '../../state';
 
-export type StyleProps = Record<string, string | string[] | DataResolverProps | ObjectAny>;
+export type StyleProps = Record<string, string | string[] | ObjectAny>;
 
-export interface UpdateStyleOptions extends SetOptions, DataWatchersOptions {
+export interface UpdateStyleOptions extends SetOptions {
   partial?: boolean;
   addStyle?: StyleProps;
   inline?: boolean;
@@ -37,75 +32,27 @@ export interface StyleableModelProperties extends ObjectHash {
 }
 
 export interface GetStyleOpts {
-  skipResolve?: boolean;
   withNested?: boolean;
 }
 
-type WithDataResolvers<T> = {
-  [P in keyof T]?: T[P] | DataResolverProps;
-};
+/** The model's own values, with what is changed in place copied. */
+export function copyProps<T extends ObjectAny>(props: T): T {
+  const copy: ObjectAny = { ...props };
+  if (copy.attributes) copy.attributes = { ...copy.attributes };
+  if (isObject(copy.style)) copy.style = { ...copy.style };
+  return copy as T;
+}
 
 export default class StyleableModel<T extends StyleableModelProperties = any> extends Model<T, UpdateStyleOptions> {
   em?: EditorModel;
   views: StyleableView[] = [];
   view?: StyleableView;
-  dataResolverWatchers: ModelDataResolverWatchers<T>;
-  collectionsStateMap: DataCollectionStateMap = {};
   opt: { em?: EditorModel };
 
   constructor(attributes: T, options: { em?: EditorModel } = {}) {
-    const em = options.em!;
-    const dataResolverWatchers = new ModelDataResolverWatchers<T>(undefined, { em });
-    super(attributes, { ...options, dataResolverWatchers });
-    dataResolverWatchers.bindModel(this);
-    this.dataResolverWatchers = dataResolverWatchers;
+    super(attributes, { ...options });
     this.em = options.em;
     this.opt = options;
-  }
-
-  get<A extends StringKey<T>>(attributeName: A, opts?: { skipResolve?: boolean }): T[A] | undefined {
-    if (opts?.skipResolve) return this.dataResolverWatchers.getValueOrResolver('props')[attributeName];
-
-    return super.get(attributeName);
-  }
-
-  set<A extends keyof T>(
-    keyOrAttributes: A,
-    valueOrOptions?: T[A] | DataResolverProps,
-    optionsOrUndefined?: UpdateStyleOptions,
-  ): this;
-  set(keyOrAttributes: WithDataResolvers<T>, options?: UpdateStyleOptions): this;
-  set<A extends keyof T>(
-    keyOrAttributes: WithDataResolvers<T>,
-    valueOrOptions?: T[A] | DataResolverProps | UpdateStyleOptions,
-    optionsOrUndefined?: UpdateStyleOptions,
-  ): this {
-    const defaultOptions: UpdateStyleOptions = {
-      skipWatcherUpdates: false,
-      fromDataSource: false,
-    };
-
-    let attributes: WithDataResolvers<T>;
-    let options: UpdateStyleOptions & { dataResolverWatchers?: ModelDataResolverWatchers<T> };
-
-    if (typeof keyOrAttributes === 'object') {
-      attributes = keyOrAttributes;
-      options = (valueOrOptions as UpdateStyleOptions) || defaultOptions;
-    } else if (typeof keyOrAttributes === 'string') {
-      attributes = { [keyOrAttributes]: valueOrOptions } as Partial<T>;
-      options = optionsOrUndefined || defaultOptions;
-    } else {
-      attributes = {};
-      options = defaultOptions;
-    }
-
-    this.dataResolverWatchers = this.dataResolverWatchers ?? options.dataResolverWatchers;
-    const shouldResolveProps = this.dataResolverWatchers.shouldResolveProps(attributes);
-    const evaluatedValues: Partial<T> = shouldResolveProps
-      ? (this.dataResolverWatchers.addProps(attributes, options) as Partial<T>)
-      : (attributes as Partial<T>);
-
-    return super.set(evaluatedValues, options);
   }
 
   /**
@@ -127,11 +74,11 @@ export default class StyleableModel<T extends StyleableModelProperties = any> ex
   }
 
   protected __getStyleForExtend() {
-    return this.getStyle('', { skipResolve: true });
+    return this.getStyle('', {});
   }
 
   protected __getStyleForUpdate(opts: UpdateStyleOptions = {}) {
-    return this.getStyle('', { skipResolve: true });
+    return this.getStyle('', {});
   }
 
   protected __normalizeStyle(style: ObjectAny, opts: UpdateStyleOptions = {}) {
@@ -172,13 +119,7 @@ export default class StyleableModel<T extends StyleableModelProperties = any> ex
 
     delete parsedStyle.__p;
 
-    if (!resolvedOpts.skipResolve) {
-      return this.__getStyleResult(parsedStyle, resolvedProp, resolvedOpts);
-    }
-
-    const unresolvedStyles: StyleProps = this.dataResolverWatchers.getValueOrResolver('styles', parsedStyle);
-
-    return this.__getStyleResult(unresolvedStyles, resolvedProp, resolvedOpts);
+    return this.__getStyleResult(parsedStyle, resolvedProp, resolvedOpts);
   }
 
   /**
@@ -214,7 +155,7 @@ export default class StyleableModel<T extends StyleableModelProperties = any> ex
       }
     });
 
-    this.set({ style: newStyle }, opts);
+    this.set({ style: newStyle } as Partial<T>, opts);
     newStyle = this.attributes['style'] as StyleProps;
 
     const changedKeys = Object.keys(shallowDiff(propOrig, propNew));
@@ -347,13 +288,8 @@ export default class StyleableModel<T extends StyleableModelProperties = any> ex
     return this.selectorsToString ? this.selectorsToString(opts) : this.getSelectors().getFullString();
   }
 
-  onCollectionsStateMapUpdate(collectionsStateMap: DataCollectionStateMap) {
-    this.collectionsStateMap = collectionsStateMap;
-    this.dataResolverWatchers.onCollectionsStateMapUpdate();
-  }
-
   clone(attributes?: Partial<T>, opts?: any): typeof this {
-    const props = this.dataResolverWatchers.getProps(this.attributes);
+    const props = copyProps(this.attributes);
     const mergedProps = { ...props, ...attributes };
     const mergedOpts = { ...this.opt, ...opts };
 
@@ -364,9 +300,6 @@ export default class StyleableModel<T extends StyleableModelProperties = any> ex
 
   toJSON(opts?: ObjectAny, attributes?: Partial<T>) {
     if (opts?.fromUndo) return { ...super.toJSON(opts) };
-    const mergedProps = { ...this.attributes, ...attributes };
-    const obj = this.dataResolverWatchers.getProps(mergedProps);
-
-    return obj;
+    return copyProps({ ...this.attributes, ...attributes });
   }
 }

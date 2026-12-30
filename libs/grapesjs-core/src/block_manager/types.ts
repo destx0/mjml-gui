@@ -1,4 +1,3 @@
-import BlockManager from '.';
 import Category, { CategoryProperties, ItemsByCategory } from '../abstract/ModuleCategory';
 import {
   AddOptions,
@@ -12,15 +11,6 @@ import Component from '../dom_components/model/Component';
 import Block from './model/Block';
 
 export interface BlocksByCategory extends ItemsByCategory<Block> {}
-
-export interface BlocksCustomData {
-  bm: BlockManager;
-  blocks: Block[];
-  container: HTMLElement | undefined;
-  dragStart: (block: Block, ev?: Event) => void;
-  drag: (ev: Event) => void;
-  dragStop: (cancel?: boolean) => void;
-}
 
 export type BlockEvent = `${BlocksEvents}`;
 
@@ -83,13 +73,6 @@ export enum BlocksEvents {
   categoryUpdate = 'block:category:update',
 
   /**
-   * @event `block:custom` Event to use in case of [custom Block Manager UI](https://grapesjs.com/docs/modules/Blocks.html#customization).
-   * @example
-   * editor.on('block:custom', ({ container, blocks, ... }) => { ... });
-   */
-  custom = 'block:custom',
-
-  /**
    * @event `block` Catch-all event for all the events mentioned above. An object containing all the available data about the triggered event is passed as an argument to the callback.
    * @example
    * editor.on('block', ({ event, model, ... }) => { ... });
@@ -107,7 +90,6 @@ export interface BlocksEventCallback {
   [BlocksEvents.drag]: [Block, DragEvent?];
   [BlocksEvents.dragEnd]: [Component | undefined, Block];
   [BlocksEvents.categoryUpdate]: [{ category: Category; changes: Partial<CategoryProperties>; options: AddOptions }];
-  [BlocksEvents.custom]: [BlocksCustomData];
   [BlocksEvents.all]: EventCallbackAll<BlockEvent, Block>;
 }
 

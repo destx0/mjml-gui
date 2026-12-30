@@ -19,7 +19,6 @@ export default class ComponentImage extends Component {
       editable: 1,
       highlightable: 0,
       resizable: { ratioDefault: 1 },
-      traits: ['alt'],
 
       src: `<svg ${svgAttrs}>
         <path d="M8.5 13.5l2.5 3 3.5-4.5 4.5 6H5m16 1V5a2 2 0 0 0-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2z"></path>
@@ -41,37 +40,6 @@ export default class ComponentImage extends Component {
     const { src } = this.get('attributes')!;
     if (src && buildBase64UrlFromSvg(result(this, 'defaults').src) !== src) {
       this.set('src', src, { silent: true });
-    }
-  }
-
-  initToolbar() {
-    super.initToolbar();
-    const { em } = this;
-
-    if (em) {
-      const cmd = em.Commands;
-      const cmdName = 'image-editor';
-
-      // Add Image Editor button only if the default command exists
-      if (cmd.has(cmdName)) {
-        let hasButtonBool = false;
-        const tb = this.get('toolbar')!;
-
-        for (let i = 0; i < tb.length; i++) {
-          if (tb[i].command === 'image-editor') {
-            hasButtonBool = true;
-            break;
-          }
-        }
-
-        if (!hasButtonBool) {
-          tb.push({
-            attributes: { class: 'fa fa-pencil' },
-            command: cmdName,
-          });
-          this.set('toolbar', tb);
-        }
-      }
     }
   }
 

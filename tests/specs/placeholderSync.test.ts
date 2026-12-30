@@ -20,7 +20,7 @@ describe('placeholder URLs follow their element', () => {
   describe('in the editor', () => {
     let editor: Editor;
     beforeEach(() => {
-      editor = grapesjs.init({ container: document.createElement('div'), plugins: [mahmail], storageManager: false });
+      editor = grapesjs.init({ container: document.createElement('div'), plugins: [mahmail] });
     });
     afterEach(() => editor.destroy());
 

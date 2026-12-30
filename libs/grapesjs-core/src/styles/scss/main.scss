@@ -6,25 +6,12 @@
 @use 'gjs_status';
 
 @use 'gjs_root';
-@use 'gjs_traits';
 @use 'gjs_canvas';
 @use 'gjs_commands';
 @use 'gjs_panels';
-@use 'gjs_inputs';
-@use 'gjs_devices';
-@use 'gjs_style_manager';
 @use 'gjs_category_general';
-@use 'gjs_blocks';
-@use 'gjs_layers';
-@use 'gjs_selectors';
 @use 'gjs_modal';
-@use 'gjs_assets';
-@use 'gjs_file_uploader';
 @use 'gjs_rte';
-@use 'gjs_spectrum';
-
-// spectrum.scss is now called from _gjs_spectrum.scss
-//@use 'spectrum.scss';
 
 $colorsAll: (one, var(--gjs-primary-color)), (two, var(--gjs-secondary-color)), (three, var(--gjs-tertiary-color)),
   (four, var(--gjs-quaternary-color)), (danger, var(--gjs-color-red));
@@ -77,15 +64,6 @@ $colorsAll: (one, var(--gjs-primary-color)), (two, var(--gjs-secondary-color)), 
 
 .#{gjs_vars.$app-prefix}grabbing {
   overflow: hidden;
-}
-
-.#{gjs_vars.$app-prefix}off-prv {
-  @extend .#{gjs_vars.$app-prefix}color-main;
-  @extend .#{gjs_vars.$app-prefix}bg-main;
-  position: relative;
-  z-index: 10;
-  padding: 5px;
-  cursor: pointer;
 }
 
 // Custom scrollbars for Chrome

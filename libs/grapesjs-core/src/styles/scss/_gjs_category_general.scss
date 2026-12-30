@@ -29,21 +29,6 @@
   }
 }
 
-.#{gjs_vars.$app-prefix}invis-invis,
-.#{gjs_vars.$app-prefix}no-app {
-  background-color: transparent;
-  border: none;
-  color: inherit;
-}
-
-.#{gjs_vars.$app-prefix}no-app {
-  height: 10px;
-}
-
-.opac50 {
-  @include gjs_main_mixins.opacity(0.5);
-}
-
 .#{gjs_vars.$app-prefix}checker-bg,
 .checker-bg {
   background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAGUlEQVQYV2M4gwH+YwCGIasIUwhT25BVBADtzYNYrHvv4gAAAABJRU5ErkJggg==');
@@ -59,27 +44,6 @@
 
 .no-select {
   @include gjs_main_mixins.user-select(none);
-}
-
-.clear {
-  clear: both;
-}
-
-.#{gjs_vars.$app-prefix}category-open {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
-}
-
-.#{gjs_vars.$app-prefix}category-title {
-  @extend .no-select;
-
-  font-weight: lighter;
-  background-color: var(--gjs-secondary-dark-color);
-  letter-spacing: 1px;
-  padding: 9px 10px 9px 20px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
-  text-align: left;
-  position: relative;
-  cursor: pointer;
 }
 
 .btn-cl {

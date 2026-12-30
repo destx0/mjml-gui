@@ -42,7 +42,6 @@ import { ObjectAny, PrevToNewIdMap } from '../common';
 import { UpdateStyleOptions } from '../domain_abstract/model/StyleableModel';
 import { CssEvents } from './types';
 import CssRuleView from './view/CssRuleView';
-import type { DataBindingImportPolicy } from '../data_sources/types';
 
 /** @private */
 interface RuleOptions {
@@ -77,7 +76,6 @@ type CssRuleStyle = Required<CssRuleProperties>['style'];
 export interface AddCollectionOptions extends UpdateStyleOptions {
   extend?: boolean | number;
   avoidUpdateStyle?: boolean;
-  dataBindingImportPolicy?: DataBindingImportPolicy;
   at?: number;
 }
 
@@ -306,11 +304,9 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
   addCollection(data: string | CssRuleJSON[], opts: AddCollectionOptions = {}, props = {}) {
     const { em } = this;
     const result: CssRule[] = [];
-    const parsedImportOpts: AddCollectionOptions = { ...opts, parsedImportSource: 'css' as const };
 
     if (isString(data)) {
       data = em.Parser.parseCss(data);
-      opts = parsedImportOpts;
     }
 
     const d = data instanceof Array ? data : [data];
@@ -339,7 +335,7 @@ export default class CssComposer extends ItemManagerModule<CssComposerConfig & {
       isObject(props) && model.set(props, opts);
 
       if (updateStyle) {
-        const styleUpdate = opts.extend ? { ...model.getStyle('', { skipResolve: true }), ...style } : style;
+        const styleUpdate = opts.extend ? { ...model.getStyle(), ...style } : style;
         model.setStyle(styleUpdate, opts);
       }
 

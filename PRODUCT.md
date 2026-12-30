@@ -44,7 +44,7 @@ behaviour (emulated clients, real Classic Outlook renders) next to the code.
 - Offline-ready: no CDN or remote URL may load at runtime; everything is
   bundled or self-hosted.
 - Chromium only (File System Access API).
-- Vendored GrapesJS core with ES5-compiled TypeScript; Svelte 5 + Tailwind v4
+- Vendored GrapesJS core, cut down to what the app uses; Svelte 5 + Tailwind v4
   are being introduced page by page next to the vanilla TypeScript UI.
 - Commercial Hurme fonts ship only in the portable zip, never in git.
 

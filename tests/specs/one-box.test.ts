@@ -12,7 +12,7 @@ import { insertBlock } from '../../src/mah/editor/keys';
 let editor: Editor;
 const tick = (ms = 3) => new Promise((r) => setTimeout(r, ms));
 beforeAll(async () => {
-  editor = grapesjs.init({ container: '#gjs', storageManager: false, plugins: [mahmail] });
+  editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
   await new Promise((r) => {
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', r);

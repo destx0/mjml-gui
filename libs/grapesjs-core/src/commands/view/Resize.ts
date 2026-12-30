@@ -1,3 +1,4 @@
+import { emitStyleUpdate, getModelToStyle } from '../../css_composer/styleTarget';
 import { LiteralUnion, Position } from '../../common';
 import Component from '../../dom_components/model/Component';
 import { ComponentsEvents } from '../../dom_components/types';
@@ -166,7 +167,7 @@ export default class CommandResize extends CommandAbstract<
         const { el, config, resizer } = opts;
         const { keyHeight, keyWidth, currentUnit, keepAutoHeight, keepAutoWidth } = config;
         toggleBodyClass('add', ev, opts);
-        modelToStyle = em.Styles.getModelToStyle(component);
+        modelToStyle = getModelToStyle(em, component);
         elComputedStyle = getComputedStyle(el);
         const modelStyle = modelToStyle.getStyle();
         const rectStart = { ...resizer.startDim! };
@@ -313,7 +314,7 @@ export default class CommandResize extends CommandAbstract<
           styleUpdated = true;
           const finalStyle = { ...(customStyle || style), __p: partial };
           modelToStyle.addStyle(finalStyle, { avoidStore: partial });
-          em.Styles.__emitCmpStyleUpdate(finalStyle as any, { components: component });
+          emitStyleUpdate(em, finalStyle, component);
         };
 
         const eventProps: ComponentResizeEventUpdateProps = {

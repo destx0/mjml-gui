@@ -1,4 +1,3 @@
-import { AssetManagerConfig } from '../../asset_manager/config/config';
 import { BlockManagerConfig } from '../../block_manager/config/config';
 import { CanvasConfig } from '../../canvas/config/config';
 import { CodeManagerConfig } from '../../code_manager/config/config';
@@ -7,24 +6,18 @@ import { HTMLGeneratorBuildOptions } from '../../code_manager/model/HtmlGenerato
 import { CommandsConfig } from '../../commands/config/config';
 import { ObjectAny } from '../../common';
 import { CssComposerConfig } from '../../css_composer/config/config';
-import type { DataSourcesConfig } from '../../data_sources/config/config';
 import { DeviceManagerConfig } from '../../device_manager/config/config';
 import { DomComponentsConfig } from '../../dom_components/config/config';
 import { I18nConfig } from '../../i18n/config';
 import { KeymapsConfig } from '../../keymaps/config';
 import { ModalConfig } from '../../modal_dialog/config/config';
-import { LayerManagerConfig } from '../../navigator/config/config';
 import { PageManagerConfig } from '../../pages/types';
 import { PanelsConfig } from '../../panels/config/config';
 import { ParserConfig } from '../../parser/config/config';
 import { PluginInput } from '../../plugin_manager/types';
 import { RichTextEditorConfig } from '../../rich_text_editor/config/config';
 import { SelectorManagerConfig } from '../../selector_manager/config/config';
-import { StorageManagerConfig } from '../../storage_manager/config/config';
-import { StyleManagerConfig } from '../../style_manager/config/config';
-import { TraitManagerConfig } from '../../trait_manager/config/config';
 import { UndoManagerConfig } from '../../undo_manager/config';
-import { ColorPickerOptions } from '../../utils/ColorPicker';
 
 export interface EditorConfig {
   /**
@@ -173,12 +166,6 @@ export interface EditorConfig {
   // allowScripts: 0,
 
   /**
-   * If true render a select of available devices
-   * @default true
-   */
-  showDevices?: boolean;
-
-  /**
    * When enabled, on device change media rules won't be created
    * @default false
    */
@@ -285,11 +272,6 @@ export interface EditorConfig {
    * */
   listenToEl?: HTMLElement[];
 
-  /**
-   * Import asynchronously CSS to use as icons.
-   * @default 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css'
-   * */
-  cssIcons?: string;
 
   /**
    * Experimental: don't use.
@@ -307,20 +289,12 @@ export interface EditorConfig {
    */
   undoManager?: UndoManagerConfig | boolean;
 
-  /**
-   * Configurations for Asset Manager.
-   */
-  assetManager?: AssetManagerConfig;
 
   /**
    * Configurations for Canvas.
    */
   canvas?: CanvasConfig;
 
-  /**
-   * Configurations for Storage Manager.
-   */
-  storageManager?: StorageManagerConfig | boolean;
 
   /**
    * Configurations for Rich Text Editor.
@@ -372,43 +346,24 @@ export interface EditorConfig {
    */
   deviceManager?: DeviceManagerConfig;
 
-  /**
-   * Configurations for Style Manager.
-   */
-  styleManager?: StyleManagerConfig;
 
   /**
    * Configurations for Block Manager.
    */
   blockManager?: BlockManagerConfig;
 
-  /**
-   * Configurations for Trait Manager.
-   */
-  traitManager?: TraitManagerConfig;
 
   /**
    * Configurations for Page Manager.
    */
   pageManager?: PageManagerConfig;
 
-  /**
-   * Configurations for Layer Manager.
-   */
-  layerManager?: LayerManagerConfig;
 
   /**
    * Configurations for Parser module.
    */
   parser?: ParserConfig;
 
-  /**
-   * Configurations for Data Sources.
-   */
-  dataSources?: DataSourcesConfig;
-
-  /** Texts **/
-  textViewCode?: string;
 
   /**
    * Keep unused styles within the editor.
@@ -423,10 +378,6 @@ export interface EditorConfig {
   customUI?: boolean;
   el?: HTMLElement;
 
-  /**
-   * Color picker options.
-   */
-  colorPicker?: ColorPickerOptions;
   pStylePrefix?: string;
 }
 
@@ -450,7 +401,6 @@ const config: () => EditorConfig = () => ({
   canvasCss: '',
   defaultCommand: 'select-comp',
   showToolbar: true,
-  showDevices: true,
   devicePreviewMode: false,
   mediaCondition: 'max-width',
   tagVarStart: '{[ ',
@@ -464,7 +414,6 @@ const config: () => EditorConfig = () => ({
   avoidDefaults: true,
   clearStyles: false,
   listenToEl: [],
-  cssIcons: 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css',
   icons: {
     /* eslint-disable max-len */
     close:
@@ -486,10 +435,7 @@ const config: () => EditorConfig = () => ({
   },
   i18n: {},
   undoManager: {},
-  assetManager: {},
   canvas: {},
-  layerManager: {},
-  storageManager: {},
   richTextEditor: {},
   domComponents: {},
   modal: {},
@@ -499,10 +445,7 @@ const config: () => EditorConfig = () => ({
   cssComposer: {},
   selectorManager: {},
   deviceManager: {},
-  styleManager: {},
   blockManager: {},
-  traitManager: {},
-  textViewCode: 'Code',
   keepUnusedStyles: false,
   customUI: false,
 });

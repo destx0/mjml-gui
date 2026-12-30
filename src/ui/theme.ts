@@ -1,12 +1,11 @@
 /**
  * Editor theme: Omarchy palette system (28 themes across dark + light) and
  * the restyle of every core GrapesJS surface the plugin shows (top bar,
- * layers, blocks, traits, modal, asset manager, rich text toolbar, color
- * picker, canvas overlays).
+ * modal, rich text toolbar, canvas overlays).
  *
  * Tokens live on <html> (`data-mjml-theme` for polarity `dark` | `light`,
  * `data-mjml-palette` for the active Omarchy theme id), so popovers mounted
- * in <body> (device bar menus, color picker, dialogs) share them. Only
+ * in <body> (device bar menus, dialogs) share them. Only
  * `--mj-*` variables and selectors scoped to the editor are
  * added — nothing leaks to the host page.
  */
@@ -187,29 +186,14 @@ ${E} .gjs-fixedmargin-v-el, ${E} .gjs-fixedpadding-v-el { background-color: tran
 }
 
 /* ---------- inputs / buttons (core) ---------- */
-/* The core's own fields and main button: painted like the app's (designSystem.ts). */
-${E} .gjs-field { background: var(--ds-field); color: var(--mj-fg); border: 0; border-radius: var(--ds-r-ctl); box-shadow: var(--ds-field-shadow); font: inherit; }
-${E} .gjs-field:hover:not(:focus-within) { background: var(--ds-field-hover); }
-${E} :is(.gjs-field, .gjs-input-holder) :is(input, select, textarea) { border: 0; background: none; color: var(--mj-fg); font: inherit; }
+/* The code dock's buttons: painted like the app's (designSystem.ts). */
 ${E} .gjs-btn-prim, .gjs-mdl-dialog .gjs-btn-prim {
   height: var(--ds-ctl); padding: 0 12px; border: 0; border-radius: var(--ds-r-ctl); background: var(--ds-sheen), var(--ds-main); color: var(--mj-accent-fg);
   box-shadow: var(--ds-main-shadow); font: 600 12px/1 var(--mj-font-ui); cursor: pointer;
 }
 ${E} .gjs-btn-prim:hover, .gjs-mdl-dialog .gjs-btn-prim:hover { background: var(--ds-sheen), var(--ds-main-hover); }
 
-/* ---------- traits (Settings section of the Design panel) ---------- */
-/* Same grid and fields as the Design panel's own rows (76px label, 8px gap). */
-${E} .gjs-trt-traits { font-size: 12px; display: grid; gap: 2px; }
-${E} .gjs-trt-trait { padding: 0; min-height: 28px; display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
-${E} .gjs-trt-trait .gjs-label-wrp { width: auto; min-width: 0; color: var(--mj-fg-2); }
-${E} .gjs-trt-trait .gjs-label { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-${E} .gjs-trt-trait .gjs-field-wrp { min-width: 0; }
-${E} .gjs-trt-trait .gjs-field { height: var(--ds-field-h); display: flex; align-items: center; }
-${E} .gjs-trt-trait .gjs-field input, ${E} .gjs-trt-trait .gjs-field select { height: 100%; padding: 0 6px; width: 100%; font: 12px var(--mj-font-ui); }
-${E} .gjs-trt-trait .gjs-field-checkbox { width: 16px; height: 16px; padding: 0; }
-${E} .gjs-trt-header { display: none; }
-
-/* ---------- modal / asset manager ---------- */
+/* ---------- modal ---------- */
 .gjs-mdl-container { background-color: rgba(0, 0, 0, 0.35); }
 .gjs-mdl-dialog {
   background: var(--ds-pop) !important; color: var(--mj-fg) !important; font-size: 12px; overflow: hidden;
@@ -222,9 +206,6 @@ ${E} .gjs-trt-header { display: none; }
 .mjml-export-modal { display: grid; place-items: center; overflow: hidden; }
 .mjml-export-modal .gjs-mdl-dialog { display: flex; flex-direction: column; width: min(480px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); margin: 0; }
 .mjml-export-modal .gjs-mdl-content { min-height: 0; overflow-y: auto; }
-.gjs-am-assets-cont, .gjs-am-file-uploader > form { background: var(--mj-bg-2); border-radius: var(--ds-r-ctl); border: 0; }
-.gjs-am-asset { border-bottom: 1px solid var(--mj-line); }
-.gjs-am-assets-header, .gjs-am-file-uploader #gjs-am-title { color: var(--mj-fg-2); }
 
 /* ---------- rich text toolbar ---------- */
 ${E} .gjs-rte-toolbar { background: var(--ds-pop) !important; border: 0; padding: 2px; }
@@ -234,15 +215,10 @@ ${E} .gjs-rte-action { color: var(--mj-fg); border: 0; border-radius: var(--ds-r
 ${E} .gjs-rte-action:hover { background: var(--ds-row-hover); }
 ${E} .gjs-rte-active { background: var(--mj-accent-soft); color: var(--mj-accent); }
 
-/* ---------- color picker (spectrum, mounted in <body>) ---------- */
-.sp-container.gjs-one-bg, .sp-container { background: var(--ds-pop, #fff); border: 0; }
-.sp-container button { border-radius: var(--ds-r-ctl); }
-
 /* ---------- preview mode ---------- */
 /* The top bar stays (devices, exit with the eye button or Esc); the canvas
-   fills the rest. The core's corner exit icon isn't used. */
+   fills the rest. */
 ${E}.mjml-preview .gjs-cv-canvas { left: 0 !important; width: 100% !important; top: var(--mj-topbar-h, 44px) !important; height: calc(100% - var(--mj-topbar-h, 44px) - var(--mjml-status-h, 0px)) !important; }
-${E} .gjs-off-prv { display: none !important; }
 ${FEEL_CSS}`;
 
 /** Canvas (iframe) CSS: selection outlines and editing affordances. */

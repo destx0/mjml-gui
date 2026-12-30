@@ -250,19 +250,8 @@ export default class Droppable {
     let content: DraggableContent['content'] = dt?.getData('text') || '';
 
     if (files.length) {
-      content = [];
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const type = file.type.split('/')[0];
-
-        if (type == 'image') {
-          content.push({
-            type,
-            file,
-            attributes: { alt: file.name },
-          });
-        }
-      }
+      // mahMail: files are the app's (`canvas:dragdata`).
+      content = '';
     } else if (dragSource?.content) {
       content = dragSource.content;
     } else if (indexOf(types, 'text/html') >= 0) {

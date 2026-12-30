@@ -57,14 +57,6 @@ import { debounce, isArray, isEmpty, isFunction, isString, isSymbol, result } fr
 import { ItemManagerModule } from '../abstract/Module';
 import { BlockProperties } from '../block_manager/model/Block';
 import { ObjectAny } from '../common';
-import ComponentDataVariable from '../data_sources/model/ComponentDataVariable';
-import ComponentDataCondition from '../data_sources/model/conditional_variables/ComponentDataCondition';
-import ComponentDataOutput from '../data_sources/model/conditional_variables/ComponentDataOutput';
-import ComponentDataCollection from '../data_sources/model/data_collection/ComponentDataCollection';
-import { DataComponentTypes } from '../data_sources/types';
-import ComponentDataCollectionView from '../data_sources/view/ComponentDataCollectionView';
-import ComponentDataConditionView from '../data_sources/view/ComponentDataConditionView';
-import ComponentDataVariableView from '../data_sources/view/ComponentDataVariableView';
 import EditorModel from '../editor/model/Editor';
 import { isComponent } from '../utils/mixins';
 import defConfig, { DomComponentsConfig } from './config/config';
@@ -75,7 +67,6 @@ import ComponentHead, { type as typeHead } from './model/ComponentHead';
 import ComponentImage from './model/ComponentImage';
 import ComponentLabel from './model/ComponentLabel';
 import ComponentLink from './model/ComponentLink';
-import ComponentMap from './model/ComponentMap';
 import ComponentScript from './model/ComponentScript';
 import ComponentSvg from './model/ComponentSvg';
 import ComponentSvgIn from './model/ComponentSvgIn';
@@ -87,7 +78,6 @@ import ComponentTableHead from './model/ComponentTableHead';
 import ComponentTableRow from './model/ComponentTableRow';
 import ComponentText from './model/ComponentText';
 import ComponentTextNode from './model/ComponentTextNode';
-import ComponentVideo from './model/ComponentVideo';
 import ComponentWrapper from './model/ComponentWrapper';
 import Components from './model/Components';
 import {
@@ -115,7 +105,6 @@ import ComponentFrameView from './view/ComponentFrameView';
 import ComponentImageView from './view/ComponentImageView';
 import ComponentLabelView from './view/ComponentLabelView';
 import ComponentLinkView from './view/ComponentLinkView';
-import ComponentMapView from './view/ComponentMapView';
 import ComponentScriptView from './view/ComponentScriptView';
 import ComponentSvgView from './view/ComponentSvgView';
 import ComponentTableBodyView from './view/ComponentTableBodyView';
@@ -126,7 +115,6 @@ import ComponentTableRowView from './view/ComponentTableRowView';
 import ComponentTableView from './view/ComponentTableView';
 import ComponentTextNodeView from './view/ComponentTextNodeView';
 import ComponentTextView from './view/ComponentTextView';
-import ComponentVideoView from './view/ComponentVideoView';
 import ComponentView, { IComponentView } from './view/ComponentView';
 import ComponentWrapperView from './view/ComponentWrapperView';
 import ComponentsView from './view/ComponentsView';
@@ -182,36 +170,6 @@ export interface CanMoveResult {
 export default class ComponentManager extends ItemManagerModule<DomComponentsConfig, any> {
   componentTypes: ComponentStackItem[] = [
     {
-      id: DataComponentTypes.collectionItem,
-      model: ComponentDataOutput,
-      view: ComponentView,
-    },
-    {
-      id: DataComponentTypes.conditionTrue,
-      model: ComponentDataOutput,
-      view: ComponentView,
-    },
-    {
-      id: DataComponentTypes.conditionFalse,
-      model: ComponentDataOutput,
-      view: ComponentView,
-    },
-    {
-      id: DataComponentTypes.collection,
-      model: ComponentDataCollection,
-      view: ComponentDataCollectionView,
-    },
-    {
-      id: DataComponentTypes.condition,
-      model: ComponentDataCondition,
-      view: ComponentDataConditionView,
-    },
-    {
-      id: DataComponentTypes.variable,
-      model: ComponentDataVariable,
-      view: ComponentDataVariableView,
-    },
-    {
       id: 'cell',
       model: ComponentTableCell,
       view: ComponentTableCellView,
@@ -242,11 +200,6 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
       view: ComponentTableFootView,
     },
     {
-      id: 'map',
-      model: ComponentMap,
-      view: ComponentMapView,
-    },
-    {
       id: 'link',
       model: ComponentLink,
       view: ComponentLinkView,
@@ -255,11 +208,6 @@ export default class ComponentManager extends ItemManagerModule<DomComponentsCon
       id: 'label',
       model: ComponentLabel,
       view: ComponentLabelView,
-    },
-    {
-      id: 'video',
-      model: ComponentVideo,
-      view: ComponentVideoView,
     },
     {
       id: 'image',

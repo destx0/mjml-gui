@@ -73,20 +73,6 @@ export function slimDeps() {
   };
 }
 
-/* ---------- Font Awesome: the one stylesheet index.html names, and its .woff2 ---------- */
-
-/** Every browser mahMail runs in reads .woff2: the older formats go, and so do their names in the stylesheet (a missing file is never asked for). */
-export function copyFontAwesome(from, to) {
-  const css = fs.readFileSync(path.join(from, 'css', 'font-awesome.min.css'), 'utf8');
-  const slim = css.replace(/(@font-face\{font-family:'FontAwesome';)(?:src:[^;}]+;)+/, (_all, start) => `${start}src:url('../fonts/fontawesome-webfont.woff2?v=4.7.0') format('woff2');`);
-  if (slim === css) throw new Error('Font Awesome changed its @font-face: see copyFontAwesome (tools/vite-slim.mjs)');
-  fs.mkdirSync(path.join(to, 'css'), { recursive: true });
-  fs.mkdirSync(path.join(to, 'fonts'), { recursive: true });
-  fs.writeFileSync(path.join(to, 'css', 'font-awesome.min.css'), slim);
-  fs.copyFileSync(path.join(from, 'fonts', 'fontawesome-webfont.woff2'), path.join(to, 'fonts', 'fontawesome-webfont.woff2'));
-  fs.copyFileSync(path.join(from, 'README.md'), path.join(to, 'README.md'));
-}
-
 /* ---------- the Inspector: Chrome DevTools (chii) with Elements only ---------- */
 
 const DEVTOOLS_ENTRY = 'entrypoints/chii_app/chii_app.js';

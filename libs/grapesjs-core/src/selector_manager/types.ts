@@ -49,13 +49,6 @@ export enum SelectorEvents {
   state = 'selector:state',
 
   /**
-   * @event `selector:custom` Custom selector event. An object containing states, selected selectors, and container is passed as an argument.
-   * @example
-   * editor.on('selector:custom', ({ states, selected, container }) => { ... });
-   */
-  custom = 'selector:custom',
-
-  /**
    * @event `selector` Catch-all event for all the events mentioned above. An object containing all the available data about the triggered event is passed as an argument to the callback.
    * @example
    * editor.on('selector', ({ event, selector, changes, ... }) => { ... });
@@ -74,19 +67,12 @@ export interface SelectorStateEventOptions extends ObjectAny {
   event?: string;
 }
 
-export interface SelectorCustomEventData {
-  states: State[];
-  selected: Selector[];
-  container: HTMLElement | undefined;
-}
-
 export interface SelectorEventCallback {
   [SelectorEvents.add]: EventCallbackAdd<Selector>;
   [SelectorEvents.remove]: EventCallbackRemove<Selector>;
   [SelectorEvents.removeBefore]: EventCallbackRemoveBefore<Selector | undefined>;
   [SelectorEvents.update]: EventCallbackUpdate<Selector>;
   [SelectorEvents.state]: [SelectorStateEventData, SelectorStateEventOptions?];
-  [SelectorEvents.custom]: [SelectorCustomEventData];
   [SelectorEvents.all]: EventCallbackAll<SelectorEvent, Selector | Selectors>;
 }
 

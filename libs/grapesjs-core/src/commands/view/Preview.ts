@@ -16,7 +16,6 @@ export interface PreviewCommandRegistryStop {
 }
 
 export default class CommandPreview extends CommandAbstract {
-  helper?: HTMLSpanElement;
   panels?: ReturnType<Editor['Panels']['getPanels']>;
   selected?: ReturnType<Editor['getSelectedAll']>;
   sender?: any;
@@ -62,18 +61,6 @@ export default class CommandPreview extends CommandAbstract {
 
     const panels = this.getPanels(editor);
     const canvas = editor.Canvas.getElement();
-    const editorEl = editor.getEl()!;
-    const pfx = editor.Config.stylePrefix;
-
-    if (!this.helper) {
-      const helper = document.createElement('span');
-      helper.className = `${pfx}off-prv fa fa-eye-slash`;
-      editorEl.appendChild(helper);
-      helper.onclick = () => this.stopCommand();
-      this.helper = helper;
-    }
-
-    this.helper.style.display = 'inline-block';
 
     panels.forEach((panel) => panel.set('visible', false));
 
@@ -105,10 +92,6 @@ export default class CommandPreview extends CommandAbstract {
     canvas.setAttribute('style', '');
     selected && editor.select(selected);
     delete this.selected;
-
-    if (this.helper) {
-      this.helper.style.display = 'none';
-    }
 
     editor.refresh();
     this.tglEffects();

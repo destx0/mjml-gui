@@ -36,7 +36,7 @@ test('their places in the file are known', () => {
 describe('from the canvas', () => {
   let editor: Editor;
   beforeAll(() => new Promise<void>((done) => {
-    editor = grapesjs.init({ container: '#gjs', storageManager: false, plugins: [mahmail] });
+    editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', () => done());
   }));

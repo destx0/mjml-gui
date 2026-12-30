@@ -12,7 +12,7 @@ code in the repo.
 
 ## Layout
 
-- `src/`: the TypeScript and SCSS source (locales in `src/i18n/locale`).
+- `src/`: the TypeScript and SCSS source (one locale, English: component names and frame titles).
 - `package.json`, `README.upstream.md`: upstream's, for reference. This folder
   isn't installed; its runtime dependencies (`mobx-keystone`, `underscore`) are in
   the root `package.json`.
@@ -37,10 +37,9 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `keymaps/index.ts` | No shortcuts while the editor is `inert` (a page lies over it), a modal window is open or a menu has the focus |
 | `panels/view/ButtonView.ts` | Panel buttons take the focus, and Enter and Space press them |
 | `editor/model/Editor.ts`, `commands/view/SelectComponent.ts` | No errors when an editor is destroyed while loading, or has no container |
-| `editor/model/Editor.ts` | No storage (`storageManager: false`): a change no longer serializes the whole project just to drop it (`settleChanges`) |
+| `editor/model/Editor.ts` | No storage: a change no longer serializes the whole project just to drop it (`settleChanges`) |
 | `index.ts` | Exports the `Plugin` type |
 | `state/`, `common/index.ts` | Backbone removed: `Model`, `Collection`, `View` and events are ours, with the same API and event order (`tests/specs/state-layer.test.ts`). Not kept: `sync`, `fetch`, `save`, `url`, routers |
-| `domain_abstract/model/TypeableCollection.ts` | A `model` function that can be called with `new` |
 | `dom_components/model/Component.ts` | Children and classes aren't registered with undo one by one: they come with their root's node |
 | `dom_components/view/draw.ts`, `ComponentsView.ts`, `ComponentView.ts`, `Component.move`, `utils/sorter/ComponentSorter.ts` | `batch()`: a move, drop, undo step or `group()` draws the canvas once, at its end, and moved components keep their element. Inside one, new components have no element yet: `drawNow()` before measuring |
 | `dom_components/view/ComponentsView.ts` | A component left without children shows its plain `content` again (undoing new text left the canvas blank) |
@@ -54,6 +53,9 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `dom_components/index.ts` | `canMove`: a component that is drawn nowhere (copied, then deleted) can be tested, so it can be pasted |
 | `dom_components/view/ToolbarView.ts` | `clearItems`: the buttons of the toolbar shown before are removed, with their listeners. Memory grew with every selection |
 | `plugin_manager/index.ts`, `utils/Resizer.ts` | Type fixes |
+| Whole folders (v1.92.0) | Removed, as the app has its own or never used them: `storage_manager`, `asset_manager`, `style_manager`, `trait_manager`, `navigator` (layers), `data_sources`, the views of `block_manager`, `selector_manager` and `device_manager`, `domain_abstract/ui`, the colour picker (spectrum), the `open-*` and `canvas-clear` commands, `map` and `video` components, every locale but English, Font Awesome. Their config keys, events and SCSS went with them |
+| `css_composer/styleTarget.ts` | New: which rule or component a drag or a resize writes to, and the event after it (was in the style manager) |
+| `utils/Droppable.ts` | Files dropped on the canvas are the app's (`canvas:dragdata`): nothing is uploaded here |
 
 ## Rules
 
@@ -74,5 +76,6 @@ See our changes: download the tag above and diff it with `src/`.
     mkdir /tmp/gjs && curl -L https://github.com/GrapesJS/grapesjs/archive/refs/tags/v0.23.9.tar.gz | tar xz -C /tmp/gjs --strip-components=1
     diff -ru /tmp/gjs/packages/core/src libs/grapesjs-core/src
 
-Then merge file by file against the new tag:
+Skip the folders listed as removed above; then merge file by file against the new
+tag:
 `git merge-file <ours> <old tag> <new tag>`.

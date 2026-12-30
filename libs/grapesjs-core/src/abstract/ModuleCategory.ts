@@ -1,5 +1,4 @@
 import { Model } from '../common';
-import CategoryView from './ModuleCategoryView';
 
 export interface CategoryProperties {
   /**
@@ -36,8 +35,6 @@ export interface ModelWithCategory {
 }
 
 export default class Category extends Model<CategoryProperties> {
-  view?: CategoryView;
-
   defaults() {
     return {
       id: '',

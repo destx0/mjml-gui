@@ -1,5 +1,4 @@
 import { View, $ } from '../../common';
-import { appendStyles } from '../../utils/mixins';
 import EditorModel from '../model/Editor';
 import { EditorEvents } from '../types';
 
@@ -29,7 +28,6 @@ export default class EditorView extends View<EditorModel> {
     !config.customUI && classNames.push(`${pfx}one-bg ${pfx}two-color`);
 
     const contEl = $(config.el || `body ${config.container}`);
-    config.cssIcons && appendStyles(config.cssIcons, { unique: true, prepand: true });
     $el.empty();
 
     config.width && contEl.css('width', config.width);

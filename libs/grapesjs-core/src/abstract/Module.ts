@@ -2,8 +2,12 @@ import { isElement, isUndefined, isString } from 'underscore';
 import { Collection, Debounced, Model, ObjectAny, View } from '../common';
 import { EditorConfigKeys } from '../editor/config/config';
 import EditorModel from '../editor/model/Editor';
-import { ProjectData } from '../storage_manager/model/IStorage';
 import { createId, isDef, deepMerge } from '../utils/mixins';
+
+/** An email's state as plain data (`editor.getProjectData()`). */
+export interface ProjectData {
+  [key: string]: any;
+}
 
 export interface IModule<TConfig extends ModuleConfig = ModuleConfig> extends IBaseModule<TConfig> {
   destroy(): void;

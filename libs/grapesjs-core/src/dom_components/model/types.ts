@@ -1,10 +1,7 @@
-import { DataWatchersOptions } from './ModelResolverWatcher';
 import Frame from '../../canvas/model/Frame';
 import { AddOptions, Nullable, OptionAsDocument } from '../../common';
 import EditorModel from '../../editor/model/Editor';
 import Selectors from '../../selector_manager/model/Selectors';
-import { TraitProperties } from '../../trait_manager/types';
-import Traits from '../../trait_manager/model/Traits';
 import { ResizerOptions } from '../../utils/Resizer';
 import { DomComponentsConfig } from '../config/config';
 import ComponentView from '../view/ComponentView';
@@ -213,7 +210,7 @@ export interface ComponentProperties {
    */
   content?: string;
   /**
-   * Component's icon, this string will be inserted before the name (in Layers and badge), eg. it can be an HTML string '<i class="fa fa-square-o"></i>'. Default: `''`
+   * Component's icon, this string will be inserted before the name (in Layers and badge), eg. it can be an HTML string '<svg …></svg>'. Default: `''`
    * @default ''
    */
   icon?: string;
@@ -229,11 +226,6 @@ export interface ComponentProperties {
   // */
   //script-export?: string | ((...params: any[]) => any);
   /**
-   * Component's traits. More about it [here](/modules/Traits.html). Default: `['id', 'title']`
-   * @default ''
-   */
-  traits?: Traits;
-  /**
        * Indicates an array of properties which will be inhereted by all NEW appended children.
        For example if you create a component likes this: `{ removable: false, draggable: false, propagate: ['removable', 'draggable'] }`
        and append some new component inside, the new added component will get the exact same properties indicated in the `propagate` array (and the `propagate` property itself). Default: `[]`
@@ -243,7 +235,7 @@ export interface ComponentProperties {
 
   /**
    * Set an array of items to show up inside the toolbar when the component is selected (move, clone, delete).
-   * Eg. `toolbar: [ { attributes: {class: 'fa fa-arrows'}, command: 'tlb-move' }, ... ]`.
+   * Eg. `toolbar: [ { attributes: {class: 'my-move'}, command: 'tlb-move' }, ... ]`.
    * By default, when `toolbar` property is falsy the editor will add automatically commands `core:component-exit` (select parent component, added if there is one), `tlb-move` (added if `draggable`) , `tlb-clone` (added if `copyable`), `tlb-delete` (added if `removable`).
    */
   toolbar?: ToolbarButtonProps[];
@@ -264,29 +256,27 @@ export interface ComponentProperties {
   [key: string]: any;
 }
 
-export interface SymbolToUpOptions extends DataWatchersOptions {
+export interface SymbolToUpOptions {
   changed?: string;
   fromInstance?: boolean;
   noPropagate?: boolean;
   fromUndo?: boolean;
 }
 
-export interface ComponentDefinition extends Omit<ComponentProperties, 'components' | 'traits'> {
+export interface ComponentDefinition extends Omit<ComponentProperties, 'components'> {
   /**
    * Children components.
    */
   components?: string | ComponentDefinition | (string | ComponentDefinition)[];
-  traits?: (Partial<TraitProperties> | string)[];
   attributes?: Record<string, any>;
   [key: string]: unknown;
 }
 
-export interface ComponentDefinitionDefined extends Omit<ComponentProperties, 'components' | 'traits'> {
+export interface ComponentDefinitionDefined extends Omit<ComponentProperties, 'components'> {
   /**
    * Children components.
    */
   components?: ComponentDefinitionDefined[] | ComponentDefinitionDefined;
-  traits?: (Partial<TraitProperties> | string)[];
   [key: string]: any;
 }
 

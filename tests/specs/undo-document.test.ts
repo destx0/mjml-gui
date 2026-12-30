@@ -13,7 +13,7 @@ const source = () => String(editor.runCommand(cmdGetSource));
 const sections = () => editor.getWrapper()!.components().models as Component[];
 
 beforeEach(async () => {
-  editor = grapesjs.init({ container: '#gjs', storageManager: false, plugins: [mahmail] });
+  editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
   await new Promise((r) => {
     editor.getModel().loadOnStart();
     editor.on('change:readyLoad', r);

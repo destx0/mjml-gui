@@ -7,7 +7,7 @@ import Selected from './Selected';
 import FrameView from '../../canvas/view/FrameView';
 import Editor from '..';
 import EditorView from '../view/EditorView';
-import { ILoadableModule, IModule, IStorableModule } from '../../abstract/Module';
+import { ILoadableModule, IModule, IStorableModule, ProjectData } from '../../abstract/Module';
 import CanvasModule from '../../canvas';
 import ComponentManager from '../../dom_components';
 import CssComposer from '../../css_composer';
@@ -16,10 +16,6 @@ import Component from '../../dom_components/model/Component';
 import BlockManager from '../../block_manager';
 import SelectorManager from '../../selector_manager';
 import ParserModule from '../../parser';
-import StorageManager from '../../storage_manager';
-import TraitManager from '../../trait_manager';
-import LayerManager from '../../navigator';
-import AssetManager from '../../asset_manager';
 import DeviceManager from '../../device_manager';
 import PageManager from '../../pages';
 import I18nModule from '../../i18n';
@@ -32,17 +28,14 @@ import UndoManagerModule from '../../undo_manager';
 import RichTextEditorModule from '../../rich_text_editor';
 import CommandsModule from '../../commands';
 import PluginManager from '../../plugin_manager';
-import StyleManager from '../../style_manager';
 import CssRule from '../../css_composer/model/CssRule';
 import { HTMLGeneratorBuildOptions } from '../../code_manager/model/HtmlGenerator';
 import { CssGeneratorBuildOptions } from '../../code_manager/model/CssGenerator';
 import ComponentView from '../../dom_components/view/ComponentView';
-import { ProjectData, StorageOptions } from '../../storage_manager/model/IStorage';
 import CssRules from '../../css_composer/model/CssRules';
 import { AddComponentsOption, ComponentAdd, DragMode } from '../../dom_components/model/types';
 import ComponentWrapper from '../../dom_components/model/ComponentWrapper';
 import { CanvasSpotBuiltInTypes } from '../../canvas/model/CanvasSpot';
-import DataSourceManager from '../../data_sources';
 import { ComponentsEvents } from '../../dom_components/types';
 import { InitEditorConfig } from '../..';
 import { EditorEvents, SelectComponentOptions } from '../types';
@@ -54,26 +47,19 @@ const deps: (new (em: EditorModel) => IModule)[] = [
   I18nModule,
   KeymapsModule,
   UndoManagerModule,
-  StorageManager,
   DeviceManager,
   ParserModule,
-  StyleManager,
   SelectorManager,
   ModalModule,
   CodeManagerModule,
   PanelManager,
   RichTextEditorModule,
-  TraitManager,
-  LayerManager,
   CanvasModule,
   CommandsModule,
   PluginManager,
   BlockManager,
-  DataSourceManager,
 ];
 const storableDeps: (new (em: EditorModel) => IModule & IStorableModule)[] = [
-  DataSourceManager, // Ensure DS are loaded before other modules
-  AssetManager,
   CssComposer,
   PageManager,
   ComponentManager,
@@ -125,8 +111,7 @@ export default class EditorModel extends Model {
   loadTriggered = false;
   destroyed = false;
   _config: InitEditorConfig;
-  _storageTimeout?: ReturnType<typeof setTimeout>;
-  _isStoring: boolean = false;
+  _loadTimeout?: ReturnType<typeof setTimeout>;
   attrsOrig: any;
   timedInterval?: ReturnType<typeof setTimeout>;
   updateItr?: ReturnType<typeof setTimeout>;
@@ -216,24 +201,8 @@ export default class EditorModel extends Model {
     return this.get('SelectorManager');
   }
 
-  get Storage(): StorageManager {
-    return this.get('StorageManager');
-  }
-
-  get Traits(): TraitManager {
-    return this.get('TraitManager');
-  }
-
   get Parser(): ParserModule {
     return this.get('Parser');
-  }
-
-  get Layers(): LayerManager {
-    return this.get('LayerManager');
-  }
-
-  get Assets(): AssetManager {
-    return this.get('AssetManager');
   }
 
   get Devices(): DeviceManager {
@@ -242,14 +211,6 @@ export default class EditorModel extends Model {
 
   get Pages(): PageManager {
     return this.get('PageManager');
-  }
-
-  get Styles(): StyleManager {
-    return this.get('StyleManager');
-  }
-
-  get DataSources(): DataSourceManager {
-    return this.get('DataSources');
   }
 
   on<E extends EditorEvent>(event: E, callback: EditorEventHandler<E>, context?: any) {
@@ -294,7 +255,6 @@ export default class EditorModel extends Model {
     this.set('dmode', config.dragMode);
     const { el, log } = config;
     const toLog = log === true ? keys(logs) : isArray(log) ? log : [];
-    bindAll(this, 'initBaseColorPicker');
 
     if (el && config.fromElement) {
       config.components = el.innerHTML;
@@ -394,14 +354,13 @@ export default class EditorModel extends Model {
   loadOnStart() {
     const { projectData, headless } = this.config;
     const loadOpts: EditorLoadOptions = { initial: true };
-    const sm = this.Storage;
 
     // In `onLoad`, the module will try to load the data from its configurations.
     this.toLoad.reverse().forEach((mdl) => mdl.onLoad());
 
     // Stuff to do post load
     const postLoad = () => {
-      // mahMail: destroyed while loading (async storage, or a pending timer).
+      // mahMail: destroyed while loading (a pending timer).
       if (this.destroyed) return;
       this.modules.forEach((mdl) => mdl.postLoad && mdl.postLoad(this));
       this.set('readyLoad', 1);
@@ -411,16 +370,10 @@ export default class EditorModel extends Model {
       projectData && this.loadData(projectData, loadOpts);
       postLoad();
     } else {
-      // Defer for storage load events.
-      this._storageTimeout = setTimeout(async () => {
+      // Deferred, so listeners added right after `init` hear of it.
+      this._loadTimeout = setTimeout(() => {
         if (projectData) {
           this.loadData(projectData, loadOpts);
-        } else if (sm?.canAutoload()) {
-          try {
-            await this.load({}, loadOpts);
-          } catch (error) {
-            this.logError(error as string);
-          }
         }
         postLoad();
       });
@@ -430,7 +383,6 @@ export default class EditorModel extends Model {
     // Here we can create components/styles without altering/triggering the main EditorModel
     const shallow = new EditorModel({
       noticeOnUnload: false,
-      storageManager: false,
       undoManager: false,
     });
     shallow.set({ isShallow: true });
@@ -446,7 +398,6 @@ export default class EditorModel extends Model {
    * @private
    */
   updateChanges(m: any, v: any, opts: ObjectAny) {
-    const stm = this.Storage;
     const changes = this.getDirtyCount();
 
     if (!opts.isClear) {
@@ -458,14 +409,11 @@ export default class EditorModel extends Model {
       window.onbeforeunload = changes ? () => true : null;
     }
 
-    if (stm.isAutosave() && changes >= stm.getStepsBeforeSave()) {
-      // mahMail: with no storage to write to, don't serialize the whole project on every change just to drop it.
-      if (stm.getCurrentStorage()) this.store().catch((err) => this.logError(err));
-      else this.settleChanges();
-    }
+    // mahMail: there is no storage here, so nothing is serialized.
+    if (changes) this.settleChanges();
   }
 
-  /** mahMail: what `store()` does besides storing: text being typed goes to its component, and the count of unsaved changes restarts. */
+  /** mahMail: after a change, text being typed goes to its component, and the count of unsaved changes restarts. */
   private settleChanges() {
     setTimeout(() => this.clearDirtyCount(), 1);
     this.getEditing()?.trigger('sync:content', { noCount: true });
@@ -919,48 +867,6 @@ export default class EditorModel extends Model {
     return wrp ? this.CodeManager.getCode(wrp, 'js').trim() : '';
   }
 
-  /**
-   * Store data to the current storage.
-   * @public
-   */
-  async store<T extends StorageOptions>(options?: T) {
-    if (this._isStoring) return;
-    this._isStoring = true;
-    // We use a 1ms timeout to defer the cleanup to the next tick of the event loop.
-    // This prevents a race condition where a store operation, like 'sync:content',
-    // might increase the dirty count before it can be properly cleared.
-    setTimeout(() => {
-      this.clearDirtyCount();
-    }, 1);
-    const data = this.storeData();
-    try {
-      await this.Storage.store(data, options);
-      return data;
-    } finally {
-      setTimeout(() => {
-        this._isStoring = false;
-      }, 1);
-    }
-  }
-
-  /**
-   * Load data from the current storage.
-   * @public
-   */
-  async load<T extends StorageOptions>(options?: T, loadOptions: EditorLoadOptions = {}) {
-    const result = await this.Storage.load(options);
-    this.loadData(result, loadOptions);
-    // Wait in order to properly update the dirty counter (#5385)
-    await wait();
-
-    if (loadOptions.clear) {
-      this.UndoManager.clear();
-      this.clearDirtyCount();
-    }
-
-    return result;
-  }
-
   storeData(): ProjectData {
     let result = {};
     // Sync content if there is an active RTE
@@ -1141,7 +1047,7 @@ export default class EditorModel extends Model {
     // @ts-ignore
     const { editors = [] } = config.grapesjs || {};
     const shallow = this.get('shallow');
-    this._storageTimeout && clearTimeout(this._storageTimeout);
+    this._loadTimeout && clearTimeout(this._loadTimeout);
     shallow?.destroyAll();
     this.stopListening();
     this.stopDefault();
@@ -1199,27 +1105,6 @@ export default class EditorModel extends Model {
 
   logError(msg: string, opts?: any) {
     this.log(msg, { ...opts, level: 'error' });
-  }
-
-  initBaseColorPicker(el: any, opts = {}) {
-    const { config } = this;
-    const { colorPicker = {} } = config;
-    const elToAppend = config.el;
-    const ppfx = config.stylePrefix;
-
-    //@ts-ignore
-    return $(el).spectrum({
-      containerClassName: `${ppfx}one-bg ${ppfx}two-color`,
-      appendTo: elToAppend || 'body',
-      maxSelectionSize: 8,
-      showPalette: true,
-      palette: [],
-      showAlpha: true,
-      chooseText: 'Ok',
-      cancelText: '⨯',
-      ...opts,
-      ...colorPicker,
-    });
   }
 
   /**

@@ -11,12 +11,17 @@ export async function showField(editor: Editor, attr: string, { focus = true }: 
   const shell = getShell(editor);
   shell?.setRightOpen(true);
   shell?.setRightTab('design');
+  let gone = false;
+  const leave = () => (gone = true);
+  editor.on('destroy', leave);
   // The panel is drawn after the selection.
   let field = fieldIn(attr);
   for (let i = 0; i < 20 && !field?.isConnected; i++) {
     await new Promise((r) => setTimeout(r, 30));
+    if (gone) return false;
     field = fieldIn(attr);
   }
+  editor.off('destroy', leave);
   if (!field) return false;
   reveal(field);
   const row = field.closest<HTMLElement>('.mjf-row') || field;

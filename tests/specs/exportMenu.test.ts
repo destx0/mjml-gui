@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte';
 import grapesjs, { Editor } from 'grapesjs';
 import mahmail from '../../src';
 import { loadMahSource } from '../../src/mah/editor';
@@ -22,6 +23,13 @@ const VM_MAH = `<head>
 </body>
 `;
 
+/** The open window's content (inside the editor's element, not the document). */
+const content = (editor: Editor) => editor.Modal.getContentEl() as HTMLElement;
+const rowOf = (editor: Editor, name: string) => content(editor).querySelector(`[data-export-row="${name}"]`) as HTMLElement;
+const buttons = (el: ParentNode) => Array.from(el.querySelectorAll('button'));
+const choice = (el: ParentNode, label: string) => Array.from(el.querySelectorAll<HTMLElement>('[role="radio"]')).find((b) => b.textContent!.trim() === label)!;
+const press = (el: HTMLElement) => (el.click(), flushSync());
+
 describe('export menu', () => {
   let editor: Editor;
   const open = (src: string) => loadMahSource(editor, { path: 'emails/T.mah', src, files: {} });
@@ -45,7 +53,6 @@ describe('export menu', () => {
       // already closed
     }
     editor.destroy();
-    document.querySelectorAll('.mjml-export-row').forEach((el) => el.remove());
     (global as any).fetch = realFetch;
   });
 
@@ -53,13 +60,13 @@ describe('export menu', () => {
     open(MAH);
     await editor.Commands.run(cmdExportMenu);
     await new Promise((r) => setTimeout(r, 0));
-    expect((editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-send')).toBeNull();
+    expect(content(editor).querySelector('[data-send-test]')).toBeNull();
     editor.Modal.close();
 
     fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ enabled: true, from: 't@mail.example.com' }) }));
     await editor.Commands.run(cmdExportMenu);
     await new Promise((r) => setTimeout(r, 0));
-    const send = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-send') as HTMLButtonElement;
+    const send = content(editor).querySelector('[data-send-test]') as HTMLButtonElement;
     expect(send.title).toContain('t@mail.example.com');
     send.click();
     await vi.waitFor(() => expect(document.querySelector('[data-send]')).toBeTruthy(), 5000);
@@ -75,43 +82,62 @@ describe('export menu', () => {
   test('Copy HTML leads, one row a file, the rest under Options', async () => {
     open(MAH);
     await editor.Commands.run(cmdExportMenu);
-    // Modal renders inside the editor element (detached in jsdom), not document.
-    const contentEl = editor.Modal.getContentEl() as HTMLElement;
-    expect(Array.from(contentEl.querySelectorAll('.is-primary')).map((b) => b.textContent)).toEqual(['Copy HTML']);
-    const rows = Array.from(contentEl.querySelectorAll('.mjml-export-files > .mjml-export-row'));
-    expect(rows.map((r) => r.querySelector('.mjml-export-desc')!.textContent!.split(' ')[0])).toEqual(['.html', '.eml', '.vm', 'One', '.mah']);
-    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([1, 1, 1, 1, 1]);
-    const more = contentEl.querySelector('.mjml-export-more') as HTMLElement;
-    expect(more.hidden).toBe(true);
-    expect(more.querySelector('[data-output]')).toBeTruthy();
-    const fold = contentEl.querySelector('.mjml-export-fold') as HTMLButtonElement;
-    fold.click();
-    expect(more.hidden).toBe(false);
+    const el = content(editor);
+    expect(Array.from(el.querySelectorAll('[data-variant="default"]')).map((b) => b.textContent!.trim())).toEqual(['Copy HTML']);
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('[data-export-files] > [data-export-row]'));
+    expect(rows.map((r) => r.dataset.exportRow)).toEqual(['html', 'eml', 'vm', 'review', 'mah']);
+    expect(rows.map((r) => buttons(r).length)).toEqual([1, 1, 1, 1, 1]);
+    expect(rowOf(editor, 'output')).toBeNull();
+    const fold = el.querySelector('[data-options]') as HTMLButtonElement;
+    press(fold);
+    expect(rowOf(editor, 'output')).toBeTruthy();
     expect(fold.getAttribute('aria-expanded')).toBe('true');
+    press(fold);
+    expect(rowOf(editor, 'output')).toBeNull();
+  });
+
+  test('Copy HTML says so once the clipboard has it, and when it can’t', async () => {
+    open(MAH);
+    await editor.Commands.run(cmdExportMenu);
+    const copy = content(editor).querySelector('[data-copy]') as HTMLButtonElement;
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValueOnce().mockRejectedValueOnce(new Error('no'));
+    copy.click();
+    await vi.waitFor(() => expect(copy.textContent!.trim()).toBe('Copied'));
+    expect(write.mock.calls[0][0]).toContain('Hello');
+    copy.click();
+    await vi.waitFor(() => expect(copy.textContent!.trim()).toBe("Couldn't copy"));
+    write.mockRestore();
+  });
+
+  test('closing it takes the window’s component down', async () => {
+    open(MAH);
+    await editor.Commands.run(cmdExportMenu);
+    const el = content(editor).querySelector('[data-export]')!;
+    expect(el).toBeTruthy();
+    editor.Modal.close();
+    await vi.waitFor(() => expect(el.isConnected || !!content(editor)?.contains(el)).toBe(false));
   });
 
   test('Output: minified by default, Readable keeps the indentation (remembered)', async () => {
     localStorage.removeItem('mahmail.outputMode');
     open(MAH);
     await editor.Commands.run(cmdExportMenu);
-    const contentEl = editor.Modal.getContentEl() as HTMLElement;
-    const minified = contentEl.querySelector('[data-output="minified"]') as HTMLButtonElement;
-    const readable = contentEl.querySelector('[data-output="readable"]') as HTMLButtonElement;
-    expect(minified.getAttribute('aria-pressed')).toBe('true');
+    press(content(editor).querySelector('[data-options]') as HTMLElement);
+    const output = rowOf(editor, 'output');
+    expect(choice(output, 'Minified').getAttribute('aria-checked')).toBe('true');
     expect((await editor.Commands.run(cmdDownloadHtml)) as string).not.toMatch(/\n\s+</);
-    readable.click();
-    expect(readable.getAttribute('aria-pressed')).toBe('true');
+    press(choice(output, 'Readable'));
+    expect(choice(output, 'Readable').getAttribute('aria-checked')).toBe('true');
     expect(localStorage.getItem('mahmail.outputMode')).toBe('readable');
     expect((await editor.Commands.run(cmdDownloadHtml)) as string).toMatch(/\n\s+</);
-    minified.click();
+    press(choice(output, 'Minified'));
     expect(localStorage.getItem('mahmail.outputMode')).toBe('minified');
   });
 
   test('Outlook buttons: Windows only; there they download the .eml and say which app to open it with', async () => {
     open(MAH);
     await editor.Commands.run(cmdExportMenu);
-    const emlRow = () => (editor.Modal.getContentEl() as HTMLElement).querySelectorAll('.mjml-export-files > .mjml-export-row')[1] as HTMLElement;
-    expect(emlRow().textContent).not.toContain('Outlook');
+    expect(rowOf(editor, 'eml').textContent).not.toContain('Outlook');
     const run = vi.spyOn(editor.Commands, 'run');
     editor.Modal.close();
 
@@ -119,13 +145,13 @@ describe('export menu', () => {
     Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true });
     try {
       await editor.Commands.run(cmdExportMenu);
-      const row = emlRow();
-      expect(Array.from(row.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Outlook', 'Outlook Classic', 'Download']);
-      const btn = row.querySelectorAll('button')[1] as HTMLButtonElement;
+      const row = rowOf(editor, 'eml');
+      expect(buttons(row).map((b) => b.textContent!.trim())).toEqual(['Outlook', 'Outlook Classic', 'Download']);
+      const btn = buttons(row)[1];
       expect(btn.title).toContain('Open with → Outlook (classic)');
-      btn.click();
+      press(btn);
       expect(run).toHaveBeenCalledWith('mjml-export-eml');
-      expect(row.querySelector('.mjml-export-desc')!.textContent).toBe('Downloaded — open it with Outlook (classic).');
+      expect(row.querySelector('[data-detail]')!.textContent).toBe('Downloaded — open it with Outlook (classic).');
       expect(editor.Modal.isOpen()).toBe(true);
       // Let the .eml export finish before the editor goes away.
       await run.mock.results[run.mock.calls.findIndex((c) => c[0] === 'mjml-export-eml')]?.value;
@@ -138,16 +164,24 @@ describe('export menu', () => {
   test('lists checks before export (no preview text, links to nowhere)', async () => {
     open('<body>\n  <btn href="#">Go</btn>\n</body>\n');
     await editor.Commands.run(cmdExportMenu);
-    const text = (editor.Modal.getContentEl() as HTMLElement).querySelector('.mjml-export-checks')!.textContent!;
+    const more = buttons(content(editor).querySelector('[data-export-status]')!).find((b) => / more$/.test(b.textContent!));
+    more && press(more);
+    const list = content(editor).querySelector('[data-export-checks]')!;
+    const text = list.textContent!;
     expect(text).toContain('to nowhere');
     expect(text).toContain('No preview text');
+    // Not this one, in this project.
+    press(list.querySelector('[data-dismiss="preheader"]') as HTMLElement);
+    expect(list.textContent).not.toContain('No preview text');
+    editor.Modal.close();
+    await editor.Commands.run(cmdExportMenu);
+    expect(content(editor).textContent).not.toContain('No preview text');
   });
 
   test('row Download closes the modal', async () => {
     open(MAH);
     await editor.Commands.run(cmdExportMenu);
-    const contentEl = editor.Modal.getContentEl() as HTMLElement;
-    const download = contentEl.querySelectorAll('.mjml-export-files > .mjml-export-row')[3].querySelector('button') as HTMLButtonElement;
+    const download = buttons(rowOf(editor, 'mah'))[0];
     expect(editor.Modal.isOpen()).toBe(true);
     download.click();
     await Promise.resolve();
@@ -233,13 +267,11 @@ describe('export menu', () => {
 
     // Export modal exposes the With / Without VM script segmented switch.
     await editor.Commands.run(cmdExportMenu);
-    const contentEl = editor.Modal.getContentEl() as HTMLElement;
-    const withBtn = contentEl.querySelector('[data-vm-mode="with"]') as HTMLButtonElement;
-    const withoutBtn = contentEl.querySelector('[data-vm-mode="without"]') as HTMLButtonElement;
-    expect(withBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(withoutBtn.getAttribute('aria-pressed')).toBe('false');
-    withoutBtn.click();
-    expect(withoutBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(contentEl.querySelector('.mjml-export-html .mjml-export-desc')!.textContent).toContain('sample values');
+    const el = content(editor);
+    expect(choice(el, 'Keep Velocity').getAttribute('aria-checked')).toBe('true');
+    expect(choice(el, 'Fill in values').getAttribute('aria-checked')).toBe('false');
+    press(choice(el, 'Fill in values'));
+    expect(choice(el, 'Fill in values').getAttribute('aria-checked')).toBe('true');
+    expect(rowOf(editor, 'html').querySelector('[data-detail]')!.textContent).toContain('sample values');
   });
 });

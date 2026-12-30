@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.91.1',
+      date: '2026-12-30',
+      title: 'Export fits the window',
+      summary: 'The Export window is rebuilt: it stays inside the screen on a small laptop and scrolls under its title.',
+      features: [
+        'On a 13-inch screen its top and bottom no longer run off the screen.',
+        'With more than a few things to fix, the most important ones come first and the rest wait behind “N more”, as before.',
+        'Setting how images and fonts travel now works with the arrow keys.',
+      ],
+    },
+    {
       version: '1.91.0',
       date: '2026-12-30',
       title: 'Take any email apart, and get yours approved in one file',

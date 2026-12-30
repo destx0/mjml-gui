@@ -967,3 +967,7 @@ Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
 - Coming back: `*.review.json`, checked in `types.ts` (it comes from outside), kept in localStorage (`inbox.ts`). A comment finds its place by its words (`words.ts`, `show.ts`), so changed test data doesn't matter.
 - A picture from a server that doesn't let pages read it stays on the web, and the page is told so.
 - GitHub's build: the hidden browser of the X-ray test needs `CHROME=/usr/bin/google-chrome` there (Ubuntu's Chromium can't start its sandbox).
+
+## Svelte: the last hand-made windows (2026-12-30, from v1.91.1)
+- One file a release. Export (v1.91.1): `commands/exportChecks.ts` (what to fix), `exportOutput.ts` (the files and their commands) and `view/` (the window, loaded when it opens). Its style sheet is gone: it is the kit's.
+- GitHub's build went red on a test that had passed: `showField` kept looking for its field after the editor was gone. It stops now.

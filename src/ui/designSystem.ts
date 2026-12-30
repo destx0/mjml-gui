@@ -321,14 +321,14 @@ const TOKENS_CSS = [
 
 /** Buttons with a ground of their own. */
 const BTN =
-  '.mjws-btn, .mjtp-btn, .mjtp-suggest-btn, .mjf-btn, .mjcp-btn-text, .mhw-btn-subtle, .mhw-btn-primary, .mhw-search-batch, .mhw-search-replall, .mahrt-tog, .mahrt-clear, .mahrt-foot button, .mjml-dock-apply, .mjml-dock-banner-btn, .mjml-dock-banner--warn button, .gjs-btn-prim, .mjml-export-btn:not(.gjs-pn-btn), [data-slot="button"][data-variant="default"], [data-slot="button"][data-variant="secondary"], [data-slot="button"][data-variant="outline"], [data-slot="select-trigger"]';
+  '.mjws-btn, .mjtp-btn, .mjtp-suggest-btn, .mjf-btn, .mjcp-btn-text, .mhw-btn-subtle, .mhw-btn-primary, .mhw-search-batch, .mhw-search-replall, .mahrt-tog, .mahrt-clear, .mahrt-foot button, .mjml-dock-apply, .mjml-dock-banner-btn, .mjml-dock-banner--warn button, .gjs-btn-prim, [data-slot="button"][data-variant="default"], [data-slot="button"][data-variant="secondary"], [data-slot="button"][data-variant="outline"], [data-slot="select-trigger"]';
 /** The main one of its window or page. */
 const MAIN =
-  '.mjws-btn-primary, .mjtp-btn-primary, .mhw-btn-primary, .mjml-dock-apply, .mahrt-apply, .gjs-btn-prim, .mjml-export-btn.is-primary, [data-slot="button"][data-variant="default"]';
+  '.mjws-btn-primary, .mjtp-btn-primary, .mhw-btn-primary, .mjml-dock-apply, .mahrt-apply, .gjs-btn-prim, [data-slot="button"][data-variant="default"]';
 /** Fields that are one element, and wrappers whose input is bare. */
 const FIELD_PARTS = '.mjf-input, .mahrt-url, .mhw-search-box, .gjs-field, [data-ds="field"]';
 const FIELD = `.mjws-input, .mjtp-search, .mah-style-search, .mah-code, .mhw-outline-filter, .mhw-input, .mah-cond-item > .mah-cond-name, .mah-cond-item > .mah-cond-code, [data-slot="input"], ${FIELD_PARTS}`;
-const SEG = '.mjws-seg, .mjtp-seg, .mjf-seg, .mjcp-seg, .mjcp-brands, .mjc-seg, .mjd-seg, .mjml-export-seg, [data-slot="toggle-group"], [data-ds="seg"]';
+const SEG = '.mjws-seg, .mjtp-seg, .mjf-seg, .mjcp-seg, .mjcp-brands, .mjc-seg, .mjd-seg, [data-slot="toggle-group"], [data-ds="seg"]';
 const ON = ':is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"], [data-state="on"], .is-on)';
 export const POP =
   '.mjml-menu, .mjws-menu, .mjws-files-pop, .mjws-toast, .mjd-pop, .mjd-dock, .mjc-pop, .mjml-probs, .mah-caret-menu, .mah-style-pop, .mah-token-pop, .mah-space-pop, .mah-tok-pop, .mahrt-pop, .mjf-brand-pop, .mjml-frame-hud, .gjs-toolbar, .gjs-rte-toolbar, .sp-container, .mhw-busy-card, [data-clients-card="float"], [data-findings], [data-conflict], [data-slot="popover-content"], [data-slot="select-content"], [data-ds="pop"]';

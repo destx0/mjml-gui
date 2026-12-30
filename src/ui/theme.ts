@@ -218,6 +218,10 @@ ${E} .gjs-trt-header { display: none; }
 .gjs-mdl-title { font-size: 13px; line-height: 1.2; }
 .gjs-mdl-btn-close { color: var(--mj-fg-2); font-size: 19px; opacity: 1; }
 .gjs-mdl-content { border-top: 0; padding: 16px; }
+/* Export: as tall as the window allows, its rows scroll under its title. */
+.mjml-export-modal { display: grid; place-items: center; overflow: hidden; }
+.mjml-export-modal .gjs-mdl-dialog { display: flex; flex-direction: column; width: min(480px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); margin: 0; }
+.mjml-export-modal .gjs-mdl-content { min-height: 0; overflow-y: auto; }
 .gjs-am-assets-cont, .gjs-am-file-uploader > form { background: var(--mj-bg-2); border-radius: var(--ds-r-ctl); border: 0; }
 .gjs-am-asset { border-bottom: 1px solid var(--mj-line); }
 .gjs-am-assets-header, .gjs-am-file-uploader #gjs-am-title { color: var(--mj-fg-2); }

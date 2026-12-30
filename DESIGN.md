@@ -199,7 +199,7 @@ A pack is changed in place, without a reload, so an icon is always asked for by 
 1. `src/ui/looks.ts`: its id in `LookId`, an entry in `LOOKS`, and its `--mj-*` sizes and lines.
 2. `src/ui/designSystem.ts`: only what differs from Classic in `DS_LOOKS`, and `light` where the light side needs something else. Mix the theme's colours; don't bring your own.
 3. The top bar in `src/ui/headerCss.ts`, if its tabs are drawn differently.
-4. `src/settings/view/LookPreview.svelte`: `data-look-preview="<id>"` already draws the card from its tokens; add only what tokens can't say.
+4. `src/ui/themePicker/LookPicture.svelte`: `data-look-preview="<id>"` already draws the card from its tokens; add only what tokens can't say.
 5. A new font: a woff2 in `fonts/` with its licence, under a family name of its own.
 6. The tables above, then `npx vitest run tests/specs/kitSurfaces.test.ts`.
 

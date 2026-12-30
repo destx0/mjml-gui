@@ -2,7 +2,6 @@
   import Button from '../../../ui/kit/Button.svelte';
   import OptionCard from '../../../ui/kit/OptionCard.svelte';
   import Segmented from '../../../ui/kit/Segmented.svelte';
-  import Icon from '../../../ui/kit/Icon.svelte';
   import { ICON_PACKS, type IconPackId, applyIconPack, currentIconPack, onIconPackChange } from '../../../icons';
   import { getActiveDockHost, getDockHost } from '../../../ui/dock/host';
   import { DOCK_PRESETS, type DockPresetId } from '../../../ui/dock/presets';
@@ -13,14 +12,16 @@
   import { ART_THUMBS } from '../../../ui/footArt/thumbs';
   import { footArtSvg } from '../../../ui/footArt/scenes';
   import { fromStore } from '../../../ui/kit/store';
+  import LookPicture from '../../../ui/themePicker/LookPicture.svelte';
+  import PackPicture from '../../../ui/themePicker/PackPicture.svelte';
+  import ThemePicture from '../../../ui/themePicker/ThemePicture.svelte';
   import { LOOKS, type LookId, applyLook, currentLook, onLookChange } from '../../../ui/looks';
   import { applyTheme, currentThemeId, getThemePalette, listThemes, onThemeChange } from '../../../ui/theme';
   import { onPref, pref } from '../../preferences';
   import { setSetting, settingById } from '../../schema';
   import type { SectionContext } from '../../ui';
   import Group from '../Group.svelte';
-  import LookPreview from '../LookPreview.svelte';
-  import Row from '../Row.svelte';
+    import Row from '../Row.svelte';
   import Settings from '../Settings.svelte';
 
   let { ctx }: { ctx: SectionContext } = $props();
@@ -133,7 +134,7 @@
     <!-- svelte-ignore a11y_interactive_supports_focus (its radios take the focus) -->
     <div class="grid w-full grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2 pt-1" role="radiogroup" aria-label="Structural look" onpointerleave={revertLook}>
       {#each LOOKS as l (l.id)}
-        <OptionCard on={l.id === lookId} name={l.name} detail={l.tagline} ontry={() => previewLook(l.id)} onchoose={() => chooseLook(l.id)}><LookPreview id={l.id} /></OptionCard>
+        <OptionCard on={l.id === lookId} name={l.name} detail={l.tagline} ontry={() => previewLook(l.id)} onchoose={() => chooseLook(l.id)}><LookPicture id={l.id} /></OptionCard>
       {/each}
     </div>
   </Row>
@@ -146,9 +147,7 @@
     <div class="grid w-full grid-cols-2 gap-2 pt-1" role="radiogroup" aria-label="Icon pack" onpointerleave={revertPack}>
       {#each ICON_PACKS as p (p.id)}
         <OptionCard on={p.id === packId} name={p.name} detail={p.tagline} ontry={() => previewPack(p.id)} onchoose={() => choosePack(p.id)}>
-          <span class="flex h-10 items-center justify-between px-1 text-fg">
-            {#each p.sample as sampleName (sampleName)}<Icon name={sampleName} size={18} pack={p.id} />{/each}
-          </span>
+          <PackPicture pack={p} />
         </OptionCard>
       {/each}
     </div>
@@ -200,16 +199,7 @@
     <div class="grid w-full grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2 pt-1" role="radiogroup" aria-label="Colour theme" onpointerleave={revertTheme}>
       {#each shown as t (t.id)}
         <OptionCard on={t.id === themeId} name={t.name} detail={t.mode === 'dark' ? 'Dark' : 'Light'} ontry={() => previewTheme(t.id)} onchoose={() => chooseTheme(t.id)}>
-          <span class="relative block h-15 w-full overflow-hidden rounded-sm" style="background:{t.swatches[0]}">
-            <span class="absolute inset-y-0 left-0 w-[30%]" style="background:{t.swatches[1]}"></span>
-            <span class="absolute left-[38%] right-3 top-3 h-1.5 rounded-full" style="background:{t.swatches[3]};opacity:.85"></span>
-            <span class="absolute left-[38%] right-8 top-6 h-1.5 rounded-full" style="background:{t.swatches[3]};opacity:.4"></span>
-            <span class="absolute bottom-2 left-[38%] flex gap-1">
-              <i class="block h-2.5 w-5 rounded-sm" style="background:{t.swatches[4]}"></i>
-              {#each [7, 6, 5] as n (n)}<i class="block size-2.5 rounded-sm" style="background:{t.swatches[n]}"></i>{/each}
-            </span>
-            <span class="absolute left-2 top-3 h-1 w-[16%] rounded-full" style="background:{t.swatches[2]}"></span>
-          </span>
+          <ThemePicture theme={t} />
         </OptionCard>
       {/each}
     </div>

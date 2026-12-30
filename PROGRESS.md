@@ -972,3 +972,4 @@ Every panel reviewed at 1280×552 (13-inch 1080p at 150%), then changed:
 - One file a release. Export (v1.91.1): `commands/exportChecks.ts` (what to fix), `exportOutput.ts` (the files and their commands) and `view/` (the window, loaded when it opens). Its style sheet is gone: it is the kit's.
 - GitHub's build went red on a test that had passed: `showField` kept looking for its field after the editor was gone. It stops now.
 - Device bar (v1.91.2): `src/deviceBar/` (`viewport.ts` reads the canvas, `view/` draws). The floating dock it had for an editor without a status bar is gone: there is always one. New in the kit: `Menu.svelte` and `MenuRow.svelte`. The right-click menu finds the controls by `data-viewport`.
+- Theme window (v1.91.3): `src/ui/themePicker/`, in the shared dialog (new: `tall`, its middle scrolls). Its three pictures (Look, pack, palette) are Settings' too. `themeSettingsField` had no user left and is gone.

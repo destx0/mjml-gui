@@ -5,10 +5,11 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { HTMLButtonAttributes } from 'svelte/elements';
   import Icon from './Icon.svelte';
 
-  type Props = { on: boolean; name: string; detail?: string; ontry?: () => void; onchoose: () => void; /** Its picture. */ children: Snippet };
-  let { on, name, detail, ontry, onchoose, children }: Props = $props();
+  type Props = Omit<HTMLButtonAttributes, 'name' | 'type' | 'children'> & { on: boolean; name: string; detail?: string; ontry?: () => void; onchoose: () => void; /** Its picture. */ children: Snippet };
+  let { on, name, detail, ontry, onchoose, children, ...rest }: Props = $props();
 </script>
 
 <button
@@ -18,7 +19,8 @@
   data-ds="option"
   class="flex min-w-0 flex-col gap-2 p-2 text-left"
   onpointerenter={(e) => e.pointerType === 'mouse' && ontry?.()}
-  onclick={onchoose}>
+  onclick={onchoose}
+  {...rest}>
   {@render children()}
   <span class="flex flex-col px-0.5">
     <span class="flex items-center gap-2">

@@ -213,7 +213,7 @@ const inOneInk: Record<TonedPack, (tone: string, ground: string) => string> = {
 
 /** Blender fills what is chosen with the accent: a tab, one of a few, a pressed tool. */
 const BLENDER_ON = `:where(html[data-mah-look="blender"]) :where(${SEG_ON}, ${BAR_ON})`;
-const ON_ACCENT = `:is(${BLENDER_ON}, .bg-primary, .gjs-pn-options .mjml-export-btn, .mj-dock-dropzone.is-over, .mhw-btn-primary, .mjws-btn-primary, .mjtp-btn-primary, .is-primary, .mah-primary, .gjs-btn-prim, .mahrt-apply)`;
+const ON_ACCENT = `:is(${BLENDER_ON}, .bg-primary, .gjs-pn-options .mjml-export-btn, .mj-dock-dropzone.is-over, .mhw-btn-primary, .mjws-btn-primary, .is-primary, .mah-primary, .gjs-btn-prim, .mahrt-apply)`;
 const OFF = ':is(:disabled, [aria-disabled="true"], [data-disabled], .gjs-disabled)';
 const COLORFUL = 'svg[data-pack="colorful"]';
 const DANGER = ':is([data-level="error"], .mjws-toast-error)';

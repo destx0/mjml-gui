@@ -34,9 +34,9 @@
     height: 60px;
     padding: 8px;
     overflow: hidden;
-    border-radius: 8px;
+    border-radius: var(--ds-r-pop);
     background: var(--mj-canvas);
-    font: 500 11px/1 var(--mj-font);
+    font: 500 11px/1 var(--mj-font-ui);
     letter-spacing: 0;
   }
   .tabs,

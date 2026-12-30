@@ -6,6 +6,18 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.91.3',
+      date: '2026-12-30',
+      title: 'Trying on looks and themes',
+      summary: 'The Appearance window is rebuilt. It shows each look, icon pack and palette with the same pictures as Settings.',
+      features: [
+        'Pointing at a palette only tries it on. Move away and yours is back, so Apply never picks one you just passed over.',
+        'More palettes fit on the screen: four in a row.',
+        'Arrow keys walk through the looks, the icon packs and the palettes, and Tab goes from one group to the next.',
+        'Type a name and press Enter to wear it.',
+      ],
+    },
+    {
       version: '1.91.2',
       date: '2026-12-30',
       title: 'Canvas controls, tidied',

@@ -49,11 +49,11 @@ export interface DialogButton {
 }
 
 /** A modal; resolves with the clicked button's value (`''` on Esc / backdrop). */
-export function dialog(opts: { title: string; body?: Node | string; buttons: DialogButton[]; wide?: boolean; onOpen?: (root: HTMLElement) => void; /** Before a button closes it; false: it stays open. */ canClose?: (value: string) => boolean | Promise<boolean> }) {
+export function dialog(opts: { title: string; body?: Node | string; buttons: DialogButton[]; wide?: boolean; /** Its title and buttons stay in view, what is between them scrolls by itself. */ tall?: boolean; onOpen?: (root: HTMLElement, close: (value: string) => void) => void; /** Before a button closes it; false: it stays open. */ canClose?: (value: string) => boolean | Promise<boolean> }) {
   ensureWorkspaceStyles();
   return new Promise<string>((resolve) => {
     const back = el('div', { class: `${W}-backdrop` });
-    const box = el('div', { class: `${W}-dialog${opts.wide ? ` ${W}-dialog-wide` : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.title });
+    const box = el('div', { class: `${W}-dialog${opts.wide ? ` ${W}-dialog-wide` : ''}${opts.tall ? ` ${W}-dialog-tall` : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.title });
     box.append(el('h2', { class: `${W}-dialog-title` }, opts.title));
     if (opts.body) {
       const body = el('div', { class: `${W}-dialog-body` });
@@ -97,7 +97,7 @@ export function dialog(opts: { title: string; body?: Node | string; buttons: Dia
     document.addEventListener('keydown', onKey, true);
     back.addEventListener('mousedown', (e) => e.target === back && close(''));
     document.body.append(back);
-    opts.onOpen?.(box);
+    opts.onOpen?.(box, (value) => void close(value));
     const focusable = box.querySelector<HTMLElement>('input, textarea, select') || box.querySelector<HTMLElement>(`.${W}-btn-primary, .${W}-dialog-actions button`);
     setTimeout(() => {
       focusable?.focus();

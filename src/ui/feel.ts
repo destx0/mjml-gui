@@ -34,7 +34,6 @@ const SLIDERS: [string, string, string, string, string][] = [
   ['.mjf-tablist', '.mjf-tab[aria-selected="true"]', ...SEG],
   ['.mjws-mode', 'button[aria-checked="true"]', 'var(--mj-bar-on)', 'var(--mj-bar-on-shadow)', 'var(--mj-bar-r)'],
   ['.mjws-seg', 'button[aria-checked="true"]', ...SEG],
-  ['.mjtp-seg', 'button[aria-pressed="true"]', ...SEG],
   ['.mjf-seg[role="radiogroup"]', '.mjf-seg-btn[aria-checked="true"]', ...SEG],
   ['.mjcp-seg', 'button[aria-checked="true"]', ...SEG],
   ['.mjc-seg', 'button.is-on', ...SEG],

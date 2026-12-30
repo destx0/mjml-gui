@@ -55,6 +55,8 @@ export const WORKSPACE_CSS = `
   font: 12px/1.5 var(--mj-font-ui); animation: mj-rise .22s var(--mj-ease);
 }
 .${W}-dialog-wide { width: min(560px, 100%); }
+.${W}-dialog-tall { display: flex; flex-direction: column; width: min(700px, 100%); max-height: min(720px, calc(100vh - 32px)); overflow: hidden; }
+.${W}-dialog-tall > .${W}-dialog-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .${W}-dialog.${W}-dialog-code { width: min(860px, 100%); }
 .${W}-style-code { min-height: 420px; tab-size: 2; }
 .${W}-style-status { font-family: var(--mj-mono); font-size: 12px; color: var(--mj-success, #2bb673); }

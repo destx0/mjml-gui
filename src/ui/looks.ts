@@ -257,7 +257,7 @@ ${look('swiss')} {
 html[data-mah-look="swiss"] .mjf-left { border-right: 1.5px solid var(--mj-line-2); }
 html[data-mah-look="swiss"] .mjf-right { border-left: 1.5px solid var(--mj-line-2); }
 html[data-mah-look="swiss"] .mjf-status { border-top: 1.5px solid var(--mj-line-2); }
-html[data-mah-look="swiss"] :is(.mjf-tabs, .mjf-head, .mjf-find, .mjf-sec, .mjml-dock-bar, .mjtp-head, .mjtp-controls) {
+html[data-mah-look="swiss"] :is(.mjf-tabs, .mjf-head, .mjf-find, .mjf-sec, .mjml-dock-bar) {
   border-bottom-width: 1.5px;
   border-bottom-color: var(--mj-line-2);
 }

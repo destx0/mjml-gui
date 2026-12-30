@@ -321,18 +321,18 @@ const TOKENS_CSS = [
 
 /** Buttons with a ground of their own. */
 const BTN =
-  '.mjws-btn, .mjtp-btn, .mjtp-suggest-btn, .mjf-btn, .mjcp-btn-text, .mhw-btn-subtle, .mhw-btn-primary, .mhw-search-batch, .mhw-search-replall, .mahrt-tog, .mahrt-clear, .mahrt-foot button, .mjml-dock-apply, .mjml-dock-banner-btn, .mjml-dock-banner--warn button, .gjs-btn-prim, [data-slot="button"][data-variant="default"], [data-slot="button"][data-variant="secondary"], [data-slot="button"][data-variant="outline"], [data-slot="select-trigger"]';
+  '.mjws-btn, .mjf-btn, .mjcp-btn-text, .mhw-btn-subtle, .mhw-btn-primary, .mhw-search-batch, .mhw-search-replall, .mahrt-tog, .mahrt-clear, .mahrt-foot button, .mjml-dock-apply, .mjml-dock-banner-btn, .mjml-dock-banner--warn button, .gjs-btn-prim, [data-slot="button"][data-variant="default"], [data-slot="button"][data-variant="secondary"], [data-slot="button"][data-variant="outline"], [data-slot="select-trigger"]';
 /** The main one of its window or page. */
 const MAIN =
-  '.mjws-btn-primary, .mjtp-btn-primary, .mhw-btn-primary, .mjml-dock-apply, .mahrt-apply, .gjs-btn-prim, [data-slot="button"][data-variant="default"]';
+  '.mjws-btn-primary, .mhw-btn-primary, .mjml-dock-apply, .mahrt-apply, .gjs-btn-prim, [data-slot="button"][data-variant="default"]';
 /** Fields that are one element, and wrappers whose input is bare. */
 const FIELD_PARTS = '.mjf-input, .mahrt-url, .mhw-search-box, .gjs-field, [data-ds="field"]';
-const FIELD = `.mjws-input, .mjtp-search, .mah-style-search, .mah-code, .mhw-outline-filter, .mhw-input, .mah-cond-item > .mah-cond-name, .mah-cond-item > .mah-cond-code, [data-slot="input"], ${FIELD_PARTS}`;
-const SEG = '.mjws-seg, .mjtp-seg, .mjf-seg, .mjcp-seg, .mjcp-brands, .mjc-seg, [data-slot="toggle-group"], [data-ds="seg"]';
+const FIELD = `.mjws-input, .mah-style-search, .mah-code, .mhw-outline-filter, .mhw-input, .mah-cond-item > .mah-cond-name, .mah-cond-item > .mah-cond-code, [data-slot="input"], ${FIELD_PARTS}`;
+const SEG = '.mjws-seg, .mjf-seg, .mjcp-seg, .mjcp-brands, .mjc-seg, [data-slot="toggle-group"], [data-ds="seg"]';
 const ON = ':is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"], [data-state="on"], .is-on)';
 export const POP =
   '.mjml-menu, .mjws-menu, .mjws-files-pop, .mjws-toast, .mjc-pop, .mjml-probs, .mah-caret-menu, .mah-style-pop, .mah-token-pop, .mah-space-pop, .mah-tok-pop, .mahrt-pop, .mjf-brand-pop, .mjml-frame-hud, .gjs-toolbar, .gjs-rte-toolbar, .sp-container, .mhw-busy-card, [data-clients-card="float"], [data-findings], [data-conflict], [data-slot="popover-content"], [data-slot="select-content"], [data-ds="pop"]';
-export const DIALOG = '.gjs-mdl-dialog, .mjws-dialog, .mjtp-modal, .palette, .mah-switcher-panel, [data-ds="dialog"]';
+export const DIALOG = '.gjs-mdl-dialog, .mjws-dialog, .palette, .mah-switcher-panel, [data-ds="dialog"]';
 /** What is chosen, where it wears `--ds-seg-on`: the strips above, and the tabs and keys that borrow its paint. */
 export const SEG_ON = `:is(${SEG}) > button${ON}, .mjf-tab[aria-selected="true"], .mjml-dock-tab.is-active, .mjml-dock-style-tab.is-active, .mahrt-tog[aria-pressed="true"]`;
 const RAIL_BTN = '.mjf-cat, .mj-dock-rail-btn, .mhw-rail-tab';
@@ -415,8 +415,8 @@ ${at(DIALOG)} { border: 0; border-radius: var(--ds-r-dialog); background: var(--
 html[data-mjml-theme] :is(#mj-hint, #mj-tip) { border-radius: var(--ds-r-ctl); background: var(--ds-tip); color: var(--mj-tip-fg); box-shadow: var(--ds-tip-shadow); font-family: var(--mj-font-ui); }
 
 /* Words: headings, the names of sections, keys. */
-${at('.ui :is(h1, h2, h3), .mjtp-title, .mjws-dialog-title, .gjs-mdl-title, .mjf-head-name')} { font-family: var(--ds-h-font); font-weight: var(--ds-h-weight); letter-spacing: var(--ds-h-track); }
-${at('.mjtp-sec-label, .mjf-sec-title, .mjml-menu-heading, .mah-caret-group, .mah-style-group, [data-ds="label"]')} { font-family: var(--mj-font-ui); font-size: var(--ds-label-size); font-weight: var(--ds-label-weight); letter-spacing: var(--ds-label-track); text-transform: var(--ds-label-case); color: var(--mj-fg-2); }
+${at('.ui :is(h1, h2, h3), .mjws-dialog-title, .gjs-mdl-title, .mjf-head-name')} { font-family: var(--ds-h-font); font-weight: var(--ds-h-weight); letter-spacing: var(--ds-h-track); }
+${at('.mjf-sec-title, .mjml-menu-heading, .mah-caret-group, .mah-style-group, [data-ds="label"]')} { font-family: var(--mj-font-ui); font-size: var(--ds-label-size); font-weight: var(--ds-label-weight); letter-spacing: var(--ds-label-track); text-transform: var(--ds-label-case); color: var(--mj-fg-2); }
 ${at('kbd')} { box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--ds-r-in); background: var(--mj-bg-2); color: var(--mj-fg-2); box-shadow: inset 0 0 0 1px var(--mj-line-2); font: 500 11px/18px var(--mj-font-ui); font-variant-numeric: tabular-nums; text-align: center; }
 html[data-mjml-theme] #mj-hint kbd { background: color-mix(in srgb, currentColor 8%, transparent); color: inherit; box-shadow: none; }
 

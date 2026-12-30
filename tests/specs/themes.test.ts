@@ -17,7 +17,10 @@ import {
   resolveThemeId,
 } from '../../src/ui/theme';
 import { buildDevToolsVars, buildMonacoThemeData, contrastRatio } from '../../src/ui/themeTokens';
-import { openThemePicker, themeSettingsField } from '../../src/ui/themePicker';
+import { flushSync } from 'svelte';
+import { openThemePicker } from '../../src/ui/themePicker';
+// Loaded when it is first opened: here ahead, or the first test waits for it.
+import '../../src/ui/themePicker/ThemePicker.svelte';
 import { defineMahTheme, monacoThemeName } from '../../src/codeEditor/mahLanguage';
 import { folderIconVars, treeSprite } from '../../src/htmlTools/studioIcons';
 import { UI_CSS } from '../../src/ui/styles';
@@ -189,49 +192,64 @@ describe('Omarchy theme system', () => {
     }
   });
 
-  test('Theme Picker supports search, Dark/Light filtering, live hover preview, Esc revert, and click commit', async () => {
+  test('the theme window: search, dark or light, trying one on, Esc back, a click keeps it', async () => {
     applyTheme('everforest', true);
+    const cards = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-theme-id]'));
+    const key = (el: Element, name: string) => (el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })), flushSync());
+    const point = (el: Element) => el.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    const shown = () => vi.waitFor(() => expect(cards().length).toBe(28));
 
     const p1 = openThemePicker();
-    const cards = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.mjtp-card'));
-    expect(cards().length).toBe(28);
-
-    // Search narrows down cleanly
-    const search = document.querySelector<HTMLInputElement>('.mjtp-search')!;
+    await shown();
+    const search = document.querySelector<HTMLInputElement>('[data-theme-picker] input')!;
     search.value = 'latte';
-    search.dispatchEvent(new Event('input'));
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
     expect(cards().map((c) => c.dataset.themeId)).toEqual(['catppuccin-latte']);
 
-    // Hovering previews live without persisting
-    cards()[0].dispatchEvent(new Event('pointerenter'));
+    // Pointing at it shows it, and is not a choice: leaving goes back.
+    point(cards()[0]);
     expect(currentThemeId()).toBe('catppuccin-latte');
     expect(localStorage.getItem(THEME_KEY)).toBe('everforest');
+    document.querySelector('[data-cards="palettes"]')!.dispatchEvent(new PointerEvent('pointerleave'));
+    expect(currentThemeId()).toBe('everforest');
 
-    // Escape reverts to Everforest
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    // ↓ from the search goes to it, and that chooses it; Esc takes it back.
+    key(search, 'ArrowDown');
+    expect(document.activeElement).toBe(cards()[0]);
+    expect(currentThemeId()).toBe('catppuccin-latte');
+    key(document.body, 'Escape');
     expect(await p1).toBeNull();
     expect(currentThemeId()).toBe('everforest');
     expect(localStorage.getItem(THEME_KEY)).toBe('everforest');
+    expect(document.querySelector('[data-theme-picker]')).toBeNull();
 
-    // Reopen, filter to Light, click Rose Pine to commit
     const p2 = openThemePicker();
-    const lightBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.mjtp-seg button')).find((b) => b.textContent?.startsWith('Light'))!;
-    lightBtn.click();
+    await shown();
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[data-theme-picker] [role="radio"]')).find((b) => b.textContent?.trim().startsWith('Light ('))!.click();
+    flushSync();
     expect(cards().length).toBe(6);
-
-    const rosePine = cards().find((c) => c.dataset.themeId === 'rose-pine')!;
-    rosePine.click();
+    cards().find((c) => c.dataset.themeId === 'rose-pine')!.click();
     expect(await p2).toBe('rose-pine');
     expect(currentThemeId()).toBe('rose-pine');
     expect(currentTheme()).toBe('light');
     expect(localStorage.getItem(THEME_KEY)).toBe('rose-pine');
   });
 
-  test('Settings appearance row renders current theme name and swatches', () => {
-    applyTheme('gruvbox', true);
-    const row = themeSettingsField();
-    expect(row.textContent).toContain('Gruvbox (Dark)');
-    expect(row.querySelectorAll('.mjtp-setting-swatches i').length).toBe(4);
+  test('Enter in the theme window’s search takes the best match; opened twice, there is one', async () => {
+    applyTheme('everforest', true);
+    const p1 = openThemePicker();
+    await vi.waitFor(() => expect(document.querySelector('[data-theme-picker]')).toBeTruthy());
+    const p2 = openThemePicker();
+    expect(await p1).toBeNull();
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-theme-picker]')).toHaveLength(1));
+    const search = document.querySelector<HTMLInputElement>('[data-theme-picker] input')!;
+    search.value = 'gruvbox';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(await p2).toContain('gruvbox');
+    expect(currentThemeId()).toContain('gruvbox');
   });
 
   test('standalone theme-sync.js applies stored theme and mounts header picker', () => {

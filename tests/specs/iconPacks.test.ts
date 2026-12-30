@@ -22,6 +22,7 @@ import { _resetIconPackState } from '../../src/icons/packs';
 import { compileMahSource } from '../../src/mah/compile';
 import { settingsSnapshot } from '../../src/settings/snapshot';
 import { openThemePicker } from '../../src/ui/themePicker';
+import '../../src/ui/themePicker/ThemePicker.svelte';
 import { CATALOG } from '../../src/palette/catalog';
 import { listThemes } from '../../src/ui/theme';
 import { contrastRatio } from '../../src/ui/themeTokens';
@@ -397,12 +398,16 @@ describe('Whole-app switchable icon packs', () => {
   test('Theme Picker exposes interactive Icon pack preview cards with live preview and click commit', async () => {
     applyIconPack('duotone', true);
     const p = openThemePicker();
-    const cards = Array.from(document.querySelectorAll<HTMLButtonElement>('.mjtp-icon-card'));
+    const cards = await vi.waitFor(() => {
+      const all = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pack-id]'));
+      expect(all.length).toBeGreaterThan(0);
+      return all;
+    });
     expect(cards.map((c) => c.dataset.packId)).toEqual(PACK_IDS);
 
     // Hovering previews without persisting
     const lineCard = cards.find((c) => c.dataset.packId === 'line')!;
-    lineCard.dispatchEvent(new Event('pointerenter'));
+    lineCard.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     expect(currentIconPack()).toBe('line');
     expect(localStorage.getItem(ICON_PACK_KEY)).toBe('duotone');
 

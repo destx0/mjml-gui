@@ -20,7 +20,9 @@ import {
 import { ICON_PACKS, ICON_PACK_KEY } from '../../src/icons/packs';
 import { applyTheme, currentThemeId, listThemes } from '../../src/ui/theme';
 import { contrastRatio, mixHex } from '../../src/ui/themeTokens';
+import { flushSync } from 'svelte';
 import { openThemePicker } from '../../src/ui/themePicker';
+import '../../src/ui/themePicker/ThemePicker.svelte';
 import { appPreferences } from '../../src/settings/preferences';
 import { uiPrefsCss } from '../../src/ui/uiPrefs';
 import { settingsSnapshot } from '../../src/settings/snapshot';
@@ -145,14 +147,12 @@ describe('Eight full-look structural themes', () => {
         const ratio = contrastRatio(ink, on);
         if (!(ratio >= 4.5)) worst.push(`${t.id} ${what} ${ratio.toFixed(2)}`);
       };
-      check('own theme in the picker', v('fg'), onPopup(v('accent-soft')));
       check('chip', v('fg'), v('bg-3'));
       for (const ink of ['fg', 'fg-2']) check(`chosen row ${ink}`, v(ink), onPopup(v('active')));
       check('matched letters', mixHex(v('fg'), v('accent'), 0.7), onPopup(v('active')));
     }
     expect(worst).toEqual([]);
     const source = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../src', f), 'utf8');
-    expect(source('ui/themePicker.ts').match(/\.mjtp-active-pill \{[^}]*\}/)![0]).toContain('color: var(--mj-fg);');
     expect(source('palette/Palette.svelte')).toMatch(/bg-raised-2[^"]*text-fg hover:bg-hover" title="Back \(Esc\)"/);
     expect(source('palette/PaletteRow.svelte')).toContain("selected ? 'text-fg-2' : 'text-fg-3'");
   });
@@ -253,24 +253,28 @@ describe('Eight full-look structural themes', () => {
     applyLook('classic', true);
 
     const p = openThemePicker();
-    const lookCards = Array.from(document.querySelectorAll<HTMLButtonElement>('.mjtp-look-card'));
+    const lookCards = await vi.waitFor(() => {
+      const all = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-look-id]'));
+      expect(all.length).toBeGreaterThan(0);
+      return all;
+    });
     expect(lookCards.map((c) => c.dataset.lookId)).toEqual(LOOK_IDS);
 
     // Hovering previews without persisting
     const swissCard = lookCards.find((c) => c.dataset.lookId === 'swiss')!;
-    swissCard.dispatchEvent(new Event('pointerenter'));
+    swissCard.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     expect(currentLook()).toBe('swiss');
     expect(localStorage.getItem(LOOK_KEY)).toBe('classic');
 
     // Clicking commits Swiss without overriding palette
     swissCard.click();
+    flushSync();
     expect(currentLook()).toBe('swiss');
     expect(localStorage.getItem(LOOK_KEY)).toBe('swiss');
     expect(currentThemeId()).toBe('everforest');
 
     // Suggested palette button is offered and only applies when clicked
-    const suggest = document.querySelector<HTMLButtonElement>('.mjtp-suggest-btn')!;
-    expect(suggest.hidden).toBe(false);
+    const suggest = document.querySelector<HTMLButtonElement>('[data-suggest]')!;
     expect(suggest.textContent).toContain('Flexoki Light');
     suggest.click();
     expect(currentThemeId()).toBe('flexoki-light');

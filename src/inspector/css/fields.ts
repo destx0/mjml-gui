@@ -67,8 +67,6 @@ ${NUM} .${CLS}-lab { position: absolute; left: 7px; min-width: 0; color: var(--m
   .${CLS}-panel .${CLS}-num > .${CLS}-step:hover { color: var(--mj-fg); }
   .${CLS}-panel .${CLS}-num:focus-within > .${CLS}-step, .${CLS}-panel .${CLS}-num[data-overridden] > .${CLS}-step[data-by="1"] { display: none; }
 }
-html.mjf-scrubbing, html.mjf-scrubbing * { cursor: ew-resize !important; user-select: none !important; }
-html.mjf-scrubbing iframe { pointer-events: none !important; }
 
 /* ---------- where a value comes from ---------- */
 .${CLS}-reset {

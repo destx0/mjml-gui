@@ -1,11 +1,14 @@
 /**
  * Spacing changed by dragging its number on the canvas: a block's padding and
  * margin (the inspector's labels) and the gap between columns (`overlay.ts`).
- * In steps of 4 px, Shift: 1 px, Esc: back. A double click types it instead.
+ * In steps of 4 px, Shift: 1 px, Esc: back. The wheel goes by 1 px (Shift: 10).
+ * A double click types it instead.
  */
 import type { Component, Editor } from 'grapesjs';
 import { batch } from 'grapesjs';
 import { sum } from '../../../core/math';
+import { turnOn } from '../../../core/scrub';
+import { scrubInput } from '../../../core/scrubInput';
 import { px } from '../../lower';
 import { Side, evSpacingGuides, SIDES, isSpacingGuidesOn } from '../../../ui/canvasInspector';
 import { readAttr, setAttrs } from '../attrs';
@@ -77,6 +80,36 @@ export function dragNumber(editor: Editor, e: PointerEvent, handle: HTMLElement,
   window.addEventListener('keydown', key, true);
 }
 
+/** The wheel over the number: a turn of it is one undo step. */
+export function turnNumber(editor: Editor, handle: HTMLElement, read: () => Pick<NumberDrag, 'from' | 'write'> | undefined): void {
+  const um = editor.UndoManager;
+  let trial: { cancel(): void } | undefined;
+  const back = () => {
+    trial?.cancel();
+    trial = undefined;
+  };
+  turnOn(handle, {
+    keep: () => back,
+    begin: () => {
+      const now = read();
+      if (!now) return undefined;
+      const at = (delta: number) => Math.max(0, Math.min(MAX, now.from + delta));
+      return {
+        from: now.from,
+        step: 1,
+        value: (delta) => String(at(delta)),
+        write: (delta, opts) =>
+          batch(() => {
+            if (!opts?.transient) return um.group(() => now.write(at(delta)));
+            back();
+            trial = um.tryOut(() => now.write(at(delta)), { quiet: true });
+          }),
+      };
+    },
+    done: () => editor.trigger(evSpacingGuides, isSpacingGuidesOn()),
+  });
+}
+
 /** What was typed as whole px, or undefined when it isn't a length: `24`, `24px`, `8*3`, `+4`. */
 export function typedPx(text: string, from: number): number | undefined {
   const s = sum(text, { num: from, unit: 'px' });
@@ -126,6 +159,7 @@ export function typeNumber(editor: Editor, handle: HTMLElement, { from, write }:
   window.addEventListener('resize', done);
   editor.on('destroy', drop);
   document.body.appendChild(input);
+  scrubInput(input, { min: 0, max: MAX, wheelOnly: true });
   input.focus();
   input.select();
 }
@@ -153,8 +187,8 @@ export const gapOf = (row: Component): number => px(readAttr(row, 'gap') ?? '') 
 export default function loadSpacingDrag(editor: Editor): void {
   if (typeof document === 'undefined') return;
   /** The spacing number under the pointer: what it stands for. */
-  const numberAt = (e: MouseEvent) => {
-    const label = e.target instanceof HTMLElement ? (e.target.closest('.mjci-label') as HTMLElement | null) : null;
+  const labelAt = (e: Event) => (e.target instanceof HTMLElement ? (e.target.closest('.mjci-label') as HTMLElement | null) : null);
+  const numberAt = (label: HTMLElement | null) => {
     const c = label && isMahActive(editor) && (editor.getSelected() as Component | undefined);
     if (!label || !c) return undefined;
     const side = label.dataset.side as Side;
@@ -169,19 +203,29 @@ export default function loadSpacingDrag(editor: Editor): void {
     return { label, number };
   };
   const down = (e: PointerEvent) => {
-    const at = numberAt(e);
+    const at = numberAt(labelAt(e));
     if (at) dragNumber(editor, e, at.label, at.number);
   };
   const twice = (e: MouseEvent) => {
-    const at = numberAt(e);
+    const at = numberAt(labelAt(e));
     if (!at) return;
     e.preventDefault();
     e.stopPropagation();
     typeNumber(editor, at.label, at.number);
   };
+  const turning = new WeakSet<HTMLElement>();
+  /** On its way to a label for the first time: from here on that one listens. */
+  const wheel = (e: WheelEvent) => {
+    const label = labelAt(e);
+    if (!label || turning.has(label)) return;
+    turning.add(label);
+    turnNumber(editor, label, () => numberAt(label)?.number);
+  };
+  document.addEventListener('wheel', wheel, { capture: true, passive: true });
   document.addEventListener('pointerdown', down, true);
   document.addEventListener('dblclick', twice, true);
   editor.on('destroy', () => {
+    document.removeEventListener('wheel', wheel, true);
     document.removeEventListener('pointerdown', down, true);
     document.removeEventListener('dblclick', twice, true);
   });

@@ -47,7 +47,7 @@ import { createStatusPainter } from './studio/statusPainter';
 import { StudioUi } from './studio/ui.svelte';
 import StudioPage from './studio/view/StudioPage.svelte';
 import { createTreeController } from './studio/treeController';
-import { DEFAULT_XML, Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, XRAY_SETS, loadPrefs, variantOf, xmlNameFor, type DrawerView } from './studio/types';
+import { DEFAULT_XML, Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, loadPrefs, variantOf, xmlNameFor, type DrawerView } from './studio/types';
 import { createStudioVersions } from './studio/versionsController';
 import { createWorkerStatus } from './studio/workerStatus';
 import { createXray } from './studio/xray/overlay';
@@ -149,7 +149,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     zoom: (dir) => zoomCtrl.stepZoom(dir),
     resetZoom: () => zoomCtrl.resetZoom(),
     resetWidth: () => statusPainter.resetWidth(),
-    toolsFold: () => clientsCtrl.toggleToolsFold(),
+    toolsFold: () => clientsCtrl.toggleFold('toolsOpen'),
     tool: (id) => editPipe.toggleTool(id),
     allTools: () => editPipe.toggleAllTools(),
     char: (id) => editPipe.toggleCharOpt(id),
@@ -163,7 +163,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     scrollSync: () => toggleScrollSync(),
     widthRuler: () => toggleRuler(),
     xray: () => xray.toggle(),
-    xraySet: (set) => xray.show(XRAY_SETS[set]),
+    xrayFold: () => clientsCtrl.toggleFold('xrayOpen'),
     xrayLayer: (layer) => xray.toggleLayer(layer),
   });
   const { prefs, settings } = ui;

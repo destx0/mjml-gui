@@ -111,8 +111,8 @@ export function createClientsController(deps: ClientsControllerDeps) {
     paintClients();
     renderPreview();
   };
-  const toggleToolsFold = () => {
-    prefs.toolsOpen = !prefs.toolsOpen;
+  const toggleFold = (list: 'toolsOpen' | 'xrayOpen') => {
+    prefs[list] = !prefs[list];
     persistPrefs();
   };
 
@@ -127,6 +127,6 @@ export function createClientsController(deps: ClientsControllerDeps) {
     closeFindings,
     toggleFindings,
     toggleDark,
-    toggleToolsFold,
+    toggleFold,
   };
 }

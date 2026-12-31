@@ -66,7 +66,6 @@ export function collapsible({ el }: { el: HTMLElement }, { key = '', open = true
   head.setAttribute('role', 'button');
   head.tabIndex = 0;
   head.prepend(h('span', { class: `${CLS}-chev ${CLS}-sec-chev`, 'aria-hidden': 'true' }, uiIcon('chevron')));
-  if (!head.title) head.title = 'Ctrl+click: only this one';
   setFold(el, (key ? folds.get().open[key] : undefined) ?? open, false);
   head.addEventListener('click', (ev) => {
     if (ev.ctrlKey || ev.metaKey) soloFold(el);
@@ -86,8 +85,6 @@ export function categoryEl(id: string): HTMLElement {
 
 /* ---------- rows ---------- */
 
-export const RESET_HINT = 'Double-click its name to take it away.';
-
 const resets = new WeakMap<Element, () => void>();
 /** Takes away what a row sets, if it can. */
 export const resetOf = (row: Element | null | undefined): (() => void) | undefined => (row ? resets.get(row) : undefined);
@@ -97,6 +94,10 @@ export function rowOf(label: string, fields: Field[], ...items: (Field | HTMLEle
   const row = h('div', { class: `${CLS}-row` });
   const lab = row.appendChild(h('div', { class: `${CLS}-row-lab` }));
   if (label) lab.appendChild(h('span', { class: `${CLS}-row-name` }, escapeHtml(label)));
+  // What its fields are for: they don't say it themselves (ui/tooltip.ts).
+  const about = items.map((item) => (item instanceof HTMLElement ? item : item.el).querySelector('input, select, textarea, [role="radiogroup"], [role="group"]')?.getAttribute('aria-label') || '');
+  const help = about.filter((text, i) => / /.test(text) && text.toLowerCase() !== label.toLowerCase() && about.indexOf(text) === i);
+  if (help.length) lab.title = help.join('\n');
   const own = items.filter((item): item is Field => !(item instanceof HTMLElement));
   const [scrub, ...others] = own.flatMap((item) => item.scrubBy || []);
   if (scrub && !others.length && label) {
@@ -108,7 +109,6 @@ export function rowOf(label: string, fields: Field[], ...items: (Field | HTMLEle
     const reset = () => back.forEach((run) => run());
     resets.set(row, reset);
     lab.tabIndex = -1;
-    lab.title = [lab.title, RESET_HINT].filter(Boolean).join('\n');
     const mark = (ev: Event) => (ev.target as Element).closest(`.${CLS}-devs`);
     lab.addEventListener('click', (ev) => mark(ev) || lab.focus({ preventScroll: true }));
     lab.addEventListener('dblclick', (ev) => mark(ev) || reset());

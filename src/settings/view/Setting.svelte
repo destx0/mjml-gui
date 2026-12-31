@@ -1,6 +1,7 @@
 <!-- One setting from the schema (../schema): its row, the control its kind asks for, and "back to default" once changed. -->
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { scrubInput } from '../../core/scrubInput';
   import { type MenuItem, SEP, tidy, titled } from '../../core/contextMenu';
   import { recordKeys } from '../../palette/recorder';
   import IconButton from '../../ui/kit/IconButton.svelte';
@@ -34,6 +35,8 @@
     // Empty, out of range, or not a number: what was kept.
     typed = String(s.get());
   };
+  /** Set once it is let go: some of them draw the whole app again. */
+  const scrubbed = (el: Element) => (c.kind === 'number' ? scrubInput(el as HTMLInputElement, { min: c.min, max: c.max, step: c.step || 1 }) : undefined);
   const onEnter = (e: KeyboardEvent) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -83,6 +86,7 @@
       max={c.max}
       step={c.step || 1}
       bind:value={typed}
+      {@attach scrubbed}
       aria-label={name}
       title="{c.min} to {c.max}{c.zero ? ` (0: ${c.zero.toLowerCase()})` : ''}"
       onchange={commit}

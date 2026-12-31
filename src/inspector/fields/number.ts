@@ -1,10 +1,10 @@
-/** A number: type it, a sum, or drag it; ‹ › one step at a time. */
+/** A number: type it, a sum, drag it, or scroll over it; ‹ › one step at a time. */
 import { type UiIconName, uiIcon } from '../../icons';
 import { sum } from '../../core/math';
 import type { Binding, FieldValue, SetOptions } from '../binding';
 import { combined, eachOf, setEach } from '../several';
 import { CLS, type Field, MIXED, h, isFocused, paintState, resetButton, resetValue } from './base';
-import { DRAG_HINT, type Drag, scrubOn } from './scrub';
+import { type Drag, scrubOn } from './scrub';
 import { isNumberValue, normalizeInput, round, splitUnit } from './values';
 
 export interface NumberFieldOptions {
@@ -32,11 +32,17 @@ export interface NumberFieldOptions {
   full?: boolean;
 }
 
+/** Sizes: dragged down, they stop at nothing. */
+const SIZE = /(^|[:-])(width|height|size|gap|cols|at)$/;
+
+/** Ems go in tenths; a line height in px goes by whole ones, as a factor by tenths. */
+const stepIn = (unit: string, step: number) => (/^r?em$/i.test(unit) ? Math.min(step, 0.1) : unit && step < 0.5 ? 1 : step);
+
 export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   const unit = o.unit ?? 'px';
   const step = o.step ?? 1;
+  const min = o.min ?? (SIZE.test(o.attr) ? 0 : undefined);
   const names = o.names ?? [o.attr];
-  const hint = o.title ? `${o.title}. ${DRAG_HINT}` : DRAG_HINT;
   const el = h('label', { class: `${CLS}-input ${CLS}-num${o.full ? ` ${CLS}-full` : ''}`, 'data-attr': o.attr });
   const lab = h('span', { class: `${CLS}-lab` }, o.icon ? uiIcon(o.icon) : o.label || '');
   const input = h('input', { type: 'text', spellcheck: 'false', 'aria-label': o.title || o.attr, inputmode: 'decimal' });
@@ -49,7 +55,7 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   const valuesOf = (value: string, b: Binding) => (o.values ? o.values(value, b) : { [o.attr]: value });
   const write = (value: string, opts?: SetOptions) => (o.write ? o.write(value, opts) : setEach(binding, (b) => valuesOf(value, b), opts));
 
-  const clamp = (n: number) => Math.min(Math.max(n, o.min ?? -Infinity), o.max ?? Infinity);
+  const clamp = (n: number) => Math.min(Math.max(n, min ?? -Infinity), o.max ?? Infinity);
 
   /** Values that differ: each goes up or down from its own. */
   const stepEach = (delta: number, from: Map<Binding, string>, opts?: SetOptions) =>
@@ -69,7 +75,7 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
   const update = (typed = false) => {
     const v = read();
     paintState(el, v, binding);
-    if (!el.title) el.title = hint;
+    if (!el.title && o.title) el.title = o.title;
     const { num, unit: u } = splitUnit(v.value);
     unitEl.textContent = num !== null ? u || unit : '';
     unitEl.dataset.unit = unitEl.textContent;
@@ -111,19 +117,21 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
     if (out === undefined && !isNumberValue(typed)) return update(true);
     let next = out ?? normalizeInput(typed, splitUnit(read().value).unit || unit);
     const { num, unit: u } = splitUnit(next);
-    if (num !== null && o.min !== undefined && num < o.min) next = `${o.min}${u}`;
+    if (num !== null && min !== undefined && num < min) next = `${min}${u}`;
     const current = read();
     if (next === '' && current.inherited) return update(true);
     if (next !== (current.inherited ? '' : current.value)) write(next);
     update(true);
   };
 
-  /** One step up or down, from what is typed or drawn. */
-  const nudge = (delta: number) => {
+  /** Steps up or down, from what is typed or drawn. */
+  const nudge = (steps: number) => {
     const v = read();
-    const { num, unit: u } = splitUnit(input.value || start(binding));
-    if (!input.value.trim() && apart(v)) return stepEach(delta, now());
-    const next = `${clamp(round((num ?? 0) + delta, step))}${u || splitUnit(v.value).unit || unit}`;
+    const { num, unit: typed } = splitUnit(input.value || start(binding));
+    if (!input.value.trim() && apart(v)) return stepEach(steps * step, now());
+    const u = typed || splitUnit(v.value).unit || unit;
+    const by = stepIn(u, step);
+    const next = `${clamp(round((num ?? 0) + steps * by, by))}${u}`;
     write(next);
     input.value = String(splitUnit(next).num);
   };
@@ -138,7 +146,7 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
     }
     if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
       ev.preventDefault();
-      nudge((ev.shiftKey ? 10 : 1) * step * (ev.key === 'ArrowUp' ? 1 : -1));
+      nudge((ev.shiftKey ? 10 : 1) * (ev.key === 'ArrowUp' ? 1 : -1));
     }
   });
   const on = (ev: Event, cls: string) => (ev.target as Element).closest?.(`.${CLS}-${cls}`);
@@ -149,20 +157,23 @@ export function numberField(binding: Binding, o: NumberFieldOptions): Field {
     const by = on(ev, 'step')?.getAttribute('data-by');
     if (by) {
       ev.preventDefault();
-      nudge(Number(by) * step * (ev.shiftKey ? 10 : 1));
+      nudge(Number(by) * (ev.shiftKey ? 10 : 1));
       return update(true);
     }
     if (!isFocused(input)) input.focus();
   });
 
   const begin = (): Drag => {
+    // Typed, and then scrolled: from what was typed.
+    if (isFocused(input)) commitTyped();
     const was = read();
     const each = apart(was) && now();
     const { num, unit: u } = splitUnit(was.value || start(binding));
-    const at = (delta: number) => `${clamp(round((num ?? 0) + delta, step))}${u || unit}`;
+    const by = each ? step : stepIn(u || unit, step);
+    const at = (delta: number) => `${clamp(round((num ?? 0) + delta, by))}${u || unit}`;
     return {
       from: each ? 0 : num ?? 0,
-      step,
+      step: by,
       value: (delta) => (each ? String(delta) : at(delta)),
       write: (delta, opts) => (each ? stepEach(delta, each, opts) : write(at(delta), opts)),
       show: (delta) => void (input.value = !each ? String(splitUnit(at(delta)).num) : delta ? `${delta > 0 ? '+' : ''}${delta}` : ''),

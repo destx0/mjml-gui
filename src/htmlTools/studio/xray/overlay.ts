@@ -141,7 +141,6 @@ export function createXray(deps: XrayDeps) {
     labelled,
     soon,
     toggle: () => turn(!prefs.xray),
-    show,
     /** One of them; the last one turned off turns the X-ray off. */
     toggleLayer: (id: XrayLayer) => {
       const now = prefs.xrayLayers;

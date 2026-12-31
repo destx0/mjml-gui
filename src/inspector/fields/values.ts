@@ -1,4 +1,5 @@
 /** Reading and writing CSS values: numbers with units, boxes, corners, borders. No DOM. */
+import { round } from '../../core/math';
 
 export const splitUnit = (value: string): { num: number | null; unit: string } => {
   const match = /^\s*(-?\d*\.?\d+)\s*([a-z%]*)\s*$/i.exec(String(value ?? ''));
@@ -6,10 +7,7 @@ export const splitUnit = (value: string): { num: number | null; unit: string } =
   return { num: parseFloat(match[1]), unit: match[2] };
 };
 
-export const round = (n: number, step: number) => {
-  const decimals = (String(step).split('.')[1] || '').length;
-  return parseFloat((Math.round(n / step) * step).toFixed(decimals));
-};
+export { round };
 
 /**
  * Turn what was typed into an attribute value: bare numbers get `unit`,

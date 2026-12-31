@@ -66,7 +66,7 @@
 
   /* ---------- an element seen large ---------- */
   /** A component's name says little; everything else is a drawing already: that one waits until the pointer rests on it. */
-  const wait = (item: ElementItem) => (item.component ? 220 : 550);
+  const wait = (item: ElementItem) => (item.component ? 600 : 900);
   let timer: ReturnType<typeof setTimeout>;
   /** Going from one to the next, the card follows at once. */
   let warm = 0;

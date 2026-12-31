@@ -116,3 +116,9 @@ function value(text: string, from?: Sum, plain = false): Sum | null {
 }
 
 export const sumText = (v: Sum): string => `${v.num}${v.unit}`;
+
+/** To the nearest `step`, without the digits 0.1 + 0.2 leaves behind. */
+export const round = (n: number, step: number): number => {
+  const decimals = (String(step).split('.')[1] || '').length;
+  return parseFloat((Math.round(n / step) * step).toFixed(decimals));
+};

@@ -60,6 +60,7 @@ export const studio: Setting[] = section('studio', {
     left('drawer', 'Files drawer', true, { keywords: `${K}drawer layout hide files sidebar` }),
     left('drawerView', 'Drawer shows', 'files', { keywords: `${K}drawer files sections search`, control: { kind: 'choice', options: [{ value: 'files', label: 'Files' }, { value: 'outline', label: 'Sections' }, { value: 'search', label: 'Search' }] } }),
     left('toolsOpen', 'Tools list', true, { keywords: `${K}tools panel open` }),
+    left('xrayOpen', 'X-ray list', false, { keywords: `${K}xray x-ray panel open` }),
     left('dataOpen', 'Test data list', true, { keywords: `${K}test data panel open xml` }),
     p('studioReopenLast', { label: 'Reopen the last file', keywords: `${K}restore resume last email` }),
   ],

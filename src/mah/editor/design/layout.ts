@@ -71,7 +71,7 @@ export function layoutRows(editor: Editor, cmp: Component, to: Sheet): void {
     add('Separator', textField(b, { attr: 'separator', placeholder: 'none', title: 'Between the links on desktop ("|", "·")' }));
     add('Separator colour', colorField(b, { attr: 'separator-color', placeholder: 'Text' }));
     add('Link colour', colorField(b, { attr: 'link-color', placeholder: 'Stylesheet' }));
-    add('Link padding', textField(b, { attr: 'item-padding', placeholder: '5px 15px', mono: true }));
+    add('Link padding', textField(b, { attr: 'item-padding', sizes: true, placeholder: '5px 15px', mono: true }));
     add('Align', segmentedField(b, { attr: 'align', segments: ALIGN, fallback: 'center', title: 'Where the links sit' }));
     add(
       'Layout',
@@ -215,7 +215,7 @@ export function layoutRows(editor: Editor, cmp: Component, to: Sheet): void {
     const wide = { ...size, set: (values: Record<string, string>) => (b.isOverrideTier() ? size.set(values) : editor.UndoManager.group(() => (b.set(values), fillRow(cmp)))) } as Binding;
     add(
       'Width',
-      textField(wide, { attr: 'width', placeholder: 'auto', title: 'px or %; the other columns fill the rest', mono: true }),
+      textField(wide, { attr: 'width', sizes: true, placeholder: 'auto', title: 'px or %; the other columns fill the rest', mono: true }),
     );
     add(
       'Align',

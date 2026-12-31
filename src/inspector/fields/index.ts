@@ -10,5 +10,4 @@ export { type BoxFieldOptions, boxField, radiusField } from './box';
 export { colorField, openBrandColors, toHexColor } from './color';
 export { fontField } from './font';
 export { type NumberFieldOptions, numberField } from './number';
-export { DRAG_HINT } from './scrub';
 export { BORDER_SIDES, boxShorthand, isNumberValue, normalizeInput, parseBorder, parseBoxValue, parseRadius, radiusShorthand, splitUnit } from './values';

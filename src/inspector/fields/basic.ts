@@ -1,12 +1,14 @@
 /** Text, a list to choose from, a few choices side by side, and a switch. */
 import { type UiIconName, uiIcon } from '../../icons';
 import type { Binding, FieldValue } from '../binding';
+import { scrubInput } from '../../core/scrubInput';
+import { snapshotOf } from '../../mah/editor/snapshot';
 import { eachOf } from '../several';
 import { CLS, type Field, MIXED, escapeAttr, escapeHtml, h, isFocused, paintState, resetButton, resetValue } from './base';
 
 export function textField(
   binding: Binding,
-  o: { attr: string; label?: string; icon?: UiIconName; placeholder?: string; title?: string; full?: boolean; mono?: boolean },
+  o: { attr: string; label?: string; icon?: UiIconName; placeholder?: string; title?: string; full?: boolean; mono?: boolean; /** Sizes are written in it (`8px 12px`): they can be dragged and scrolled. */ sizes?: boolean },
 ): Field {
   const el = h('label', { class: `${CLS}-input ${CLS}-text${o.full !== false ? ` ${CLS}-full` : ''}`, 'data-attr': o.attr });
   const lab = h('span', { class: `${CLS}-lab ${CLS}-lab-static` }, o.icon ? uiIcon(o.icon) : o.label || '');
@@ -26,6 +28,17 @@ export function textField(
     update();
   });
   input.addEventListener('keydown', (ev) => ev.key === 'Enter' && input.blur());
+  if (o.sizes) {
+    scrubInput(input, {
+      min: /margin|spacing|indent|position|offset/.test(o.attr) ? undefined : 0,
+      keep: () => snapshotOf(binding.editor),
+      write: (text, opts) => binding.set({ [o.attr]: text.trim() }, opts),
+      done: () => {
+        binding.forget?.();
+        update();
+      },
+    });
+  }
   update();
   return { el, update, reset: () => resetValue(binding, [o.attr]) };
 }

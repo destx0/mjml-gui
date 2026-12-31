@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { assetForCid } from '../../cidAssets';
   import { displayAssetUrl, getLibraryActions, getLibraryContext } from '../../library/context';
+  import { scrubInput } from '../../core/scrubInput';
   import { cidName } from '../../placeholder';
   import { besides } from '../place';
   import Button from '../kit/Button.svelte';
@@ -63,6 +64,7 @@
   const now = $derived(/^\s*cid:/i.test(was) ? assetUrl && assetForCid(was, (p) => !!assetUrl(p)) : was.replace(/^\s*\.?\//, ''));
   const preview = $derived(cid ? displayAssetUrl(`cid:${cid}`, editor, size?.width, size?.height) : '');
   const canAdd = $derived(!!getLibraryActions(editor)?.addAsset);
+  const sized = (el: Element) => scrubInput(el as HTMLInputElement, { min: 1, max: MAX });
   const fileName = (p: string) => p.split('/').pop() || p;
 
   function pick(src: string, sized?: PictureSize) {
@@ -165,9 +167,9 @@
     {#if had}
       <div class="flex items-center gap-1.5">
         <span class="w-7 text-fg-3">Size</span>
-        <TextInput bind:value={width} inputmode="numeric" aria-label="Width" title="Width (px)" aria-invalid={!side(width)} autocomplete="off" class="w-0 min-w-0 flex-1 tabular-nums" />
+        <TextInput {@attach sized} bind:value={width} inputmode="numeric" aria-label="Width" title="Width (px)" aria-invalid={!side(width)} autocomplete="off" class="w-0 min-w-0 flex-1 tabular-nums" />
         <span class="text-fg-3">×</span>
-        <TextInput bind:value={height} inputmode="numeric" aria-label="Height" title="Height (px)" aria-invalid={!side(height)} autocomplete="off" class="w-0 min-w-0 flex-1 tabular-nums" />
+        <TextInput {@attach sized} bind:value={height} inputmode="numeric" aria-label="Height" title="Height (px)" aria-invalid={!side(height)} autocomplete="off" class="w-0 min-w-0 flex-1 tabular-nums" />
       </div>
       <div class="grid grid-cols-3 gap-1">
         {#each SIZES as [w, h, label] (label)}

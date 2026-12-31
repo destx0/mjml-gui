@@ -1,10 +1,11 @@
 <!--
-  A number field. Drag its label to change the value (Shift: faster, Alt: finer);
+  A number field. Drag it or scroll over it to change the value (core/scrub.ts);
   ↑ ↓ step it (Shift: ×10). Sums work: 24*2, or *2 on what it is.
 -->
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { type Snippet, tick } from 'svelte';
   import { sum } from '../../core/math';
+  import { scrubOn } from '../../core/scrub';
   import { cn } from '$lib/utils';
 
   type Props = {
@@ -17,10 +18,11 @@
     onchange: (v: number) => void;
     unit?: string;
     step?: number;
+    min?: number;
     placeholder?: string;
     class?: string;
   };
-  let { letter = '', icon, title, value, onchange, unit = 'px', step = 1, placeholder = '', class: cls = '' }: Props = $props();
+  let { letter = '', icon, title, value, onchange, unit = 'px', step = 1, min = -Infinity, placeholder = '', class: cls = '' }: Props = $props();
 
   let input = $state<HTMLInputElement>();
   let focused = $state(false);
@@ -28,43 +30,38 @@
   const shown = $derived(focused ? draft : value == null ? '' : String(value));
 
   const commit = (v: number) => {
-    if (Number.isFinite(v)) onchange(Math.round(v));
+    if (Number.isFinite(v)) onchange(Math.max(min, Math.round(v)));
   };
 
   const typed = (text: string) => commit(sum(text, { num: value ?? 0, unit: '' })?.num ?? parseFloat(text));
 
-  function scrub(ev: PointerEvent) {
-    if (ev.button !== 0) return;
-    ev.preventDefault();
-    const label = ev.currentTarget as HTMLElement;
-    let x = ev.clientX;
-    let gone = 0;
-    const v0 = value ?? 0;
-    label.setPointerCapture(ev.pointerId);
-    const move = (m: PointerEvent) => {
-      gone += ((m.clientX - x) / 3) * (m.shiftKey ? 10 : m.altKey ? 0.1 : 1);
-      x = m.clientX;
-      commit(v0 + Math.round(gone) * step);
-    };
-    const up = () => {
-      label.removeEventListener('pointermove', move);
-      label.removeEventListener('pointerup', up);
-      label.removeEventListener('pointercancel', up);
-    };
-    label.addEventListener('pointermove', move);
-    label.addEventListener('pointerup', up);
-    label.addEventListener('pointercancel', up);
-  }
+  const scrub = (el: HTMLElement) =>
+    scrubOn(el, {
+      skip: () => focused,
+      begin: () => {
+        const typing = focused ? sum(draft, { num: value ?? 0, unit: '' })?.num ?? parseFloat(draft) : NaN;
+        const from = Number.isFinite(typing) ? typing : value;
+        if (from == null) return undefined;
+        return {
+          from,
+          step,
+          value: (delta) => String(Math.max(min, from + delta)),
+          write: (delta) => commit(from + delta),
+          show: () => void tick().then(() => (draft = value == null ? '' : String(value))),
+        };
+      },
+    });
 </script>
 
 <div
   data-ds="field"
+  data-scrub
+  {title}
+  {@attach scrub}
   class={cn('flex h-(--ds-field-h) min-w-0 items-center', cls)}>
   <span
     role="presentation"
-    title="{title} (drag to change: Shift is faster, Alt finer)"
-    class="grid h-full w-6 shrink-0 cursor-ew-resize select-none place-items-center text-2xs font-medium text-fg-3 hover:text-fg"
-    onpointerdown={scrub}>
+    class="grid h-full w-6 shrink-0 select-none place-items-center text-2xs font-medium text-fg-3">
     {#if icon}{@render icon()}{:else}{letter}{/if}
   </span>
   <input

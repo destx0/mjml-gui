@@ -82,9 +82,9 @@
   <section class="px-4 pb-4 pt-3.5" data-section="Canvas">
     {@render heading('Canvas')}
     <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
-      <NumField letter="W" title="Output width" value={S.w} onchange={setW} />
+      <NumField letter="W" title="Output width" min={1} value={S.w} onchange={setW} />
       <IconButton icon="link" size="sm" label={S.link ? 'Width and height move together' : 'Keep it square'} aria-pressed={S.link} onclick={toggleLink} />
-      <NumField letter="H" title="Output height" value={S.h} onchange={setH} />
+      <NumField letter="H" title="Output height" min={1} value={S.h} onchange={setH} />
     </div>
     <div class="mt-2">
       <Segmented stretch size="sm" label="Square sizes" value={S.w === S.h ? String(S.w) : ''} options={PRESETS} onchange={(v) => setSquare(Number(v))} />
@@ -136,12 +136,12 @@
         onchange={(mode) => fixer.fitTo(s, mode)} />
 
       <div class="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
-        <NumField letter="W" title="Image width" value={p.dw} onchange={(v) => fixer.setImageSize(s, v, null)} />
+        <NumField letter="W" title="Image width" min={1} value={p.dw} onchange={(v) => fixer.setImageSize(s, v, null)} />
         <IconButton icon="link" size="sm" label="Keep proportions" aria-pressed={S.ratio} onclick={() => (S.ratio = !S.ratio)} />
-        <NumField letter="H" title="Image height" value={p.dh} onchange={(v) => fixer.setImageSize(s, null, v)} />
+        <NumField letter="H" title="Image height" min={1} value={p.dh} onchange={(v) => fixer.setImageSize(s, null, v)} />
       </div>
       <div class="mt-1.5 grid grid-cols-2 gap-1.5">
-        <NumField title="Scale" unit="%" step={5} placeholder="mixed" value={s.t.sx === s.t.sy || S.ratio ? Math.round(s.t.sx * 100) : null} onchange={(v) => fixer.setScale(s, v)}>
+        <NumField title="Scale" min={1} unit="%" step={5} placeholder="mixed" value={s.t.sx === s.t.sy || S.ratio ? Math.round(s.t.sx * 100) : null} onchange={(v) => fixer.setScale(s, v)}>
           {#snippet icon()}<Glyph name="scale" size={13} />{/snippet}
         </NumField>
         <NumField title="Rotation" unit="°" step={15} value={s.t.rot} onchange={(v) => fixer.transform(s, { rot: v })}>

@@ -60,6 +60,8 @@ export function mountTeacher(): () => void {
     if (!el || el.matches(':disabled, [aria-disabled="true"]')) return;
     const hint = el.querySelector('.mjws-menu-hint')?.textContent?.trim();
     const found = hint && isChordText(hint) ? { name: el.querySelector('.mjws-menu-label')?.textContent?.trim() || '', keys: hint } : shortcutIn(el.getAttribute('title') || el.getAttribute('data-mj-tip') || '');
+    // An explanation is no name.
+    if (found && found.name.length > 40) found.name = el.getAttribute('aria-label') || found.name.split(/[.:;,] /)[0];
     if (found?.name) down = { x: e.clientX, y: e.clientY, ...found };
   };
   // Let go where it was pressed: a click, also when the button is gone by then.

@@ -6,6 +6,21 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.96.0',
+      date: '2026-12-31',
+      title: 'Drag it, scroll it',
+      summary: 'Every number can be changed without typing: drag it sideways or turn the wheel, as in Photoshop. Tooltips wait until you want one.',
+      features: [
+        'Drag any number left or right, or click it and scroll. It works in Design, the canvas width and zoom, the spacing numbers on the canvas, picture sizes, test data, Settings and the PNG fixer.',
+        'Shift goes in tens, Alt goes finer, Esc puts it back. However far you go, it is one step to undo. In Design, Shift used to be the finer one.',
+        'Where nothing else scrolls, such as the canvas width and zoom, pointing is enough. In a panel that scrolls, click the number first, so scrolling past it never changes it.',
+        'Values with several sizes, such as 8px 12px, change the number you point at.',
+        'Sizes stop at 0.',
+        'Tooltips come up after the pointer has rested for a second, and stay away while you click, type, drag or scroll. In Design, fields no longer have any: rest on a property’s name to read what it does.',
+        'In Studio, X-ray folds like Tools, with the same rows. The All, Distances and Properties buttons are gone: each has its own switch.',
+      ],
+    },
+    {
       version: '1.95.2',
       date: '2026-12-31',
       title: 'Inspecting holds still',

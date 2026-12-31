@@ -26,6 +26,7 @@ import { clearMahTierOverrides, getMahOverrides, targetClassOf, tierMaxWidth } f
 import { severalSections, styled } from '../mah/editor/severalSections';
 import { evMahState, getMahState, isMahActive } from '../mah/editor/state';
 import { type StyleScope, TIERS, type Tier, type TierOverrides, evResponsiveUpdate, getResponsive } from '../responsive';
+import { isScrubbing } from '../core/scrub';
 import { onPref, pref } from '../settings/preferences';
 import type { Binding } from './binding';
 import { categoryOf } from './categories';
@@ -254,7 +255,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn: () => void) => setTimeout(fn);
     let waiting = false;
     const go = () => {
-      if (document.documentElement.classList.contains('mjf-scrubbing')) return void frame(go);
+      if (isScrubbing()) return void frame(go);
       waiting = false;
       run();
     };

@@ -22,7 +22,7 @@ import { BlockIssue, blockIssues } from './issues';
 import { evTemplateData } from '../../templating';
 import { refreshTextFlags } from './textFlags';
 import { evMahState, isMahActive } from './state';
-import { dragNumber, gapOf, typeNumber } from './drag/spacing';
+import { dragNumber, gapOf, turnNumber, typeNumber } from './drag/spacing';
 
 const CSS = `
 .mah-ov { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
@@ -219,7 +219,7 @@ export default function loadMahOverlay(editor: Editor): void {
         el.appendChild(grip);
         const gap = document.createElement('div');
         gap.className = 'mah-ov-gap';
-        gap.title = 'Drag to change the space between the columns (Shift: 1 px at a time), double-click to type it';
+        gap.title = 'Drag to change the space between the columns (Shift: 1 px at a time) or scroll, double-click to type it';
         // The gap is on the next column's side.
         const place = (n: number) => {
           el.querySelectorAll('.mah-ov-gap').forEach((g) => (g.textContent = String(n)));
@@ -232,6 +232,7 @@ export default function loadMahOverlay(editor: Editor): void {
         gap.addEventListener('pointerdown', (e) =>
           dragNumber(editor, e, gap, { from: gapOf(row), axis: 'x', sign: 1, write: writeGap }),
         );
+        turnNumber(editor, gap, () => ({ from: gapOf(row), write: writeGap }));
         gap.addEventListener('dblclick', () => typeNumber(editor, gap, { from: gapOf(row), write: writeGap }));
         el.appendChild(gap);
       }

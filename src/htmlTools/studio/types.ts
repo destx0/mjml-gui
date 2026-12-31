@@ -178,6 +178,7 @@ export interface Prefs {
   scrollSync: boolean;
   widthRuler: boolean;
   xray: boolean;
+  xrayOpen: boolean;
   xrayLayers: XrayLayer[];
 }
 
@@ -230,6 +231,8 @@ export function loadPrefs(): Prefs {
     scrollSync: s.scrollSync !== false,
     widthRuler: s.widthRuler !== false,
     xray: s.xray === true,
+    // Before it could fold, it was open while it was on.
+    xrayOpen: typeof s.xrayOpen === 'boolean' ? s.xrayOpen : s.xray === true,
     xrayLayers: xrayLayersFrom(s.xrayLayers),
   };
 }

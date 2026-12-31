@@ -206,7 +206,7 @@ export function dividerRows(b: Binding, add: AddRow): void {
     }),
   );
   add('Colour', colorField(lb, { attr: 'line:color', title: 'Line colour', placeholder: '#CCCCCC' }));
-  add('Width', textField(b, { attr: 'style:width', placeholder: '100%', title: 'px or %', mono: true }));
+  add('Width', textField(b, { attr: 'style:width', sizes: true, placeholder: '100%', title: 'px or %', mono: true }));
   add(
     'Align',
     segmentedField(b, {
@@ -727,8 +727,8 @@ const cellDef = (tag: 'td' | 'th', content: string) => ({ type: T.text, tagName:
 
 export function tableRows(editor: Editor, cmp: Component, b: Binding, add: AddRow): void {
   add('Stripe', colorField(b, { attr: 'stripe', title: 'Every other row', placeholder: 'None' }));
-  add('Lines', textField(b, { attr: 'lines', placeholder: '1px solid #dddddd', title: 'A line under each row', mono: true }));
-  add('Cell padding', textField(b, { attr: 'cell-padding', placeholder: '8px 12px', mono: true }));
+  add('Lines', textField(b, { attr: 'lines', sizes: true, placeholder: '1px solid #dddddd', title: 'A line under each row', mono: true }));
+  add('Cell padding', textField(b, { attr: 'cell-padding', sizes: true, placeholder: '8px 12px', mono: true }));
   const actions = h('div', { class: `${CLS}-row2` });
   const btn = (label: string, title: string, run: () => void) => {
     const x = h('button', { type: 'button', class: `${CLS}-btn`, title }, `${uiIcon('plus')}<span>${label}</span>`);

@@ -1,6 +1,7 @@
-<!-- A number that is typed (↑/↓ nudge it, Esc takes it back), and the usual ones in a menu. -->
+<!-- A number that is typed (↑/↓ nudge it, Esc takes it back), dragged or scrolled, and the usual ones in a menu. -->
 <script lang="ts">
   import { type Snippet, tick } from 'svelte';
+  import { scrubInput } from '../../core/scrubInput';
   import Icon from '../../ui/kit/Icon.svelte';
   import Menu from '../../ui/kit/Menu.svelte';
 
@@ -24,6 +25,17 @@
   let open = $state(false);
   const shown = $derived(value === null ? '' : String(Math.round(value)));
   const typing = () => document.activeElement === input;
+
+  $effect(() =>
+    scrubInput(input, {
+      handle: chip,
+      min: 1,
+      step: steps[0],
+      skip: (e) => !!(e.target as Element).closest('button'),
+      write: (text) => onset(text),
+      done: () => void take(true),
+    }),
+  );
 
   // Not under the fingers of who is typing.
   $effect(() => {

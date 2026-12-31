@@ -279,16 +279,45 @@ describe('dragging a number', () => {
     editor.UndoManager.undo();
     expect(source()).toBe(before);
   });
-  test('Shift goes finer, Ctrl in tens', async () => {
+  test('Alt goes finer, Shift in tens', async () => {
     await pick('box');
     down(q(H));
     to(103);
-    to(143, { shiftKey: true });
+    to(143, { altKey: true });
     expect(value()).toBe('18');
-    to(151, { ctrlKey: true });
+    to(151, { shiftKey: true });
     expect(value()).toBe('20');
     await up(151);
     expect(source()).toContain('padding:24px 20px');
+  });
+  const wheel = (deltaY: number, o: WheelEventInit = {}) => {
+    const e = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true, ...o });
+    q(`${H} input`).dispatchEvent(e);
+    return e;
+  };
+  test('the wheel: from the cursor on, a turn is one step to undo; Esc takes it back', async () => {
+    await pick('box');
+    const before = source();
+    const n = steps();
+    q(`${H} input`).focus();
+    expect(wheel(-120).defaultPrevented).toBe(true);
+    wheel(-120);
+    wheel(-120);
+    wheel(120);
+    expect(value()).toBe('18');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(source()).toBe(before);
+    wheel(-120);
+    // Down to nothing and back: the way up starts at once.
+    for (let i = 0; i < 40; i++) wheel(120);
+    expect(value()).toBe('0');
+    wheel(-120);
+    await new Promise((r) => setTimeout(r, 560));
+    await settle();
+    expect(source()).toContain('padding:24px 1px');
+    expect(steps()).toBe(n + 1);
+    editor.UndoManager.undo();
+    expect(source()).toBe(before);
   });
   test.each(['base', 'desktop', 'tablet', 'mobile'] as const)('Esc puts the source back letter for letter (%s)', async (name) => {
     await pick('box');

@@ -1,9 +1,12 @@
 /** What a block is written with: every attribute of it, and the text of a note. */
-import type { Component } from 'grapesjs';
+import type { Component, Editor } from 'grapesjs';
 import { uiIcon } from '../../../icons';
 import { CLS, type Field, escapeHtml, h } from '../../../inspector/fields';
 import { readableValue } from '../../attrText';
 import { getAttrs, setAttrs } from '../attrs';
+import { numberAt, scrubInput } from '../../../core/scrubInput';
+import { isScrubbing } from '../../../core/scrub';
+import { snapshotOf } from '../snapshot';
 import { drawer } from './filing';
 
 /** A code textarea bound to a model property (notes). */
@@ -27,11 +30,17 @@ export function codeArea(cmp: Component, prop: string, onChange?: () => void): F
   return { el: area, update };
 }
 
+/** Values with sizes in them; numbers in a text or an address aren't. */
+const hasSizes = (name: string, value: string) => (name.startsWith('style:') || /^[\d.\s%a-z-]{1,24}$/i.test(value) && /^-?[\d.]/.test(value.trim())) && !!numberAt(value);
+
 /** Every attribute as a row (name → value), plus one to add. */
-export function attributesSection(cmp: Component, fields: Field[]): HTMLElement {
+export function attributesSection(editor: Editor, cmp: Component, fields: Field[]): HTMLElement {
   const sec = drawer('code', 'Attributes', { open: false });
   const body = h('div', { class: 'mah-attrs' });
   const update = () => {
+    if (isScrubbing()) return;
+    // Drawn again, it is still where one was.
+    const typing = body.contains(document.activeElement) ? document.activeElement?.getAttribute('aria-label') : undefined;
     body.innerHTML = '';
     getAttrs(cmp).forEach((a) => {
       const r = h('div', { class: `${CLS}-row` });
@@ -48,6 +57,7 @@ export function attributesSection(cmp: Component, fields: Field[]): HTMLElement 
       input.addEventListener('change', () =>
         setAttrs(cmp, { [a.name]: input.value === '' && a.value === null ? null : input.value }),
       );
+      if (hasSizes(a.name, input.value)) scrubInput(input, { min: /margin|spacing/.test(a.name) ? undefined : 0, keep: () => snapshotOf(editor), write: (text, opts) => setAttrs(cmp, { [a.name]: text }, opts?.transient ? { avoidStore: true } : {}) });
       wrap.appendChild(input);
       const del = h(
         'button',
@@ -72,6 +82,7 @@ export function attributesSection(cmp: Component, fields: Field[]): HTMLElement 
     });
     add.appendChild(input);
     body.appendChild(add);
+    if (typing) Array.from(body.querySelectorAll('input')).find((el) => el.getAttribute('aria-label') === typing)?.focus();
   };
   update();
   fields.push({ el: body, update });

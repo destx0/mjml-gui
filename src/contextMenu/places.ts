@@ -56,7 +56,8 @@ const PANELS: Entry[] = [['view.code', 'Code sidebar'], ['view.design', 'Design 
 const STUDIO_FILES: Entry[] = ['studio.new', 'studio.add', '-', 'studio.folder', 'studio.sync', '-', 'studio.dataAdd', 'studio.cidMap', '-', 'studio.zip', '-', 'studio.closeFolder'];
 const STUDIO_CASE: Entry[] = ['studio.case', 'studio.caseNext', 'studio.casePrev', '-', 'studio.data', 'studio.dataPanel', 'studio.dataOpen', 'studio.derived', '-', 'studio.dataAdd', '-', 'studio.eml', 'studio.emlAll', 'studio.casesSave', '-', 'studio.dataRemove'];
 const STUDIO_ZOOM: Entry[] = ['studio.zoomIn', 'studio.zoomOut', 'studio.zoomFit'];
-const STUDIO_XRAY: Entry = { sub: 'X-ray', icon: 'sides', list: ['studio.xray', '-', 'studio.xray.all', 'studio.xray.distances', 'studio.xray.properties'] };
+const XRAY_LIST: Entry[] = ['studio.xray', '-', 'studio.xray.all', 'studio.xray.distances', 'studio.xray.properties'];
+const STUDIO_XRAY: Entry = { sub: 'X-ray', icon: 'sides', list: XRAY_LIST };
 
 /** The whole email in Studio's preview, not one element of it. */
 export const STUDIO_PREVIEW: Entry[] = ['studio.client', 'studio.dark', 'studio.zoom', STUDIO_XRAY, 'studio.all', 'studio.rerender', '-', 'studio.findings', 'studio.send'];
@@ -217,6 +218,7 @@ const STUDIO: Part[] = [
       return [now.some((c) => c.id === id) && ([id, isOn(el.querySelector('[role="switch"]')!) ? 'Turn it off' : 'Turn it on'] as [CommandId, string]), more && press(more, 'Its settings…', 'settings'), '-', 'studio.tools'];
     },
   },
+  { at: '[data-xray]', name: 'X-ray', icon: 'sides', list: XRAY_LIST },
   { at: '[data-tools]', name: 'Tools', icon: 'settings', list: ['studio.tools', '-', 'studio.output', 'studio.copy', 'studio.download'] },
   { at: '[data-clients-card] [role="tab"]', name: nameOf, icon: 'inbox', list: ['emu.shown', 'emu.order', 'emu.reset'] },
   { at: '[data-clients-card]', name: 'Inboxes', icon: 'inbox', list: ['studio.all', 'studio.clients', 'studio.dark', 'studio.rerender', '-', 'emu.shown', 'emu.order', 'emu.reset', '-', 'studio.clientsPlace', ['studio.right', 'Panel open']] },

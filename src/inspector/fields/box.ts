@@ -5,12 +5,11 @@ import type { Binding, FieldValue } from '../binding';
 import { eachOf, setEach } from '../several';
 import { CLS, type Field, h, resetValue } from './base';
 import { numberField } from './number';
-import { DRAG_HINT, scrubOn } from './scrub';
+import { scrubOn } from './scrub';
 import { type Box, CORNERS, type Corner, SIDES, type Side, boxShorthand, moved, parseBoxValue, parseRadius, radiusShorthand, splitUnit } from './values';
 
 /** The values of a block that go up or down together, by dragging the row's label. */
 function scrubAll<K extends string>(handle: HTMLElement, binding: Binding, read: (b: Binding) => Record<K, string>, values: (all: Record<K, string>) => Record<string, string>, done: () => void) {
-  if (!handle.title) handle.title = `All of them together. ${DRAG_HINT}`;
   scrubOn(handle, {
     editor: binding.editor,
     done,

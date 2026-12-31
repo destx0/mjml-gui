@@ -10,8 +10,8 @@ import { type Fields, type Match, match, says } from '../core/fuzzy';
 import type { Binding } from './binding';
 import { CSS_PROPS } from '../mah/cssProps';
 import { uiIcon } from '../icons';
-import { CLS, DRAG_HINT, type Field, colorField, h, escapeHtml, textField } from './fields';
-import { RESET_HINT, rowOf, section } from './sections';
+import { CLS, type Field, colorField, h, escapeHtml, textField } from './fields';
+import { rowOf, section } from './sections';
 
 /** Other names for the settings that aren't CSS. */
 const WORDS: Record<string, string> = {
@@ -52,8 +52,7 @@ function rowFields(row: Element, section: string): Fields {
   row.querySelectorAll('[aria-label], [title], [placeholder]').forEach((n) => out.push(n.getAttribute('aria-label') || '', n.getAttribute('title') || ''));
   row.querySelectorAll(`.${CLS}-toggle-lab, .${CLS}-btn, option, .mah-chip`).forEach((n) => out.push(n.textContent || ''));
   row.querySelectorAll('[data-attr]').forEach((n) => out.push(hidden(n.getAttribute('data-attr') || '')));
-  // What can be done with a number says nothing about which it is.
-  return { title: norm(title), category: norm(section), keywords: norm([DRAG_HINT, RESET_HINT].reduce((all, hint) => all.split(hint).join(' '), out.join(' '))) };
+  return { title: norm(title), category: norm(section), keywords: norm(out.join(' ')) };
 }
 
 /** A CSS property as a search sees it. */
@@ -122,7 +121,7 @@ export function createPanelSearch(onChange: () => void): PanelSearch {
     const fields: Field[] = [];
     names.forEach((p) => {
       const spec = CSS_PROPS[p] || {};
-      const f = spec.color ? colorField(binding!, { attr: `style:${p}`, title: p, placeholder: 'None' }) : textField(binding!, { attr: `style:${p}`, title: p, placeholder: 'None', mono: true });
+      const f = spec.color ? colorField(binding!, { attr: `style:${p}`, title: p, placeholder: 'None' }) : textField(binding!, { attr: `style:${p}`, sizes: true, title: p, placeholder: 'None', mono: true });
       if (spec.values && !spec.color) {
         const id = `mjf-css-${p}`;
         f.el.querySelector('input')?.setAttribute('list', id);

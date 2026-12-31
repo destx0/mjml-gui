@@ -55,6 +55,10 @@ html[data-mjml-theme] { accent-color: var(--mj-accent); caret-color: var(--mj-ac
 :where(html[data-mjml-theme]) ::selection { background: var(--mj-accent-soft-2); }
 :where(html[data-mjml-theme]) ::placeholder { color: var(--ds-hint, var(--mj-fg-2)); opacity: 1; }
 :where(html[data-mjml-theme]) :where(input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], output, meter, progress, time, .tabular-nums) { font-variant-numeric: tabular-nums; }
+/* A number that can be dragged (core/scrub.ts). */
+[data-scrub]:not(:focus-within, :disabled), [data-scrub]:not(:focus-within) input:not(:disabled) { cursor: ew-resize; touch-action: pan-y; }
+html.mjf-scrubbing, html.mjf-scrubbing * { cursor: ew-resize !important; user-select: none !important; }
+html.mjf-scrubbing iframe { pointer-events: none !important; }
 :where(html[data-mjml-theme]), :where(html[data-mjml-theme]) :where(*) { scrollbar-width: thin; scrollbar-color: var(--mj-scroll) transparent; }
 
 ${E} { font-family: var(--mj-font-ui); font-size: 12px; color: var(--mj-fg); background: var(--mj-canvas); -webkit-font-smoothing: antialiased; }

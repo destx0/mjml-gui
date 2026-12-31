@@ -8,6 +8,7 @@
  */
 import { says, wordsOf } from '../core/fuzzy';
 import { type MenuItem, SEP, pointOf, tidy, titled } from '../core/contextMenu';
+import { scrubInput } from '../core/scrubInput';
 import { menu } from '../workspace/ui/menu';
 import { uiIcon } from '../icons';
 import { spaced } from '../ui/spacing/scale';
@@ -425,7 +426,10 @@ export function createDataTree(opts: DataTreeOptions) {
     } else input.value = input.title = String(v);
     input.spellcheck = false;
     input.setAttribute('aria-label', `Value of ${normPath(path) || 'data'}`);
-    if (t === 'number') input.inputMode = 'decimal';
+    if (t === 'number') {
+      input.inputMode = 'decimal';
+      scrubInput(input);
+    }
     else if (!v && !sample) (input.placeholder = 'empty'), input.classList.add('is-empty');
     const out: HTMLElement[] = [];
     let thumb: HTMLImageElement | null = null;

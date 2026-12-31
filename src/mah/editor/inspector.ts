@@ -90,6 +90,6 @@ export function mahSections(editor: Editor, cmp: Component): Built {
   }
   shownRows(editor, cmp, made);
   filed.push(...fileRows(made.rows, blockDrawers(String(cmp.get('mahTag') || ''), type === T.text)));
-  filed.push({ cat: 'code', el: attributesSection(cmp, fields) });
+  filed.push({ cat: 'code', el: attributesSection(editor, cmp, fields) });
   return done(filed);
 }

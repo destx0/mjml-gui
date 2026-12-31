@@ -587,8 +587,8 @@ describe('Studio', () => {
     expect(all.getAttribute('aria-checked')).toBe('false');
     expect(page.output()).toBe(INPUT);
     // The fold still works on its own.
-    $('[data-fold]').click();
-    expect($('[data-fold]').getAttribute('aria-expanded')).toBe('false');
+    $('[data-tools] [data-fold]').click();
+    expect($('[data-tools] [data-fold]').getAttribute('aria-expanded')).toBe('false');
     expect(rows()).toEqual([]);
   });
 

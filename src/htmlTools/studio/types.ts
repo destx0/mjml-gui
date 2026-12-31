@@ -151,7 +151,7 @@ export interface Prefs {
   inspectorH: number;
   drawerView: DrawerView;
   drawerRail: RailEdge;
-  /** The inboxes and tools: a card over the preview, or a panel at its right. */
+  /** The inboxes and tools: a panel at the preview's right, or a card over it. */
   clientsPlace: 'float' | 'right';
   /** The panel's width. */
   clientsW: number;
@@ -162,8 +162,11 @@ export interface Prefs {
 /** The panes when nothing was resized, px: the files, the code beside the preview, the code in Split, and the docked inboxes. */
 export const PANE_WIDTHS = { drawer: 236, left: 560, split: 900, clients: 264 };
 
+/** 2: the inboxes are docked unless undocked. Before it, everybody had 'float' saved, chosen or not. */
+const PREFS_VERSION = 2;
+
 export function loadPrefs(): Prefs {
-  let s: Partial<Prefs> = {};
+  let s: Partial<Prefs> & { v?: number } = {};
   try {
     s = JSON.parse(globalThis.localStorage?.getItem(PREFS_KEY) || '{}') || {};
   } catch {
@@ -194,7 +197,7 @@ export function loadPrefs(): Prefs {
     inspectorH: num(s.inspectorH, 320, 160, 1400),
     drawerView: DRAWER_VIEWS.find((v) => v === s.drawerView) ?? 'files',
     drawerRail: DRAWER_RAILS.find((e) => e === s.drawerRail) ?? 'left',
-    clientsPlace: s.clientsPlace === 'right' ? 'right' : 'float',
+    clientsPlace: s.clientsPlace === 'float' && s.v === PREFS_VERSION ? 'float' : 'right',
     clientsW: num(s.clientsW, PANE_WIDTHS.clients, 220, 420),
     scrollSync: s.scrollSync !== false,
     widthRuler: s.widthRuler !== false,
@@ -203,7 +206,7 @@ export function loadPrefs(): Prefs {
 
 export const savePrefs = (p: Prefs) => {
   try {
-    globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify(p));
+    globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify({ ...p, v: PREFS_VERSION }));
   } catch {
     // private mode
   }

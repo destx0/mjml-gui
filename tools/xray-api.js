@@ -44,7 +44,7 @@ const CLIENTS = {
     type: 'array',
     items: { type: 'string' },
     description:
-      'Inboxes: gmail, gmail.mac, gmail-app (Android), gmail-app.iphone, gmail-app-other, apple-mail, apple-mail.iphone, outlook-com (also new Outlook), outlook-com.mac, outlook-mac, yahoo, yahoo.mac, aol, aol.mac. Or "all", "phones", "desktops", or a plain width such as "width:600".',
+      'Inboxes: gmail, gmail.mac, gmail-app (Android), gmail-app.iphone, gmail-app-other, apple-mail, apple-mail.iphone, outlook-com (also new Outlook), outlook-com.mac, outlook-mac, yahoo, yahoo.mac, aol, aol.mac. On a wide screen, the email 1440 px wide: gmail.wide, outlook-com.wide, yahoo.wide, aol.wide. Or "all", "phones", "desktops", "widescreen" (those four), or a plain width such as "width:600".',
   },
   dark: { type: 'boolean', description: 'In dark mode, where the inbox’s dark mode is known.' },
 };

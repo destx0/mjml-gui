@@ -4,7 +4,7 @@
  * numbered so that `#12` is the same thing in every client.
  */
 import { darkMetaTags, parseDarkCss } from '../darkMode';
-import { CLIENT_VARIANTS, type ClientVariant, variantById } from '../clientPreview/clients';
+import { CLIENT_VARIANTS, type ClientVariant, WIDESCREEN, variantById } from '../clientPreview/clients';
 import { drawEmail, missingLabel, settleImages } from '../clientPreview/draw';
 import { type Models, loadModels } from '../clientPreview/models';
 import { EL_PATH_ATTR, type SourceIndex, recordFor, tagSourceForPreview } from '../htmlTools/devtools/sourceTag';
@@ -66,13 +66,14 @@ export function clientIds(asked: unknown, fallback: string[] = DEFAULT_CLIENTS):
     if (id === 'all') return CLIENTS.map((c) => c.id);
     if (id === 'phones') return CLIENTS.filter((c) => c.device === 'phone').map((c) => c.id);
     if (id === 'desktops') return CLIENTS.filter((c) => c.device === 'desktop').map((c) => c.id);
+    if (id === 'widescreen') return CLIENTS.filter((c) => c.width === WIDESCREEN).map((c) => c.id);
     const w = /^(?:width:)?(\d+)(?:px)?$/.exec(id);
     if (w) {
       if (+w[1] < 200 || +w[1] > 2000) throw new AskError(`A width goes from 200 to 2000, not ${w[1]}.`);
       return [`${PLAIN}${+w[1]}`];
     }
     if (id === 'outlook') throw new AskError('Classic Outlook is not X-rayed. For new Outlook and Outlook.com use "outlook-com".');
-    if (!CLIENTS.some((c) => c.id === id)) throw new AskError(`No client "${id}". Clients: ${CLIENTS.map((c) => c.id).join(', ')}; or "all", "phones", "desktops", "width:600".`);
+    if (!CLIENTS.some((c) => c.id === id)) throw new AskError(`No client "${id}". Clients: ${CLIENTS.map((c) => c.id).join(', ')}; or "all", "phones", "desktops", "widescreen", "width:600".`);
     return [id];
   });
   return [...new Set(out)];

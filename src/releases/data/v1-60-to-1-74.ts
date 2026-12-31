@@ -6,6 +6,18 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.93.0',
+      date: '2026-12-31',
+      title: 'Widescreen inboxes',
+      summary: 'See an email as webmail shows it on a wide screen, 1440 px across. Studio’s inboxes are a sidebar now, and the menu opens pages in the app’s own tabs.',
+      features: [
+        'Gmail, Outlook.com, Yahoo and AOL each have a widescreen view, in the editor, in Studio and on review pages. In Studio it opens fitted to the pane.',
+        'Agents can X-ray, compare and check them too: gmail.wide, outlook-com.wide, yahoo.wide and aol.wide, or “widescreen” for all four.',
+        'Studio’s inboxes and tools are docked at the right from the start. The button in their corner turns them back into a pop-up, and that is remembered.',
+        'A page picked from the menu beside the mahMail name opens in a tab of the header, or goes to the one it has, not in a new browser tab.',
+      ],
+    },
+    {
       version: '1.92.1',
       date: '2026-12-30',
       title: 'One library less',

@@ -14,7 +14,7 @@ export type ModelClient = ClientId | 'apple-mail-ios' | 'gmail-app-ios';
 export type Computer = 'windows' | 'mac';
 
 export interface ClientVariant {
-  /** `<client>`, `<client>.mac` or `<client>.iphone` (the hyper-elements preview ids). */
+  /** `<client>`, `<client>.mac` or `<client>.iphone` (the hyper-elements preview ids), or our `<client>.wide`. */
   id: string;
   client: ClientId;
   model: ModelClient;
@@ -46,14 +46,22 @@ const v = (id: string, client: ClientId, group: string, name: string, short: str
   ...extra,
 });
 
+/** The width a webmail shows the email at in a window filling a wide screen (px). */
+export const WIDESCREEN = 1440;
+
+/** A webmail on a wide screen: the same model with more room. */
+const wide = (client: ClientId, group: string, name: string, short: string, dark: boolean) => v(`${client}.wide`, client, group, name, short, 'desktop', WIDESCREEN, dark, { computer: 'windows' });
+
 /** Every preview, in menu order. */
 export const CLIENT_VARIANTS: readonly ClientVariant[] = [
   v('outlook', 'outlook', 'Outlook', 'Classic Outlook (Windows)', 'Classic (Windows)', 'desktop', 820, false),
   v('outlook-com', 'outlook-com', 'Outlook', 'Outlook.com and new Outlook', 'Outlook.com (Windows)', 'desktop', 820, false, { computer: 'windows' }),
   v('outlook-com.mac', 'outlook-com', 'Outlook', 'Outlook.com on a Mac', 'Outlook.com (Mac)', 'desktop', 820, false, { computer: 'mac' }),
+  wide('outlook-com', 'Outlook', 'Outlook.com on a wide screen', 'Outlook.com (widescreen)', false),
   v('outlook-mac', 'outlook-mac', 'Outlook', 'Outlook for Mac', 'Outlook for Mac', 'desktop', 820, true),
   v('gmail', 'gmail', 'Gmail', 'Gmail on the web (Windows)', 'Web (Windows)', 'desktop', 820, false, { computer: 'windows' }),
   v('gmail.mac', 'gmail', 'Gmail', 'Gmail on the web (Mac)', 'Web (Mac)', 'desktop', 820, false, { computer: 'mac' }),
+  wide('gmail', 'Gmail', 'Gmail on the web, wide screen', 'Web (widescreen)', false),
   v('gmail-app', 'gmail-app', 'Gmail', 'Gmail app on Android', 'Android app', 'phone', 380, false),
   v('gmail-app.iphone', 'gmail-app', 'Gmail', 'Gmail app on iPhone', 'iPhone app', 'phone', 345, false, { model: 'gmail-app-ios' }),
   v('gmail-app-other', 'gmail-app-other', 'Gmail', 'Gmail app, another account', 'App, other account', 'phone', 380, false),
@@ -61,8 +69,10 @@ export const CLIENT_VARIANTS: readonly ClientVariant[] = [
   v('apple-mail.iphone', 'apple-mail', 'Apple Mail', 'Apple Mail on iPhone', 'iPhone', 'phone', 393, true, { model: 'apple-mail-ios' }),
   v('yahoo', 'yahoo', 'Yahoo', 'Yahoo Mail (Windows)', 'Windows', 'desktop', 758, true, { computer: 'windows' }),
   v('yahoo.mac', 'yahoo', 'Yahoo', 'Yahoo Mail (Mac)', 'Mac', 'desktop', 758, true, { computer: 'mac' }),
+  wide('yahoo', 'Yahoo', 'Yahoo Mail on a wide screen', 'Widescreen', true),
   v('aol', 'aol', 'AOL', 'AOL Mail (Windows)', 'Windows', 'desktop', 869, true, { computer: 'windows' }),
   v('aol.mac', 'aol', 'AOL', 'AOL Mail (Mac)', 'Mac', 'desktop', 869, true, { computer: 'mac' }),
+  wide('aol', 'AOL', 'AOL Mail on a wide screen', 'Widescreen', true),
 ];
 
 export const CLIENT_GROUPS: readonly string[] = Array.from(new Set(CLIENT_VARIANTS.map((c) => c.group)));
@@ -81,8 +91,10 @@ const APPROXIMATE_FOR_HTML: readonly string[] = [
 ];
 
 /** Whether a preview of `variant` (in dark when `dark` and measured) is approximate. */
-export const isApproximate = (variant: ClientVariant, dark: boolean) =>
-  APPROXIMATE_FOR_HTML.includes(dark && variant.dark ? `${variant.id}.dark` : variant.id);
+export const isApproximate = (variant: ClientVariant, dark: boolean) => {
+  const id = variant.id.replace(/\.wide$/, '');
+  return APPROXIMATE_FOR_HTML.includes(dark && variant.dark ? `${id}.dark` : id);
+};
 
 /** A webmail font file a client draws its own text with, even where the email doesn't name its family. */
 export const CLIENT_FILES: Partial<Record<ModelClient, readonly string[]>> = { aol: ['Roboto-Variable.woff2', 'OpenSans-Italic-Variable.woff2'] };

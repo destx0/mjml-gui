@@ -36,11 +36,11 @@ export const BUILT_IN_LAYOUTS: readonly Layout[] = [
       drawerRail: 'left',
       leftWidth: 560,
       rightOpen: true,
-      clientsPlace: 'float',
+      clientsPlace: 'right',
       inspectorOpen: false,
       dock: presetState('studio', 'default'),
     },
-    placement: { clientsPlace: 'float', drawerRail: 'left' },
+    placement: { clientsPlace: 'right', drawerRail: 'left' },
   },
   {
     v: 1,

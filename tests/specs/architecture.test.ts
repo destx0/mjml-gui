@@ -83,11 +83,14 @@ describe('architecture', () => {
 
     test('Email clients: variants, widths, dark support, approximate models and named-only fonts', () => {
       expect(CLIENT_VARIANTS.map((v) => v.id)).toEqual([
-        'outlook', 'outlook-com', 'outlook-com.mac', 'outlook-mac', 'gmail', 'gmail.mac', 'gmail-app', 'gmail-app.iphone', 'gmail-app-other',
-        'apple-mail', 'apple-mail.iphone', 'yahoo', 'yahoo.mac', 'aol', 'aol.mac',
+        'outlook', 'outlook-com', 'outlook-com.mac', 'outlook-com.wide', 'outlook-mac', 'gmail', 'gmail.mac', 'gmail.wide', 'gmail-app', 'gmail-app.iphone', 'gmail-app-other',
+        'apple-mail', 'apple-mail.iphone', 'yahoo', 'yahoo.mac', 'yahoo.wide', 'aol', 'aol.mac', 'aol.wide',
       ]);
       expect(variantById('apple-mail.iphone')).toMatchObject({ model: 'apple-mail-ios', width: 393, device: 'phone', dark: true });
       expect(variantById('gmail.mac')).toMatchObject({ computer: 'mac', width: 820 });
+      expect(variantById('gmail.wide')).toMatchObject({ client: 'gmail', model: 'gmail', computer: 'windows', width: 1440, device: 'desktop' });
+      expect(isApproximate(variantById('gmail.wide')!, false)).toBe(false);
+      expect(isApproximate(variantById('yahoo.wide')!, true)).toBe(true);
       expect(isApproximate(variantById('outlook-com')!, false)).toBe(false);
       expect(isApproximate(variantById('apple-mail')!, false)).toBe(false);
       expect(isApproximate(variantById('apple-mail')!, true)).toBe(true);

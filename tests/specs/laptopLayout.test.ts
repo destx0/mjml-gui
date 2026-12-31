@@ -32,7 +32,7 @@ describe('A menu fits the window', () => {
 });
 
 test('Studio’s preview keeps room beside the open Clients card', () => {
-  const min = (right: boolean) => previewMin({ prefs: { ...loadPrefs(), right }, mode: 'input', drawerOn: true, empty: false } satisfies PanesOf, 1280);
+  const min = (right: boolean) => previewMin({ prefs: { ...loadPrefs(), clientsPlace: 'float', right }, mode: 'input', drawerOn: true, empty: false } satisfies PanesOf, 1280);
   expect(min(true)).toBeGreaterThan(min(false) + 264);
 });
 

@@ -106,6 +106,7 @@ describe('Studio', () => {
   });
 
   test('from the card to a panel at the right and back: the same inboxes, the same place in them, nothing drawn again', async () => {
+    savePrefs({ ...loadPrefs(), clientsPlace: 'float' });
     await start();
     const stage = () => $('.mhw-stage').style.paddingRight;
     const card = () => $('[data-clients-card]');
@@ -194,7 +195,16 @@ describe('Studio', () => {
     expect($('[data-clients-card="right"]')).not.toBeNull();
   });
 
+  test('docked by default, once also where “float” was only the old default', () => {
+    expect(loadPrefs().clientsPlace).toBe('right');
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ clientsPlace: 'float', leftW: 600 }));
+    expect(loadPrefs()).toMatchObject({ clientsPlace: 'right', leftW: 600 });
+    savePrefs({ ...loadPrefs(), clientsPlace: 'float' });
+    expect(loadPrefs().clientsPlace).toBe('float');
+  });
+
   test('from the palette: named for what it does', async () => {
+    savePrefs({ ...loadPrefs(), clientsPlace: 'float' });
     await start();
     expect(command('studio.clientsPlace').title).toBe('Dock inboxes panel');
     for (const word of ['emulator', 'clients', 'inboxes', 'dock', 'popup']) expect(`${command('studio.clientsPlace').keywords}`).toContain(word);

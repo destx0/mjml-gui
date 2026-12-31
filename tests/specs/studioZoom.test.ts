@@ -37,8 +37,8 @@ describe('Studio’s preview zoom', () => {
     const saved: (number | null)[] = [];
     let over: number | null = null;
     const zoomCtrl = createZoomController({ ui, getCurrent: () => ({}) as any, overWidth: () => over, persistPrefs: () => saved.push(ui.prefs.zoom), paintWidthGrips: () => {} });
-    const draw = () => {
-      slots.innerHTML = `<div data-kind="one" data-client-width="${WIDTH}"><div class="mjcp-sheet"><div class="mjcp-layer"><img></div></div></div>`;
+    const draw = (width = WIDTH) => {
+      slots.innerHTML = `<div data-kind="one" data-client-width="${width}"><div class="mjcp-sheet"><div class="mjcp-layer"><img></div></div></div>`;
       zoomCtrl.fitVisible();
     };
     return {
@@ -76,6 +76,19 @@ describe('Studio’s preview zoom', () => {
     expect(z.zoomCtrl.currentZoom()).toBe(0.8);
     // Nothing was chosen: the next time it opens fitted again.
     expect(z.ui.prefs.zoom).toBeNull();
+  });
+
+  test('a widescreen inbox opens fitted; the others keep theirs', () => {
+    const z = setup();
+    z.draw();
+    z.ui.settings.current = 'gmail.wide';
+    z.draw(1440);
+    expect([z.ui.zoom.label, z.sheet()]).toEqual(['33%', '480px']);
+    z.resizeTo(900);
+    expect(z.ui.zoom.label).toBe('33%');
+    z.ui.settings.current = 'none';
+    z.draw();
+    expect(z.ui.zoom.label).toBe('80%');
   });
 
   test('settles with the first drawing, not before the pane has its size', () => {

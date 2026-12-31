@@ -4,7 +4,10 @@
  * Only the user changes the zoom, as on the canvas: a preview opens fitted to
  * the width (`prefs.zoom` null), and stays that size when a panel or the
  * window does not. What no longer fits scrolls. Fit fits it again, once.
+ * Widescreen inboxes are twice as wide: they open fitted too, and keep a size of
+ * their own.
  */
+import { WIDESCREEN } from '../../clientPreview/clients';
 import { WINDOW, grow } from '../../clientPreview/draw';
 import { fitScale } from '../../clientPreview/ui';
 import { Doc, GRID_SCALE, GRID_STEPS, ZOOM_STEPS, variantOf } from './types';
@@ -29,10 +32,13 @@ export function createZoomController(deps: ZoomControllerDeps) {
   };
 
   /** The scale an email opened with, from its first drawing on; null: Fit has yet to be worked out. */
-  let held: number | null = null;
-  const oneScale = (w: number) => prefs.zoom ?? held ?? fitScale(w, stageWidth());
-  const shownWidth = () => Math.max(overWidth() ?? 0, variantOf(settings.current)?.width || 600);
-  const currentZoom = () => (settings.view === 'one' ? oneScale(shownWidth()) : prefs.gridZoom);
+  let held: Record<'usual' | 'wide', number | null> = { usual: null, wide: null };
+  const sizeOf = (own: number) => (own >= WIDESCREEN ? 'wide' : 'usual');
+  /** `own`: the inbox's width; `w`: what it is dragged to, when wider. */
+  const oneScale = (own: number, w = own) => prefs.zoom ?? held[sizeOf(own)] ?? fitScale(w, stageWidth());
+  const ownWidth = () => variantOf(settings.current)?.width || 600;
+  const shownWidth = () => Math.max(overWidth() ?? 0, ownWidth());
+  const currentZoom = () => (settings.view === 'one' ? oneScale(ownWidth(), shownWidth()) : prefs.gridZoom);
 
   /** What Fit would give now. */
   const fitNow = () => fitScale(shownWidth(), stageWidth());
@@ -40,7 +46,7 @@ export function createZoomController(deps: ZoomControllerDeps) {
   const fits = () => settings.view === 'one' && Math.abs(currentZoom() - fitNow()) < 0.005;
   const fitOnce = () => {
     prefs.zoom = null;
-    held = null;
+    held = { usual: null, wide: null };
   };
 
   const paintZoom = () => {
@@ -146,8 +152,8 @@ export function createZoomController(deps: ZoomControllerDeps) {
     }
     slot.dataset.width = String(w);
     // Drawn, and on screen: this is the size it opens at.
-    if (frame && prefs.zoom === null && held === null && stageWidth() > 0) held = fitScale(Math.max(w, own), stageWidth());
-    const s = oneScale(Math.max(w, own));
+    if (frame && prefs.zoom === null && held[sizeOf(own)] === null && stageWidth() > 0) held[sizeOf(own)] = fitScale(Math.max(w, own), stageWidth());
+    const s = oneScale(own, Math.max(w, own));
     sheet.style.width = `${Math.round(w * s)}px`;
     hookPinch(slot);
     if (!layer || !frame) return;

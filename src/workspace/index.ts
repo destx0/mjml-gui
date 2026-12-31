@@ -31,6 +31,7 @@ import { LIBRARY_ID } from './workspace';
 import { openFromHere } from './trail';
 import { ensureWorkspaceStyles } from './ui/styles';
 import { createTopbar } from './ui/topbar';
+import { setAppMenuContext } from './ui/appMenu';
 import { createViewController } from './views/activate';
 import { setActiveViewController } from '../ui/views/bridge';
 import { pref } from '../settings/preferences';
@@ -104,7 +105,9 @@ export default function workspacePlugin(editor: Editor, opts: WorkspacePluginOpt
       const topbar = createTopbar(editor, session, versions, () => home.show(), (anchor) => pages.toggle(anchor), viewCtrl);
       createComponentBlocks(editor, session);
       bindProjectAssets(editor, session);
-      const offPalette = mountAppPalette(editor, { session, home, topbar, go: router?.open ?? plainGo(editor, home) });
+      const go = router?.open ?? plainGo(editor, home);
+      setAppMenuContext(editor, { session, toProjects: () => void go({ view: 'home' }) });
+      const offPalette = mountAppPalette(editor, { session, home, topbar, go });
       editor.on('destroy', offPalette);
       mountPathBar(editor);
       mountVariantBoard(editor);

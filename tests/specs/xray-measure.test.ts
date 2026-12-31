@@ -54,6 +54,13 @@ describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', 
     expect(text).toContain('margin-bottom of <p> line 6');
   });
 
+  test('on a wide screen: the email 1440 wide', async () => {
+    const wide = `<style>@media(min-width:1200px){.w{padding-left:90px!important}}</style><div class="w" style="padding-left:10px"><p style="margin:0">Hello there</p></div>`;
+    const { data } = await ask('map', wide, { clients: ['width:1440', 'width:820'] });
+    expect(data.map((d: any) => d.width)).toEqual([1440, 820]);
+    await expect(ask('map', wide, { clients: ['gmail.huge'] })).rejects.toThrow('"widescreen"');
+  });
+
   test('an empty line made by <br>, and a height someone set', async () => {
     const p = (t: string) => `<div style="font:16px/20px Arial">${t}</div>`;
     const br = await ask('gap', `${p('First words')}<br>${p('Second words')}`, { from: 'First', to: 'Second' });

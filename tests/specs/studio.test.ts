@@ -252,6 +252,7 @@ describe('Studio', () => {
   });
 
   test('clients and tools float in a card over the preview once a file is open; the top button shows and hides it (remembered)', async () => {
+    localStorage.setItem('mahmail.studio', JSON.stringify({ clientsPlace: 'float', v: 2 }));
     page = openStudio(editor);
     await flush();
     const toggle = $('[data-clients]');
@@ -412,10 +413,10 @@ describe('Studio', () => {
     expect($$('[data-client]').every((r) => !/\d/.test(r.textContent || ''))).toBe(true);
     // Browsing another brand doesn't change the preview.
     $(`${TABS}[aria-label="Gmail"]`).click();
-    expect(names()).toEqual(['Web (Windows)', 'Web (Mac)', 'Android app', 'iPhone app', 'App, other account']);
+    expect(names()).toEqual(['Web (Windows)', 'Web (Mac)', 'Web (widescreen)', 'Android app', 'iPhone app', 'App, other account']);
     expect(status('client').textContent).toContain('Classic Outlook (emulated)');
     expect($('[data-worker]')).toBeNull();
-    $$('[data-client]')[2].click();
+    $$('[data-client]')[3].click();
     expect(status('client').textContent).toContain('Gmail app on Android');
     expect($('[data-client][aria-checked="true"]').textContent!.trim()).toBe('Android app');
   });
@@ -469,6 +470,7 @@ describe('Studio', () => {
   });
 
   test('status bar: the code’s items under the code, the preview’s under the preview; right-click hides and moves them', async () => {
+    localStorage.setItem('mahmail.studio', JSON.stringify({ clientsPlace: 'float', v: 2 }));
     page = openStudio(editor);
     await flush();
     await page.addFiles([file('a.html', INPUT)]);

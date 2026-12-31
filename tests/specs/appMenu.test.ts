@@ -1,5 +1,6 @@
 import { appMenuButton, appMenuItems, setAppMenuContext } from '../../src/workspace/ui/appMenu';
-import { parseRoute, routePath } from '../../src/workspace/router';
+import { cmdSettings } from '../../src/core/contracts';
+import { setActiveViewController } from '../../src/ui/views/bridge';
 
 describe('app menu', () => {
   const commands: string[] = [];
@@ -37,16 +38,22 @@ describe('app menu', () => {
     expect(items.find((i) => i.label === 'Send test')!.disabled).toBe(true);
   });
 
-  test('a page opens in a new browser tab, with the open email written first', async () => {
+  test('a page opens in a tab of the header, never in a new browser tab', () => {
     home = false;
     project = {};
-    const open = vi.spyOn(window, 'open').mockImplementation((url) => (calls.push(String(url)), null));
-    for (const label of ['Projects', 'Send test', 'Studio', 'PNG fixer', 'Email forensics', 'Compatibility guide', 'Settings…', 'Release log']) await appMenuItems(editor, anchor).find((i) => i.label === label)!.run!();
-    expect(calls.filter((c) => c !== 'flush')).toEqual(['/projects', '/send', '/studio', '/png', '/forensics', '/compatibility', '/settings', '/releases']);
-    calls.filter((c) => c !== 'flush').forEach((path) => expect(routePath(parseRoute(path))).toBe(path));
-    expect(calls.slice(0, 2)).toEqual(['flush', '/projects']);
-    expect(open).toHaveBeenCalledWith('/studio', '_blank', 'noopener');
-    expect(commands).toEqual([]);
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const opened: unknown[] = [];
+    const pick = (label: string) => appMenuItems(editor, anchor).find((i) => i.label === label)!.run!();
+    setActiveViewController({ openTarget: async (t: unknown) => void opened.push(t) } as any);
+    ['Send test', 'Studio', 'PNG fixer', 'Email forensics', 'Compatibility guide', 'Release log'].forEach(pick);
+    expect(opened).toEqual([{ kind: 'send' }, { kind: 'studio' }, { kind: 'png' }, { kind: 'forensics' }, { kind: 'compat', tab: 'features' }, { kind: 'releases' }]);
+    // No tab of their own: here, over what is open.
+    pick('Projects');
+    pick('Settings…');
+    expect(calls).toEqual(['home']);
+    expect(commands).toEqual([cmdSettings]);
+    expect(open).not.toHaveBeenCalled();
+    setActiveViewController(null);
     open.mockRestore();
   });
 

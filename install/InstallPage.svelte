@@ -140,7 +140,7 @@ From then on, whenever you make or change an email: email_map first, email_xray 
     <section aria-labelledby="agents">
       <h2 id="agents" class="mb-3 mt-12 text-md font-semibold text-fg">Connect an AI agent (MCP)</h2>
       <p class="mb-3 max-w-[66ch]">
-        Claude Code, Codex, Cursor and others can measure your emails in 14 inboxes: distances, colours, corners and fonts, as exact numbers. Paste this to
+        Claude Code, Codex, Cursor and others can measure your emails in 18 inboxes: distances, colours, corners and fonts, as exact numbers. Paste this to
         your agent and it connects itself:
       </p>
       <CopyCommand command={AGENT_PROMPT} prose />

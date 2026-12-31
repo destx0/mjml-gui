@@ -119,7 +119,8 @@ System Access API.
 - **Email client previews:** see the email as Classic Outlook, Outlook.com,
   Outlook for Mac, Gmail (web, Android and iPhone apps), Apple Mail (Mac and
   iPhone), Yahoo Mail and AOL Mail draw it, with dark mode where it was
-  measured. Pick a client in the viewport dock to swap the canvas for a
+  measured. Gmail, Outlook.com, Yahoo and AOL also have a widescreen view
+  (1440 px). Pick a client in the viewport dock to swap the canvas for a
   read-only render that redraws as you edit. You can also open one client
   full screen, or compare them all side by side. The Design panel lists what
   the client removed or changed. The renders come from the

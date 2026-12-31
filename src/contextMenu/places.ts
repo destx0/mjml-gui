@@ -56,6 +56,7 @@ const PANELS: Entry[] = [['view.code', 'Code sidebar'], ['view.design', 'Design 
 const STUDIO_FILES: Entry[] = ['studio.new', 'studio.add', '-', 'studio.folder', 'studio.sync', '-', 'studio.dataAdd', 'studio.cidMap', '-', 'studio.zip', '-', 'studio.closeFolder'];
 const STUDIO_CASE: Entry[] = ['studio.case', 'studio.caseNext', 'studio.casePrev', '-', 'studio.data', 'studio.dataPanel', 'studio.dataOpen', 'studio.derived', '-', 'studio.dataAdd', '-', 'studio.eml', 'studio.emlAll', 'studio.casesSave', '-', 'studio.dataRemove'];
 const STUDIO_ZOOM: Entry[] = ['studio.zoomIn', 'studio.zoomOut', 'studio.zoomFit'];
+const INSPECT: Entry[] = [['inspect.styles', 'Styles'], ['inspect.why', 'Why it looks like this'], ['inspect.only', 'Changes for this element only'], ['inspect.devtools', 'Chrome’s DevTools']];
 const XRAY_LIST: Entry[] = ['studio.xray', '-', 'studio.xray.all', 'studio.xray.distances', 'studio.xray.properties'];
 const STUDIO_XRAY: Entry = { sub: 'X-ray', icon: 'sides', list: XRAY_LIST };
 
@@ -116,7 +117,7 @@ const RIGHT_TABS: [string, string, UiIconName, Entries][] = [
   ['history', 'History', 'history', ['version.save', 'version.changes', 'version.graph', '-', 'branch.switch']],
   ['data', 'Data', 'data', ['view.data', '-', 'view.scenario', 'view.scenarioNext', 'view.scenarioPrev', '-', 'view.dataImport', 'export.emlAll']],
   ['classes', 'Classes', 'style', ['palette.classes', 'file.newStylesheet']],
-  ['inspector', 'Inspector', 'inspect', ['view.inspect']],
+  ['inspector', 'Inspector', 'inspect', ['view.inspect', '-', ...INSPECT]],
 ];
 
 /* ---------- every page's header ---------- */
@@ -173,6 +174,7 @@ const EDITOR: Part[] = [
   { at: '.mjml-dock-copy', name: 'Copy', icon: 'copy', list: ['export.html', 'export.vm'] },
   { at: '.mjml-dock-bar', name: 'Code', icon: 'code', list: ['code.source', 'code.html', '-', 'code.format', 'code.problems', 'code.colors', '-', 'code.full', ['view.code', 'Code sidebar']] },
   { at: '.mjws-uses', name: 'Used by this file', icon: 'link', list: [['palette.classes', 'Find a CSS class…'], 'file.newComponent'] },
+  { at: '.mah-insp', name: 'Inspector', icon: 'inspect', list: ['view.inspect', '-', ...INSPECT] },
   { at: '.mjf-left .mjws-tree-wrap', name: 'Files', icon: 'folder', list: VIEWS.files[1] },
 ];
 
@@ -203,7 +205,7 @@ const STUDIO: Part[] = [
   { at: '[data-code-head]', name: 'Code', icon: 'code', list: ['studio.input', 'studio.output', 'studio.split', '-', 'studio.format', 'studio.wrap', 'studio.problems', 'studio.fixVelocity', '-', 'studio.sync.scroll', 'studio.left'] },
   { at: '.mhw-out-sub', name: 'Output', icon: 'code', list: ['studio.copy', 'studio.download', '-', 'studio.tools', 'studio.split'] },
   { at: '[data-case-view]', name: 'Test data', icon: 'data', list: STUDIO_CASE },
-  { at: '.mhw-insp', name: 'Inspector', icon: 'inspect', list: ['studio.pick', '-', ['studio.inspector', 'Inspector open']] },
+  { at: '.mhw-insp', name: 'Inspector', icon: 'inspect', list: ['studio.pick', '-', ...INSPECT, '-', ['studio.inspector', 'Inspector open']] },
   { at: '.mhw-wg-grip', name: 'Preview width', icon: 'ruler', list: ['studio.ruler', '-', ...STUDIO_ZOOM] },
   { at: '.mhw [data-empty]', name: 'No email open', icon: 'mail', list: () => ['studio.folder', 'studio.add', 'studio.new', '-', footArtItem()] },
   { at: '.mhw-stage', name: 'Preview', icon: 'eye', list: () => ['studio.client', 'studio.all', 'studio.dark', '-', { sub: 'Zoom', icon: 'search', list: STUDIO_ZOOM }, STUDIO_XRAY, 'studio.ruler', '-', 'studio.findings', 'studio.rerender', 'studio.pick', '-', footArtItem()] },

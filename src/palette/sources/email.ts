@@ -51,6 +51,7 @@ import { spaceHeld } from '../keys';
 import { grouped } from '../results';
 import { askStep } from '../steps';
 import { findRule } from '../../codeEditor/classLinks';
+import { inspectCommands } from './inspect';
 import { codeCaret } from './monaco';
 import type { Openers } from './open';
 
@@ -457,6 +458,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'view.tab.classes': !!shell && tab('classes'),
       'view.tab.inspector': !!shell && (() => (shell.isPanelVisible('inspector') ? shell.dockHost.togglePanel('inspector') : tab('inspector')())),
       'view.inspect': !!shell && run(cmdInspectPick),
+      ...(shell ? inspectCommands(tab('inspector')) : {}),
       'view.preview': flip(alone, () => (alone ? editor.stopCommand(cmdPreview) : editor.runCommand(cmdPreview))),
       'view.outlines': flip(outlines, () => (outlines ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility'))),
       'view.dark': flip(isDarkPreview(editor), () => setDarkPreview(editor, !isDarkPreview(editor))),

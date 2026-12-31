@@ -29,6 +29,9 @@ export interface EditorOps {
   applySourceEdit: (start: number, end: number, text: string) => boolean;
   /** Several edits, each against the text the one before left, as one undo step. */
   applySourceEdits: (edits: Array<{ start: number; end: number; text: string }>) => boolean;
+  /** One step back or forward, as Ctrl+Z in the code. */
+  undo: () => void;
+  redo: () => void;
   /**
    * Replaces the whole input with `text` (whitespace changes only, as Format
    * makes) as one undo step; the cursor stays on the same code.
@@ -226,6 +229,8 @@ export function createEditorOps(o: EditorOpsHost): EditorOps & { ready: () => vo
     getInputValue: () => o.text,
     applySourceEdit: (start, end, text) => applySourceEdits([{ start, end, text }]),
     applySourceEdits,
+    undo: () => void o.editor?.getModel?.()?.undo?.(),
+    redo: () => void o.editor?.getModel?.()?.redo?.(),
     setPins,
     setChanges,
     getPins,

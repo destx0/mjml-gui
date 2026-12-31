@@ -1,6 +1,6 @@
 /**
- * The right panel's "Inspector" tab: Chrome's Elements and Styles on the
- * canvas itself (`canvas.ts`, loaded the first time the tab is shown).
+ * The right panel's "Inspector" tab: our own (`own.svelte.ts`), or Chrome's
+ * DevTools on the canvas (`canvas.ts`). Each is loaded when it is first shown.
  */
 import type { Editor } from 'grapesjs';
 import { cmdInspectPick } from '../../../core/contracts';
@@ -8,13 +8,22 @@ import { lazy } from '../../../core/lazy';
 import { h } from '../../../inspector/fields';
 import { uiIcon } from '../../../icons';
 import { type Shell, evShellReady, getShell } from '../../../ui/shell';
+import { inspectPrefs } from '../../../inspect/prefs';
 import type { CanvasInspector } from './canvas';
 
-const load = lazy(() => import('./canvas'));
+const loadDevTools = lazy(() => import('./canvas'));
+const loadOwn = lazy(() => import('./own.svelte'));
 
 export default function loadInspectorTab(editor: Editor) {
   const mount = (shell: Shell) => {
     const panel = h('div', { class: 'mjf-tabpanel mah-insp', 'aria-label': 'Inspector' });
+    const homes = { own: h('div', { class: 'mah-insp-own' }), devtools: h('div', { class: 'mah-insp-dev' }) };
+    const back = h('button', { type: 'button', class: 'mah-insp-back', title: 'Back to mahMail’s own Inspector' }, `${uiIcon('arrowLeft')}<span>Inspector</span>`);
+    back.addEventListener('click', () => inspectPrefs.set({ devtools: false }));
+    const frame = h('div', { class: 'mah-insp-frame' });
+    homes.devtools.append(back, frame);
+    panel.append(homes.own, homes.devtools);
+    const made: { own?: CanvasInspector; devtools?: CanvasInspector } = {};
     let inspector: CanvasInspector | null = null;
     let shown = false;
     let gone = false;
@@ -43,9 +52,15 @@ export default function loadInspectorTab(editor: Editor) {
     editor.Commands.add(cmdInspectPick, () => setPicking(!picking));
     const show = async () => {
       shown = true;
-      const { createCanvasInspector } = await load();
-      if (gone || !shown) return;
-      inspector ??= createCanvasInspector(editor, panel, () => setPicking(false));
+      const which = inspectPrefs.get().devtools ? 'devtools' : 'own';
+      const picked = () => setPicking(false);
+      const make = which === 'own' ? (await loadOwn()).createOwnInspector : (await loadDevTools()).createCanvasInspector;
+      if (gone || !shown || which !== (inspectPrefs.get().devtools ? 'devtools' : 'own')) return;
+      const next = (made[which] ??= make(editor, which === 'own' ? homes.own : frame, picked));
+      if (inspector !== next) inspector?.stop();
+      homes.own.hidden = which !== 'own';
+      homes.devtools.hidden = which === 'own';
+      inspector = next;
       inspector.start();
       inspector.pick(picking);
     };
@@ -54,11 +69,14 @@ export default function loadInspectorTab(editor: Editor) {
       setPicking(false);
       inspector?.stop();
     };
+    const offPrefs = inspectPrefs.subscribe(() => shown && void show());
     shell.addRightTab('inspector', 'Inspector', panel, () => void show(), { order: 4, onHide: hide, followsSelection: true });
     editor.on('destroy', () => {
       gone = true;
       setPicking(false);
-      inspector?.dispose();
+      offPrefs();
+      made.own?.dispose();
+      made.devtools?.dispose();
     });
   };
   editor.onReady(() => {

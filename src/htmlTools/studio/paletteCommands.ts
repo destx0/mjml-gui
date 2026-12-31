@@ -9,6 +9,7 @@ import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import type { UiIconName } from '../../icons';
 import { bind, flip } from '../../palette/catalog';
 import { tabsButton } from '../../ui/tabs';
+import { inspectCommands } from '../../palette/sources/inspect';
 import { askStep, branchStep } from '../../palette/steps';
 import { textRows } from '../../palette/textSearch';
 import { pref } from '../../settings/preferences';
@@ -344,6 +345,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.sectionNext': inDoc && (() => s.outline.stepSections(1)),
       'studio.sectionPrev': inDoc && (() => s.outline.stepSections(-1)),
       'studio.inspector': !!insp && flip(insp.isOpen(), () => insp.toggle()),
+      ...(insp ? inspectCommands(() => insp.isOpen() || insp.toggle()) : {}),
       'studio.pick': !!insp && !!d && (() => (layout.showPreview(), insp.inspect())),
       'studio.send': !!d && (() => s.send.open()),
       'review.share': !!d && (() => s.review.share(d)),

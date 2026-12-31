@@ -123,6 +123,88 @@ export function clearStylesheetCache(): void {
   storage()?.removeItem(STORE_KEY);
 }
 
+/** Every `@use`/`@import`/`@forward` from `path`, read through `read`. */
+const importersFor = (path: string, read: (p: string) => string | undefined): any[] =>
+  [
+    {
+      canonicalize(url: string, context: { containingUrl: URL | null }) {
+        const base = context.containingUrl ? fromUrl(context.containingUrl) : path;
+        const target = url.startsWith('mah:') ? fromUrl(new URL(url)) : resolvePath(base, url);
+        const found = importCandidates(target).find((p) => read(p) !== undefined);
+        return found ? toUrl(found) : null;
+      },
+      load(url: URL) {
+        const p = fromUrl(url);
+        const contents = read(p);
+        return contents === undefined ? null : { contents, syntax: syntaxOf(p) };
+      },
+    },
+  ];
+
+/** Where each part of a compiled stylesheet was written: generated line, column → file, line, column (all from 0). */
+export interface CssOrigins {
+  css: string;
+  /** Sorted by place in the CSS. */
+  marks: { line: number; col: number; path: string; srcLine: number; srcCol: number }[];
+}
+
+const VLQ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function decodeMap(map: { sources: string[]; mappings: string }): CssOrigins['marks'] {
+  const out: CssOrigins['marks'] = [];
+  const paths = map.sources.map((s) => {
+    try {
+      return fromUrl(new URL(s));
+    } catch {
+      return s;
+    }
+  });
+  let [source, srcLine, srcCol] = [0, 0, 0];
+  map.mappings.split(';').forEach((segments, line) => {
+    let col = 0;
+    segments.split(',').forEach((segment) => {
+      if (!segment) return;
+      const nums: number[] = [];
+      let [value, shift] = [0, 0];
+      for (const ch of segment) {
+        const digit = VLQ.indexOf(ch);
+        value |= (digit & 31) << shift;
+        if (digit & 32) shift += 5;
+        else {
+          nums.push(value & 1 ? -(value >> 1) : value >> 1);
+          [value, shift] = [0, 0];
+        }
+      }
+      col += nums[0];
+      if (nums.length < 4) return;
+      source += nums[1];
+      srcLine += nums[2];
+      srcCol += nums[3];
+      out.push({ line, col, path: paths[source], srcLine, srcCol });
+    });
+  });
+  return out;
+}
+
+/** `path` compiled with where everything in it was written; null: it doesn't compile, or Sass isn't loaded. Never cached: ask when the files changed. */
+export function compileWithOrigins(path: string, host: MahHost): CssOrigins | null {
+  const src = host.readFile(path);
+  if (src === undefined || !sassImpl) return null;
+  try {
+    const out = sassImpl.compileString(src, {
+      syntax: syntaxOf(path),
+      url: toUrl(path),
+      style: 'expanded',
+      sourceMap: true,
+      importers: importersFor(path, (p) => host.readFile(p)),
+      logger: { warn() {}, debug() {} },
+    } as any);
+    return { css: out.css, marks: decodeMap(out.sourceMap as any) };
+  } catch {
+    return null;
+  }
+}
+
 /** Compile one stylesheet file to CSS. Errors become diagnostics and yield ''. */
 export function compileStylesheet(path: string, host: MahHost, diagnostics: MahDiagnostic[]): string {
   const src = host.readFile(path);
@@ -157,21 +239,7 @@ export function compileStylesheet(path: string, host: MahHost, diagnostics: MahD
       syntax: syntaxOf(path),
       url: toUrl(path),
       style: 'expanded',
-      importers: [
-        {
-          canonicalize(url: string, context: { containingUrl: URL | null }) {
-            const base = context.containingUrl ? fromUrl(context.containingUrl) : path;
-            const target = url.startsWith('mah:') ? fromUrl(new URL(url)) : resolvePath(base, url);
-            const found = importCandidates(target).find((p) => read(p) !== undefined);
-            return found ? toUrl(found) : null;
-          },
-          load(url: URL) {
-            const p = fromUrl(url);
-            const contents = read(p);
-            return contents === undefined ? null : { contents, syntax: syntaxOf(p) };
-          },
-        },
-      ],
+      importers: importersFor(path, read),
       logger: {
         warn(message: string) {
           warnings.push(message);

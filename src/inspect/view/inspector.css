@@ -1,0 +1,69 @@
+.insp { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--mj-bg); font-size: 12px; line-height: 17px; }
+.insp.is-wide { flex-direction: row; }
+.insp-side-tree { display: flex; flex-direction: column; flex: 0 0 40%; min-width: 0; min-height: 0; border-bottom: 1px solid var(--mj-line); }
+.insp.is-wide .insp-side-tree { border-bottom: 0; border-right: 1px solid var(--mj-line); }
+.insp:not(.is-wide) .insp-side-tree { flex-basis: 40% !important; }
+.insp-side-details { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
+.insp-bar { display: flex; align-items: center; gap: 6px; flex: none; height: 38px; padding: 0 8px; border-bottom: 1px solid var(--mj-line); }
+
+.insp-tree { flex: 1; min-height: 0; overflow: auto; outline-offset: -2px; font-family: var(--mj-mono); }
+.insp-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 4px; padding-right: 8px; white-space: nowrap; cursor: default; overflow: hidden; }
+.insp-twist { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: var(--mj-fg-3); }
+.insp-twist svg { transition: transform var(--ds-fast) ease-out; }
+.insp-twist.is-open svg { transform: rotate(90deg); }
+.insp-shell { flex: none; color: var(--mj-fg-3); border-radius: var(--ds-r-in); }
+.insp-shell:hover, .insp-shell.is-on { color: var(--mj-fg); text-decoration: underline; text-underline-offset: 3px; }
+.insp-sep { flex: none; color: var(--mj-fg-3); opacity: .6; }
+.insp-tag { flex: none; color: var(--mj-blue); }
+.insp-class { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mj-yellow); }
+.insp-text { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: 4px; color: var(--mj-fg-3); font-family: var(--mj-font-ui, var(--mj-font)); }
+.insp-code { overflow: hidden; text-overflow: ellipsis; color: var(--mj-magenta); }
+
+.insp-styles { display: flex; flex: 1; min-height: 0; }
+.insp-rules { flex: 1; min-width: 0; overflow-y: auto; padding-bottom: 12px; }
+.insp-aside { flex: none; width: 256px; padding: 8px; border-left: 1px solid var(--mj-line); overflow-y: auto; }
+.insp-from { display: block; width: 100%; padding: 8px 10px 3px; border-top: 1px solid var(--mj-line); color: var(--mj-fg-3); }
+.insp-from:hover { color: var(--mj-fg); }
+.insp-rule { padding: 5px 10px 2px; border-bottom: 1px solid var(--mj-line); }
+.insp-rule.is-off { opacity: .6; }
+.insp-rule-head { display: flex; align-items: flex-start; gap: 8px; min-height: 20px; }
+.insp-add { flex: none; width: 20px; height: 20px; margin-top: -1px; }
+.insp-more { display: block; width: 100%; height: 6px; cursor: text; }
+.insp-decl { display: flex; align-items: baseline; gap: 2px; min-height: 20px; font-family: var(--mj-mono); }
+.insp-check { flex: none; align-self: center; width: 13px; height: 13px; margin: 0 5px 0 0 !important; accent-color: var(--mj-accent); opacity: 0; }
+input.insp-check:not(:checked), .insp-decl:hover > input.insp-check:not(:disabled), input.insp-check:focus-visible { opacity: 1; }
+.insp-name { flex: 0 1 auto; min-width: 0; color: var(--mj-cyan); }
+.insp-key { color: var(--mj-cyan); }
+.insp-value { flex: 1 1 0; display: flex; min-width: 0; margin-left: 3px; color: var(--mj-fg); }
+.insp-decl.is-idle :is(.insp-name, .insp-value) { color: var(--mj-fg-3); }
+.insp-decl.is-beaten .insp-field:not(:focus) { text-decoration: line-through; }
+.ui .insp-field { field-sizing: content; min-width: 1ch; max-width: calc(100% + 4px); height: 18px; padding: 0 2px; margin: 0 -2px; border-radius: var(--ds-r-in); text-overflow: ellipsis; }
+.ui .insp-field:not([readonly]):hover { background: var(--mj-hover); }
+.ui .insp-field.is-number:not(:focus) { cursor: ew-resize; }
+.ui .insp-field:focus { color: var(--mj-fg); background: var(--ds-field); outline: var(--ds-focus, 2px solid var(--mj-accent)); outline-offset: 0; }
+.ui .insp-field[readonly] { cursor: default; }
+.ui .insp-field[readonly]:focus { background: transparent; }
+.insp-swatch { flex: none; align-self: center; display: inline-block; width: 11px; height: 11px; margin: 0 2px; border-radius: var(--ds-r-in); background: linear-gradient(var(--sw), var(--sw)), repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 6px 6px; box-shadow: inset 0 0 0 1px var(--mj-line-2); }
+.insp-swatch-lg { width: 20px; height: 20px; margin: 0; cursor: pointer; }
+.insp-swatch-lg[aria-checked="true"] { outline: 2px solid var(--mj-accent); outline-offset: 1px; }
+.insp-mark { flex: none; align-self: center; margin-left: 2px; opacity: 0; }
+.insp-mark.is-shown, .insp-decl:hover > .insp-mark, .insp-mark:focus-visible { opacity: 1; }
+.insp-place { flex: none; color: var(--mj-fg-3); font-family: var(--mj-mono); }
+.insp-bar > .insp-place { flex: 0 1 auto; }
+.insp-place:hover { color: var(--mj-fg); text-decoration: underline; text-underline-offset: 3px; }
+.insp-note { display: grid; gap: 1px; padding: 0 0 4px 18px; color: var(--mj-fg-2); }
+
+.insp-box { padding: 8px 10px; border-bottom: 1px solid var(--mj-line); font-size: 11px; line-height: 14px; }
+.insp-aside .insp-box { padding: 0; border: 0; }
+.insp-box-m, .insp-box-b, .insp-box-p { position: relative; padding: 18px 34px; }
+.insp-box-m { max-width: 260px; margin: 0 auto; background: color-mix(in srgb, var(--mj-orange) 16%, transparent); }
+.insp-box-b { background: color-mix(in srgb, var(--mj-yellow) 18%, var(--mj-bg)); padding: 16px 24px; }
+.insp-box-p { background: color-mix(in srgb, var(--mj-green) 22%, var(--mj-bg)); padding: 18px 30px; }
+.insp-box-c { min-width: 0; padding: 3px 0; text-align: center; white-space: nowrap; background: color-mix(in srgb, var(--mj-blue) 26%, var(--mj-bg)); }
+.insp-box-name { position: absolute; left: 4px; top: 1px; color: var(--mj-fg-3); }
+.insp-side { position: absolute; display: grid; place-items: center; min-width: 24px; height: 18px; }
+.insp-side.is-top { top: 0; left: 50%; translate: -50% 0; }
+.insp-side.is-bottom { bottom: 0; left: 50%; translate: -50% 0; }
+.insp-side.is-left { left: 2px; top: 50%; translate: 0 -50%; }
+.insp-side.is-right { right: 2px; top: 50%; translate: 0 -50%; }
+.ui .insp-side .insp-field { height: 16px; text-align: center; }

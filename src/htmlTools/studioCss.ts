@@ -261,6 +261,7 @@ html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 .mhw-insp-note[hidden] { display: none; }
 .mhw-insp-note .mhw-btn { flex: none; }
 .mhw-insp-body { flex: 1; min-height: 0; position: relative; }
+.mhw-insp-body[hidden] { display: none; }
 .mhw-insp-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--mj-bg); }
 .mhw-input-box { position: relative; }
 

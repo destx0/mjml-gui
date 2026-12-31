@@ -31,7 +31,7 @@ export const STATUS_ITEMS = [
   { id: 'width', label: 'Width scrubber', zone: 'viewR' },
   { id: 'xray', label: 'X-ray', zone: 'viewR' },
   { id: 'sync', label: 'Scroll sync', zone: 'viewR' },
-  { id: 'inspect', label: 'Inspect and DevTools', zone: 'viewR' },
+  { id: 'inspect', label: 'Inspect and Inspector', zone: 'viewR' },
   { id: 'zoom', label: 'Zoom', zone: 'viewR' },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; zone: StatusZone }>;
 export type StatusItemId = (typeof STATUS_ITEMS)[number]['id'];

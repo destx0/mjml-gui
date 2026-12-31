@@ -3,7 +3,7 @@
  */
 import { downloadFile } from '../../exportFiles';
 import { CodePaneHandle } from '../../codeEditor/codePane';
-import { Inspector } from '../devtools/panel';
+import { Inspector } from '../devtools/panel.svelte';
 import { hashString } from '../renderCache';
 import { createToolsRunner } from '../runner';
 import { PageSettings } from '../store';

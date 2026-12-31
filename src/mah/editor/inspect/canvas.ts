@@ -8,13 +8,15 @@ import { type BridgeTarget, createCdpBridge } from '../../../htmlTools/devtools/
 import { createDevToolsFrontend } from '../../../htmlTools/devtools/frontend';
 import { loadChobitsu } from '../../../htmlTools/devtools/iframeBridge';
 import { toast } from '../../../workspace/ui/kit';
-import { blockOf, createCanvasWriter } from './writer';
+import { blockOf, chooseBlock, createCanvasWriter } from './writer';
 
 export interface CanvasInspector {
   start(): void;
   stop(): void;
   /** The next click on the canvas picks what is under it. */
   pick(on: boolean): void;
+  /** What is picked, on the canvas. */
+  current(): Element | null;
   dispose(): void;
 }
 
@@ -66,8 +68,7 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement, onPick
   const choose = (c: Component | null) => {
     if (!c || c === editor.getSelected()) return;
     choosing = true;
-    if (c.get('mahFrozen')) editor.select(c, { useValid: true } as never);
-    if (!c.get('mahFrozen') && c.get('selectable') !== false) editor.select(c);
+    chooseBlock(editor, c);
     choosing = false;
   };
 
@@ -138,6 +139,7 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement, onPick
     },
     stop,
     pick,
+    current: () => held,
     dispose() {
       stop();
       editor.off('component:selected', onSelect);

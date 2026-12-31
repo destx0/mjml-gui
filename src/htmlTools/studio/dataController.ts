@@ -9,7 +9,7 @@ import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { DataSet, derivedNames, missingNames, parseDataXml, renderCase, suggestDerived } from '../../testData/dataSet';
 import { inspectableHtml } from '../devtools/iframeBridge';
-import { INSPECT_SANDBOX, Inspector } from '../devtools/panel';
+import { INSPECT_SANDBOX, Inspector } from '../devtools/panel.svelte';
 import { SourceIndex, tagSourceForPreview } from '../devtools/sourceTag';
 import { hashString } from '../renderCache';
 import { ToolsRunner, createToolsRunner } from '../runner';

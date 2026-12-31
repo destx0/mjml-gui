@@ -6,6 +6,22 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.97.0',
+      date: '2026-12-31',
+      title: 'An Inspector for emails',
+      summary: 'Inspect is now mahMail’s own, in Studio and in the editor. It shows your code, not the browser’s version of it, and says why an email looks the way it does.',
+      features: [
+        'Styles are shown as you wrote them: $variables, classes, the file and the line. Click a value and type; it goes into the code, as one step to undo.',
+        'A class that several elements share says how many. Choose All to change it for every one, or Only this for the picked element.',
+        'Why: open any property to see which rule wins, which ones it overrules and for what reason. Click one to go to its line.',
+        'When an inbox shows something else than you wrote, it says so under the property. An envelope lists the inboxes that fail, with a fix where there is one.',
+        'The elements are your own: layout tables take one row, and #if, #foreach, Outlook’s conditions and components are in their place.',
+        'Quick by hand: suggestions as you type, Tab and Enter to go on, ↑ and ↓ or a drag for numbers, paste several lines at once, swatches with the project’s colours, and margins and padding to drag in the box.',
+        'Words and attributes change here too. Right-click anything for more.',
+        'Chrome’s DevTools are still there: the button at the top right of the Inspector, and an arrow to come back.',
+      ],
+    },
+    {
       version: '1.96.1',
       date: '2026-12-31',
       title: 'What you pick stays picked',

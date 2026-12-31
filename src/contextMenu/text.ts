@@ -11,6 +11,8 @@ const isField = (el: Element | null | undefined): el is Field => !!el && (el.tag
 /** What is written in at this place; not the code editor's hidden one. */
 export function editableAt(at: MenuAt): HTMLElement | null {
   const field = at.path.find(isField);
+  // One in a row that is not being written in: the row's own menu.
+  if (field?.hasAttribute('data-row-menu')) return null;
   if (field) return field.closest('.monaco-editor') && field.matches('.inputarea, .ime-text-area') ? null : field;
   const el = at.target as HTMLElement;
   if (!el.isContentEditable || el.closest('.monaco-editor')) return null;

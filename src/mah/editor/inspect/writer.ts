@@ -37,6 +37,16 @@ function locked(c: Component): string | undefined {
   return undefined;
 }
 
+/** The same, for a panel that only says it. */
+export const lockedWhy = (c: Component): string | undefined => locked(c)?.replace('Not written: ', '').replace(/^\w/, (x) => x.toUpperCase());
+
+/** Selects a block on the canvas; a part of a component is free once the component is selected. */
+export function chooseBlock(editor: Editor, c: Component): void {
+  if (c === editor.getSelected()) return;
+  if (c.get('mahFrozen')) editor.select(c, { useValid: true } as never);
+  if (!c.get('mahFrozen') && c.get('selectable') !== false) editor.select(c);
+}
+
 /** Drawn by the canvas around what they hold: the email has no element for them. */
 const FRAMES = new Set<unknown>([T.include, T.slot, T.directive, T.comment]);
 const FRAME = 'Not written: the email has no element here. Pick one inside it';

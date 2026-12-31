@@ -6,7 +6,7 @@ import { flushSync } from 'svelte';
 import { plural } from '../../core/dom';
 import { undoToast } from '../../workspace/ui/kit';
 import { CodePaneHandle } from '../../codeEditor/codePane';
-import { Inspector, createInspector } from '../devtools/panel';
+import { Inspector, createInspector } from '../devtools/panel.svelte';
 import { EL_PATH_ATTR, SourceIndex } from '../devtools/sourceTag';
 import { replaceAll } from '../../codeEditor/textSearch';
 import { isImageFile } from '../imageLibrary';
@@ -14,7 +14,7 @@ import { SessionRenderCache } from '../renderCache';
 import { createSearchPanel } from '../../codeEditor/searchPanel';
 import { ToolRun } from '../toolsInfo';
 import { Pane } from './dataController';
-import { CLS, Doc, REAL_IDS, h, isXmlFile, xmlNameFor } from './types';
+import { CLS, Doc, REAL_IDS, h, isXmlFile, variantOf, xmlNameFor } from './types';
 import type { StudioUi } from './ui.svelte';
 
 export interface EventsControllerDeps {
@@ -276,6 +276,9 @@ export function createEventsController(deps: EventsControllerDeps) {
         },
         useEmulatedOutlook: () => pickClient('outlook'),
         showOne: () => setView('one'),
+        undo: () => getCode().undo(),
+        redo: () => getCode().redo(),
+        inbox: () => variantOf(settings.current)?.name ?? '',
         persist(open, height) {
           prefs.inspectorOpen = open;
           prefs.inspectorH = height;

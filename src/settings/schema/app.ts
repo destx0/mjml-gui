@@ -1,4 +1,5 @@
 /** General, Appearance, Search and commands, Email editor. */
+import { inspectPrefs } from '../../inspect/prefs';
 import { DESKS, DESK_COLORS, DeskColorId, DeskId, applyDesk, applyDeskColor, currentDesk, currentDeskColor } from '../../ui/canvasDesk';
 import { isSpacingGuidesOn, setSpacingGuides } from '../../ui/canvasInspector';
 import { createDefaultEditorDockState, getActiveDockHost, getDockHost } from '../../ui/dock/host';
@@ -234,6 +235,26 @@ export const canvas: Setting[] = section('canvas', {
       set: (on, editor) => editor && setSpacingGuides(editor, !!on),
     },
     p('pasteStyle', { label: 'Pasted text', hint: 'Into a text block.', keywords: 'paste clipboard word docs format plain', options: { clean: 'Keep bold, italic, links', plain: 'Plain text' } }),
+    {
+      id: 'inspectOnly',
+      label: 'Class changes in the Inspector',
+      hint: 'In the editor and Studio.',
+      keywords: 'inspector class shared rule every element only this one style',
+      control: { kind: 'choice', options: [{ value: 'all', label: 'Every element' }, { value: 'one', label: 'Only the picked one' }] },
+      def: 'all',
+      get: () => (inspectPrefs.get().only ? 'one' : 'all'),
+      set: (v) => inspectPrefs.set({ only: v === 'one' }),
+    },
+    {
+      id: 'inspectDevtools',
+      label: 'Inspector is Chrome’s DevTools',
+      hint: 'In the editor and Studio.',
+      keywords: 'inspector devtools chrome elements computed layout chii',
+      control: { kind: 'toggle' },
+      def: false,
+      get: () => inspectPrefs.get().devtools,
+      set: (on) => inspectPrefs.set({ devtools: !!on }),
+    },
     p('undoSteps', { label: 'Undo goes back', hint: 'Fewer steps use less memory.', keywords: 'undo redo history limit', unit: 'steps', zero: 'All the way', step: 50 }),
   ],
   Saving: [

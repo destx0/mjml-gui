@@ -1,5 +1,7 @@
 /**
- * Studio's Inspector: Chrome's DevTools (chii's frontend, self-hosted at
+ * Studio's Inspector, in a drawer under the preview: our own (src/inspect),
+ * or with a click Chrome's DevTools in its place. What follows is about
+ * those: Chrome's DevTools (chii's frontend, self-hosted at
  * /vendor/chii/) in a drawer under the preview, inspecting the emulated
  * client's frame through chobitsu. A click in the preview (Inspect, ⌘⇧C /
  * Ctrl+Shift+C) or in Elements shows that tag in the code; edits in Styles,
@@ -10,13 +12,18 @@
  * the preview is drawn again a moment after the last edit, once DevTools
  * isn't focused, and the picked element is picked again in the new frame.
  */
-import { CdpBridge, createCdpBridge } from './cdpBridge';
+import { type CdpBridge, createCdpBridge } from './cdpBridge';
 import { INSPECT_SANDBOX, loadChobitsu, taggedElement } from './iframeBridge';
-import { EL_PATH_ATTR, SourceIndex, SourceTagRecord, movedOffset, recordFor } from './sourceTag';
-import { SourceEdit } from './sourcePatch';
+import { EL_PATH_ATTR, type SourceIndex, type SourceTagRecord, movedOffset, recordFor } from './sourceTag';
+import type { SourceEdit } from './sourcePatch';
 import { createDevToolsFrontend } from './frontend';
 import { uiIcon, type UiIconName } from '../../icons';
 import { barLabel } from '../../ui/barLabels';
+import { inspectPrefs } from '../../inspect/prefs';
+import { InspectSession } from '../../inspect/session.svelte';
+import { studioHost } from '../../inspect/studioHost';
+import InspectorView from '../../inspect/view/Inspector.svelte';
+import { type Mounted, mountComponent } from '../../ui/kit';
 
 /** Quiet time after the last DevTools edit before the preview is drawn again. */
 export const REFRESH_AFTER = 1200;
@@ -56,6 +63,10 @@ export interface InspectorHost {
   persist(open: boolean, height: number): void;
   /** DevTools picked an element (in Elements or with Inspect): the preview's Alt tools measure from it. */
   picked?(el: Element | null): void;
+  undo(): void;
+  redo(): void;
+  /** The inbox on screen, by name. */
+  inbox(): string;
 }
 
 export interface Inspector {
@@ -149,7 +160,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   const headClose = mkBtn('mhw-insp-btn', dtIcon('close'), `Close the Inspector (${drawerKey})`, () => setOpen(false));
   // Laid over DevTools' own tab bar (one row, not two): the picked tag and ✕ just left of its ⚙.
   // DevTools' own Inspect arrow does what ours did; a status shows only while it isn't "synced".
-  head.append(spacer, badge, crumb, headClose);
+  const back = mkBtn('mhw-insp-btn', dtIcon('swap'), 'Back to mahMail’s own Inspector', () => inspectPrefs.set({ devtools: false }));
+  head.append(spacer, badge, crumb, back, headClose);
   const note = document.createElement('div');
   note.className = 'mhw-insp-note';
   note.hidden = true;
@@ -160,7 +172,43 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
 
   // Status bar buttons.
   const inspectBtn = mkBtn('mhw-st-btn mhw-insp-st', dtIcon('inspect') + barLabel('Inspect'), `Inspect: pick an element in the preview, see its code (${inspectKey})`, () => toggleInspect());
-  const drawerBtn = mkBtn('mhw-st-btn mhw-insp-st', `${dtIcon('devtools')}<span>DevTools</span>`, `DevTools: elements and styles of the preview; edits go into the code (${drawerKey})`, () => setOpen(!open));
+  const drawerBtn = mkBtn('mhw-st-btn mhw-insp-st', `${dtIcon('devtools')}<span>Inspector</span>`, `Inspector: elements and styles of the email; edits go into the code (${drawerKey})`, () => setOpen(!open));
+
+  /* ---------- our own ---------- */
+
+  let devtools = inspectPrefs.get().devtools;
+  /** The frame on screen, and what it was drawn from. */
+  let onScreen: { frame: HTMLIFrameElement; index: SourceIndex } | null = null;
+  let mounted: Mounted | null = null;
+  const ownBody = document.createElement('div');
+  ownBody.className = 'mhw-insp-body';
+  body.after(ownBody);
+  const session = new InspectSession(
+    studioHost({
+      source: () => (state === 'none' ? null : host.source()),
+      applyEdits(edits) {
+        writingNow = true;
+        try {
+          return host.applyEdits(edits);
+        } finally {
+          writingNow = false;
+        }
+      },
+      reveal: host.reveal,
+      say: (text) => host.say(text, 'error'),
+      undo: host.undo,
+      redo: host.redo,
+      inbox: host.inbox,
+      frame: () => onScreen,
+      picked: (at) => host.picked?.(at),
+    }),
+  );
+  const showOwn = () => {
+    mounted ??= mountComponent(InspectorView as never, { s: session, close: () => setOpen(false) }, ownBody);
+    session.refresh();
+    session.redrawn();
+    session.rebind();
+  };
 
   const front = createDevToolsFrontend(body, (raw) => bridge.fromFrontend(raw));
   const youInDevTools = front.recentlyUsed;
@@ -217,7 +265,9 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     state = next;
     shownIndex = index;
     paint();
+    onScreen = f && index && next === 'ok' ? { frame: f, index } : null;
     if (!open) return;
+    if (!devtools) return showOwn();
     if (!f || !index || next !== 'ok') {
       if (frame) {
         frame = null;
@@ -323,8 +373,11 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     if (open === on) return;
     open = on;
     el.hidden = !on;
-    if (on) front.load();
-    else {
+    if (on) {
+      if (devtools) front.load();
+      else if (inspecting) session.setPicking(true);
+    } else {
+      session.stop();
       release();
       if (inspecting) bridge.setInspectMode(false);
       inspecting = false;
@@ -346,8 +399,9 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       return;
     }
     host.showOne();
-    inspecting = !inspecting;
-    if (bridge.target()) bridge.setInspectMode(inspecting);
+    inspecting = devtools ? !inspecting : !session.picking;
+    if (!devtools) session.setPicking(inspecting);
+    else if (bridge.target()) bridge.setInspectMode(inspecting);
     paintButtons();
   };
 
@@ -383,6 +437,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   /* ---------- painting ---------- */
 
   const paintButtons = () => {
+    if (!devtools) inspecting = session.picking;
     inspectBtn.setAttribute('aria-pressed', String(open && inspecting));
     drawerBtn.setAttribute('aria-pressed', String(open));
   };
@@ -404,6 +459,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     badge.title = title;
     badge.dataset.state = state;
     badge.hidden = state === 'ok';
+    body.hidden = !devtools;
+    ownBody.hidden = devtools;
     note.hidden = state !== 'real' && state !== 'all';
     if (note.dataset.state !== state) {
       note.dataset.state = state;
@@ -434,11 +491,50 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       ev.preventDefault();
       ev.stopPropagation();
       inspecting = false;
-      bridge.setInspectMode(false);
+      if (devtools) bridge.setInspectMode(false);
+      else session.setPicking(false);
       paintButtons();
     }
   };
   document.addEventListener('keydown', onKey, true);
+
+  /** The other one, on the same frame and what is picked in it. */
+  const offPrefs = inspectPrefs.subscribe((p) => {
+    if (p.devtools === devtools) return;
+    const at = devtools ? (picked?.el ?? null) : session.el;
+    if (devtools) {
+      release();
+      bridge.detach();
+      frame = null;
+      gen++;
+    } else session.stop();
+    devtools = p.devtools;
+    inspecting = false;
+    paint();
+    if (!open) return;
+    if (devtools) front.load();
+    const now = onScreen;
+    show(state, now?.frame ?? null, now?.index ?? null);
+    if (at?.isConnected) devtools ? pickFrom(at) : session.pickEl(at);
+  });
+
+  const pickFrom = (at: Element) => {
+    const index = bridge.index() || shownIndex;
+    const rec = index ? index.byId[at.getAttribute(EL_PATH_ATTR) || ''] || null : null;
+    if (!rec) return;
+    setPicked(at, rec, index);
+    // Not attached yet: picked again once it is (reselect).
+    const t = bridge.target();
+    if (t && at.ownerDocument === t.doc) keepPicked(at);
+  };
+
+  // Picking stops by itself too (Escape in the preview): the button says so.
+  const offPicking = $effect.root(() => {
+    $effect(() => {
+      void session.picking;
+      paintButtons();
+    });
+  });
 
   if (initial.open) setOpen(true);
   paint();
@@ -457,13 +553,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     buttons: () => [inspectBtn, drawerBtn],
     pick(el) {
       if (!open) return;
-      const index = bridge.index() || shownIndex;
-      const rec = index ? index.byId[el.getAttribute(EL_PATH_ATTR) || ''] || null : null;
-      if (!rec) return;
-      setPicked(el, rec, index);
-      // Not attached yet: picked again once it is (reselect).
-      const t = bridge.target();
-      if (t && el.ownerDocument === t.doc) keepPicked(el);
+      if (devtools) pickFrom(el);
+      else session.pickEl(el);
     },
     highlight(el) {
       const t = bridge.target();
@@ -471,6 +562,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       if (el && el.ownerDocument === t.doc) bridge.hideHighlight();
     },
     pickedElement() {
+      if (!devtools) return open && session.el?.isConnected ? session.el : null;
       const t = bridge.target();
       const at = picked?.el;
       return open && t && at?.isConnected && at.ownerDocument === t.doc ? at : null;
@@ -484,6 +576,10 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       document.removeEventListener('keydown', onKey, true);
       bridge.dispose();
       front.dispose();
+      offPrefs();
+      offPicking();
+      session.dispose();
+      mounted?.destroy();
       el.remove();
     },
   };

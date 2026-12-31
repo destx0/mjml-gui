@@ -94,6 +94,13 @@ export const SHELL_CSS = `
 .mjf-tabpanel { flex: 1; min-height: 0; overflow: auto; }
 .mjf-tabpanel[hidden] { display: none; }
 .mah-insp { position: relative; overflow: hidden; }
-.mah-insp > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--mj-bg); }
+.mah-insp > div { position: absolute; inset: 0; }
+.mah-insp > [hidden] { display: none; }
+.mah-insp-dev:not([hidden]) { display: flex; flex-direction: column; }
+.mah-insp-back { flex: none; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--mj-line); background: none; color: var(--mj-fg-2); font: inherit; font-size: 12px; cursor: pointer; }
+.mah-insp-back:hover { color: var(--mj-fg); background: var(--ds-row-hover); }
+.mah-insp-back svg { width: 14px; height: 14px; }
+.mah-insp-frame { position: relative; flex: 1; min-height: 0; }
+.mah-insp iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--mj-bg); }
 .mjf-empty-search { padding: 16px; color: var(--mj-fg-3); text-align: center; }
 `;

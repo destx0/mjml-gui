@@ -148,6 +148,12 @@ function documentStylePaths(state: MahDocState): string[] {
   return (refs.length ? refs : projectStyles(state)).flatMap((s) => (s.href ? [s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href)] : []));
 }
 
+/** The document's stylesheets in the order they count: project files, or CSS written in its head. */
+export function documentSheets(state: MahDocState): { path?: string; css?: string }[] {
+  const refs = headStyles(state);
+  return (refs.length ? refs : projectStyles(state)).map((s) => (s.href ? { path: s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href) } : { css: s.css }));
+}
+
 /** Whether the document's stylesheets compile without loading Sass (plain CSS, or cached). */
 export function stylesCached(state: MahDocState): boolean {
   const host = hostOf(state);

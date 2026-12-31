@@ -60,10 +60,13 @@ System Access API.
 - **Addresses** for everything: `/projects/<id>/emails/<name>`, `/library`,
   `/compatibility/<feature>`. Back and Forward work as expected.
 
-**Inspector** (right panel, `Alt+I`)
+**Inspector** (bottom panel, `Alt+I`)
 - The arrow before the tabs (`Ctrl+Shift+C`) picks an element on the canvas.
-- Chrome's Elements and Styles on the canvas. What you change there (styles,
-  attributes, classes, text) is written into the email.
+- The email's own elements, and their styles as written: `$variables`, file and
+  line. What you change goes into the email or its stylesheet, for every element
+  with that class or only this one. **Why** says which rule wins and what it
+  overrules. Studio has the same one (`src/inspect/`).
+- Chrome's DevTools are one click away, at its top right.
 
 **Templating** (Velocity)
 - Directives are written as plain Velocity, on their own lines:

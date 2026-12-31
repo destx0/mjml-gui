@@ -27,7 +27,7 @@ import {
 import { esc } from '../../core/dom';
 import { InlinePart } from '../../exportImages';
 import { CodePaneHandle } from '../../codeEditor/codePane';
-import { Inspector } from '../devtools/panel';
+import { Inspector } from '../devtools/panel.svelte';
 import { EL_PATH_ATTR, SourceIndex, recordFor, stripElPaths } from '../devtools/sourceTag';
 import { createMeasureTools } from '../measureTools';
 import { SessionRenderCache, SummaryInfo, renderCacheKey } from '../renderCache';

@@ -5,8 +5,11 @@
  * edit puts a new frame in, even one the email doesn't show.
  */
 
+/** On what the Inspector draws in the page (its frame around an element, its cursor). */
+export const INSPECT_MARK = 'data-mah-inspect';
+
 /** Nodes of the Inspector's in-page half, not the email's. */
-const isGuest = (n: Node) => n.nodeType === 1 && (n as Element).classList.contains('__chobitsu-hide__');
+const isGuest = (n: Node) => n.nodeType === 1 && ((n as Element).classList.contains('__chobitsu-hide__') || (n as Element).hasAttribute(INSPECT_MARK));
 const childrenOf = (n: Node) => Array.from(n.childNodes).filter((c) => !isGuest(c));
 
 /** What a node is recognized by among its siblings (never its text, style or place in the code: those are what changes). */

@@ -4,6 +4,7 @@ import mahmail from '../../src';
 import { cmdGetSource } from '../../src/commands';
 import { loadMahSource } from '../../src/mah/editor';
 import { setAttrs } from '../../src/mah/editor/attrs';
+import { retag } from '../../src/mah/editor/designRows';
 
 const SRC = `<body width="600">\n  <box class="a">\n    <p>One</p>\n    <p>Two</p>\n  </box>\n  <box class="b">\n    <p>Three</p>\n  </box>\n</body>\n`;
 
@@ -28,6 +29,19 @@ afterEach(async () => {
 });
 
 describe('undo', () => {
+  test('a text made a heading and back stays selected', async () => {
+    const one = sections()[0].components().at(0);
+    editor.select(one);
+    await tick();
+    const heading = retag(editor, one, 'h2')!;
+    await tick();
+    expect(editor.getSelected()).toBe(heading);
+    editor.UndoManager.undo();
+    expect(editor.getSelected()).toBe(one);
+    editor.UndoManager.redo();
+    expect(editor.getSelected()).toBe(heading);
+  });
+
   test('a move is one step, and brings back the same component', async () => {
     const [a, b] = sections();
     const two = a.components().at(1);

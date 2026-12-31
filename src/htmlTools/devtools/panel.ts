@@ -11,8 +11,8 @@
  * isn't focused, and the picked element is picked again in the new frame.
  */
 import { CdpBridge, createCdpBridge } from './cdpBridge';
-import { INSPECT_SANDBOX, loadChobitsu } from './iframeBridge';
-import { EL_PATH_ATTR, SourceIndex, SourceTagRecord } from './sourceTag';
+import { INSPECT_SANDBOX, loadChobitsu, taggedElement } from './iframeBridge';
+import { EL_PATH_ATTR, SourceIndex, SourceTagRecord, movedOffset, recordFor } from './sourceTag';
 import { SourceEdit } from './sourcePatch';
 import { createDevToolsFrontend } from './frontend';
 import { uiIcon, type UiIconName } from '../../icons';
@@ -48,7 +48,7 @@ export interface InspectorHost {
   /** Draw the preview again (the edits have settled). */
   refresh(): void;
   /** DevTools changed the frame on screen: its render no longer matches its source (never shown again from a cache). */
-  edited(): void;
+  edited(index: SourceIndex): void;
   /** To the emulated Classic Outlook (from a real render). */
   useEmulatedOutlook(): void;
   /** Make sure one client is shown (from the All grid). */
@@ -111,8 +111,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   /** The frame being inspected, and the newest one asked for. */
   let frame: HTMLIFrameElement | null = null;
   let gen = 0;
-  /** What is picked: its tag's offset in the code (kept across edits and redraws). */
-  let picked: { id: string; offset: number } | null = null;
+  /** What is picked: its element, and where it is in the code (`source`), to find it again in another frame. */
+  let picked: { el: Element | null; source: string; /** Which of the rows a `#foreach` makes of the tag. */ nth: number } | null = null;
   let pickedRec: SourceTagRecord | null = null;
   /** The ids' index of the frame last shown (before chobitsu is in it). */
   let shownIndex: SourceIndex | null = null;
@@ -177,21 +177,17 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
         }
       },
       reveal: (rec) => host.reveal(rec.openStart, rec.openEnd),
-      userSelecting: () => front.focused(),
+      userSelecting: youInDevTools,
       notify: (text, level) => host.say(text, level === 'warn' ? 'error' : ''),
-      selected(rec, el) {
-        // DevTools selects <body> by itself when a frame loads: keep what was picked and pick it again there.
+      selected(rec, el, clicked) {
+        // DevTools selects <body> by itself when a frame loads, and what is around an element that went: what was picked stays.
         const t = bridge.target();
-        if (picked && t && el && (el === t.doc.body || el === t.doc.documentElement) && !youInDevTools()) {
-          const node = t.doc.querySelector(`[${EL_PATH_ATTR}="${picked.id}"]`);
-          if (node && node !== el) {
-            setTimeout(() => !disposed && bridge.target() === t && bridge.select(node), 0);
-            return;
-          }
+        const at = picked?.el;
+        if (t && at && at !== el && at.isConnected && at.ownerDocument === t.doc && !clicked && !youInDevTools()) {
+          setTimeout(() => !disposed && bridge.target() === t && picked?.el === at && at.isConnected && bridge.select(at), 0);
+          return;
         }
-        pickedRec = rec;
-        picked = rec ? { id: rec.id, offset: rec.openStart } : null;
-        paintCrumb();
+        setPicked(el, rec, bridge.index());
         host.picked?.(el);
       },
       inspecting(on) {
@@ -199,13 +195,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
         paintButtons();
       },
       wrote(index) {
-        host.edited();
-        if (picked) {
-          const rec = index.byId[picked.id];
-          picked = rec ? { id: rec.id, offset: rec.openStart } : null;
-          pickedRec = rec || null;
-          paintCrumb();
-        }
+        host.edited(index);
+        if (picked) setPicked(picked.el, recordFor(index, picked.el?.getAttribute(EL_PATH_ATTR)), index);
         hold();
       },
     },
@@ -213,6 +204,14 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   );
 
   /* ---------- the frame inspected ---------- */
+
+  const copiesOf = (doc: Document, id: string) => Array.from(doc.querySelectorAll(`[${EL_PATH_ATTR}="${id}"]`));
+
+  const setPicked = (at: Element | null, rec: SourceTagRecord | null, index: SourceIndex | null) => {
+    pickedRec = rec;
+    picked = rec && index ? { el: at, source: index.source, nth: at ? Math.max(0, copiesOf(at.ownerDocument, rec.id).indexOf(at)) : 0 } : null;
+    paintCrumb();
+  };
 
   const show = (next: InspectState, f: HTMLIFrameElement | null, index: SourceIndex | null) => {
     state = next;
@@ -227,7 +226,15 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       }
       return;
     }
-    if (f === frame) return;
+    if (f === frame) {
+      // The same frame, brought up to date where it is.
+      const t = bridge.target();
+      if (t && t.doc === f.contentDocument && index !== bridge.index()) {
+        bridge.updated(index);
+        reselect(t.doc, index);
+      }
+      return;
+    }
     frame = f;
     const my = ++gen;
     void loadChobitsu(f).then((chobitsu) => {
@@ -240,9 +247,10 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
         return;
       }
       const before = document.activeElement;
-      bridge.attach({ win, doc, chobitsu, index });
+      // Brought up to date while its script loaded, maybe.
+      bridge.attach({ win, doc, chobitsu, index: shownIndex || index });
       if (inspecting) bridge.setInspectMode(true);
-      reselect(doc, index);
+      reselect(doc, shownIndex || index);
       // Picking again mustn't take the keyboard from the code editor.
       setTimeout(() => {
         if (before instanceof HTMLElement && before !== document.activeElement && front.focused() && before.isConnected) before.focus();
@@ -250,20 +258,21 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     });
   };
 
-  /** The element picked before the redraw, picked again (by its tag's place in the code). */
+  /** What was picked before the redraw, picked again: the same element if it is still there, or its tag's place in the code. */
   const reselect = (doc: Document, index: SourceIndex) => {
-    if (!picked) return;
-    const rec = index.tags.find((t) => t.openStart === picked!.offset && t.tagName === pickedRec?.tagName);
+    if (!picked || !pickedRec) return;
+    let node = picked.el?.isConnected && picked.el.ownerDocument === doc ? picked.el : null;
+    let rec = recordFor(index, node?.getAttribute(EL_PATH_ATTR));
     if (!rec) {
-      picked = null;
-      pickedRec = null;
-      paintCrumb();
-      return;
+      const offset = movedOffset(picked.source, index.source, pickedRec.openStart);
+      rec = index.tags.find((t) => t.openStart === offset && t.tagName === pickedRec?.tagName) || null;
+      const all = rec ? copiesOf(doc, rec.id) : [];
+      node = all[picked.nth] || all[0] || null;
     }
-    const node = doc.querySelector(`[${EL_PATH_ATTR}="${rec.id}"]`);
-    picked = { id: rec.id, offset: rec.openStart };
-    pickedRec = rec;
-    paintCrumb();
+    const nth = picked.nth;
+    setPicked(node, rec, index);
+    // This client doesn't show it: the next one may.
+    if (picked && !node) picked.nth = nth;
     if (node) keepPicked(node);
   };
   /**
@@ -277,8 +286,10 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     let tries = 0;
     const step = () => {
       // Something else picked meanwhile (Inspect, an Alt+click): that wins.
-      if (disposed || bridge.target() !== t || !node.isConnected || youInDevTools() || picked?.id !== node.getAttribute(EL_PATH_ATTR)) return;
-      if (bridge.frontSelection() !== node) bridge.select(node);
+      if (disposed || bridge.target() !== t || !node.isConnected || youInDevTools() || picked?.el !== node) return;
+      // A text or a client's own tag in it is fine too.
+      const at = bridge.frontSelection();
+      if (!at?.isConnected || taggedElement(at) !== node) bridge.select(node);
       if (++tries < 12) keepTimer = window.setTimeout(step, 400);
     };
     keepTimer = window.setTimeout(step, 60);
@@ -449,9 +460,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
       const index = bridge.index() || shownIndex;
       const rec = index ? index.byId[el.getAttribute(EL_PATH_ATTR) || ''] || null : null;
       if (!rec) return;
-      pickedRec = rec;
-      picked = { id: rec.id, offset: rec.openStart };
-      paintCrumb();
+      setPicked(el, rec, index);
       // Not attached yet: picked again once it is (reselect).
       const t = bridge.target();
       if (t && el.ownerDocument === t.doc) keepPicked(el);
@@ -463,8 +472,8 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     },
     pickedElement() {
       const t = bridge.target();
-      if (!open || !t || !picked) return null;
-      return t.doc.querySelector(`[${EL_PATH_ATTR}="${picked.id}"]`);
+      const at = picked?.el;
+      return open && t && at?.isConnected && at.ownerDocument === t.doc ? at : null;
     },
     paint,
     dispose() {

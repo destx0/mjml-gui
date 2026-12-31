@@ -268,9 +268,11 @@ export function createEventsController(deps: EventsControllerDeps) {
           syncInspector();
         },
         refresh: () => renderPreview(),
-        edited() {
+        edited(index) {
           const slot = visibleSlot();
-          if (slot) getEditedSlots().add(slot);
+          if (!slot) return;
+          getEditedSlots().add(slot);
+          getSlotIndex().set(slot, index);
         },
         useEmulatedOutlook: () => pickClient('outlook'),
         showOne: () => setView('one'),

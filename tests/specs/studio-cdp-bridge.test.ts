@@ -184,6 +184,25 @@ describe('Inspector CDP bridge', () => {
     expect(s.toFrontend.some((m) => m.method === 'Overlay.inspectNodeRequested')).toBe(true);
   });
 
+  test('a click on what the client put in an element is on the element', async () => {
+    const s = setup();
+    s.td.innerHTML = '<span style="word-spacing: -1px">Go</span> now';
+    const word = s.chobitsu.idOf(s.td.firstChild!);
+    s.chobitsu.emit({ method: 'Overlay.inspectNodeRequested', params: { backendNodeId: word } });
+    expect(s.revealed).toEqual([{ tagName: 'td', line: 10 }]);
+    expect(s.toFrontend.find((m) => m.method === 'Overlay.inspectNodeRequested').params.backendNodeId).toBe(s.chobitsu.idOf(s.td));
+  });
+
+  test('what the bridge selects itself isn’t shown in the code, however late DevTools answers', async () => {
+    const s = setup();
+    s.bridge.select(s.td);
+    await new Promise((r) => setTimeout(r, 450));
+    s.bridge.fromFrontend(JSON.stringify({ id: 9, method: 'DOM.setInspectedNode', params: { nodeId: s.chobitsu.idOf(s.td) } }));
+    expect(s.revealed).toEqual([]);
+    s.bridge.fromFrontend(JSON.stringify({ id: 10, method: 'DOM.setInspectedNode', params: { nodeId: s.chobitsu.idOf(document.querySelector('p')!) } }));
+    expect(s.revealed).toEqual([{ tagName: 'p', line: 14 }]);
+  });
+
   test('a <style> rule in @media is served editable and written back', async () => {
     const s = setup();
     const nodeId = s.chobitsu.idOf(s.td);

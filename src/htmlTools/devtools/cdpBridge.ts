@@ -75,8 +75,8 @@ export interface BridgeHost {
   /** Shows a tag of the source in the editor. */
   reveal(rec: SourceTagRecord): void;
   notify(text: string, level?: 'info' | 'warn'): void;
-  /** What is picked in DevTools or the preview. */
-  selected?(rec: SourceTagRecord | null, el: Element | null): void;
+  /** What is picked in DevTools or the preview (`clicked`: by a click in inspect mode). */
+  selected?(rec: SourceTagRecord | null, el: Element | null, clicked: boolean): void;
   /** An element was clicked in inspect mode (`selected` hears of DevTools' own choices too). */
   picked?(el: Element | null): void;
   /** Inspect mode turned on or off. */
@@ -99,6 +99,8 @@ export interface CdpBridge {
   fromFrontend(raw: string): void;
   /** Inspect this frame now (the frontend is told the page changed when it was inspecting another). */
   attach(target: BridgeTarget): void;
+  /** The page inspected was brought up to date where it is (updateInPlace.ts): its ids are `index`'s now. */
+  updated(index: SourceIndex): void;
   detach(): void;
   target(): BridgeTarget | null;
   /** The index write-backs use (follows the code after each write). */
@@ -282,8 +284,10 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
   const served = new Map<string, ServedRule>();
   let ruleIds = new WeakMap<CSSStyleRule, string>();
   let ruleSeq = 0;
-  /** A selection we made (after a redraw): not revealed in the code. */
-  let quietSelect = false;
+  /** What we selected ourselves (after a redraw): not revealed in the code, however late DevTools gets to it. */
+  let quiet: Node | null = null;
+  let inspecting = false;
+  let again: ReturnType<typeof setTimeout> | undefined;
   /** Elements' own selection, whoever made it. */
   let frontSelected: Node | null = null;
   let disposed = false;
@@ -360,11 +364,12 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
 
   const recOf = (el: Element | null) => (el && index ? recordFor(index, el.getAttribute(EL_PATH_ATTR)) : null);
 
-  const reveal = (node: Node | null, show = true) => {
-    if (quietSelect) return;
+  const reveal = (node: Node | null, show = true, clicked = false) => {
+    if (!clicked && node && node === quiet && !(host.userSelecting?.() ?? false)) return;
+    quiet = null;
     const el = elementAt(node);
     const rec = recOf(el);
-    host.selected?.(rec, el);
+    host.selected?.(rec, el, clicked);
     if (rec && show) host.reveal(rec);
   };
 
@@ -852,7 +857,10 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       return fail(msg.id, 'Edit the selector in the code');
     }
     if (method === 'Overlay.highlightNode' && host.highlighting && !host.highlighting()) return reply(msg.id, {});
-    if (method === 'Overlay.setInspectMode') host.inspecting?.(params.mode && params.mode !== 'none');
+    if (method === 'Overlay.setInspectMode') {
+      inspecting = !!params.mode && params.mode !== 'none';
+      host.inspecting?.(inspecting);
+    }
     if (method === 'DOM.setInspectedNode') {
       frontSelected = nodeOf(params.nodeId);
       reveal(frontSelected, !host.userSelecting || host.userSelecting());
@@ -906,9 +914,16 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     }
     if (!track(method, msg.params || {})) return;
     if (method === 'Overlay.inspectNodeRequested') {
+      inspecting = false;
       host.inspecting?.(false);
-      const node = nodeOf(msg.params?.backendNodeId);
-      reveal(node);
+      let node = nodeOf(msg.params?.backendNodeId);
+      // A word or a wrapper the client put in: the email's own element around it.
+      const own = writer ? null : elementAt(node);
+      if (own && own !== node) {
+        node = own;
+        msg.params.backendNodeId = t.chobitsu.domain('DOM')?.pushNodesToFrontend?.(own);
+      }
+      reveal(node, true, true);
       host.picked?.(elementAt(node));
     }
     hidePaths(msg.params, shown);
@@ -934,6 +949,21 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
         // keep chobitsu's
       }
     }
+  };
+
+  /** chobitsu only knows an element the pointer has moved over: one scrolled under it was a click on nothing. */
+  const pressed = new WeakSet<Window>();
+  const knowPressed = (t: BridgeTarget) => {
+    if (pressed.has(t.win)) return;
+    pressed.add(t.win);
+    t.win.addEventListener?.(
+      'pointerdown',
+      (ev) => {
+        const el = ev.target as Node | null;
+        if (inspecting && current === t && el?.nodeType === 1) t.chobitsu.domain('DOM')?.pushNodesToFrontend?.(el);
+      },
+      true,
+    );
   };
 
   const announce = async (t: BridgeTarget) => {
@@ -969,10 +999,17 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
       pending.clear();
       chain = Promise.resolve();
       t.chobitsu.setOnMessage((m) => fromTarget(t, m));
+      quiet = null;
+      knowPressed(t);
       if (!attachedOnce) {
         attachedOnce = true;
         early.splice(0).forEach((raw) => fromFrontend(raw));
       } else void announce(t);
+    },
+    updated(next) {
+      index = next;
+      // Rules may be others now: Styles asks for them again (it waits while a value is being typed).
+      if (current) send({ method: 'CSS.mediaQueryResultChanged', params: {} });
     },
     detach() {
       current?.chobitsu.setOnMessage(() => undefined);
@@ -985,6 +1022,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     index: () => index,
     setInspectMode(on) {
       if (!current) return;
+      inspecting = on;
       void internal('Overlay.setInspectMode', { mode: on ? 'searchForNode' : 'none', highlightConfig: HIGHLIGHT });
       host.inspecting?.(on);
     },
@@ -1002,12 +1040,18 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
           const id = dom?.pushNodesToFrontend?.(n);
           if (id && !known.has(id)) dom?.requestChildNodes?.({ nodeId: id });
         });
-        quietSelect = true;
-        send({ method: 'Overlay.inspectNodeRequested', params: { backendNodeId: nodeId } });
+        quiet = el;
+        const show = () => send({ method: 'Overlay.inspectNodeRequested', params: { backendNodeId: nodeId } });
+        show();
+        // The tree draws changed elements a moment later than Styles, and may mark the one beside it: once more, then.
+        clearTimeout(again);
+        again = setTimeout(() => {
+          if (current !== t || frontSelected !== el || !(el as Node).isConnected || host.userSelecting?.()) return;
+          quiet = el;
+          show();
+        }, 300);
       } catch {
         // not in this document any more
-      } finally {
-        setTimeout(() => (quietSelect = false), 300);
       }
     },
     frontSelection: () => frontSelected,
@@ -1016,6 +1060,7 @@ export function createCdpBridge(host: BridgeHost, opts: BridgeOptions): CdpBridg
     },
     dispose() {
       disposed = true;
+      clearTimeout(again);
       current?.chobitsu.setOnMessage(() => undefined);
       current = null;
       pending.clear();

@@ -433,6 +433,18 @@ export function recordFor(index: SourceIndex, id: string | null | undefined): So
   return (id && index.byId[id]) || null;
 }
 
+/** Where what stood at `offset` of `before` stands in `after`; null: it was in the part that changed. */
+export function movedOffset(before: string, after: string, offset: number): number | null {
+  if (before === after) return offset;
+  const max = Math.min(before.length, after.length);
+  let same = 0;
+  while (same < max && before.charCodeAt(same) === after.charCodeAt(same)) same++;
+  if (offset < same) return offset;
+  let tail = 0;
+  while (tail < max - same && before.charCodeAt(before.length - 1 - tail) === after.charCodeAt(after.length - 1 - tail)) tail++;
+  return offset >= before.length - tail ? offset + after.length - before.length : null;
+}
+
 /**
  * After `edit` changed `index.source` into `next`: the index of `next` that
  * keeps the old ids (the live preview still carries them). Elements the edit

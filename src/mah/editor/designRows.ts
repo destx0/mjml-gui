@@ -40,6 +40,7 @@ import { expandComponentUse } from '../include';
 import { assetForCid } from '../../cidAssets';
 import { youtubeId } from '../lower';
 import { IconStyle, NETWORKS, guessNetwork, iconName, iconPng, networkById } from './socialIcons';
+import { swapSelected } from './undoSelection';
 
 export type AddRow = (label: string, ...items: Field[]) => void;
 
@@ -437,9 +438,11 @@ export function retag(editor: Editor, cmp: Component, tag: string): Component | 
   if (!node || node.name === tag) return;
   node.name = tag;
   const def = componentDefs([node], { state, file: state.path })[0];
-  const [next] = cmp.replaceWith(def) as unknown as Component[];
-  next && editor.select(next);
-  return next;
+  return swapSelected(editor, () => {
+    const [next] = cmp.replaceWith(def) as unknown as Component[];
+    next && editor.select(next);
+    return next;
+  });
 }
 
 export function tagRow(editor: Editor, cmp: Component, b: Binding, add: AddRow): void {

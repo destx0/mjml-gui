@@ -2,7 +2,7 @@ import * as modelsPkg from '@hyper-elements/email-client-models';
 import { renderCase } from '../../src/testData/dataSet';
 import { runTools } from '../../src/htmlTools/tools';
 import { DEFAULT_CHARS } from '../../src/htmlTools/toolsInfo';
-import { EL_PATH_ATTR, reindex, scanSource, stripElPaths, tagSourceForPreview } from '../../src/htmlTools/devtools/sourceTag';
+import { EL_PATH_ATTR, movedOffset, reindex, scanSource, stripElPaths, tagSourceForPreview } from '../../src/htmlTools/devtools/sourceTag';
 
 const ids = (html: string) => (html.match(/data-el-path="(s\d+)"/g) || []).map((m) => m.slice(14, -1));
 const tagOf = (html: string, id: string) => new RegExp(`<[^<>]*data-el-path="${id}"[^<>]*>`).exec(html)?.[0] ?? '';
@@ -146,4 +146,12 @@ describe('Inspector source tagging', () => {
     expect(next2.slice(re2.byId.s3.openStart, re2.byId.s3.closeEnd)).toBe('<i>c</i>');
     expect(re2.next).toBe(4);
   });
+});
+
+test('a place in the code is found again after an edit elsewhere', () => {
+  const before = '<body>\n<p>One</p>\n<p>Two</p>\n</body>';
+  const after = before.replace('One', 'One and more');
+  expect(movedOffset(before, after, before.indexOf('<p>One'))).toBe(after.indexOf('<p>One'));
+  expect(movedOffset(before, after, before.indexOf('<p>Two'))).toBe(after.indexOf('<p>Two'));
+  expect(movedOffset(before, before.replace('<p>Two</p>', '<b>2</b>'), before.indexOf('Two'))).toBe(null);
 });

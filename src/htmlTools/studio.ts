@@ -641,6 +641,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     payloadOf: imgLib.payloadOf,
     inspectedView: dataCtrl.inspectedView,
     inspectedPreview: dataCtrl.inspectedPreview,
+    tagging: dataCtrl.tagging,
     shownIds: clientsCtrl.shownIds,
     oneScale: zoomCtrl.oneScale,
     fitSlot: zoomCtrl.fitSlot,

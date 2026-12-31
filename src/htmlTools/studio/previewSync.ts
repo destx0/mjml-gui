@@ -53,7 +53,7 @@ function lerp(list: Array<{ line: number; y: number }>, v: number, from: 'line' 
 export function createPreviewSync(deps: PreviewSyncDeps) {
   const { stage, code, prefs, syncing, getPane, getCurrent, visibleSlot, slotIndex } = deps;
 
-  let anchors: { slot: HTMLElement; key: string; byLine: Array<{ line: number; y: number }>; byY: Array<{ line: number; y: number }> } | null = null;
+  let anchors: { slot: HTMLElement; index: SourceIndex; key: string; byLine: Array<{ line: number; y: number }>; byY: Array<{ line: number; y: number }> } | null = null;
   const syncFrame = () => {
     const slot = visibleSlot();
     const index = slot ? slotIndex.get(slot) : undefined;
@@ -74,7 +74,7 @@ export function createPreviewSync(deps: PreviewSyncDeps) {
     if (!f) return null;
     const box = frameBox(f.frame);
     const key = `${f.doc.documentElement.scrollHeight}|${f.frame.offsetWidth}|${box.scale.toFixed(4)}|${Math.round(box.top)}|${f.index.tags.length}`;
-    if (anchors && anchors.slot === f.slot && anchors.key === key) return anchors;
+    if (anchors && anchors.slot === f.slot && anchors.index === f.index && anchors.key === key) return anchors;
     const first = new Map<string, Element>();
     f.doc.querySelectorAll(`[${EL_PATH_ATTR}]`).forEach((el) => {
       const id = el.getAttribute(EL_PATH_ATTR)!;
@@ -93,7 +93,7 @@ export function createPreviewSync(deps: PreviewSyncDeps) {
     all.sort((a, b) => a.line - b.line || a.y - b.y);
     const byLine = risingRun(all.filter((a, i) => i === 0 || a.line !== all[i - 1].line));
     const byY = byLine.filter((a, i) => i === 0 || a.y > byLine[i - 1].y);
-    anchors = { slot: f.slot, key, byLine, byY };
+    anchors = { slot: f.slot, index: f.index, key, byLine, byY };
     return anchors;
   };
 

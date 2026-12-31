@@ -8,7 +8,8 @@ import { SEP, setContext, tidy, titled } from '../../core/contextMenu';
 import { ClientVariant } from '../../clientPreview/clients';
 import { clientIcon } from '../../clientPreview/clientIcons';
 import { arrange } from '../../clientPreview/emulators';
-import { DrawOptions, Drawn, Findings, drawEmail } from '../../clientPreview/draw';
+import { DrawOptions, Drawn, Findings, WINDOW, drawEmail, grow } from '../../clientPreview/draw';
+import { updateInPlace } from '../../clientPreview/updateInPlace';
 import { Models, loadModels } from '../../clientPreview/models';
 import {
   OutlookOfflineError,
@@ -76,6 +77,7 @@ export interface PreviewRendererDeps {
   payloadOf: (html: string) => Promise<{ html: string; inline: InlinePart[] }>;
   inspectedView: () => boolean;
   inspectedPreview: (start?: boolean) => { html: string; hash: string; index: SourceIndex } | null;
+  tagging: () => boolean;
   shownIds: () => string[];
   oneScale: (w: number) => number;
   fitSlot: (slot: HTMLElement) => void;
@@ -124,6 +126,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     payloadOf,
     inspectedView,
     inspectedPreview,
+    tagging,
     shownIds,
     oneScale,
     fitSlot,
@@ -247,6 +250,18 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     return { slot, sheet };
   };
 
+  const frameOf = (slot: HTMLElement) => slot.querySelector<HTMLIFrameElement>('.mjcp-layer:not(.is-pending) iframe:not([data-baseline])');
+
+  const busyCard = () => h('div', `${CLS}-busy-card`, `<span class="${CLS}-dot-ring"></span><span>Drawing…</span>`);
+  let waiting: HTMLElement | null = null;
+  /** Shown until there is something to draw. */
+  const waitingSlot = (v: ClientVariant) => {
+    waiting?.remove();
+    const { slot, sheet } = oneSlot(v);
+    sheet.append(busyCard());
+    return (waiting = slot);
+  };
+
   const drawInto = async (
     sheet: HTMLElement,
     html: string,
@@ -285,7 +300,8 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     const onScreen = visibleSlot()?.dataset.base === base;
     if (inspected && onScreen && getInspector()?.holding()) return syncInspector();
     const ip = inspected ? inspectedPreview() : null;
-    if (inspected && !ip && onScreen) return syncInspector();
+    // Its tagged copy comes in a moment: drawn once, from that. Until then the draw before stays, if it is this email's.
+    if (inspected && !ip && tagging()) return onScreen ? syncInspector() : showSlot(waitingSlot(v));
     const html = ip ? ip.html : previewHtml();
     const hash = ip ? ip.hash : outHash();
     const fid = viewId(d);
@@ -297,6 +313,8 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     const hit = cache.get(key);
     if (hit && hit.kind === 'emulated' && !editedSlots.has(hit.slot)) {
       latest.set(base, key);
+      // Drawn the same from other code (a comment, spaces): its tags have moved in it.
+      if (ip) slotIndex.set(hit.slot, ip.index);
       showSlot(hit.slot);
       paintStatus();
       return;
@@ -309,18 +327,32 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     slot.dataset.base = base;
     if (!visible) {
       showSlot(slot);
-      sheet.append(h('div', `${CLS}-busy-card`, `<span class="${CLS}-dot-ring"></span><span>Drawing…</span>`));
+      waiting?.remove();
+      sheet.append(busyCard());
     }
     setSummary(key, DRAWING);
     const stale = () => isClosed() || latest.get(base) !== key || !slot.isConnected;
-    const job = drawInto(sheet, previewAssets(html), v, dark, stale, ip && getInspector()?.isOpen() ? inspectDrawOpts : undefined)
+    const job = drawInto(sheet, previewAssets(html), v, dark, stale, ip ? inspectDrawOpts : undefined)
       .then((drawn) => {
         sheet.querySelector(`.${CLS}-busy-card`)?.remove();
         if (!drawn) {
           slot.remove();
           return null;
         }
-        if (ip) slotIndex.set(slot, ip.index);
+        const nowHash = (inspectedView() && inspectedPreview(false)?.hash) || outHash();
+        const shows = getCurrent() === d && settings.view === 'one' && settings.current === v.id && settings.dark === dark && nowHash === hash;
+        const live = visibleSlot();
+        const liveFrame = shows && live && live !== slot && live.dataset.base === base ? frameOf(live) : null;
+        const kept = !!liveFrame && updateInPlace(liveFrame, drawn.frame);
+        if (kept) {
+          cache.release(live!);
+          editedSlots.delete(live!);
+          slot.remove();
+          liveFrame!.style.height = `${WINDOW[v.device]}px`;
+          grow(liveFrame!);
+        }
+        const now = kept ? live! : slot;
+        if (ip) slotIndex.set(now, ip.index);
         const sum = summarize(drawn.findings);
         const entry = {
           kind: 'emulated' as const,
@@ -328,8 +360,8 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
           fileId: fid,
           clientId: v.id,
           dark,
-          slot,
-          frame: drawn.frame,
+          slot: now,
+          frame: kept ? liveFrame : drawn.frame,
           findings: drawn.findings,
           summary: sum,
           usedAt: 0,
@@ -337,8 +369,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
         cache.set(entry);
         cache.invalidateFile(fid, hash);
         setSummary(key, sum, drawn.findings);
-        const nowHash = inspectedView() ? inspectedPreview(false)?.hash : outHash();
-        if (getCurrent() === d && settings.view === 'one' && settings.current === v.id && settings.dark === dark && nowHash === hash) showSlot(slot);
+        if (shows) showSlot(now);
         else if (slot.hidden === false) {
           fitSlot(slot);
           syncInspector();

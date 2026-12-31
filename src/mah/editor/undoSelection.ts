@@ -11,11 +11,33 @@ const COMMANDS = ['core:component-delete', 'tlb-clone', 'core:paste'];
 
 type Items = { pointer: number; length: number; [i: number]: { get(k: 'magicFusionIndex'): number } };
 
+/** By the entries of its step: Undo comes to the first of them, Redo to the last. */
+const known = new WeakMap<object, { before: Component[]; after: Component[] }>();
+const itemsOf = (editor: Editor) => editor.UndoManager.getStack() as unknown as Items;
+const selectedIn = (editor: Editor) => [...(editor.getSelectedAll() as Component[])];
+
+/** What was done since `run` began took the selection from one block to another: Undo and Redo do too. */
+const remember = (editor: Editor, run: { before: Component[]; from: object | undefined }) => {
+  const stack = itemsOf(editor);
+  const last = stack[stack.pointer];
+  if (!last || last === run.from) return;
+  const what = { before: run.before, after: selectedIn(editor) };
+  const step = last.get('magicFusionIndex');
+  for (let i = stack.pointer; i >= 0 && stack[i].get('magicFusionIndex') === step; i--) known.set(stack[i], what);
+};
+
+/** Puts another block in the place of the selected one (`swap` selects it), so that Undo selects the first again. */
+export function swapSelected<R>(editor: Editor, swap: () => R): R {
+  const stack = itemsOf(editor);
+  const run = { before: selectedIn(editor), from: stack[stack.pointer] };
+  const result = swap();
+  remember(editor, run);
+  return result;
+}
+
 export default function loadUndoSelection(editor: Editor): void {
-  /** By the entries of its step: Undo comes to the first of them, Redo to the last. */
-  const known = new WeakMap<object, { before: Component[]; after: Component[] }>();
-  const items = () => editor.UndoManager.getStack() as unknown as Items;
-  const selected = () => [...(editor.getSelectedAll() as Component[])];
+  const items = () => itemsOf(editor);
+  const selected = () => selectedIn(editor);
   const running: { before: Component[]; from: object | undefined }[] = [];
 
   COMMANDS.forEach((id) => {
@@ -25,13 +47,8 @@ export default function loadUndoSelection(editor: Editor): void {
     });
     editor.on(`command:run:${id}`, () => {
       const run = running.pop();
-      const stack = items();
-      const last = stack[stack.pointer];
-      if (!run || !last || last === run.from || !isMahActive(editor)) return;
       // The app's own selecting after it (the copy, whole conditions) comes first.
-      const what = { before: run.before, after: selected() };
-      const step = last.get('magicFusionIndex');
-      for (let i = stack.pointer; i >= 0 && stack[i].get('magicFusionIndex') === step; i--) known.set(stack[i], what);
+      if (run && isMahActive(editor)) remember(editor, run);
     });
   });
 

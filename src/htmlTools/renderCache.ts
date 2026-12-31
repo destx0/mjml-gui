@@ -139,6 +139,11 @@ export class SessionRenderCache {
     }
   }
 
+  /** Forgets what `slot` was a render of, and keeps the slot: it shows something newer now. */
+  release(slot: HTMLElement): void {
+    for (const [k, entry] of Array.from(this.entries)) if (entry.kind === 'emulated' && entry.slot === slot) this.entries.delete(k);
+  }
+
   delete(key: string): void {
     const entry = this.entries.get(key);
     if (entry?.kind === 'emulated') entry.slot.remove();

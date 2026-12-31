@@ -25,6 +25,8 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement, onPick
   /** The selection being made comes from Elements. */
   let choosing = false;
   let picking = false;
+  /** What Elements is meant to have: picked there, or followed from the canvas. */
+  let held: Element | null = null;
 
   const front = createDevToolsFrontend(panel, (raw) => bridge.fromFrontend(raw), { bare: true, quiet: true });
   const bridge = createCdpBridge(
@@ -35,8 +37,16 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement, onPick
       notify: (text) => toast(text),
       userSelecting: front.recentlyUsed,
       highlighting: front.hovered,
-      selected: (_rec, el) => {
-        if (front.recentlyUsed()) choose(blockOf(el));
+      selected: (_rec, el, clicked) => {
+        if (clicked || front.recentlyUsed()) {
+          held = el;
+          if (!clicked) choose(blockOf(el));
+          return;
+        }
+        // DevTools' own choice: what is next to an element that went (redrawn as another tag, deleted and back), or <body> as it starts.
+        const at = held;
+        if (!at?.isConnected) follow();
+        else if (el !== at && !at.contains(el)) setTimeout(() => on && held === at && at.isConnected && bridge.select(at));
       },
       picked: (el) => {
         pick(false);
@@ -70,7 +80,10 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement, onPick
       if (!on || !bridge.target() || !el?.isConnected || (tries > 1 && front.recentlyUsed())) return;
       const at = bridge.frontSelection();
       // On a word of the selected text is on the text.
-      if (!at || !el.contains(at) || blockOf(at) !== blockOf(el)) bridge.select(el);
+      if (!at || !el.contains(at) || blockOf(at) !== blockOf(el)) {
+        held = el;
+        bridge.select(el);
+      }
       if (left > 1) timer = window.setTimeout(() => step(left - 1), 400);
     };
     timer = window.setTimeout(() => step(tries), 30);
@@ -111,6 +124,7 @@ export function createCanvasInspector(editor: Editor, panel: HTMLElement, onPick
     pick(false);
     on = false;
     clearTimeout(timer);
+    held = null;
     bridge.hideHighlight();
     bridge.detach();
   };

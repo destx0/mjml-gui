@@ -6,6 +6,20 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.96.1',
+      date: '2026-12-31',
+      title: 'What you pick stays picked',
+      summary: 'Inspect keeps its selection in Studio and in the editor, and Studio’s preview changes in place instead of being drawn again.',
+      features: [
+        'Studio: an edit changes only what is different in the preview. It no longer blinks or starts over, and stays where you scrolled to.',
+        'Studio: opening or closing DevTools doesn’t draw the email again, and a newly opened email is drawn once, not twice.',
+        'Studio: the element you picked stays picked while you edit the code, change its styles or switch inboxes. It used to jump to <body>.',
+        'Studio: a click on a word picks the email’s own element, not the wrapper Outlook puts around the word. A click right after scrolling works too.',
+        'Editor: after you turn a text into a heading, delete, undo or redo, Inspect shows the block selected on the canvas, not the one beside it.',
+        'Editor: undoing a change from text to heading keeps the block selected.',
+      ],
+    },
+    {
       version: '1.96.0',
       date: '2026-12-31',
       title: 'Drag it, scroll it',

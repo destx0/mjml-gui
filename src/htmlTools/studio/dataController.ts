@@ -195,7 +195,7 @@ export function createDataController(deps: DataControllerDeps) {
   };
 
   /* --- Inspector's tagged copy --- */
-  const tagged = new Map<string, { key: string; index: SourceIndex; run: ToolRun | null }>();
+  const tagged = new Map<string, { key: string; index: SourceIndex; run: ToolRun | null; failed?: boolean }>();
   let inspRunner: ToolsRunner | null = null;
   let ipv: PreviewOf | null = null;
   const slotIndex = new WeakMap<HTMLElement, SourceIndex>();
@@ -211,16 +211,13 @@ export function createDataController(deps: DataControllerDeps) {
     if (have && have.key === key) return have.run ? have : null;
     if (!start) return null;
     const { taggedHtml, index } = tagSourceForPreview(d.text);
-    const entry: { key: string; index: SourceIndex; run: ToolRun | null } = { key, index, run: null };
+    const entry: { key: string; index: SourceIndex; run: ToolRun | null; failed?: boolean } = { key, index, run: null };
     tagged.set(d.id, entry);
     // The source's own class names: edits made in DevTools find their rule by its selector.
     (inspRunner = inspRunner || createToolsRunner()).run(taggedHtml, { ...settings.tools, names: false }, settings.chars).then((r) => {
       if (isClosed() || tagged.get(d.id) !== entry) return;
-      if (!r) {
-        tagged.delete(d.id);
-        return;
-      }
-      entry.run = r;
+      if (r) entry.run = r;
+      else entry.failed = true;
       if (d === getCurrent() && inspectedView()) renderPreview();
     });
     return null;
@@ -230,7 +227,14 @@ export function createDataController(deps: DataControllerDeps) {
     const t = taggedFor(getCurrent(), start);
     if (!t) return null;
     ipv = previewOf(t.run!.html, ipv);
-    return { html: ipv.html, hash: getInspector()?.isOpen() ? `${ipv.hash}|devtools` : ipv.hash, index: t.index };
+    return { html: ipv.html, hash: ipv.hash, index: t.index };
+  };
+
+  /** The tagged copy is on its way: worth waiting for, rather than drawing the email twice. */
+  const tagging = () => {
+    const d = getCurrent();
+    const t = d && tagged.get(d.id);
+    return !!t && !t.run && !t.failed;
   };
 
   const caseShown = () => {
@@ -523,6 +527,7 @@ export function createDataController(deps: DataControllerDeps) {
     slotIndex,
     editedSlots,
     INSPECT_DRAW,
+    tagging,
     getPane: () => pane,
     setPane: (p: Pane) => {
       pane = p;

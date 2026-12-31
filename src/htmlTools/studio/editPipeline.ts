@@ -102,6 +102,8 @@ export function createEditPipeline(deps: EditPipelineDeps) {
       }
       const my = ++processGen;
       const text = d.text;
+      // The copy the preview is drawn from, at the same time.
+      if (inspectedView()) taggedFor(d, true);
       runner.run(text, settings.tools, settings.chars).then((r) => {
         if (isClosed() || my !== processGen) return;
         if (!r) return;

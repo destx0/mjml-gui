@@ -16,6 +16,7 @@ import { EL_PATH_ATTR, SourceIndex, SourceTagRecord } from './sourceTag';
 import { SourceEdit } from './sourcePatch';
 import { createDevToolsFrontend } from './frontend';
 import { uiIcon, type UiIconName } from '../../icons';
+import { barLabel } from '../../ui/barLabels';
 
 /** Quiet time after the last DevTools edit before the preview is drawn again. */
 export const REFRESH_AFTER = 1200;
@@ -158,7 +159,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
   el.append(grip, note, body);
 
   // Status bar buttons.
-  const inspectBtn = mkBtn('mhw-st-btn mhw-insp-st', dtIcon('inspect'), `Inspect: pick an element in the preview, see its code (${inspectKey})`, () => toggleInspect());
+  const inspectBtn = mkBtn('mhw-st-btn mhw-insp-st', dtIcon('inspect') + barLabel('Inspect'), `Inspect: pick an element in the preview, see its code (${inspectKey})`, () => toggleInspect());
   const drawerBtn = mkBtn('mhw-st-btn mhw-insp-st', `${dtIcon('devtools')}<span>DevTools</span>`, `DevTools: elements and styles of the preview; edits go into the code (${drawerKey})`, () => setOpen(!open));
 
   const front = createDevToolsFrontend(body, (raw) => bridge.fromFrontend(raw));

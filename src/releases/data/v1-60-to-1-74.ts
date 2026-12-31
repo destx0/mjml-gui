@@ -6,6 +6,18 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.95.1',
+      date: '2026-12-31',
+      title: 'Names in the bottom bar too',
+      summary: 'The icons along the bottom of the editor and Studio say what they are, wherever there is room.',
+      features: [
+        'In the editor: Code, Files, Layers, Search, Changes, Graph, Mobile, Tablet, Desktop, Dark, Compatibility, Bottom and Design.',
+        'In Studio: Data, Width, X-ray, Sync, Inspect and Compatibility.',
+        'When the window or a panel gets narrow, a group goes back to icons alone, so nothing beside it is cut off.',
+        'The setting is now called Labels on icons (Settings, Appearance) and covers this bar too. It is also in the bar’s right-click menu.',
+      ],
+    },
+    {
       version: '1.95.0',
       date: '2026-12-31',
       title: 'Icons with their names',

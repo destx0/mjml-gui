@@ -4,6 +4,7 @@
   import { CANVAS_SCALE_PRESETS, type ResizableCanvasOptions, setCanvasScale, setCustomWidth } from '../../canvasResize';
   import { getResponsive } from '../../responsive';
   import { type Tier, TIERS, tierForWidth, tierRange } from '../../responsive/breakpoints';
+  import { BAR_LABEL } from '../../ui/barLabels';
   import Icon from '../../ui/kit/Icon.svelte';
   import MenuRow from '../../ui/kit/MenuRow.svelte';
   import { WIDTH_PRESETS } from '../presets';
@@ -49,7 +50,7 @@
       <button
         type="button"
         role="radio"
-        class="relative grid size-6 place-items-center"
+        class="relative flex h-6 min-w-6 items-center justify-center gap-[3px] px-1"
         aria-checked={tier === now.tier}
         aria-label={nameOf(tier)}
         tabindex={tier === now.tier ? 0 : -1}
@@ -58,7 +59,7 @@
         data-tier={tier}
         data-overridden={now.overrides[tier] ? '' : undefined}
         onclick={() => responsive.setTier(tier)}>
-        <Icon name={tier} size={13} />
+        <Icon name={tier} size={13} /><span class={BAR_LABEL} aria-hidden="true">{nameOf(tier)}</span>
         {#if now.overrides[tier]}<i class="absolute top-[3px] right-1 size-1 rounded-full bg-override"></i>{/if}
       </button>
     {/each}

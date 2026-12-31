@@ -1,6 +1,6 @@
 /**
- * The words under the icons of every rail: the editor's docks, the Design panel
- * and Studio's side panel. Settings → Appearance → Labels under icons, and a
+ * The words under the icons of every rail (the bottom bar's: barLabels.ts): the editor's docks, the Design panel
+ * and Studio's side panel. Settings → Appearance → Labels on icons, and a
  * right-click on a rail. Off: icons alone, their names in the tooltip.
  */
 import type { MenuItem } from '../core/contextMenu';
@@ -41,5 +41,5 @@ export const labelsRoom = (): number => (appPreferences.get().railLabels ? 36 : 
 /** For the right-click menu of a rail. */
 export const railLabelsItem = (): MenuItem => {
   const on = appPreferences.get().railLabels;
-  return { label: 'Labels under icons', icon: 'tText', checked: on, run: () => void appPreferences.set({ railLabels: !on }) };
+  return { label: 'Labels on icons', icon: 'tText', checked: on, run: () => void appPreferences.set({ railLabels: !on }) };
 };

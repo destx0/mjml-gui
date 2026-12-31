@@ -114,9 +114,9 @@ export const appearance: Setting[] = section('appearance', {
       presets: HEADER_SIZES.map((s) => ({ value: String(s.px), label: s.label, title: s.px ? `${s.px} px` : 'Follows Spacing and the Look' })),
     }),
     p('railLabels', {
-      label: 'Labels under icons',
-      hint: 'In the strips of icons beside the panels, on every page. Off: icons alone.',
-      keywords: 'rail icon icons names words text captions sidebar tabs beginner narrow side panel',
+      label: 'Labels on icons',
+      hint: 'Beside the panels and in the bottom bar, on every page. Off: icons alone.',
+      keywords: 'rail icon icons names words text captions sidebar tabs beginner narrow side panel bottom status bar under',
     }),
     p('uiFont', { label: 'Interface font', keywords: 'font typeface ui text inter system', options: { theme: 'Default', system: 'System', humanist: 'Humanist', mono: 'Monospace' } }),
     p('uiContrast', { label: 'Stronger contrast', hint: 'Brighter secondary text and lines.', keywords: 'contrast accessibility readable text a11y' }),

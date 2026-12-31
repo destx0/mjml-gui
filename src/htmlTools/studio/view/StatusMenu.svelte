@@ -4,6 +4,8 @@
   import Button from '../../../ui/kit/Button.svelte';
   import Icon from '../../../ui/kit/Icon.svelte';
   import { STATUS_ITEMS, ZONES, layoutOf, moveItem, showItem, stepItem, type SavedLayout, type StatusItemId, type StatusZone } from '../../statusBar';
+  import { appPreferences } from '../../../settings/preferences';
+  import { railLabelsItem } from '../../../ui/railLabels';
   import { dropAt } from '../../../ui/tabs/dropAt';
 
   type Props = {
@@ -22,6 +24,7 @@
   let drop = $state.raw<{ zone: StatusZone; before: string } | null>(null);
   let el = $state<HTMLElement>();
   let width = $state(250);
+  let words = $state(appPreferences.get().railLabels);
 
   const place = (node: HTMLElement) => {
     width = node.offsetWidth || 250;
@@ -94,6 +97,17 @@
         {/each}
       </div>
     {/each}
+  </div>
+  <div class="border-t border-line p-1">
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={words}
+      class="flex h-7 w-full items-center gap-1.5 rounded-md px-2 hover:bg-hover focus-visible:bg-hover focus-visible:outline-none!"
+      onclick={() => (railLabelsItem().run?.(), (words = appPreferences.get().railLabels))}>
+      <span class="truncate-1 flex-1">{railLabelsItem().label}</span>
+      {#if words}<Icon name="check" size={13} class="text-primary" />{/if}
+    </button>
   </div>
   <div class="flex items-center gap-2 border-t border-line py-1.5 pl-2.5 pr-1.5 text-2xs text-fg-3">
     <span class="flex-1">Drag to move · click to hide</span>

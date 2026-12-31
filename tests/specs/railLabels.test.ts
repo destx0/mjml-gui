@@ -5,6 +5,7 @@ import { appPreferences } from '../../src/settings/preferences';
 import { appearance } from '../../src/settings/schema/app';
 import { createRailBar } from '../../src/ui/dock/railBar';
 import { SCENES, type SceneName, ensureSceneMotion, sceneSvg } from '../../src/ui/kit/scenes';
+import { BAR_LABEL, barLabel, barLabelsCss, fitBarLabels } from '../../src/ui/barLabels';
 import { RAIL_LABEL, labelsRoom, railLabelsCss, railLabelsItem } from '../../src/ui/railLabels';
 import { uiPrefsCss } from '../../src/ui/uiPrefs';
 
@@ -55,4 +56,21 @@ test('each drawing: two on a page share no id, and its motion is no words of wha
     expect(css[0].textContent).toContain('@keyframes');
     expect(css[0].textContent).toContain('prefers-reduced-motion');
   });
+});
+
+test('the bottom bar: words where they cut nothing off, icons alone in the part that has no room', () => {
+  expect(uiPrefsCss(appPreferences.get())).toContain(barLabelsCss(true));
+  expect(barLabelsCss(false)).toContain(`.${BAR_LABEL}`);
+  const bar = document.createElement('footer');
+  bar.innerHTML = `<div><button>${barLabel('Files')}</button></div><div><button>${barLabel('Dark')}</button></div>`;
+  const [roomy, narrow] = [...bar.children] as HTMLElement[];
+  // 90 px of buttons in a part of 100, and in one of 60 where a name is cut already.
+  const measured = (el: HTMLElement, room: number, icons: number) => {
+    Object.defineProperty(el, 'clientWidth', { get: () => room });
+    Object.defineProperty(el, 'scrollWidth', { get: () => icons + (el.hasAttribute('data-tight') ? 0 : 30) });
+  };
+  measured(roomy, 100, 60);
+  measured(narrow, 60, 64);
+  fitBarLabels(bar, [roomy, narrow]);
+  expect([roomy, narrow].map((p) => p.hasAttribute('data-tight'))).toEqual([false, true]);
 });

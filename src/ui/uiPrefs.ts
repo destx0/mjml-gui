@@ -3,6 +3,7 @@
  * motion, scrollbars, focus outlines and how much of a problem's message
  * shows in code. One stylesheet for the whole app, rewritten on change.
  */
+import { barLabelsCss } from './barLabels';
 import { headerHeightCss } from './headerHeight';
 import { railLabelsCss } from './railLabels';
 import { spacingCss } from './spacing';
@@ -31,7 +32,7 @@ export function uiPrefsCss(p: AppPreferences): string {
       '--mj-glass-alpha: 100% !important;',
     );
   if (root.length) out.push(`html[data-mjml-palette] { ${root.join(' ')} }`);
-  out.push(railLabelsCss(p.railLabels));
+  out.push(railLabelsCss(p.railLabels), barLabelsCss(p.railLabels));
   if (p.spacing !== 'normal') out.push(spacingCss(p.spacing));
   if (p.headerHeight) out.push(headerHeightCss(p.headerHeight));
   if (!p.uiMotion)

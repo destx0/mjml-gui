@@ -11,6 +11,7 @@ import { uiIcon } from '../icons';
 import { KEY_FAMILIES, CompatFeature, SupportCode, Target, Tier, familyName, supportIn, targetsFor, tierInfo } from './data';
 import { CompatIssue, IssueGroup, Severity, groupIssues } from './diagnose';
 import { CompatLevel, compatSettings, onCompatSettings, setCompatSettings, toggleCompatFamily } from './settings';
+import { barLabel } from '../ui/barLabels';
 import { spaced } from '../ui/spacing/scale';
 
 /** Product name of the feature (its data comes from caniemail.com). */
@@ -92,6 +93,7 @@ const CSS = `
 .mjc-count { display: inline-flex; align-items: center; gap: 8px; line-height: 1; font-variant-numeric: tabular-nums; }
 .mjc-count span { display: inline-flex; align-items: center; gap: 3px; }
 .mjc-count .mjc-count-ico { margin-right: -3px; }
+.mjc-count .mj-bar-label { margin-right: -2px; }
 .mjc-count .mjc-count-ico svg { width: 13px; height: 13px; }
 .mjc-count .mjc-mark { width: 12px; height: 12px; }
 .mjc-count .is-n { color: var(--mj-danger, #e67e80); }
@@ -225,6 +227,7 @@ export function issueCounts(issues: CompatIssue[], level = compatSettings().leve
   ico.innerHTML = uiIcon('inbox');
   ico.setAttribute('aria-hidden', 'true');
   wrap.appendChild(ico);
+  wrap.insertAdjacentHTML('beforeend', barLabel(COMPAT_NAME));
   if (level === 'off') {
     wrap.appendChild(document.createTextNode('off'));
     wrap.setAttribute('aria-label', `${COMPAT_NAME}: off`);

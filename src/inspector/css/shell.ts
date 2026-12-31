@@ -23,7 +23,7 @@ export const SHELL_CSS = `
 .mjf-status-lenses { flex: none; width: calc(var(--mjml-views-w, 284px) + 1px); border-left: 1px solid var(--mj-line); }
 .mjf-status-slot { display: flex; align-items: center; gap: 2px; min-width: 0; height: 100%; }
 /* Clients and dark sit right after the viewport, behind a hairline. */
-.mjf-status-lens:not(:empty)::before { content: ''; flex: none; width: 1px; height: 14px; margin: 0 6px 0 4px; background: var(--mj-line-2, var(--mj-line)); }
+.mjf-status-lens:not(:empty)::before { content: ''; flex: none; width: 1px; height: 14px; margin: 0 4px 0 2px; background: var(--mj-line-2, var(--mj-line)); }
 /* A side panel hidden: its status pane keeps only what it holds, no hairline. */
 .mjf-status:not(.mjf-status-code-on):not(.mjf-status-full) > .mjf-status-pane-l { width: auto; max-width: 45%; border-right: 0; }
 .mjf-status-right-off > .mjf-status-lenses { width: auto; border-left: 0; }
@@ -41,7 +41,7 @@ export const SHELL_CSS = `
 .mjf-status-code { flex: 0 0 auto; }
 /* Files, Changes, Graph next to the sidebar toggle, then a hairline before branch and file. */
 .mjf-status-views { flex: none; display: flex; align-items: center; height: 100%; }
-.mjf-status-views:has(.mjml-dock-activity:not([hidden]))::after { content: ''; flex: none; width: 1px; height: 14px; margin: 0 4px 0 6px; background: var(--mj-line-2, var(--mj-line)); }
+.mjf-status-views:has(.mjml-dock-activity:not([hidden]))::after { content: ''; flex: none; width: 1px; height: 14px; margin: 0 2px 0 4px; background: var(--mj-line-2, var(--mj-line)); }
 .mjf-status-spacer { flex: 1; min-width: 6px; }
 /* Code full screen: the left pane's status takes the whole bar. */
 .mjf-status-full > .mjf-status-pane-l { flex: 1; width: auto; border: 0; }
@@ -52,8 +52,8 @@ export const SHELL_CSS = `
 /* The code view's status row, hosted in the bar. */
 .mjf-status .mjml-dock-status { height: 100%; padding: 0; gap: 4px; border: 0; background: none; min-width: 0; }
 .mjf-status .mjml-dock-status > .mjml-dock-spacer, .mjf-status .mjml-dock-status .is-synced { display: none; }
-.mjf-status .mjml-dock-act { min-width: 24px; height: 24px; padding: 0 5px; gap: 4px; }
-.mjf-status .mjml-dock-act-label { display: none; }
+.mjf-status .mjml-dock-act { min-width: 24px; height: 24px; padding: 0 4px; gap: 3px; }
+.mjf-status .mjml-dock-activity { gap: 0; }
 .mjf-status .mjml-dock-act-badge { min-width: 0; height: auto; padding: 0; background: none; font-size: 11px; font-weight: 600; }
 .mjf-status .mjml-dock-act:has(.mjml-dock-act-badge:not([hidden])) .mjml-dock-act-ico { margin-right: -1px; }
 .mjf-status .mjml-dock-problems { padding: 0 6px; height: 24px; gap: 8px; }

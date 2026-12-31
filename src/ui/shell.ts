@@ -37,6 +37,7 @@ import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
 import { DockHost, PanelDef, createDockHost } from './dock/host';
 import { onLayoutStored } from './dock/store';
 import { type DockSide, SIZE_LIMITS } from './dock/model';
+import { barLabel, keepBarLabelsFit } from './barLabels';
 import { labelsRoom } from './railLabels';
 
 /** 'open' when the code sidebar was open; closed otherwise. */
@@ -244,14 +245,14 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   const statusEl = h('footer', { class: 'mjf-status', 'aria-label': 'Status bar' });
   const statusLeft = h('div', { class: 'mjf-status-left' });
   const statusCode = h('div', { class: 'mjf-status-code' });
-  const panelToggle = (icon: UiIconName, cls: string, onClick: () => void) => {
-    const btn = h('button', { type: 'button', class: cls, 'aria-pressed': 'false' }, uiIcon(icon));
+  const panelToggle = (icon: UiIconName, word: string, name: string, cls: string, onClick: () => void) => {
+    const btn = h('button', { type: 'button', class: cls, 'aria-label': name, 'aria-pressed': 'false' }, uiIcon(icon) + barLabel(word));
     btn.addEventListener('click', onClick);
     return btn;
   };
-  const codeToggle = panelToggle('panelLeft', 'mjf-status-toggle', () => setCodeOpen(!codeOpen));
-  const bottomToggle = panelToggle('panelBottom', 'mjf-status-bottom-toggle', () => setBottomOpen(!isBottomOpen()));
-  const rightToggle = panelToggle('panelRight', 'mjf-status-toggle', () => setRightOpen(!isRightOpen()));
+  const codeToggle = panelToggle('panelLeft', 'Code', 'Code sidebar', 'mjf-status-toggle', () => setCodeOpen(!codeOpen));
+  const bottomToggle = panelToggle('panelBottom', 'Bottom', 'Bottom dock', 'mjf-status-bottom-toggle', () => setBottomOpen(!isBottomOpen()));
+  const rightToggle = panelToggle('panelRight', 'Design', 'Design panel', 'mjf-status-toggle', () => setRightOpen(!isRightOpen()));
   const statusPaneL = h('div', { class: 'mjf-status-pane mjf-status-pane-l' });
   const statusViews = h('div', { class: 'mjf-status-views' });
   statusPaneL.append(codeToggle, statusViews, statusLeft);
@@ -263,11 +264,12 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
   statusPaneR.append(h('div', { class: 'mjf-status-spacer' }), statusCode, bottomToggle, rightToggle);
   statusEl.append(statusPaneL, statusPaneC, statusPaneR);
   layout.root.classList.add('mjf-has-status');
+  const offBarLabels = keepBarLabelsFit(statusEl, [statusPaneL, statusPaneR, statusLenses, statusCanvas]);
 
   const offStatusIcons = onIconPackChange(() => {
-    codeToggle.innerHTML = uiIcon('panelLeft');
-    bottomToggle.innerHTML = uiIcon('panelBottom');
-    rightToggle.innerHTML = uiIcon('panelRight');
+    codeToggle.innerHTML = uiIcon('panelLeft') + barLabel('Code');
+    bottomToggle.innerHTML = uiIcon('panelBottom') + barLabel('Bottom');
+    rightToggle.innerHTML = uiIcon('panelRight') + barLabel('Design');
   });
 
   editorEl.append(left, right, bottom, statusEl);
@@ -589,6 +591,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
 
   editor.on('destroy', () => {
     offStatusIcons();
+    offBarLabels();
     offLeftGrip();
     offInnerGrip();
     offBottomGrip();

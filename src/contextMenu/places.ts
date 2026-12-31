@@ -164,7 +164,7 @@ const EDITOR: Part[] = [
   { at: '.mjml-dock-compat', name: 'Compatibility', icon: 'guide', list: ['compat.feature', '-', 'compat.level', 'compat.rules', '-', 'go.compat'] },
   { at: '.mjml-dock-problems', name: 'Problems', icon: 'alert', list: ['compat.level', 'compat.rules', '-', 'code.format', 'studio.format', 'studio.fixVelocity'] },
   { at: '.mjml-vfix-btn', name: 'Velocity fixes', icon: 'check', list: ['studio.fixVelocity', 'studio.problems', '-', 'studio.format'] },
-  { at: '.mjf-status', name: 'Status bar', icon: 'panelLeft', list: [...PANELS, '-', ['view.preview', 'Preview alone'], 'view.fullscreen'] },
+  { at: '.mjf-status', name: 'Status bar', icon: 'panelLeft', list: () => [...PANELS, '-', railLabelsItem(), '-', ['view.preview', 'Preview alone'], 'view.fullscreen'] },
 
   // The code sidebar.
   { at: '.mjml-dock-style-tab', name: (el) => textOf(el).replace(/×$/, ''), icon: 'style', list: ['code.format', '-', ['palette.classes', 'Find a CSS class…'], 'file.newStylesheet', '-', ['code.closeStyle', 'Close it']] },

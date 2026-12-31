@@ -5,6 +5,7 @@
   import Clients from '../../clientPreview/view/Clients.svelte';
   import { cmdSettings } from '../../core/contracts';
   import { setDarkPreview } from '../../darkMode';
+  import { BAR_LABEL } from '../../ui/barLabels';
   import Icon from '../../ui/kit/Icon.svelte';
   import Menu from '../../ui/kit/Menu.svelte';
   import MenuRow from '../../ui/kit/MenuRow.svelte';
@@ -50,7 +51,7 @@
     onclick={() => (open = !open)}>
     <Icon name="mail" size={13} /><span class="max-w-[150px] truncate-1 max-[980px]:hidden">{client ? client.name : 'Inboxes'}</span>
   </button>
-  <button type="button" class={toggle} data-viewport="dark" aria-label="Dark mode" aria-pressed={now.dark} title={darkTip} onclick={() => setDarkPreview(editor, !now.dark)}><Icon name="moon" size={13} /></button>
+  <button type="button" class={toggle} data-viewport="dark" aria-label="Dark mode" aria-pressed={now.dark} title={darkTip} onclick={() => setDarkPreview(editor, !now.dark)}><Icon name="moon" size={13} /><span class={BAR_LABEL} aria-hidden="true">Dark</span></button>
 </div>
 
 <Menu bind:open anchor={button} label="Inbox previews" class="w-57">

@@ -67,7 +67,7 @@ export const PREF_FIELDS = {
   uiMotion: bool(true),
   uiScrollbars: pick('thin', ['thin', 'normal', 'hidden']),
   uiFocusRings: bool(false),
-  /** Words under the icons of every rail (ui/railLabels.ts). */
+  /** Words under the icons of every rail (ui/railLabels.ts) and beside those of the bottom bar (ui/barLabels.ts). */
   railLabels: bool(true),
   /** How close together everything is, on every page (ui/spacing). */
   spacing: pick('normal', ['slimmest', 'slimmer', 'slim', 'normal', 'roomy', 'roomiest']),

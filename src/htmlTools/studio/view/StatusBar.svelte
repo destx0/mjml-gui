@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { kb, plural } from '../../../core/dom';
+  import { keepBarLabelsFit } from '../../../ui/barLabels';
   import Icon from '../../../ui/kit/Icon.svelte';
   import { commandInfo } from '../../../palette/catalog';
   import { chordText, keysFor } from '../../../palette/keys';
@@ -101,7 +102,7 @@
           <span class="font-normal text-fg-3" data-case-n>{c.at + 1}/{c.of}</span>
         </button>
         <StatusButton title="Next case" aria-label="Next case" class="text-fg-2" disabled={c.of < 2} data-next-case onclick={() => act.stepCase(1)}><Icon name="chevron" size={12} class="-rotate-90" /></StatusButton>
-        <StatusButton icon="data" lit title="This case’s data: every value the template gets (again: back to the code)" aria-pressed={ui.pane === 'case'} data-case-data onclick={act.caseData} />
+        <StatusButton icon="data" word="Data" lit title="This case’s data: every value the template gets (again: back to the code)" aria-pressed={ui.pane === 'case'} data-case-data onclick={act.caseData} />
       </span>
     {/if}
   {:else if id === 'client'}
@@ -117,11 +118,11 @@
   {:else if id === 'problems'}
     {#if ui.summary?.issues}<StatusButton icon="alert" title="Problems the inbox found" onclick={act.findings}>{ui.summary.issues}</StatusButton>{/if}
   {:else if id === 'width'}
-    {#if ui.gripsOn}<StatusButton icon="ruler" lit title="Width grips on the preview’s sides: drag to try the email narrower or wider, its @media breakpoints as guides (click: show or hide)" aria-pressed={prefs.widthRuler} onclick={act.widthRuler} />{/if}
+    {#if ui.gripsOn}<StatusButton icon="ruler" word="Width" lit title="Width grips on the preview’s sides: drag to try the email narrower or wider, its @media breakpoints as guides (click: show or hide)" aria-pressed={prefs.widthRuler} onclick={act.widthRuler} />{/if}
   {:else if id === 'xray'}
-    {#if ui.gripsOn}<StatusButton icon="sides" lit title={`X-ray: distances, sizes, fonts, colours and corners on the preview${xrayKeys ? ` (${xrayKeys})` : ''}`} aria-pressed={prefs.xray} onclick={act.xray} />{/if}
+    {#if ui.gripsOn}<StatusButton icon="sides" word="X-ray" lit title={`X-ray: distances, sizes, fonts, colours and corners on the preview${xrayKeys ? ` (${xrayKeys})` : ''}`} aria-pressed={prefs.xray} onclick={act.xray} />{/if}
   {:else if id === 'sync'}
-    <StatusButton icon="link" lit title="Scroll sync: the code and the preview scroll together (click: on or off)" aria-pressed={prefs.scrollSync} onclick={act.scrollSync} />
+    <StatusButton icon="link" word="Sync" lit title="Scroll sync: the code and the preview scroll together (click: on or off)" aria-pressed={prefs.scrollSync} onclick={act.scrollSync} />
   {:else if id === 'zoom'}
     {#if ui.zoom}
       <span class="flex items-center" role="group" aria-label="Zoom" data-zoom>
@@ -166,6 +167,7 @@
   bind:this={bar}
   class="ui tabular relative grid items-stretch border-t border-line bg-chrome text-2xs text-fg-3"
   style:grid-template-columns={columns}
+  {@attach (el) => keepBarLabelsFit(el, [...el.querySelectorAll<HTMLElement>('[data-zone]')].reverse())}
   aria-label="Status bar (right-click to arrange)"
   data-status-bar
   oncontextmenu={(e) => {

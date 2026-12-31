@@ -55,9 +55,10 @@ const PANELS: Entry[] = [['view.code', 'Code sidebar'], ['view.design', 'Design 
 const STUDIO_FILES: Entry[] = ['studio.new', 'studio.add', '-', 'studio.folder', 'studio.sync', '-', 'studio.dataAdd', 'studio.cidMap', '-', 'studio.zip', '-', 'studio.closeFolder'];
 const STUDIO_CASE: Entry[] = ['studio.case', 'studio.caseNext', 'studio.casePrev', '-', 'studio.data', 'studio.dataPanel', 'studio.dataOpen', 'studio.derived', '-', 'studio.dataAdd', '-', 'studio.eml', 'studio.emlAll', 'studio.casesSave', '-', 'studio.dataRemove'];
 const STUDIO_ZOOM: Entry[] = ['studio.zoomIn', 'studio.zoomOut', 'studio.zoomFit'];
+const STUDIO_XRAY: Entry = { sub: 'X-ray', icon: 'sides', list: ['studio.xray', '-', 'studio.xray.all', 'studio.xray.distances', 'studio.xray.properties'] };
 
 /** The whole email in Studio's preview, not one element of it. */
-export const STUDIO_PREVIEW: Entry[] = ['studio.client', 'studio.dark', 'studio.zoom', 'studio.all', 'studio.rerender', '-', 'studio.findings', 'studio.send'];
+export const STUDIO_PREVIEW: Entry[] = ['studio.client', 'studio.dark', 'studio.zoom', STUDIO_XRAY, 'studio.all', 'studio.rerender', '-', 'studio.findings', 'studio.send'];
 
 const VIEWS: Record<string, [string, Entry[]]> = {
   files: ['Files', ['file.newEmail', 'file.newComponent', 'file.newStylesheet', 'file.newShared', '-', 'file.import', 'file.paste', '-', 'project.vscode']],
@@ -201,7 +202,7 @@ const STUDIO: Part[] = [
   { at: '.mhw-insp', name: 'Inspector', icon: 'inspect', list: ['studio.pick', '-', ['studio.inspector', 'Inspector open']] },
   { at: '.mhw-wg-grip', name: 'Preview width', icon: 'ruler', list: ['studio.ruler', '-', ...STUDIO_ZOOM] },
   { at: '.mhw [data-empty]', name: 'No email open', icon: 'mail', list: () => ['studio.folder', 'studio.add', 'studio.new', '-', footArtItem()] },
-  { at: '.mhw-stage', name: 'Preview', icon: 'eye', list: () => ['studio.client', 'studio.all', 'studio.dark', '-', { sub: 'Zoom', icon: 'search', list: STUDIO_ZOOM }, 'studio.ruler', '-', 'studio.findings', 'studio.rerender', 'studio.pick', '-', footArtItem()] },
+  { at: '.mhw-stage', name: 'Preview', icon: 'eye', list: () => ['studio.client', 'studio.all', 'studio.dark', '-', { sub: 'Zoom', icon: 'search', list: STUDIO_ZOOM }, STUDIO_XRAY, 'studio.ruler', '-', 'studio.findings', 'studio.rerender', 'studio.pick', '-', footArtItem()] },
   { at: '[data-worker]', name: 'Outlook worker', icon: 'desktop', list: ['studio.worker', 'studio.engine', '-', 'emu.workerStart', 'emu.workerStop', 'emu.workerRestart', 'emu.worker'] },
   {
     at: '[data-tool]',
@@ -281,7 +282,7 @@ const PLACES: Record<string, { name: string; icon: UiIconName; list: Entry[] }> 
       '-',
       { sub: 'Preview', icon: 'eye', list: STUDIO_PREVIEW },
       { sub: 'Files', icon: 'folder', list: [...STUDIO_FILES, 'studio.remove'] },
-      { sub: 'Show', icon: 'panelLeft', list: ['studio.left', 'studio.right', 'studio.drawer', '-', 'studio.input', 'studio.output', 'studio.split', '-', 'studio.inspector', 'studio.ruler', 'studio.sync.scroll'] },
+      { sub: 'Show', icon: 'panelLeft', list: ['studio.left', 'studio.right', 'studio.drawer', '-', 'studio.input', 'studio.output', 'studio.split', '-', 'studio.inspector', 'studio.xray', 'studio.ruler', 'studio.sync.scroll'] },
     ],
   },
   png: { name: 'Image', icon: 'tImage', list: ['png.copy', 'png.download', '-', { sub: 'Place it', icon: 'fullscreen', list: [['png.fit', 'Fit inside'], ['png.fill', 'Fill'], 'png.align'] }, { sub: 'Turn and flip', icon: 'redo', list: ['png.left', 'png.right', 'png.flipH', 'png.flipV'] }, 'png.applyAll', 'png.reset', '-', 'png.grid', '-', 'png.add', 'png.remove'] },

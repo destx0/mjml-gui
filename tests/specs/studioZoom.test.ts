@@ -32,11 +32,11 @@ describe('Studio’s preview zoom', () => {
     globalThis.ResizeObserver = RO;
   });
 
-  const setup = (zoom: number | null = null) => {
+  const setup = (zoom: number | null = null, labels = () => false) => {
     const ui: any = { prefs: { zoom, gridZoom: 0.3 }, settings: { view: 'one', current: 'none' }, els: { stage, slots }, zoom: null };
     const saved: (number | null)[] = [];
     let over: number | null = null;
-    const zoomCtrl = createZoomController({ ui, getCurrent: () => ({}) as any, overWidth: () => over, persistPrefs: () => saved.push(ui.prefs.zoom), paintWidthGrips: () => {} });
+    const zoomCtrl = createZoomController({ ui, getCurrent: () => ({}) as any, overWidth: () => over, persistPrefs: () => saved.push(ui.prefs.zoom), paintWidthGrips: () => {}, xrayLabels: labels, fitted: () => {} });
     const draw = (width = WIDTH) => {
       slots.innerHTML = `<div data-kind="one" data-client-width="${width}"><div class="mjcp-sheet"><div class="mjcp-layer"><img></div></div></div>`;
       zoomCtrl.fitVisible();
@@ -132,5 +132,27 @@ describe('Studio’s preview zoom', () => {
     chosen.draw();
     chosen.resizeTo(480);
     expect(chosen.sheet()).toBe('402px');
+  });
+
+  test('the X-ray’s labels stand beside the email where both are readable, and leaving it brings the size back', () => {
+    let labels = false;
+    const t = setup(null, () => labels);
+    room = 960;
+    t.draw(820);
+    expect(t.transform()).toBe('');
+    labels = true;
+    t.zoomCtrl.fitVisible();
+    expect(t.sheet()).toBe('776px');
+    expect(stage.hasAttribute('data-xray-labels')).toBe(true);
+    labels = false;
+    t.zoomCtrl.fitVisible();
+    expect(t.sheet()).toBe('820px');
+    // A small laptop: the email keeps its size, labels come up by pointing.
+    t.zoomCtrl.setZoomTo(null);
+    room = 446;
+    labels = true;
+    t.zoomCtrl.fitVisible();
+    expect(t.sheet()).toBe('446px');
+    expect(stage.hasAttribute('data-xray-labels')).toBe(false);
   });
 });

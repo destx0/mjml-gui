@@ -30,11 +30,12 @@ import type { createLayoutController } from './layoutController';
 import type { createOutlineController } from './outlineController';
 import type { createPinsController } from './pinsController';
 import type { createPrefetcher } from './prefetch';
-import { DRAWER_RAILS, Doc, DrawerView, GRID_STEPS, Prefs, REAL_IDS, VARIANTS, ZOOM_STEPS, isDirty, variantOf } from './types';
+import { DRAWER_RAILS, Doc, DrawerView, GRID_STEPS, Prefs, REAL_IDS, VARIANTS, XraySet, ZOOM_STEPS, isDirty, variantOf } from './types';
 import { leaf } from '../../versions/types';
 import type { createStudioVersions } from './versionsController';
 import type { StudioSend } from './send.svelte';
 import type { createWorkerStatus } from './workerStatus';
+import type { createXray } from './xray/overlay';
 import type { createZoomController } from './zoomController';
 
 export interface StudioParts {
@@ -64,6 +65,7 @@ export interface StudioParts {
   fixVelocity: () => void;
   toggleScrollSync: () => void;
   toggleRuler: () => void;
+  xray: ReturnType<typeof createXray>;
   save: () => unknown;
   openDoc: (id: string, line?: number) => Promise<boolean>;
   close: () => void;
@@ -253,6 +255,8 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
     const docs = folder.getDocs();
     const conn = folder.getFolder();
     const insp = s.events.getInspector();
+    /** Again: off. */
+    const xraySet = (set: XraySet) => flip(s.xray.shows(set), () => (s.xray.shows(set) ? s.xray.toggle() : s.xray.set(set)));
     const tool = (id: ToolId) => flip(settings.tools[id], () => s.edit.toggleTool(id));
     const mode = (m: 'input' | 'output' | 'split') => ({ checked: code.getMode() === m, run: () => code.setMode(m) });
     const { state: vs, actions, branches } = s.versions.versions;
@@ -307,6 +311,10 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.worker': () => s.worker.checkWorker(),
       'studio.sync.scroll': flip(prefs.scrollSync, s.toggleScrollSync),
       'studio.ruler': flip(prefs.widthRuler, s.toggleRuler),
+      'studio.xray': !!d && flip(prefs.xray, s.xray.toggle),
+      'studio.xray.all': !!d && xraySet('all'),
+      'studio.xray.distances': !!d && xraySet('distances'),
+      'studio.xray.properties': !!d && xraySet('properties'),
       'studio.tools': { step: () => ({ title: 'All tools', items: toolRows }) },
       'studio.tool.mso': tool('mso'),
       'studio.tool.brackets': tool('brackets'),

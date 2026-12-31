@@ -480,7 +480,7 @@ describe('Studio', () => {
     expect(ids('codeR')).toEqual(['size', 'errors', 'compat']);
     expect(ids('viewL')).toEqual(['case']);
     expect(ids('viewC')).toEqual(['client', 'changes', 'problems']);
-    expect(ids('viewR')).toEqual(['width', 'sync', 'inspect', 'zoom']);
+    expect(ids('viewR')).toEqual(['width', 'xray', 'sync', 'inspect', 'zoom']);
     // The two halves are as wide as the panes above them.
     const [code, view] = Array.from($('[data-status-bar]').children);
     expect(code.contains(status('size'))).toBe(true);

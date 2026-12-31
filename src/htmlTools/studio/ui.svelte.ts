@@ -14,7 +14,7 @@ import type { ToolId } from '../toolsInfo';
 import type { Pane } from './dataController';
 import type { Versions } from '../../versions/controller';
 import { type PaneId, clientsDock } from './panes';
-import type { DrawerView, Prefs } from './types';
+import type { DrawerView, Prefs, XrayLayer, XraySet } from './types';
 
 /** Everything a button of the page does. */
 export interface StudioActs {
@@ -69,6 +69,9 @@ export interface StudioActs {
   findings: () => void;
   scrollSync: () => void;
   widthRuler: () => void;
+  xray: () => void;
+  xraySet: (set: XraySet) => void;
+  xrayLayer: (layer: XrayLayer) => void;
   resize: (what: PaneId, from: number, by: number) => void;
   resized: (what: PaneId, reset?: boolean) => void;
 }

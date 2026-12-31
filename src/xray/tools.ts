@@ -1,9 +1,9 @@
 /** What an agent can ask of an email: each answer is text, sometimes with a picture. */
 import { AskError, type Drawn, type Email, clientIds, CLIENTS, draw } from './engine';
-import { round, tagName } from './facts';
+import { cornersText, round, tagName } from './facts';
 import { apart, gapBetween, insetOf, neighbours } from './gaps';
 import { type Picture, drawPicture } from './picture';
-import { type Props, condition, cornersText, normal, pick, propName, propsOf, refHelp } from './refs';
+import { type Props, condition, normal, pick, propName, propsOf, refHelp } from './refs';
 import { DEFAULT_LAYERS, LAYERS, type Layer, gapText, itemText, ranges, ref, rhythm, viewHead, warnings } from './sheet';
 import type { Item } from './types';
 

@@ -145,6 +145,9 @@ function radiusOf(r: Reader, el: Element): Corners {
   return set.map((v) => round(v * f)) as Corners;
 }
 
+/** `8`, or `8 8 0 0` from the top left on. */
+export const cornersText = (c: Corners | number[]) => (c.every((v) => v === c[0]) ? String(c[0]) : c.join(' '));
+
 /** `<td> line 31` */
 export const tagName = (r: Pick<Reader, 'lineOf'>, el: Element) => {
   const line = r.lineOf(el);

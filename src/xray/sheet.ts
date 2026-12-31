@@ -1,8 +1,8 @@
 /** The data sheet: what the picture shows, as text an agent reads exactly. */
 import type { Drawn, Email } from './engine';
-import { height, round, tagName, width } from './facts';
+import { cornersText, height, round, tagName, width } from './facts';
 import { gapBetween, insetOf, neighbours, ragged } from './gaps';
-import { cornersText, sidesText } from './refs';
+import { sidesText } from './refs';
 import type { Gap, Item, Run } from './types';
 
 export const LAYERS = ['spacing', 'sizes', 'fonts', 'colours', 'corners', 'structure', 'real'] as const;

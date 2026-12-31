@@ -605,6 +605,8 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
       measurePick = pick;
     },
     repaintMeasure: () => measureTools.repaint(),
+    measureTarget,
+    revealElement,
     dispose: () => {
       offMenu();
       measureTools.dispose();

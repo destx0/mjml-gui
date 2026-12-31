@@ -9,6 +9,7 @@
   import { chordText, keysFor } from '../../../palette/keys';
   import type { StudioUi } from '../ui.svelte';
   import ToolsList from './ToolsList.svelte';
+  import XrayList from './XrayList.svelte';
 
   let { ui }: { ui: StudioUi } = $props();
   // svelte-ignore state_referenced_locally (the same while Studio is open)
@@ -124,4 +125,5 @@
     </div>
   {/if}
 </div>
+<XrayList {ui} />
 <ToolsList {ui} />

@@ -29,6 +29,7 @@ export const STATUS_ITEMS = [
   { id: 'changes', label: 'What the inbox changed', zone: 'viewC' },
   { id: 'problems', label: 'Problems in the inbox', zone: 'viewC' },
   { id: 'width', label: 'Width scrubber', zone: 'viewR' },
+  { id: 'xray', label: 'X-ray', zone: 'viewR' },
   { id: 'sync', label: 'Scroll sync', zone: 'viewR' },
   { id: 'inspect', label: 'Inspect and DevTools', zone: 'viewR' },
   { id: 'zoom', label: 'Zoom', zone: 'viewR' },

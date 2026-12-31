@@ -7,6 +7,7 @@
  * Widescreen inboxes are twice as wide: they open fitted too, and keep a size of
  * their own.
  */
+import { XRAY_GUTTER } from './xray/overlay';
 import { WIDESCREEN } from '../../clientPreview/clients';
 import { WINDOW, grow } from '../../clientPreview/draw';
 import { fitScale } from '../../clientPreview/ui';
@@ -19,10 +20,14 @@ export interface ZoomControllerDeps {
   overWidth: () => number | null;
   persistPrefs: () => void;
   paintWidthGrips: () => void;
+  /** The X-ray has labels to put at the email's right. */
+  xrayLabels: () => boolean;
+  /** A preview has its size: what is drawn over it follows. */
+  fitted: () => void;
 }
 
 export function createZoomController(deps: ZoomControllerDeps) {
-  const { ui, getCurrent, overWidth, persistPrefs, paintWidthGrips } = deps;
+  const { ui, getCurrent, overWidth, persistPrefs, paintWidthGrips, xrayLabels, fitted } = deps;
   const { prefs, settings } = ui;
   const { stage, slots } = ui.els;
 
@@ -30,23 +35,28 @@ export function createZoomController(deps: ZoomControllerDeps) {
     const cs = getComputedStyle(stage);
     return stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
   };
+  /** The X-ray's labels stand beside an email this wide where both are readable; else a thing's label comes up when it is pointed at. */
+  const besideFits = (w: number) => xrayLabels() && fitScale(w, stageWidth() - XRAY_GUTTER) >= 0.45 && stageWidth() > XRAY_GUTTER;
+  const fitWith = (w: number, beside: boolean) => fitScale(w, stageWidth() - (beside ? XRAY_GUTTER : 0));
 
-  /** The scale an email opened with, from its first drawing on; null: Fit has yet to be worked out. */
-  let held: Record<'usual' | 'wide', number | null> = { usual: null, wide: null };
-  const sizeOf = (own: number) => (own >= WIDESCREEN ? 'wide' : 'usual');
+  /** How an email opened, from its first drawing on; nothing: Fit has yet to be worked out. */
+  let held: Partial<Record<string, { scale: number; beside: boolean }>> = {};
+  /** Widescreen inboxes, and an email with the X-ray's labels, open at a size of their own. */
+  const sizeOf = (own: number) => `${own >= WIDESCREEN ? 'wide' : 'usual'}${xrayLabels() ? ' labelled' : ''}`;
+  const besideNow = (own: number, w: number) => (prefs.zoom === null ? held[sizeOf(own)]?.beside : undefined) ?? besideFits(w);
   /** `own`: the inbox's width; `w`: what it is dragged to, when wider. */
-  const oneScale = (own: number, w = own) => prefs.zoom ?? held[sizeOf(own)] ?? fitScale(w, stageWidth());
+  const oneScale = (own: number, w = own) => prefs.zoom ?? held[sizeOf(own)]?.scale ?? fitWith(w, besideFits(w));
   const ownWidth = () => variantOf(settings.current)?.width || 600;
   const shownWidth = () => Math.max(overWidth() ?? 0, ownWidth());
   const currentZoom = () => (settings.view === 'one' ? oneScale(ownWidth(), shownWidth()) : prefs.gridZoom);
 
   /** What Fit would give now. */
-  const fitNow = () => fitScale(shownWidth(), stageWidth());
+  const fitNow = () => fitWith(shownWidth(), besideFits(shownWidth()));
   /** It fits the width as it is, to the percent. */
   const fits = () => settings.view === 'one' && Math.abs(currentZoom() - fitNow()) < 0.005;
   const fitOnce = () => {
     prefs.zoom = null;
-    held = { usual: null, wide: null };
+    held = {};
   };
 
   const paintZoom = () => {
@@ -152,13 +162,18 @@ export function createZoomController(deps: ZoomControllerDeps) {
     }
     slot.dataset.width = String(w);
     // Drawn, and on screen: this is the size it opens at.
-    if (frame && prefs.zoom === null && held[sizeOf(own)] === null && stageWidth() > 0) held[sizeOf(own)] = fitScale(Math.max(w, own), stageWidth());
+    if (frame && prefs.zoom === null && held[sizeOf(own)] === undefined && stageWidth() > 0) {
+      const beside = besideFits(Math.max(w, own));
+      held[sizeOf(own)] = { scale: fitWith(Math.max(w, own), beside), beside };
+    }
     const s = oneScale(own, Math.max(w, own));
     sheet.style.width = `${Math.round(w * s)}px`;
     hookPinch(slot);
     if (!layer || !frame) return;
     layer.style.transform = s === 1 ? '' : `scale(${s})`;
     sheet.style.height = `${Math.round(frame.offsetHeight * s)}px`;
+    if (!slot.hidden) stage.toggleAttribute('data-xray-labels', besideNow(own, Math.max(w, own)));
+    fitted();
   };
 
   const fitVisible = () => {

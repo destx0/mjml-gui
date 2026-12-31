@@ -1,8 +1,8 @@
 /** How an agent names things, and what it can ask of them by name. */
-import { type Reader, bordersOf, contrast, height, marginOf, round, width } from './facts';
+import { type Reader, bordersOf, contrast, cornersText, height, marginOf, round, width } from './facts';
 import { gapBetween, neighbours, ragged } from './gaps';
 import { AskError, type Drawn, type Email } from './engine';
-import type { Corners, Item } from './types';
+import type { Item } from './types';
 
 const KINDS = ['text', 'button', 'image', 'box', 'line'];
 
@@ -47,7 +47,6 @@ export const refHelp = 'A thing: its number (12), its kind and words (button "Re
 
 /* ---------- properties ---------- */
 
-export const cornersText = (c: Corners | number[]) => (c.every((v) => v === c[0]) ? String(c[0]) : c.join(' '));
 export const sidesText = (p: number[]) => {
   const [t, r, b, l] = p.map(round);
   return t === b && r === l ? (t === r ? String(t) : `${t} ${r}`) : `${t} ${r} ${b} ${l}`;

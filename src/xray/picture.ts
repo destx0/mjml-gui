@@ -4,9 +4,8 @@
  * the numbers beside it. The same `#12` as in the data sheet.
  */
 import type { Drawn } from './engine';
-import { height, parseColor, round, unionAll, width } from './facts';
+import { cornersText, height, parseColor, round, unionAll, width } from './facts';
 import { gapBetween, neighbours, ragged } from './gaps';
-import { cornersText } from './refs';
 import { type Layer, fontText } from './sheet';
 import type { Box, Corners, Gap, Item, PartKind } from './types';
 

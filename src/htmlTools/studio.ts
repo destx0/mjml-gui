@@ -47,9 +47,10 @@ import { createStatusPainter } from './studio/statusPainter';
 import { StudioUi } from './studio/ui.svelte';
 import StudioPage from './studio/view/StudioPage.svelte';
 import { createTreeController } from './studio/treeController';
-import { DEFAULT_XML, Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, loadPrefs, variantOf, xmlNameFor, type DrawerView } from './studio/types';
+import { DEFAULT_XML, Doc, LOW_POWER, Studio, StudioOptions, VARIANTS, XRAY_SETS, loadPrefs, variantOf, xmlNameFor, type DrawerView } from './studio/types';
 import { createStudioVersions } from './studio/versionsController';
 import { createWorkerStatus } from './studio/workerStatus';
+import { createXray } from './studio/xray/overlay';
 import { createZoomController } from './studio/zoomController';
 
 export { cmdStudio, evStudio };
@@ -161,6 +162,9 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     },
     scrollSync: () => toggleScrollSync(),
     widthRuler: () => toggleRuler(),
+    xray: () => xray.toggle(),
+    xraySet: (set) => xray.show(XRAY_SETS[set]),
+    xrayLayer: (layer) => xray.toggleLayer(layer),
   });
   const { prefs, settings } = ui;
   const send = new StudioSend({
@@ -594,6 +598,19 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     overWidth: statusPainter.overWidth,
     persistPrefs: () => folderCtrl.persistPrefs(),
     paintWidthGrips: () => statusPainter.widthGrips.paint(),
+    xrayLabels: () => xray.labelled(),
+    fitted: () => xray.soon(),
+  });
+  const xray = createXray({
+    ui,
+    getCurrent: () => folderCtrl.getCurrent(),
+    target: () => previewRen.measureTarget()?.el ?? null,
+    reveal: (el) => previewRen.revealElement(el),
+    showPreview: () => layoutCtrl.showPreview(),
+    showOne: () => clientsCtrl.setView('one'),
+    refit: () => zoomCtrl.fitVisible(),
+    persistPrefs: () => folderCtrl.persistPrefs(),
+    say,
   });
 
   const previewRen = createPreviewRenderer({
@@ -748,7 +765,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     bridge.dispose(); editPipe.dispose(); offEmulators(); place?.off(); eventsCtrl.dispose(); previewSync.dispose();
     pinsCtrl.dispose(); outlineCtrl.dispose(); dataCtrl.dispose(); folderCtrl.dispose(); caseExp.dispose();
     testData.dispose(); versionsCtrl.dispose(); treeCtrl.dispose(); workerCtrl.dispose(); prefetcher.dispose();
-    zoomCtrl.dispose(); previewRen.dispose(); reals.forEach((r) => URL.revokeObjectURL(r.render.url));
+    zoomCtrl.dispose(); xray.dispose(); previewRen.dispose(); reals.forEach((r) => URL.revokeObjectURL(r.render.url));
     imgLib.dispose(); cache.clear(); code.dispose(); codeChecks.dispose(); page.destroy(); offArt(); onClose();
   };
 
@@ -805,7 +822,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       if (!prefs.left) layoutCtrl.toggleLeft();
       codeChecks.fixVelocity();
     },
-    toggleScrollSync, toggleRuler, save, openDoc, close, isActive: opts.isActive,
+    toggleScrollSync, toggleRuler, xray, save, openDoc, close, isActive: opts.isActive,
   });
 
   outlineCtrl.paintDrawerView();

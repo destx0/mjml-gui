@@ -130,6 +130,26 @@ export type DrawerView = (typeof DRAWER_VIEWS)[number];
 /** The edges the drawer's rail of icons can be on. */
 export const DRAWER_RAILS: readonly RailEdge[] = ['left', 'right', 'top', 'bottom'];
 
+/** What the X-ray draws on the preview. */
+export const XRAY_LAYERS = [
+  { id: 'distances', label: 'Distances', title: 'The space around and between things: padding green, margins orange, spacers and room left over blue' },
+  { id: 'sizes', label: 'Sizes', title: 'Width × height' },
+  { id: 'fonts', label: 'Fonts', title: 'Font size / line height, the font and its weight' },
+  { id: 'colours', label: 'Colours', title: 'Text, background and border colours' },
+  { id: 'corners', label: 'Corners', title: 'How round the corners are' },
+] as const;
+export type XrayLayer = (typeof XRAY_LAYERS)[number]['id'];
+/** All at once, the distances alone, or every property without them. */
+export const XRAY_SETS = {
+  all: XRAY_LAYERS.map((l) => l.id),
+  distances: ['distances'],
+  properties: XRAY_LAYERS.map((l) => l.id).filter((id) => id !== 'distances'),
+} satisfies Record<string, XrayLayer[]>;
+export type XraySet = keyof typeof XRAY_SETS;
+/** Which of the sets these layers are; '' for a choice of your own. */
+export const xraySetOf = (layers: readonly XrayLayer[]): XraySet | '' =>
+  (Object.keys(XRAY_SETS) as XraySet[]).find((s) => XRAY_SETS[s].length === layers.length && XRAY_SETS[s].every((l) => layers.includes(l))) ?? '';
+
 export interface Prefs {
   mode: CodePaneMode;
   wrap: boolean;
@@ -157,6 +177,8 @@ export interface Prefs {
   clientsW: number;
   scrollSync: boolean;
   widthRuler: boolean;
+  xray: boolean;
+  xrayLayers: XrayLayer[];
 }
 
 /** The panes when nothing was resized, px: the files, the code beside the preview, the code in Split, and the docked inboxes. */
@@ -164,6 +186,12 @@ export const PANE_WIDTHS = { drawer: 236, left: 560, split: 900, clients: 264 };
 
 /** 2: the inboxes are docked unless undocked. Before it, everybody had 'float' saved, chosen or not. */
 const PREFS_VERSION = 2;
+
+/** At least one, in their own order. */
+const xrayLayersFrom = (saved: unknown): XrayLayer[] => {
+  const on = Array.isArray(saved) ? XRAY_SETS.all.filter((l) => saved.includes(l)) : [];
+  return on.length ? on : XRAY_SETS.all.slice();
+};
 
 export function loadPrefs(): Prefs {
   let s: Partial<Prefs> & { v?: number } = {};
@@ -201,6 +229,8 @@ export function loadPrefs(): Prefs {
     clientsW: num(s.clientsW, PANE_WIDTHS.clients, 220, 420),
     scrollSync: s.scrollSync !== false,
     widthRuler: s.widthRuler !== false,
+    xray: s.xray === true,
+    xrayLayers: xrayLayersFrom(s.xrayLayers),
   };
 }
 

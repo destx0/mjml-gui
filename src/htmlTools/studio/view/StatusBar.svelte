@@ -20,6 +20,8 @@
 
   const fullKeys = chordText(keysFor('code.full', commandInfo('code.full')?.keys)[0] || '');
 
+  const xrayKeys = chordText(keysFor('studio.xray', commandInfo('studio.xray')?.keys)[0] || '');
+
   let saved = $state.raw(loadLayout());
   const layout = $derived(layoutOf(saved));
   const change = (next: SavedLayout) => (saved = saveLayout(next));
@@ -116,6 +118,8 @@
     {#if ui.summary?.issues}<StatusButton icon="alert" title="Problems the inbox found" onclick={act.findings}>{ui.summary.issues}</StatusButton>{/if}
   {:else if id === 'width'}
     {#if ui.gripsOn}<StatusButton icon="ruler" lit title="Width grips on the preview’s sides: drag to try the email narrower or wider, its @media breakpoints as guides (click: show or hide)" aria-pressed={prefs.widthRuler} onclick={act.widthRuler} />{/if}
+  {:else if id === 'xray'}
+    {#if ui.gripsOn}<StatusButton icon="sides" lit title={`X-ray: distances, sizes, fonts, colours and corners on the preview${xrayKeys ? ` (${xrayKeys})` : ''}`} aria-pressed={prefs.xray} onclick={act.xray} />{/if}
   {:else if id === 'sync'}
     <StatusButton icon="link" lit title="Scroll sync: the code and the preview scroll together (click: on or off)" aria-pressed={prefs.scrollSync} onclick={act.scrollSync} />
   {:else if id === 'zoom'}

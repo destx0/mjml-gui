@@ -6,6 +6,19 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.94.0',
+      date: '2026-12-31',
+      title: 'X-ray in Studio',
+      summary: 'See what an email measures, drawn on Studio’s preview: every distance, size, font, colour and corner, all at once or only what you want to look at.',
+      features: [
+        'Turn X-ray on in the bar under the preview, beside the inboxes, or with Ctrl+Alt+X. Then pick All, Distances or Properties, or switch Distances, Sizes, Fonts, Colours and Corners one by one.',
+        'Distances are numbers on the email itself: padding green, margins orange, spacers and free room in the measuring colour.',
+        'Properties stand at the email’s right with a line to what each is about, so no words are covered. Click one to see it in the code.',
+        'Point at something and only it and the distances around it stay bright. A distance made of several things says which: 36 = 10 margin + 20 spacer + 6 padding.',
+        'It works in every emulated inbox, phones and widescreen too, and follows edits, zoom and width. In a narrow preview the email keeps its size and a thing’s properties come up when you point at it.',
+      ],
+    },
+    {
       version: '1.93.0',
       date: '2026-12-31',
       title: 'Widescreen inboxes',

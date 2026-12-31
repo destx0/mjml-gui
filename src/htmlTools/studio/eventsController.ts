@@ -259,6 +259,8 @@ export function createEventsController(deps: EventsControllerDeps) {
           fitVisible();
           if (open !== inspectorWasOpen) {
             inspectorWasOpen = open;
+            // What is being inspected must not scroll away with the code.
+            ui.syncPaused = open;
             // Opened by someone, not brought back with the page.
             if (open && inspectorReady) showPreview();
             renderPreview();

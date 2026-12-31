@@ -181,6 +181,16 @@ export class StudioUi {
   case = $state.raw<{ name: string; at: number; of: number; title: string; failed: boolean } | 'add' | null>(null);
   client = $state.raw<{ text: string; media: string; title: string; own: number | null }>({ text: '', media: '', title: '', own: null });
   gripsOn = $state(false);
+  /** The Inspector is open: the code and the preview stay where they are, until Sync is clicked or it closes. */
+  syncPaused = $state(false);
+  /** Do the code and the preview scroll together right now? */
+  get scrollsTogether(): boolean {
+    return this.prefs.scrollSync && !this.syncPaused;
+  }
+  flipSync() {
+    this.prefs.scrollSync = !this.scrollsTogether;
+    this.syncPaused = false;
+  }
   zoom = $state.raw<{ label: string; title: string; fit: boolean; out: boolean; in: boolean } | null>(null);
 
   /** `{@attach ui.el('stage')}`: this element is that one. */

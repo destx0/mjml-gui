@@ -190,10 +190,10 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     code.setWrap(prefs.wrap);
   };
   const toggleScrollSync = () => {
-    prefs.scrollSync = !prefs.scrollSync;
+    ui.flipSync();
     folderCtrl.persistPrefs();
     previewRen.renderPreview();
-    if (prefs.scrollSync) previewSync.onCodeScroll();
+    if (ui.scrollsTogether) previewSync.onCodeScroll();
   };
   const toggleRuler = () => {
     prefs.widthRuler = !prefs.widthRuler;
@@ -690,6 +690,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     stage: ui.els.stage,
     code,
     prefs,
+    syncing: () => ui.scrollsTogether,
     getPane: () => dataCtrl.getPane(),
     getCurrent: () => folderCtrl.getCurrent(),
     visibleSlot,
@@ -822,7 +823,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
       if (!prefs.left) layoutCtrl.toggleLeft();
       codeChecks.fixVelocity();
     },
-    toggleScrollSync, toggleRuler, xray, save, openDoc, close, isActive: opts.isActive,
+    isSyncing: () => ui.scrollsTogether, toggleScrollSync, toggleRuler, xray, save, openDoc, close, isActive: opts.isActive,
   });
 
   outlineCtrl.paintDrawerView();

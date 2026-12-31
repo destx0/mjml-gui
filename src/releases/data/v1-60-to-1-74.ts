@@ -6,6 +6,16 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.95.2',
+      date: '2026-12-31',
+      title: 'Inspecting holds still',
+      summary: 'While Studio’s Inspector is open, the code and the preview no longer scroll each other.',
+      features: [
+        'Opening Inspect or DevTools pauses Sync. Closing it brings Sync back the way you had it.',
+        'Want both? Click Sync while the Inspector is open.',
+      ],
+    },
+    {
       version: '1.95.1',
       date: '2026-12-31',
       title: 'Names in the bottom bar too',

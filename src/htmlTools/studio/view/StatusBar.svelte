@@ -122,7 +122,7 @@
   {:else if id === 'xray'}
     {#if ui.gripsOn}<StatusButton icon="sides" word="X-ray" lit title={`X-ray: distances, sizes, fonts, colours and corners on the preview${xrayKeys ? ` (${xrayKeys})` : ''}`} aria-pressed={prefs.xray} onclick={act.xray} />{/if}
   {:else if id === 'sync'}
-    <StatusButton icon="link" word="Sync" lit title="Scroll sync: the code and the preview scroll together (click: on or off)" aria-pressed={prefs.scrollSync} onclick={act.scrollSync} />
+    <StatusButton icon="link" word="Sync" lit title={ui.syncPaused && prefs.scrollSync ? 'Scroll sync is paused while the Inspector is open (click: on anyway)' : 'Scroll sync: the code and the preview scroll together (click: on or off)'} aria-pressed={ui.scrollsTogether} onclick={act.scrollSync} />
   {:else if id === 'zoom'}
     {#if ui.zoom}
       <span class="flex items-center" role="group" aria-label="Zoom" data-zoom>

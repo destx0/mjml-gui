@@ -71,7 +71,7 @@ export const studio: Setting[] = section('studio', {
       write: (v) => (v === 'fit' ? null : Number(v)),
     }),
     left('gridZoom', 'Zoom in All', String(GRID_SCALE), { keywords: `${K}zoom grid thumbnails all`, control: { kind: 'choice', list: true, options: GRID_STEPS.map((z) => ({ value: String(z), label: percent(z) })) }, read: String, write: Number }),
-    left('scrollSync', 'Scroll code and preview together', true, { keywords: `${K}scroll sync link` }),
+    left('scrollSync', 'Scroll code and preview together', true, { hint: 'Paused while the Inspector is open.', keywords: `${K}scroll sync link` }),
     left('widthRuler', 'Width grips', true, { hint: 'Drag the preview’s sides to try it narrower.', keywords: `${K}width ruler scrubber responsive grips breakpoints` }),
     left('xray', 'X-ray', false, { hint: 'Distances, sizes, fonts, colours and corners on the preview.', keywords: `${K}xray x-ray distances spacing padding margin measure fonts colours corners` }),
     left('inspectorOpen', 'Inspector', false, { keywords: `${K}devtools elements inspector drawer` }),

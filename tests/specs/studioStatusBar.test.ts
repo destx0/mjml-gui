@@ -29,3 +29,27 @@ test('no file open and the drawer closed: Code and Files stay in sight', () => {
   expect(collapses()).toBe(false);
   bar.destroy();
 });
+
+test('Sync is paused while the Inspector is open: a click turns it on anyway, closing brings back what you had', () => {
+  const ui: StudioUi = new StudioUi({ mode: 'input', scrollSync: true } as any, {} as any, { scrollSync: () => ui.flipSync() } as any);
+  const bar = mountComponent(StatusBar, { ui, columns: 'auto minmax(0, 1fr)' });
+  const button = document.querySelector<HTMLButtonElement>('[data-st="sync"] button')!;
+  const on = () => (flushSync(), button.getAttribute('aria-pressed') === 'true');
+  expect(on()).toBe(true);
+  ui.syncPaused = true;
+  expect(on()).toBe(false);
+  expect(button.title).toContain('paused');
+  // The setting itself stays.
+  expect(ui.prefs.scrollSync).toBe(true);
+  ui.syncPaused = false;
+  expect(on()).toBe(true);
+  ui.syncPaused = true;
+  button.click();
+  expect(on()).toBe(true);
+  button.click();
+  expect(on()).toBe(false);
+  ui.syncPaused = true;
+  ui.syncPaused = false;
+  expect(on()).toBe(false);
+  bar.destroy();
+});

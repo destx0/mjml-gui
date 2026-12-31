@@ -63,6 +63,7 @@ export interface StudioParts {
   toggleWrap: () => void;
   showProblems: () => void;
   fixVelocity: () => void;
+  isSyncing: () => boolean;
   toggleScrollSync: () => void;
   toggleRuler: () => void;
   xray: ReturnType<typeof createXray>;
@@ -309,7 +310,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.rerender': !!d && (() => s.prefetch.rerenderAll(d)),
       'studio.engine': { value: REAL_IDS[settings.current] ? (REAL_IDS[settings.current].mode === 'word' ? 'Word' : 'Outlook') : 'Emulator', step: engineStep },
       'studio.worker': () => s.worker.checkWorker(),
-      'studio.sync.scroll': flip(prefs.scrollSync, s.toggleScrollSync),
+      'studio.sync.scroll': flip(s.isSyncing(), s.toggleScrollSync),
       'studio.ruler': flip(prefs.widthRuler, s.toggleRuler),
       'studio.xray': !!d && flip(prefs.xray, s.xray.toggle),
       'studio.xray.all': !!d && xraySet('all'),

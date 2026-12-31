@@ -12,6 +12,7 @@ export interface PreviewSyncDeps {
   stage: HTMLElement;
   code: CodePaneHandle;
   prefs: Prefs;
+  syncing: () => boolean;
   getPane: () => 'doc' | 'xml' | 'derived' | 'case' | 'cidmap';
   getCurrent: () => Doc | null;
   visibleSlot: () => HTMLElement | null;
@@ -50,7 +51,7 @@ function lerp(list: Array<{ line: number; y: number }>, v: number, from: 'line' 
 }
 
 export function createPreviewSync(deps: PreviewSyncDeps) {
-  const { stage, code, prefs, getPane, getCurrent, visibleSlot, slotIndex } = deps;
+  const { stage, code, prefs, syncing, getPane, getCurrent, visibleSlot, slotIndex } = deps;
 
   let anchors: { slot: HTMLElement; key: string; byLine: Array<{ line: number; y: number }>; byY: Array<{ line: number; y: number }> } | null = null;
   const syncFrame = () => {
@@ -108,7 +109,7 @@ export function createPreviewSync(deps: PreviewSyncDeps) {
   let syncRaf = 0;
 
   const onCodeScroll = () => {
-    if (!prefs.scrollSync || following('code') || getPane() !== 'doc') return;
+    if (!syncing() || following('code') || getPane() !== 'doc') return;
     drive('code');
     cancelAnimationFrame(syncRaf);
     syncRaf = requestAnimationFrame(() => {
@@ -125,7 +126,7 @@ export function createPreviewSync(deps: PreviewSyncDeps) {
   stage.addEventListener(
     'scroll',
     () => {
-      if (!prefs.scrollSync || following('preview') || getPane() !== 'doc' || !prefs.left) return;
+      if (!syncing() || following('preview') || getPane() !== 'doc' || !prefs.left) return;
       drive('preview');
       cancelAnimationFrame(syncRaf);
       syncRaf = requestAnimationFrame(() => {

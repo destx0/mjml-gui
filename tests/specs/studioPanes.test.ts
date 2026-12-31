@@ -220,8 +220,8 @@ describe('Studio', () => {
     const tabs = () => $$('[data-drawer] [role="tab"]');
     expect([drawer().dataset.edge, rail().getAttribute('aria-orientation')]).toEqual(['left', 'vertical']);
     expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1]);
-    // Icons only: the names are in the tooltips.
-    expect(tabs().every((t) => !t.textContent!.trim() && !!t.title)).toBe(true);
+    // Each has its name under it, and what it is for in its tooltip.
+    expect(tabs().every((t) => t.textContent!.trim() === t.getAttribute('aria-label') && !!t.title)).toBe(true);
     press(tabs()[0], 'ArrowDown');
     expect([drawer().dataset.drawer, document.activeElement === tabs()[1]]).toEqual(['outline', true]);
     press(tabs()[1], 'ArrowRight');

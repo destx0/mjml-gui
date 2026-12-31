@@ -37,6 +37,7 @@ import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
 import { DockHost, PanelDef, createDockHost } from './dock/host';
 import { onLayoutStored } from './dock/store';
 import { type DockSide, SIZE_LIMITS } from './dock/model';
+import { labelsRoom } from './railLabels';
 
 /** 'open' when the code sidebar was open; closed otherwise. */
 export const LEFT_TAB_KEY = 'mjml-left-tab';
@@ -336,7 +337,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
       layout.setLeftWidth(targetLeftW);
     }
 
-    const targetRightW = rightOpen ? dockHost.getSideSize('right') : 0;
+    const targetRightW = rightOpen ? dockHost.getSideSize('right') + labelsRoom() : 0;
     // Room that comes free first, so the left one isn't held to what is left beside the old width.
     if (targetRightW < layout.getViewsWidth()) lastRightW = layout.setViewsWidth(targetRightW);
     if (targetRightW !== lastRightW) {

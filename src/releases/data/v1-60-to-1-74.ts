@@ -6,6 +6,18 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.95.0',
+      date: '2026-12-31',
+      title: 'Icons with their names',
+      summary: 'The icons beside every panel say what they are, and empty screens have new drawings that act out a little scene.',
+      features: [
+        'Every icon beside a panel has its name under it: in the editor’s docks, in Design and in Studio.',
+        'Prefer icons alone? Turn off Labels under icons in Settings, Appearance, or right-click the icons. The panel gives that room back to the email.',
+        'Twelve new drawings for empty screens: a folder of letters, a picture being straightened, an envelope playing detective and more. Each has its own scene for that place.',
+        'They play once when the screen opens, again when you point at them, and while you drag a file over the window. They stay still if your computer or mahMail is set to less motion.',
+      ],
+    },
+    {
       version: '1.94.0',
       date: '2026-12-31',
       title: 'X-ray in Studio',

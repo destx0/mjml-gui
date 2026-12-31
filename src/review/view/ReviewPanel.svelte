@@ -84,7 +84,7 @@
         {:else}<p class="mt-1 text-fg-3">No comments.</p>{/if}
       </section>
     {:else}
-      <EmptyState class="py-8" icon="mail" title="No reviews yet" text="Make a review page, send it, and drop the file that comes back anywhere here."><Button variant="secondary" icon="import" onclick={onPick}>Open a review file</Button></EmptyState>
+      <EmptyState class="py-8" scene="review" small title="No reviews yet" text="Make a review page, send it, and drop the file that comes back anywhere here."><Button variant="secondary" icon="import" onclick={onPick}>Open a review file</Button></EmptyState>
     {/each}
   </div>
 </div>

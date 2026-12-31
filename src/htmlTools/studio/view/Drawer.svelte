@@ -12,6 +12,7 @@
   import GraphView from '../../../versions/GraphView.svelte';
   import { supportsFolderPicker } from '../../folderSync';
   import { onPref, pref } from '../../../settings/preferences';
+  import { RAIL_LABEL } from '../../../ui/railLabels';
   import { fitArt } from '../../../ui/footArt/room';
   import { fromStore } from '../../../ui/kit/store';
   import { provideTabs, tabsDots } from '../../../ui/tabs';
@@ -80,6 +81,7 @@
             onclick={() => act.drawerView(v.id)}
             {onkeydown}>
             <Icon name={v.icon} size={16} />
+            <span class={RAIL_LABEL} aria-hidden="true">{v.label}</span>
           </button>
         {/each}
       </div>

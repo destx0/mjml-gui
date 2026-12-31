@@ -1,3 +1,4 @@
+import { labelsRoom } from './ui/railLabels';
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from './types';
 import { getDockHost } from './ui/dock/host';
@@ -61,17 +62,17 @@ export function mountViewsResize(editor: Editor, opts: { storageKey?: string } =
       onMove: (dx) => {
         const next = Math.max(VIEWS_WIDTH_MIN, startW - dx);
         current = layout.setViewsWidth(Math.max(VIEWS_WIDTH_MIN, Math.min(next, layout.maxViewsWidth())));
-        if (current !== null) getDockHost(editor)?.syncSideSize('right', current, false);
+        if (current !== null) getDockHost(editor)?.syncSideSize('right', current - labelsRoom(), false);
       },
       onEnd: () => {
         storeViewsWidth(storageKey, current);
-        if (current !== null) getDockHost(editor)?.syncSideSize('right', current, true);
+        if (current !== null) getDockHost(editor)?.syncSideSize('right', current - labelsRoom(), true);
       },
       onReset: () => {
         const dock = getDockHost(editor);
         if (dock) {
           const defW = dock.getDefaultSize('right');
-          current = layout.setViewsWidth(defW);
+          current = layout.setViewsWidth(defW + labelsRoom());
           dock.syncSideSize('right', defW, true);
         } else {
           current = layout.setViewsWidth(null);

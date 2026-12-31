@@ -4,25 +4,27 @@ import type { UiIconName } from '../icons';
 export interface Category {
   id: string;
   label: string;
+  /** Under its icon on the rail. */
+  short?: string;
   icon: UiIconName;
 }
 
 /** A block's, in the order they stand. `content` takes the block's own icon. */
 export const BLOCK_CATEGORIES = [
   { id: 'content', label: 'Content', icon: 'blocks' },
-  { id: 'size', label: 'Size & spacing', icon: 'layout' },
+  { id: 'size', label: 'Size & spacing', short: 'Size', icon: 'layout' },
   { id: 'type', label: 'Text', icon: 'tText' },
-  { id: 'look', label: 'Fill & border', icon: 'palette' },
-  { id: 'show', label: 'When it shows', icon: 'eye' },
-  { id: 'code', label: 'Class & attributes', icon: 'code' },
+  { id: 'look', label: 'Fill & border', short: 'Fill', icon: 'palette' },
+  { id: 'show', label: 'When it shows', short: 'Shows', icon: 'eye' },
+  { id: 'code', label: 'Class & attributes', short: 'Class', icon: 'code' },
 ] as const satisfies readonly Category[];
 
 /** The whole email's, with nothing selected. */
 export const EMAIL_CATEGORIES = [
   { id: 'inbox', label: 'Inbox', icon: 'mail' },
-  { id: 'body', label: 'Email body', icon: 'tBody' },
+  { id: 'body', label: 'Email body', short: 'Body', icon: 'tBody' },
   { id: 'text', label: 'Text', icon: 'tText' },
-  { id: 'dark', label: 'Dark mode', icon: 'moon' },
+  { id: 'dark', label: 'Dark mode', short: 'Dark', icon: 'moon' },
   { id: 'delivery', label: 'Delivery', icon: 'send' },
 ] as const satisfies readonly Category[];
 

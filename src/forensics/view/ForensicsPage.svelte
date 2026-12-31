@@ -178,7 +178,7 @@
     </div>
   {:else}
     <section class="grid place-items-center bg-ground">
-      <EmptyState scene="search" title="Drop an email to take it apart" text="A .eml or .msg file: who sent it, how it was built, what it tracks. It stays on this computer.">
+      <EmptyState scene="detective" title="Drop an email to take it apart" text="A .eml or .msg file: who sent it, how it was built, what it tracks. It stays on this computer.">
         <Button variant="primary" icon="plus" onclick={pick}>Choose files</Button>
         <span class="text-2xs text-fg-2">or paste its source with <Kbd>{mod}</Kbd> <Kbd>V</Kbd></span>
         {#if bench.message}<p class={['w-full', bench.message.bad ? 'text-danger' : 'text-fg-2']} aria-live="polite" data-message>{bench.message.text}</p>{/if}

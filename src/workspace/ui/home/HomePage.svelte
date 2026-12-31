@@ -221,7 +221,7 @@
 {/snippet}
 
 {#snippet first(name: string, detail: string, run: () => void, scene: 'folder' | 'component')}
-  <button type="button" data-card class="group block w-full rounded-lg text-left" onclick={run} disabled={!!home.creating}>
+  <button type="button" data-card class="cute group block w-full rounded-lg text-left" onclick={run} disabled={!!home.creating}>
     <span class="grid aspect-[4/3] w-full place-items-center rounded-lg bg-hover transition-colors group-hover:bg-primary-soft">
       <Scene name={scene} />
     </span>

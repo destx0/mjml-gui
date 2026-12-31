@@ -6,6 +6,7 @@
  */
 import { type UiIconName, uiIcon } from '../icons';
 import type { RailEdge } from '../settings/preferences';
+import { railLabel } from '../ui/railLabels';
 import { CLS, escapeHtml, h } from './fields';
 
 export type { RailEdge };
@@ -20,6 +21,8 @@ const isRow = (edge: RailEdge) => edge === 'top' || edge === 'bottom';
 export interface RailTab {
   id: string;
   label: string;
+  /** Under its icon, where the label is too long. */
+  short?: string;
   icon: UiIconName;
   /** The element it leads to. */
   controls?: string;
@@ -88,7 +91,7 @@ export function createRail(o: { label: string; edge: RailEdge; onPick(id: string
         const btn = h(
           'button',
           { type: 'button', role: 'tab', class: `${CLS}-cat`, 'data-cat': t.id, 'aria-label': t.label, title: t.label, 'aria-controls': t.controls },
-          `${uiIcon(t.icon)}<span class="${CLS}-cat-n" aria-hidden="true"></span>`,
+          `${uiIcon(t.icon)}${railLabel(t.short || t.label)}<span class="${CLS}-cat-n" aria-hidden="true"></span>`,
         );
         btn.addEventListener('click', () => {
           setActive(t.id);

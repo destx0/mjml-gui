@@ -13,6 +13,7 @@
  *   The icons scroll when there are many; the tail always stays in reach
  */
 import { type UiIconName, onIconPackChange, uiIcon } from '../../icons';
+import { railLabel } from '../railLabels';
 import { ensureDockStyles } from './dockCss';
 import type { DockSide, RailSide } from './model';
 
@@ -118,7 +119,7 @@ export function createRailBar(opts: RailBarOptions): RailBar {
       if (!item) return;
       const badge = btn.querySelector('.mj-dock-rail-badge');
       const badgeText = badge?.textContent || '';
-      btn.innerHTML = `${uiIcon(item.icon)}<span class="mj-dock-rail-badge" aria-hidden="true"></span>`;
+      btn.innerHTML = `${uiIcon(item.icon)}${railLabel(item.label)}<span class="mj-dock-rail-badge" aria-hidden="true"></span>`;
       const nextBadge = btn.querySelector('.mj-dock-rail-badge');
       if (nextBadge && badgeText) nextBadge.textContent = badgeText;
     });
@@ -247,7 +248,7 @@ export function createRailBar(opts: RailBarOptions): RailBar {
       btn.setAttribute('aria-selected', 'false');
       btn.title = tooltipOf(item);
       btn.draggable = true;
-      btn.innerHTML = `${uiIcon(item.icon)}<span class="mj-dock-rail-badge" aria-hidden="true"></span>`;
+      btn.innerHTML = `${uiIcon(item.icon)}${railLabel(item.label)}<span class="mj-dock-rail-badge" aria-hidden="true"></span>`;
       const badgeEl = btn.querySelector('.mj-dock-rail-badge');
       if (badgeEl && badge) badgeEl.textContent = badge;
 

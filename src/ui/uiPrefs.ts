@@ -4,6 +4,7 @@
  * shows in code. One stylesheet for the whole app, rewritten on change.
  */
 import { headerHeightCss } from './headerHeight';
+import { railLabelsCss } from './railLabels';
 import { spacingCss } from './spacing';
 import { AppPreferences, appPreferences, onPref } from '../settings/preferences';
 
@@ -30,6 +31,7 @@ export function uiPrefsCss(p: AppPreferences): string {
       '--mj-glass-alpha: 100% !important;',
     );
   if (root.length) out.push(`html[data-mjml-palette] { ${root.join(' ')} }`);
+  out.push(railLabelsCss(p.railLabels));
   if (p.spacing !== 'normal') out.push(spacingCss(p.spacing));
   if (p.headerHeight) out.push(headerHeightCss(p.headerHeight));
   if (!p.uiMotion)
@@ -61,5 +63,5 @@ export function applyUiPrefs() {
   started = true;
   appPreferences.subscribe(paint);
   // The canvas starts lower or higher: what lies over it is measured again.
-  onPref(['headerHeight', 'spacing'], () => window.dispatchEvent(new Event('resize')));
+  onPref(['headerHeight', 'spacing', 'railLabels'], () => window.dispatchEvent(new Event('resize')));
 }

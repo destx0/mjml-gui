@@ -134,7 +134,7 @@
     {/each}
   {:else if bench.tab === 'trackers'}
     {#if !t.pixels.length && !t.links.length}
-      <EmptyState icon="eye" title="No trackers found" text={mail.html ? 'No hidden pixels, and every link goes straight to its page.' : 'This email is text only.'} />
+      <EmptyState scene="shield" small title="No trackers found" text={mail.html ? 'No hidden pixels, and every link goes straight to its page.' : 'This email is text only.'} />
     {/if}
     {#if t.pixels.length}
       <Heading text="Hidden pixels" count={t.pixels.length} />
@@ -178,7 +178,7 @@
     {/if}
   {:else if bench.tab === 'auth'}
     {#if !auth.results.length && !auth.signatures.length && !auth.arc.length}
-      <EmptyState icon="lock" title="Nothing to go by" text={mail.kind === 'msg' ? 'Outlook saved this one without the headers it came with.' : 'No receiving server wrote down what it checked.'} />
+      <EmptyState scene="badge" small title="Nothing to go by" text={mail.kind === 'msg' ? 'Outlook saved this one without the headers it came with.' : 'No receiving server wrote down what it checked.'} />
     {:else}
       {#if auth.results.length}
         <div class="flex items-baseline justify-between gap-3" title="What the receiving server wrote in the headers. Checking it again would need the sender’s DNS.">
@@ -220,7 +220,7 @@
     {/if}
   {:else if bench.tab === 'route'}
     {#if !r.hops.length}
-      <EmptyState icon="send" title="No route in this file" text="It was never sent, or it was saved without its headers." />
+      <EmptyState scene="route" small title="No route in this file" text="It was never sent, or it was saved without its headers." />
     {:else}
       <Heading text={r.took === null ? 'From the sender to the inbox' : `${duration(r.took)} from the sender to the inbox`} />
       <ol>
@@ -272,7 +272,7 @@
     {/if}
   {:else}
     {#if !mail.headers.length}
-      <EmptyState icon="code" title="No headers in this file" text="Outlook keeps none for a draft or a message sent inside the company." />
+      <EmptyState scene="blank" small title="No headers in this file" text="Outlook keeps none for a draft or a message sent inside the company." />
     {:else}
       <div class="mb-3 flex gap-2"><SearchField bind:value={find} placeholder="Find in {plural(mail.headers.length, 'header')}" aria-label="Find in the headers" /><IconButton icon="copy" label="Copy the headers" onclick={onCopyHeaders} /></div>
       <dl class="grid gap-2">

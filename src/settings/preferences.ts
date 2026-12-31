@@ -67,6 +67,8 @@ export const PREF_FIELDS = {
   uiMotion: bool(true),
   uiScrollbars: pick('thin', ['thin', 'normal', 'hidden']),
   uiFocusRings: bool(false),
+  /** Words under the icons of every rail (ui/railLabels.ts). */
+  railLabels: bool(true),
   /** How close together everything is, on every page (ui/spacing). */
   spacing: pick('normal', ['slimmest', 'slimmer', 'slim', 'normal', 'roomy', 'roomiest']),
   /** Every header, in px; 0: as the Look has it (ui/headerHeight.ts). */

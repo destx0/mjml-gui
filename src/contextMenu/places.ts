@@ -15,6 +15,7 @@ import { RAIL_ICONS, RAIL_LABELS, SIDE_ICONS, SIDE_LABELS } from '../ui/dock/doc
 import { DOCK_SIDES, type DockSide, RAIL_SIDES } from '../ui/dock/model';
 import { footArtItem } from '../ui/footArt';
 import { headerHeightItem } from '../ui/headerHeight';
+import { railLabelsItem } from '../ui/railLabels';
 import { spacingItem } from '../ui/spacing';
 import { type TabBarId, hideTab, tabsButton } from '../ui/tabs';
 import { ALL_COMMANDS, type Entry, choicesOf, commandItems } from './commands';
@@ -85,6 +86,7 @@ const tabsRows = (bar: TabBarId, el: HTMLElement): Entry[] => [
   { label: 'Hide this tab', icon: 'close', run: () => hideTab(bar, el.dataset.st!) },
   { label: 'Show, hide and reorder tabs…', icon: 'more', run: () => tabsButton(bar)?.click() },
   bar === 'studio' && STUDIO_RAIL,
+  bar === 'studio' && railLabelsItem(),
 ];
 
 /** An editor panel's place: which dock, that dock's rail, off the rail. */
@@ -97,6 +99,7 @@ const dockRows = (panel: string): Entry[] => {
     '-',
     ...DOCK_SIDES.map((s): Entry => ({ label: `Move to ${SIDE_LABELS[s]}`, icon: SIDE_ICONS[s], checked: s === side || undefined, run: () => host.movePanel(panel, s) })),
     { sub: 'Rail position', icon: RAIL_ICONS[edge], list: RAIL_SIDES.map((e): Entry => ({ label: RAIL_LABELS[e], icon: RAIL_ICONS[e], checked: e === edge || undefined, run: () => host.setRailSide(side, e) })) },
+    railLabelsItem(),
     '-',
     !host.isPanelHidden(panel) && { label: 'Hide panel', icon: 'close', run: () => host.hidePanel(panel) },
     { label: 'Show, hide and reorder…', icon: 'more', run: () => host.openTabs(side) },
@@ -194,7 +197,7 @@ const STUDIO: Part[] = [
   ...viewPart('[data-drawer] ', 'studio', STUDIO_VIEWS),
   { at: '[data-drawer] [data-add]', name: 'New', icon: 'plus', list: ['studio.new', 'studio.add', '-', 'studio.dataAdd'] },
   { at: '.mhw-tree', name: 'Files', icon: 'folder', list: () => [...STUDIO_FILES, '-', footArtItem()] },
-  { at: '[data-drawer] [data-rail]', name: 'Side panel', icon: 'panelLeft', list: [STUDIO_RAIL, 'studio.tabs', '-', 'studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', ['studio.drawer', 'Panel open']] },
+  { at: '[data-drawer] [data-rail]', name: 'Side panel', icon: 'panelLeft', list: () => [STUDIO_RAIL, railLabelsItem(), 'studio.tabs', '-', 'studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', ['studio.drawer', 'Panel open']] },
   { at: '[data-drawer]', name: 'Side panel', icon: 'panelLeft', list: ['studio.files', 'studio.outline', 'studio.search', 'version.changes', 'version.graph', '-', STUDIO_RAIL, 'studio.drawer'] },
   { at: '[data-code-head]', name: 'Code', icon: 'code', list: ['studio.input', 'studio.output', 'studio.split', '-', 'studio.format', 'studio.wrap', 'studio.problems', 'studio.fixVelocity', '-', 'studio.sync.scroll', 'studio.left'] },
   { at: '.mhw-out-sub', name: 'Output', icon: 'code', list: ['studio.copy', 'studio.download', '-', 'studio.tools', 'studio.split'] },

@@ -203,7 +203,7 @@ export function createDesignPanel(editor: Editor, host: HTMLElement): DesignPane
     }
     scroller.append(...parts);
     const tabs = parts.flatMap((p) => categoryOf(p.dataset.cat || '') || []);
-    rail.setTabs(tabs.map((t) => ({ id: t.id, label: t.label, icon: t.id === 'content' && cmp && !several ? iconOfBlock(cmp) : t.icon, controls: `mjf-cat-${t.id}` })));
+    rail.setTabs(tabs.map((t) => ({ id: t.id, label: t.label, short: t.short, icon: t.id === 'content' && cmp && !several ? iconOfBlock(cmp) : t.icon, controls: `mjf-cat-${t.id}` })));
     // One category is no choice.
     rail.el.hidden = tabs.length < 2;
     work.replaceChildren(rail.el, scroller);

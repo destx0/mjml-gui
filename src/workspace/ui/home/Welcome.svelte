@@ -9,7 +9,7 @@
 
 <main class="overflow-auto bg-ground">
   <div class="mx-auto max-w-[600px] px-6 pb-12 pt-[12vh]">
-    <Scene name="folder" class="-ml-5 mb-6" />
+    <Scene name="folder" class="mb-7" />
     <h2 class="text-2xl font-semibold tracking-tighter">Your emails, on your disk</h2>
     <p class="mb-7 mt-3 max-w-[56ch] text-md text-pretty text-fg-2">Projects are folders of .mah files with their own Git history. Nothing is uploaded.</p>
     <div class="flex flex-wrap gap-2">

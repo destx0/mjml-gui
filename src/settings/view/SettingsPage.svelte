@@ -135,7 +135,7 @@
         {/each}
         {#if search.count === 0}
           {const words = $derived(search.query.trim())}
-          <EmptyState scene="search" title={words ? `No settings match “${words}”` : 'Everything is at its default'} text={words ? 'Try another word for it.' : undefined}>
+          <EmptyState scene={words ? 'search' : 'defaults'} title={words ? `No settings match “${words}”` : 'Everything is at its default'} text={words ? 'Try another word for it.' : undefined}>
             <Button onclick={() => ((search.query = ''), (search.changedOnly = false))}>Show every setting</Button>
           </EmptyState>
         {/if}

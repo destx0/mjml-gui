@@ -5,6 +5,7 @@ import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMe
 import type { UiIconName } from '../icons';
 import type { Binding } from '../inspector/binding';
 import { RAIL_EDGES } from '../inspector/rail';
+import { railLabelsItem } from '../ui/railLabels';
 import { resetOf, setFold, soloFold } from '../inspector/sections';
 import { canReplaceWith, replaceWith } from '../mah/editor/arrange';
 import { STYLE_PREFIX, createMahBinding, readAttr, setAttrs } from '../mah/editor/binding';
@@ -144,7 +145,7 @@ export function designItems(editor: Editor, at: MenuAt): MenuItem[] | null {
   if (at.path.some((e) => e.classList.contains('mjf-rail'))) {
     const tab = at.path.find((e) => e.classList.contains('mjf-cat')) as HTMLElement | undefined;
     const name = tab?.getAttribute('aria-label') || 'Settings';
-    return tidy([titled(name, 'settings', 'design'), !!tab && { label: 'Go to it', icon: 'target', hint: 'Click', run: () => tab.click() }, SEP, railPosition(), ...commandItems([['view.find.design', 'Search the Design panel']])]);
+    return tidy([titled(name, 'settings', 'design'), !!tab && { label: 'Go to it', icon: 'target', hint: 'Click', run: () => tab.click() }, SEP, railPosition(), railLabelsItem(), ...commandItems([['view.find.design', 'Search the Design panel']])]);
   }
   const row = at.path.find((e) => e.hasAttribute('data-attr')) || at.path.find((e) => e.classList.contains('mjf-row'))?.querySelector('[data-attr]');
   if (row) return valueItems(editor, at, row);

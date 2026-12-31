@@ -250,7 +250,7 @@ describe('DockHost: 3-dock workbench, 4-edge Blender rails & persistence', () =>
     const rail = host.getRailEl('right');
     // The panel starts at the top; its name is for screen readers, and in the icon's tooltip.
     expect(Array.from(slot.querySelector('.mj-dock-body')!.children, (c) => c.className)).toEqual(['mj-dock-panels']);
-    expect(slot.textContent).toBe('FieldsVersions');
+    expect(slot.querySelector('.mj-dock-body')!.textContent).toBe('FieldsVersions');
     expect(slot.querySelector('[data-dock-panel="design"]')!.getAttribute('aria-label')).toBe('Design');
 
     const tail = rail.querySelector('.mj-dock-rail-tail')!;

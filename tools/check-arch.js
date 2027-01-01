@@ -94,6 +94,40 @@ for (const c of cycles) console.log(`  - ${c.join(' -> ')}`);
 console.log(`Files over ${maxLines} lines: ${oversized.length}`);
 for (const o of oversized) console.log(`  - ${String(o.lines).padStart(4)}  ${o.file}`);
 
-if (failCycles && cycles.length > 0) {
+/**
+ * The first load (src/app/start.ts) and everything it imports for its values:
+ * the email editor isn't in it. Returns the path that leads to it, or null.
+ */
+function editorAtStart() {
+  const start = path.join(ROOT, 'src/app/start.ts');
+  const from = new Map([[start, null]]);
+  const queue = [start];
+  const trail = (f, last) => {
+    const out = [last];
+    for (let at = f; at; at = from.get(at)) out.unshift(path.relative(ROOT, at));
+    return out.join(' -> ');
+  };
+  while (queue.length) {
+    const f = queue.shift();
+    const text = fs.readFileSync(f, 'utf8');
+    for (const [, what, target] of text.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:([^;'"]*?)\s+from\s+)?['"]([^'"]+)['"]/g)) {
+      // `import { type A, type B }` brings nothing in.
+      const names = what && /^\{([^}]*)\}$/.exec(what.trim());
+      if (names && names[1].split(',').every((n) => !n.trim() || /^type\s/.test(n.trim()))) continue;
+      if (target === 'grapesjs') return trail(f, target);
+      const svelte = target.endsWith('.svelte') ? path.resolve(path.dirname(f), target) : null;
+      const next = svelte && fs.existsSync(svelte) ? svelte : resolveImport(f, target);
+      if (next && !from.has(next)) {
+        from.set(next, f);
+        queue.push(next);
+      }
+    }
+  }
+  return null;
+}
+const early = editorAtStart();
+if (early) console.log(`The email editor loads with every page: ${early}`);
+
+if (failCycles && (cycles.length > 0 || early)) {
   process.exit(1);
 }

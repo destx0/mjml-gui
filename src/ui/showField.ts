@@ -1,7 +1,7 @@
 /** To a setting of the selected block: the Design panel opens, its group too, and the field has the cursor. */
 import type { Editor } from 'grapesjs';
 import { reveal } from '../inspector/sections';
-import { getShell } from './shell';
+import { getShell } from './shellRef';
 
 const fieldIn = (attr: string) =>
   Array.from(document.querySelectorAll<HTMLElement>('.mjf-panel [data-attr]')).find((f) => f.dataset.attr === attr);

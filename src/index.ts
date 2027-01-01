@@ -1,7 +1,7 @@
 import type { Plugin } from 'grapesjs';
+import loadPages, { applyAppearance } from './app/pages';
 import loadCodeDock from './codeEditor/toggleCodeDock';
 import loadCommands from './commands';
-import loadCompat from './compat';
 import en from './locale/en';
 import loadCanvasResize from './canvasResize';
 import loadWebFonts, { setProjectFonts } from './webFonts';
@@ -10,12 +10,6 @@ import loadPanels from './panels';
 import loadPanelsResize from './panelsResize';
 import loadResponsive from './responsive';
 import loadShell from './ui/shell';
-import mountPopupKeys from './ui/popupKeys';
-import mountTooltips from './ui/tooltip';
-import { applyTheme, readThemeMode, watchSystemTheme } from './ui/theme';
-import { applyLook, readLook } from './ui/looks';
-import { applyIconPack, readIconPack } from './icons';
-import { applyUiPrefs } from './ui/uiPrefs';
 import { onPref, pref } from './settings/preferences';
 import { setTemplateLanguage } from './templating';
 import mountTemplateHighlights, { HIGHLIGHT_CANVAS_CSS } from './templating/highlight';
@@ -31,6 +25,8 @@ import { syncDarkPreview } from './darkMode';
 import { PluginOptions, RequiredPluginOptions } from './types';
 import loadMahEditor from './mah/editor';
 import loadPlaceholderSync from './placeholderSync';
+// The session opens files through it.
+import './workspace/canvasDocs';
 
 export * from './types';
 export type { WebFont, WebFontFace } from './webFonts';
@@ -79,14 +75,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     config.canvasCss = `${config.canvasCss || ''}${HIGHLIGHT_CANVAS_CSS}`;
   }
 
-  // Figma-like light/dark theme (tokens on <html>, see ui/theme.ts).
-  if (opts.useCustomTheme && typeof window !== 'undefined') {
-    applyTheme(readThemeMode(opts.theme || 'dark'));
-    applyLook(readLook());
-    applyIconPack(readIconPack());
-    watchSystemTheme();
-    applyUiPrefs();
-  }
+  if (opts.useCustomTheme) applyAppearance(opts.theme);
 
   // @ts-ignore Load i18n files
   editor.I18n.addMessages({
@@ -104,7 +93,7 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
   editor.on('destroy', onPref(['undoSteps'], limitUndo));
 
   // Responsive first: the panels read its controller.
-  [loadResponsive, loadCommands, loadCompat, loadCodeDock, loadPanels, loadPanelsResize, loadCanvasResize, loadShell].forEach((module) =>
+  [loadResponsive, loadCommands, loadPages, loadCodeDock, loadPanels, loadPanelsResize, loadCanvasResize, loadShell].forEach((module) =>
     module(editor, opts),
   );
   // The .mah document model, canvas types and blocks (after the commands it wraps).
@@ -155,8 +144,6 @@ const plugin: Plugin<PluginOptions> = (editor, opt = {}) => {
     });
   }
   mountDataPreview(editor);
-  typeof document !== 'undefined' && mountTooltips();
-  mountPopupKeys();
   loadRichText(editor);
   loadVariablePicker(editor);
   loadInspectorTab(editor);

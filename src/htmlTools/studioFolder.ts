@@ -23,7 +23,7 @@
  */
 import { Pin, parsePins } from '../codeEditor/pins';
 import * as fsa from '../workspace/fsa';
-import { CodePaneMode } from '../codeEditor/codePane';
+import { CodePaneMode } from '../codeEditor/codePaneMode';
 import { FolderFileEntry, folderFileId } from './folderSync';
 import { CID_MAP_PATH, CidMap, IMAGES_FOLDER, parseCidMap } from './imageLibrary';
 import { PageSettings } from './store';

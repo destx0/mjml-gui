@@ -6,7 +6,7 @@ import type { Editor } from 'grapesjs';
 import { getMahState } from '../mah/editor/state';
 import { showHint } from '../ui/hint';
 import { hasDraft } from './dockDrafts';
-import { getCodeDock, setCodeMode } from './toggleCodeDock';
+import { getCodeDock, setCodeMode } from './codeMode';
 
 export interface Unapplied {
   /** Errors that keep it from being applied, as far as they are known. */

@@ -17,6 +17,8 @@ import { createSession, type OpenFile, type Session } from '../../src/workspace/
 import { memRoot } from '../helpers/memoryFsa';
 
 vi.mock('../../src/workspace/idb', () => ({ kvGet: async () => undefined, kvSet: async () => {}, kvDel: async () => {} }));
+/** As long as `soon` below waits. */
+vi.setConfig({ testTimeout: 20000 });
 
 const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const until = async (ok: () => unknown) => {

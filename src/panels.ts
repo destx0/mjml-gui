@@ -2,7 +2,7 @@ import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from './types';
 import { cmdExportMenu } from './core/contracts';
 import { mountDeviceBar } from './deviceBar';
-import { Shell, evShellReady, getShell } from './ui/shell';
+import { Shell, evShellReady, getShell } from './ui/shellRef';
 import { onIconPackChange, uiIcon } from './icons';
 import { chordText } from './palette/keys';
 import { ensureUiStyles } from './ui/styles';

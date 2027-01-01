@@ -48,6 +48,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `undo_manager/history.ts`, `undo_manager/document.ts`, `undo_manager/index.ts` | `park()`, `adopt(session)`, and `discardParked(session)` for switching between open `.mah` tabs on one editor while keeping each email's undo/redo history alive; `prune()` keeps models referenced by parked sessions |
 | `commands/view/Preview.ts` | Nothing can be dragged in preview: it listened to an event that no longer exists |
 | `index.ts` | Exports `batch`, `drawNow` |
+| `index.ts`, `editor/index.ts` (v1.99.0) | `init({ into, onModules })`: an object made before GrapesJS was loaded becomes the editor, and takes its listeners and commands along (`src/app/appEditor.ts`) |
 | `parser/model/ParserCss.ts` | `parseStyle`: inline styles are kept as written (the browser split `text-decoration` into four and dropped `mso-…`) |
 | `dom_components/index.ts` | `canMove`: a component that is drawn nowhere (copied, then deleted) can be tested, so it can be pasted |
 | `dom_components/view/ToolbarView.ts` | `clearItems`: the buttons of the toolbar shown before are removed, with their listeners. Memory grew with every selection |

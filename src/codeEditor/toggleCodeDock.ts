@@ -1,9 +1,10 @@
 import type { Editor } from 'grapesjs';
 import type { RequiredPluginOptions } from '../types';
-import { cmdCodeDock, cmdGetSource, cmdPreview, evCodeEdits, evCodeMode } from '../core/contracts';
+import { cmdGetSource, evCodeEdits, evCodeMode } from '../core/contracts';
 import { createCodeViewsBridge } from '../ui/dock/codeBridge';
 import { getLayout } from '../ui/layout';
 import { getShell } from '../ui/shell';
+import { cmdCodeDock, provideCodeDock, setCodeDock, setCodeMode } from './codeMode';
 import { createCodeDock, CodeDockHandle } from './dock';
 import { loadCompat, compatData } from '../compat/data';
 import { emailIssues } from '../compat/emailIssues';
@@ -17,58 +18,7 @@ import { completionContext } from '../mah/editor/completionContext';
 import { evDocRenamed, evEditComponent, evMahState, hostOf } from '../mah/editor/state';
 import { componentTarget } from '../mah/include';
 
-export { cmdCodeDock };
-
-/** Fired whenever a stylesheet is opened or closed inside the code dock. */
-export const evCodeStylesheet = 'mjml:code:stylesheet';
-
-const docks = new WeakMap<Editor, CodeDockHandle>();
-const dockGetters = new WeakMap<Editor, () => CodeDockHandle>();
-
-/** The code dock instance for `editor` (if created). */
-export const getCodeDock = (editor: Editor): CodeDockHandle | null => docks.get(editor) ?? null;
-
-/** Ensure the code dock exists and return it (without opening if not yet open). */
-export const ensureCodeDock = (editor: Editor): CodeDockHandle | null => dockGetters.get(editor)?.() ?? null;
-
-/** Editors whose code sidebar was hidden before the code took the page. */
-const wasHidden = new WeakSet<Editor>();
-
-/** The code fills the page and the canvas is out of sight. */
-export const isCodeMode = (editor: Editor) => !!getCodeDock(editor)?.isFullscreen();
-
-/**
- * Code over the whole page, or back to the canvas with the sidebar as it was.
- * Edits that aren't applied keep the sidebar open, so they stay in sight.
- */
-export function setCodeMode(editor: Editor, on: boolean) {
-  const { Commands } = editor;
-  if (on === isCodeMode(editor)) return;
-  if (on) {
-    [cmdPreview, 'core:canvas-move'].forEach((id) => Commands.isActive(id) && editor.stopCommand(id));
-    // Text being typed on the canvas goes into the email first.
-    void (editor.getEditing?.() as any)?.view?.disableEditing?.();
-    const hidden = !Commands.isActive(cmdCodeDock);
-    wasHidden[hidden ? 'add' : 'delete'](editor);
-    const dock = ensureCodeDock(editor);
-    // Over the canvas before it opens: beside it, it would take the canvas's room first.
-    dock?.setFullscreen(true);
-    hidden && editor.runCommand(cmdCodeDock);
-    // Out of the canvas's frame first: Firefox keeps the keys there otherwise.
-    if (document.activeElement?.tagName === 'IFRAME') {
-      (document.activeElement as HTMLElement).blur();
-      window.focus();
-    }
-    dock?.focus();
-    return;
-  }
-  const dock = getCodeDock(editor)!;
-  // Closing it ends full screen too, without a sidebar in between.
-  if (wasHidden.has(editor) && !dock.hasEdits()) editor.stopCommand(cmdCodeDock);
-  dock.setFullscreen(false);
-  // The canvas has the keys again (select, delete, Space+Tab).
-  editor.Canvas.getWindow?.()?.focus();
-}
+export { cmdCodeDock, ensureCodeDock, evCodeStylesheet, getCodeDock, isCodeMode, setCodeMode } from './codeMode';
 
 /** Keyboard shortcut for the code view (keymaster syntax). */
 export const CODE_DOCK_KEYS = '⌘+`, ctrl+`';
@@ -166,7 +116,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
       shell?.status.code.appendChild(dock.statusBar);
       const views = dock.statusBar.querySelector('.mjml-dock-activity');
       views && shell?.status.views.appendChild(views);
-      docks.set(editor, dock);
+      setCodeDock(editor, dock);
       const offProblems = shell && mountProblemsPanel(editor, shell, {
         source: () => Commands.run(cmdGetSource) as string,
         validate: (src) => validateMah(editor, src),
@@ -230,14 +180,14 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
         selection?.destroy();
         selection = null;
         prevDestroy();
-        docks.delete(editor);
+        setCodeDock(editor, null);
         dock = null;
       };
       editor.on('destroy', () => dock?.destroy());
     }
     return dock;
   };
-  dockGetters.set(editor, getDock);
+  provideCodeDock(editor, getDock);
 
   Commands.add(cmdCodeDock, {
     run() {

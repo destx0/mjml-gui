@@ -7,7 +7,7 @@ import { cmdInspectPick } from '../../../core/contracts';
 import { lazy } from '../../../core/lazy';
 import { h } from '../../../inspector/fields';
 import { uiIcon } from '../../../icons';
-import { type Shell, evShellReady, getShell } from '../../../ui/shell';
+import { type Shell, evShellReady, getShell } from '../../../ui/shellRef';
 import { inspectPrefs } from '../../../inspect/prefs';
 import type { CanvasInspector } from './canvas';
 

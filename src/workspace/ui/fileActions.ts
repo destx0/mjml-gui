@@ -1,6 +1,6 @@
 /** What can be done with the project's files: made, renamed, copied to and from the shared library, deleted (with Undo). */
 import type { Editor } from 'grapesjs';
-import { getCodeDock } from '../../codeEditor/toggleCodeDock';
+import { getCodeDock } from '../../codeEditor/codeMode';
 import { evRenamed, type OpenFile, type Session } from '../session';
 import { renameInTrail } from '../trail';
 import { isMahName } from '../workspace';

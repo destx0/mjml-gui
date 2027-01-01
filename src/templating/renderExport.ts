@@ -3,7 +3,7 @@
  * subjects using the email's active sample data scenario (when saved) plus
  * scaffolded placeholder/default values for any missing variables.
  */
-import { templateSource } from '../mah/editor';
+import { templateSource } from '../mah/editor/source';
 import type { Editor } from 'grapesjs';
 import { decodeEntities } from '../core/htmlText';
 import { getTemplateDataStore, getTemplateLanguage } from '.';

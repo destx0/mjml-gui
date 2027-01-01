@@ -6,6 +6,7 @@
  * Falls back cleanly to a plain `<textarea>` / `<pre>` until Monaco loads
  * (or in headless test environments where CDN scripts aren't loaded).
  */
+import type { CodePaneMode } from './codePaneMode';
 import { loadMonaco } from './monacoLoader';
 import { defineMahTheme, monacoThemeName, registerMahLanguage } from './mahLanguage';
 import { enableVmHighlight } from './vmHighlight';
@@ -17,7 +18,7 @@ import { editorActions } from './editorActions';
 import { EditorKeys, EditorOps, addEditorKeys, createEditorOps } from './editorOps';
 import { appPreferences, monacoPrefsOptions } from '../settings/preferences';
 
-export type CodePaneMode = 'input' | 'output' | 'split';
+export type { CodePaneMode };
 
 export interface CodePaneOptions extends EditorKeys {
   initialMode?: CodePaneMode;

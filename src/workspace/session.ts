@@ -9,15 +9,13 @@ import { setLibraryContext, setLibraryActions, LibraryContext } from '../library
 import { pref } from '../settings/preferences';
 import { setLintConfig } from '../compat/lintConfig';
 import { setProjectSettings } from '../library/projectSettings';
-import { setSavedLinks } from '../inspector/links';
+import { setSavedLinks } from '../inspector/savedLinks';
 import { Author, FileStatus } from './git';
 import { kvGet, kvSet } from './idb';
 import { createWorkspace, isMahName, Project, Workspace } from './workspace';
 import { boardOf, boardPath, fileOfTag } from '../mah/variants';
-import { boardSource } from '../ui/variants/source';
-import { closeMah, ensureSassForSource, isMahActive, loadMahSource, updateMahFiles } from '../mah/editor';
-import { docKey, renameDoc } from '../mah/editor/state';
-import { evictParkedMah, parkCurrentMah, renameParkedMah, tryAdoptMah } from './views/mahPark';
+import { docKey, isMahActive, renameDoc } from '../mah/editor/state';
+import { canvasDocs } from './canvasBridge';
 import { toast } from './ui/kit';
 
 export type FileKind = 'email' | 'component';
@@ -50,7 +48,12 @@ export const evFiles = 'workspace:files';
 /** The open file was renamed (`state.file` already has the new name). */
 export const evRenamed = 'workspace:renamed';
 
-export function createSession(editor: Editor) {
+export interface SessionOptions {
+  /** Brings the email editor (GrapesJS) in; without it, it's there already. */
+  loadEditor?: () => Promise<unknown>;
+}
+
+export function createSession(editor: Editor, { loadEditor }: SessionOptions = {}) {
   const state: SessionState = { workspace: null, project: null, projectName: '', file: null, trail: [], branch: 'main', changes: [], saving: false };
   let author: Author = { name: '', email: '' };
   kvGet<Author>('author').then((a) => a && (author = a));
@@ -71,6 +74,18 @@ export function createSession(editor: Editor) {
   /** The shared library, opened (and created on first use) once: callers share the same promise. */
   let library: Promise<Project> | null = null;
 
+  /**
+   * The project is open and its file chosen, but not on the canvas: a page
+   * covers it, and the editor needn't load before someone looks (`showCanvas`).
+   */
+  let waiting = false;
+  const canvas = async () => {
+    await loadEditor?.();
+    const docs = canvasDocs();
+    if (!docs) throw new Error('The email editor didn’t load');
+    return docs;
+  };
+
   const emit = () => editor.trigger(evState, state);
   const filesChanged = () => editor.trigger(evFiles, state);
 
@@ -80,7 +95,7 @@ export function createSession(editor: Editor) {
   /** A component whose variants are open side by side: not a file. */
   const board = (file: OpenFile | null) => (file?.kind === 'component' ? boardOf(file.name) : undefined);
   const pathOf = (file: OpenFile) => (board(file) ? boardPath(board(file)!) : file.kind === 'email' ? state.project!.emailPath(file.name) : state.project!.componentPath(file.name));
-  const read = async (file: OpenFile) => (board(file) ? boardSource(await allMahFiles(), board(file)!) : file.kind === 'email' ? state.project!.readEmail(file.name) : state.project!.readComponent(file.name));
+  const read = async (file: OpenFile) => (board(file) ? (await canvas()).board(await allMahFiles(), board(file)!) : file.kind === 'email' ? state.project!.readEmail(file.name) : state.project!.readComponent(file.name));
   const write = (file: OpenFile, src: string) => (file.kind === 'email' ? state.project!.writeEmail(file.name, src) : state.project!.writeComponent(file.name, src));
 
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -137,7 +152,7 @@ export function createSession(editor: Editor) {
     if (!state.project) return setLibraryContext({}, editor);
     const ctx: LibraryContext = await state.project.libraryContext();
     setLibraryContext(ctx, editor);
-    if (isMahActive(editor)) updateMahFiles(editor, await allMahFiles());
+    if (isMahActive(editor)) canvasDocs()!.updateFiles(editor, await allMahFiles());
   };
 
   /** Component files being written: read after they are. */
@@ -149,7 +164,7 @@ export function createSession(editor: Editor) {
     timer && clearTimeout(timer);
     timer = null;
     const file = state.file;
-    if (!file || !state.project || loading || board(file)) return;
+    if (!file || !state.project || loading || waiting || board(file)) return;
     const text = readCanvas();
     // An untouched canvas keeps the file's own formatting.
     if (text === diskText || (text === loadedText && diskText)) {
@@ -172,7 +187,7 @@ export function createSession(editor: Editor) {
   };
 
   const schedule = () => {
-    if (loading || !state.file || board(state.file)) return;
+    if (loading || waiting || !state.file || board(state.file)) return;
     timer && clearTimeout(timer);
     timer = setTimeout(flush, pref('projectAutoSaveMs'));
   };
@@ -195,20 +210,15 @@ export function createSession(editor: Editor) {
   };
 
   const loadIntoCanvas = async (src: string, file: OpenFile | null = state.file) => {
+    const docs = await canvas();
     loading = true;
     const mine = ++loads;
     try {
       if (file && (isMahName(file.name) || board(file)) && state.project) {
         const files = await allMahFiles();
-        await ensureSassForSource({ path: pathOf(file), src, files });
-        loadMahSource(editor, { path: pathOf(file), src, files, doc: docOf(pathOf(file)) });
-      } else {
-        // No file: an empty canvas.
-        closeMah(editor);
-        editor.select(undefined as any);
-        editor.Components.getWrapper()?.set('content', '');
-        editor.setComponents('');
-      }
+        await docs.load(editor, { path: pathOf(file), src, files, doc: docOf(pathOf(file)) });
+      } else docs.clear(editor);
+      waiting = false;
       (editor.UndoManager as any).clear?.();
     } finally {
       // 'update' fires async after loading: ignore it.
@@ -223,14 +233,16 @@ export function createSession(editor: Editor) {
 
   const openFileNow = async (file: OpenFile, opts: { trail?: TrailStep[]; park?: boolean } = {}) => {
     if (!state.project) return;
+    const docs = await canvas();
     await flush();
-    const prevFile = state.file;
+    // Chosen but never opened: nothing to keep of it.
+    const prevFile = waiting ? null : state.file;
     const isMahFile = (f: OpenFile | null) => !!f && (isMahName(f.name) || !!board(f));
     const sameFile = !!prevFile && prevFile.kind === file.kind && prevFile.name === file.name;
     // Park outgoing .mah document before switching to another .mah document so
     // undo/redo history, selection, and scroll survive A → B → A switches.
     if (opts.park !== false && !sameFile && prevFile && isMahFile(prevFile) && isMahActive(editor)) {
-      parkCurrentMah(editor, diskText);
+      docs.park(editor, diskText);
     }
     const src = await read(file);
     state.file = file;
@@ -239,8 +251,9 @@ export function createSession(editor: Editor) {
     if (opts.park !== false && !sameFile && isMahFile(file) && !board(file)) {
       const files = await allMahFiles();
       const adoptKey = docOf(pathOf(file));
-      const adopted = tryAdoptMah(editor, adoptKey, src, files);
+      const adopted = docs.adopt(editor, adoptKey, src, files);
       if (adopted === 'adopted') {
+        waiting = false;
         loadedText = readCanvas();
         emit();
         return;
@@ -253,11 +266,11 @@ export function createSession(editor: Editor) {
     emit();
   };
 
-  const openProjectNow = async (id: string, file?: OpenFile) => {
+  const openProjectNow = async (id: string, file?: OpenFile, later = false) => {
     if (!state.workspace) return;
     await flush();
-    if (state.project && state.file && (isMahName(state.file.name) || !!board(state.file)) && isMahActive(editor)) {
-      parkCurrentMah(editor, diskText);
+    if (!waiting && state.project && state.file && (isMahName(state.file.name) || !!board(state.file)) && isMahActive(editor)) {
+      canvasDocs()!.park(editor, diskText);
     }
     state.project?.releaseAssets();
     const project = state.workspace.project(id);
@@ -281,15 +294,30 @@ export function createSession(editor: Editor) {
     const target =
       targetFile ||
       (emails[0] ? { kind: 'email' as const, name: emails[0] } : components[0] ? { kind: 'component' as const, name: components[0] } : null);
-    if (target) await openFileNow(target);
+    waiting = later;
+    if (later) state.file = target;
+    else if (target) await openFileNow(target);
     else await loadIntoCanvas('', null);
     refreshStatus(0);
     filesChanged();
     emit();
   };
 
+  /** The file that waited goes on the canvas (see `waiting`). */
+  const showCanvasNow = async () => {
+    if (!waiting || !state.project) return;
+    await canvas();
+    // For what came with the editor: the project's fonts, images and components.
+    await refreshLibrary();
+    if (state.file) await openFileNow(state.file, { trail: state.trail });
+    else await loadIntoCanvas('', null);
+    filesChanged();
+    emit();
+  };
+
   const closeProjectNow = async () => {
     await flush();
+    waiting = false;
     state.project?.releaseAssets();
     state.project = null;
     state.file = null;
@@ -310,7 +338,10 @@ export function createSession(editor: Editor) {
     const components = await state.project.components();
     const stillThere = file && (file.kind === 'email' ? emails : components).includes(board(file) ? `${board(file)}.mah` : file.name);
     await refreshLibrary();
-    if (stillThere) {
+    if (waiting) {
+      // Read when it's shown.
+      if (!stillThere) state.file = emails[0] ? { kind: 'email', name: emails[0] } : components[0] ? { kind: 'component', name: components[0] } : null;
+    } else if (stillThere) {
       const src = await read(file!);
       diskText = src;
       await loadIntoCanvas(src, file);
@@ -334,6 +365,7 @@ export function createSession(editor: Editor) {
     },
 
     useWorkspace(root: FileSystemDirectoryHandle | null) {
+      waiting = false;
       state.workspace = root ? createWorkspace(root, () => author) : null;
       state.project = null;
       state.file = null;
@@ -353,7 +385,12 @@ export function createSession(editor: Editor) {
       return library;
     },
 
-    openProject: (id: string, file?: OpenFile) => enqueueOpen(() => openProjectNow(id, file)),
+    /** `later`: its file goes on the canvas once `showCanvas` asks (a page covers the editor). */
+    openProject: (id: string, file?: OpenFile, { later = false } = {}) => enqueueOpen(() => openProjectNow(id, file, later)),
+    /** The open file is in the editor, which loads for it. */
+    showCanvas: () => enqueueOpen(showCanvasNow),
+    /** The open file isn't on the canvas yet. */
+    isWaiting: () => waiting,
     closeProject: () => enqueueOpen(closeProjectNow),
     /** Open a file; `trail` is where it was opened from (none when picked from the file list). */
     openFile: (file: OpenFile, opts?: { trail?: TrailStep[] }) => enqueueOpen(() => openFileNow(file, opts)),
@@ -365,15 +402,15 @@ export function createSession(editor: Editor) {
       const fromKey = docOf(pathOf({ kind, name: from }));
       const toKey = docOf(pathOf({ kind, name: to }));
       renameDoc(editor, fromKey, toKey);
-      renameParkedMah(editor, fromKey, toKey, pathOf({ kind, name: to }));
+      canvasDocs()?.renameParked(editor, fromKey, toKey, pathOf({ kind, name: to }));
     },
     /** Evict a closed file from the `.mah` park cache. */
-    evictParked: (key: string) => evictParkedMah(editor, key),
+    evictParked: (key: string) => canvasDocs()?.evict(editor, key),
 
     /** Did the open file change on disk behind our back? */
     async checkExternal() {
       const file = state.file;
-      if (!file || !state.project || loading) return false;
+      if (!file || !state.project || loading || waiting) return false;
       let src: string;
       try {
         src = await read(file);

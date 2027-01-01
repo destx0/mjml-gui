@@ -8,7 +8,7 @@
 import type { Editor } from 'grapesjs';
 import { tidy, titled } from '../../core/contextMenu';
 import type { UiIconName } from '../../icons';
-import { evCodeStylesheet, getCodeDock } from '../../codeEditor/toggleCodeDock';
+import { evCodeStylesheet, getCodeDock } from '../../codeEditor/codeMode';
 import { mountFileTree, type TreeLook } from '../../ui/tree';
 import { evFiles, evState, Session } from '../session';
 import { createWorkspaceFileActions } from './fileActions';

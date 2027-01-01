@@ -10,7 +10,7 @@
 import { uiIcon } from '../icons';
 import { KEY_FAMILIES, CompatFeature, SupportCode, Target, Tier, familyName, supportIn, targetsFor, tierInfo } from './data';
 import { CompatIssue, IssueGroup, Severity, groupIssues } from './diagnose';
-import { CompatLevel, compatSettings, onCompatSettings, setCompatSettings, toggleCompatFamily } from './settings';
+import { LEVELS, compatSettings, onCompatSettings, setCompatSettings, toggleCompatFamily } from './settings';
 import { barLabel } from '../ui/barLabels';
 import { spaced } from '../ui/spacing/scale';
 
@@ -208,11 +208,7 @@ export function segmented<T extends string>(options: [T, string, string?][], get
   return wrap;
 }
 
-export const LEVELS: [CompatLevel, string, string][] = [
-  ['all', 'All', 'Errors and warnings'],
-  ['errors', 'Errors', 'Only what fails in most of your inboxes'],
-  ['off', 'Off', 'Hide every marker'],
-];
+export { LEVELS };
 
 /** Status-bar summary: an inbox icon, then ✓, "off", or ✕ 1 ⚠ 2 (the name is in its label). */
 export function issueCounts(issues: CompatIssue[], level = compatSettings().level) {

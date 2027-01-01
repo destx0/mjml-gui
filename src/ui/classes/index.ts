@@ -1,13 +1,13 @@
 /** The Classes tab of the right panel. */
 import type { Editor } from 'grapesjs';
-import { getCodeDock } from '../../codeEditor/toggleCodeDock';
+import { getCodeDock } from '../../codeEditor/codeMode';
 import { cmdClasses } from '../../core/contracts';
 import { h } from '../../inspector/fields';
 import { renameName } from '../../mah/editor/renameName';
 import { evMahState } from '../../mah/editor/state';
 import { confirm, toast } from '../../workspace/ui/kit';
 import { mountComponent } from '../kit';
-import { type Shell, evShellReady, getShell } from '../shell';
+import { type Shell, evShellReady, getShell } from '../shellRef';
 import ClassesPanel from './ClassesPanel.svelte';
 import { keepClass, keptClass, mountClassLight } from './light';
 import { deleteClasses } from './model';

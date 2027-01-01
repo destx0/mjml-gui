@@ -15,14 +15,19 @@ export interface CompatSettings {
 }
 
 const KEY = 'mahmail-compat-settings';
-const LEVELS: CompatLevel[] = ['all', 'errors', 'off'];
+/** What the code marks, from everything to nothing. */
+export const LEVELS: [CompatLevel, string, string][] = [
+  ['all', 'All', 'Errors and warnings'],
+  ['errors', 'Errors', 'Only what fails in most of your inboxes'],
+  ['off', 'Off', 'Hide every marker'],
+];
 
 const store = createPrefStore<CompatSettings>(
   KEY,
   () => ({ families: KEY_FAMILIES.slice(), level: 'all' }),
   (raw, base) => {
     const families = Array.isArray(raw.families) ? raw.families.filter((f) => typeof f === 'string') : base.families;
-    const level = LEVELS.includes(raw.level as CompatLevel) ? (raw.level as CompatLevel) : base.level;
+    const level = LEVELS.some(([id]) => id === raw.level) ? (raw.level as CompatLevel) : base.level;
     return { families: families.length ? families : KEY_FAMILIES.slice(), level };
   },
 );

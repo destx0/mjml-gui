@@ -1,8 +1,7 @@
 /** Compatibility: any HTML or CSS feature looked up from anywhere, and what the code warns about. */
 import { compatData, loadCompat, searchFeatures } from '../../compat/data';
 import { isCompatGuideOpen, leaveCompatGuide, openGuide } from '../../compat/guideState';
-import { compatSettings, setCompatSettings } from '../../compat/settings';
-import { LEVELS } from '../../compat/ui';
+import { LEVELS, compatSettings, setCompatSettings } from '../../compat/settings';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
 import type { Route } from '../../workspace/router';
 import { bind } from '../catalog';

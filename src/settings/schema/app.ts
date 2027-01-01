@@ -5,7 +5,7 @@ import { isSpacingGuidesOn, setSpacingGuides } from '../../ui/canvasInspector';
 import { createDefaultEditorDockState, getActiveDockHost, getDockHost } from '../../ui/dock/host';
 import { type DockSide, type RailSide, setRailSide } from '../../ui/dock/model';
 import { DOCK_PANELS } from '../../ui/dock/presets';
-import { loadLayout, saveLayout } from '../../ui/dock/store';
+import { layoutWorkspace, loadLayout, saveLayout } from '../../ui/dock/store';
 import { ALL_ARTS } from '../../ui/footArt/arts';
 import { HEADER_SIZES } from '../../ui/headerHeight';
 import { SPACINGS } from '../../ui/spacing';
@@ -20,18 +20,22 @@ const RAIL_OPTIONS = [
   { value: 'bottom', label: 'Bottom' },
 ];
 
+/** The docks as they're kept, while no editor is there to ask. A workspace without its own starts from the shared ones. */
+const keptDock = () => {
+  const at = { surface: 'editor', validIds: DOCK_PANELS.editor, viewportWidth: 1600 } as const;
+  return loadLayout({ ...at, workspace: layoutWorkspace() }, loadLayout(at, createDefaultEditorDockState()));
+};
+
 const readDockRail = (side: DockSide): RailSide => {
   const host = getActiveDockHost();
   if (host) return host.getRailSide(side);
-  const state = loadLayout({ surface: 'editor', validIds: DOCK_PANELS.editor, viewportWidth: 1600 }, createDefaultEditorDockState());
-  return state[side].railSide;
+  return keptDock()[side].railSide;
 };
 
 const writeDockRail = (side: DockSide, edge: RailSide, editor?: Parameters<Setting['set']>[1]) => {
   const host = getDockHost(editor) ?? getActiveDockHost();
   if (host) return host.setRailSide(side, edge);
-  const state = loadLayout({ surface: 'editor', validIds: DOCK_PANELS.editor, viewportWidth: 1600 }, createDefaultEditorDockState());
-  saveLayout('editor', null, setRailSide(state, side, edge));
+  saveLayout('editor', layoutWorkspace(), setRailSide(keptDock(), side, edge));
 };
 
 const themes = (mode: 'dark' | 'light') =>

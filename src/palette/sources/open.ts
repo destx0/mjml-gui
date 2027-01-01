@@ -1,8 +1,8 @@
 /** Opening a file, a stylesheet or a line from anywhere in the app: whatever page is open makes way. */
 import type { Editor } from 'grapesjs';
-import { getCodeDock } from '../../codeEditor/toggleCodeDock';
+import { getCodeDock } from '../../codeEditor/codeMode';
 import { cmdStudio } from '../../core/contracts';
-import { getShell } from '../../ui/shell';
+import { getShell } from '../../ui/shellRef';
 import type { Route } from '../../workspace/router';
 import type { OpenFile, Session } from '../../workspace/session';
 import { openStylesheetEditor } from '../../workspace/ui/stylesheets';

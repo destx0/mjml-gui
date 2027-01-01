@@ -44,6 +44,7 @@ import { Session, evRenamed, evState, OpenFile } from './session';
 import { setCovered } from '../ui/cover';
 import { getActiveViewController } from '../ui/views/bridge';
 import type { Home } from './ui/home';
+import { openToast, toast } from './ui/kit';
 import { LIBRARY_ID } from './workspace';
 
 export type Route =
@@ -163,8 +164,24 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
     replace ? history.replaceState({ ...history.state, ...state }, '', path) : history.pushState(state, '', path);
   };
 
+  /** Uncovered, the open email has to be there: the editor may not have loaded yet. */
+  const showEmail = () => {
+    if (isApplying() || !session.isWaiting() || home.isShown()) return;
+    let busy: ReturnType<typeof openToast> | undefined;
+    const slow = setTimeout(() => (busy = openToast('Opening your email…', { ms: 60e3, kind: 'busy' })), 300);
+    session
+      .showCanvas()
+      .finally(() => {
+        clearTimeout(slow);
+        busy?.();
+      })
+      .catch((err: unknown) => toast(`The email editor didn’t load: ${err instanceof Error ? err.message : err}. Reload the page and try again.`, { kind: 'error' }));
+  };
+
   const title = () => {
-    setCovered(editor, 'page', !!(guide || sending || studio || png || forensics || releases || settingsSection));
+    const covered = !!(guide || sending || studio || png || forensics || releases || settingsSection);
+    setCovered(editor, 'page', covered);
+    covered || showEmail();
     const { project, projectName, file } = session.state;
     if (guide) document.title = `Compatibility · ${APP}`;
     else if (sending) document.title = `Send test · ${APP}`;
@@ -459,34 +476,35 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
           else editor.runCommand(cmdSendPanel);
         }
       } else if (route.view === 'studio') {
-        await home.start({ kind: 'resume' });
+        await home.start({ kind: 'resume', later: true });
         editor.runCommand(cmdStudio, { mode: route.mode, viewId: route.viewId });
       } else if (route.view === 'png') {
-        await home.start({ kind: 'resume' });
+        await home.start({ kind: 'resume', later: true });
         editor.runCommand(cmdPngFixer);
       } else if (route.view === 'forensics') {
-        await home.start({ kind: 'resume' });
+        await home.start({ kind: 'resume', later: true });
         editor.runCommand(cmdForensics);
       } else if (route.view === 'releases') {
-        await home.start({ kind: 'resume' });
+        await home.start({ kind: 'resume', later: true });
         editor.runCommand(cmdReleases);
       } else if (route.view === 'settings') {
-        await home.start({ kind: 'resume' });
+        await home.start({ kind: 'resume', later: true });
         editor.runCommand(cmdSettings, { section: route.section });
       } else if (route.view === 'home') {
         // Opening the app at `/` lands on Studio by default (Settings → General).
         const first = location.pathname === '/' ? appPreferences.get().startupPage : 'projects';
         if (first === 'projects') await home.start({ kind: 'home' });
         else {
-          await home.start({ kind: 'resume' });
+          await home.start({ kind: 'resume', later: first !== 'last' });
           if (first === 'studio') editor.runCommand(cmdStudio);
           else if (first === 'png') editor.runCommand(cmdPngFixer);
-          else if (first === 'compatibility') editor.runCommand(cmdCompatGuide, { tab: 'features' });
+          else if (first === 'compatibility') await editor.runCommand(cmdCompatGuide, { tab: 'features' });
         }
       }
       else {
-        await home.start({ kind: 'resume' });
-        editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });
+        await home.start({ kind: 'resume', later: true });
+        // Here before the address settles: without it, nothing would cover the email.
+        await editor.runCommand(cmdCompatGuide, { slug: route.slug || undefined, tab: route.tab, query: route.query });
       }
     } finally {
       applying--;

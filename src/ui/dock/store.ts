@@ -45,6 +45,11 @@ function withNew(state: DockState, fallback: DockState, validIds: readonly strin
   return next;
 }
 
+let current: string | null = null;
+/** The workspace on screen: docks changed from a page before the editor is there are its own. */
+export const layoutWorkspace = () => current;
+export const setLayoutWorkspace = (key: string | null) => void (current = key);
+
 export interface LayoutContext {
   surface: DockSurface;
   workspace?: string | null;

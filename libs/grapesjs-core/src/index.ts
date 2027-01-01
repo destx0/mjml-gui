@@ -8,6 +8,10 @@ import polyfills from './utils/polyfills';
 
 export interface InitEditorConfig extends EditorConfig {
   grapesjs?: typeof grapesjs;
+  /** mahMail: the object that becomes the editor (see src/app/appEditor.ts). */
+  into?: object;
+  /** mahMail: called once the modules are there, before the plugins. */
+  onModules?: (editor: Editor) => void;
 }
 
 polyfills();
@@ -43,7 +47,7 @@ export const grapesjs = {
    *   style: '.hello{color: red}',
    * })
    */
-  init(config: EditorConfig = {}) {
+  init({ into, onModules, ...config }: EditorConfig & Pick<InitEditorConfig, 'into' | 'onModules'> = {}) {
     const { headless } = config;
     const els = config.container;
     if (!els && !headless) throw new Error("'container' is required");
@@ -55,9 +59,10 @@ export const grapesjs = {
       grapesjs: this,
       el: headless ? undefined : isElement(els) ? els : (document.querySelector(els!) as HTMLElement),
     };
-    const editor = new Editor(initConfig, { $ });
+    const editor = new Editor(initConfig, { $, into });
     const em = editor.getModel();
     em.initModules();
+    onModules?.(editor);
 
     // Load plugins
     initConfig.plugins?.forEach((pluginInput) => editor.Plugins.add(pluginInput as PluginInput));

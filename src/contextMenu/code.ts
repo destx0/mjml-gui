@@ -4,7 +4,7 @@
  * to the test data, a property to what inboxes make of it. Then Monaco's
  * commands and ours. Beside the lines: what a line can have.
  */
-import { nameHere } from '../codeEditor/nameActions';
+import { nameHere } from '../codeEditor/namesHere';
 import { changeMarksOf } from '../codeEditor/changeMarks';
 import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMenu';
 import { openPalette } from '../core/palette';

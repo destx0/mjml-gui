@@ -9,7 +9,7 @@ import { onBoard } from '../mah/editor/boardGuard';
 import { T } from '../mah/editor/convert';
 import { getMahState, isMahActive } from '../mah/editor/state';
 import { deskItems } from '../ui/canvasDesk';
-import { getShell } from '../ui/shell';
+import { getShell } from '../ui/shellRef';
 import { type Entry, choicesOf, commandItems } from './commands';
 import { elementItems, gripItems, insertItem } from './element';
 import { editItems } from './text';

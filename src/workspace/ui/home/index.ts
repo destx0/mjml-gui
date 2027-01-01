@@ -8,12 +8,7 @@ import { boardOf } from '../../../mah/variants';
 import type { Editor } from 'grapesjs';
 import { titled } from '../../../core/contextMenu';
 import { cmdSettings } from '../../../core/contracts';
-import { LibraryContext, resolveAssets, standInImages } from '../../../library/context';
-import { compileMah } from '../../../mah';
-import { ensureSass } from '../../../mah/editor';
-import { activeData, parseScenarios } from '../../../templating/scenarios';
-import { placeholderTemplateImages } from '../../../templating/templateImages';
-import { velocity } from '../../../templating/velocity';
+import { lazy } from '../../../core/lazy';
 import { mountComponent } from '../../../ui/kit';
 import { pref } from '../../../settings/preferences';
 import { kvDel, kvGet, kvSet } from '../../idb';
@@ -33,8 +28,8 @@ const ROOT_KEY = 'root';
 
 type RootRecord = { kind: 'folder' | 'opfs'; handle?: FileSystemDirectoryHandle };
 
-/** Where to land once the workspace folder is open (from the address). */
-export type StartTarget = { kind: 'resume' } | { kind: 'home' } | { kind: 'project'; id: string; file?: OpenFile };
+/** Where to land once the workspace folder is open (from the address). `later`: a page covers the project, so its email loads when that closes. */
+export type StartTarget = { kind: 'resume'; later?: boolean } | { kind: 'home' } | { kind: 'project'; id: string; file?: OpenFile };
 
 const hasPicker = () => typeof (window as any).showDirectoryPicker === 'function';
 
@@ -56,30 +51,8 @@ async function permission(handle: FileSystemDirectoryHandle, request: boolean) {
   return request ? (await h.requestPermission?.(opts)) === 'granted' : false;
 }
 
-/** A project's email as a picture shows it: that project's files only, its sample data, stand-ins for missing images. */
-async function pictureHtml(project: Project, name: string, context: LibraryContext) {
-  const files = await project.mahFiles();
-  if (Object.keys(files).some((k) => /\.s[ac]ss$/i.test(k))) await ensureSass();
-  const compiled = compileMah(project.emailPath(name), { readFile: (p) => files[p] }).html;
-  const scenarios = parseScenarios(await project.readData('email', name));
-  let html = compiled;
-  try {
-    html = scenarios ? velocity.render(compiled, activeData(scenarios)) : compiled;
-  } catch {
-    // Data that doesn't fit the email: the template as it is.
-  }
-  return standInImages(placeholderTemplateImages(resolveAssets(html, undefined, context)));
-}
-
-/** A component of the library on a page of its own, with the library's styles. */
-async function componentHtml(lib: Project, name: string, context: LibraryContext) {
-  const files: Record<string, string> = await lib.mahFiles();
-  const sheets = Object.keys(files).filter((f) => /\.s?css$/i.test(f) && !/(^|\/)_/.test(f));
-  if (sheets.some((f) => /\.scss$/i.test(f))) await ensureSass();
-  const page = 'emails/library.mah';
-  files[page] = `<head>\n${sheets.map((f) => `  <link rel="stylesheet" href="../${f}">`).join('\n')}\n</head>\n<body class="email" width="600">\n  <include src="../components/${name}" />\n</body>\n`;
-  return standInImages(placeholderTemplateImages(resolveAssets(compileMah(page, { readFile: (p) => files[p] }).html, undefined, context)));
-}
+/** Pictures of emails need the .mah compiler: after the page is on screen. */
+const pictures = lazy(() => import('./pictures'));
 
 export function createHome(editor: Editor, session: Session) {
   const home = new HomeState();
@@ -258,7 +231,7 @@ export function createHome(editor: Editor, session: Session) {
       ),
     thumbnail: (name: string) => {
       const lib = session.library();
-      const html = lib.then(async (l) => componentHtml(l, name, await l.libraryContext())).catch(() => '');
+      const html = lib.then(async (l) => (await pictures()).componentHtml(l, name, await l.libraryContext())).catch(() => '');
       return { html, release: () => void html.then(async () => (await lib).releaseAssets()) };
     },
   };
@@ -283,7 +256,7 @@ export function createHome(editor: Editor, session: Session) {
   /** The first email of a project as HTML, its pictures from the project's folder until `release`. */
   function thumbnail(info: ProjectInfo) {
     const project = session.state.workspace!.project(info.id);
-    const draw = async () => pictureHtml(project, info.emails[0], await project.libraryContext());
+    const draw = async () => (await pictures()).pictureHtml(project, info.emails[0], await project.libraryContext());
     // A picture is decoration: a project that can't be drawn still opens.
     const html = draw().catch(() => '');
     return { html, release: () => void html.then(() => project.releaseAssets()) };
@@ -440,7 +413,10 @@ export function createHome(editor: Editor, session: Session) {
       show(false);
       const open = session.state.file;
       if (target && (open?.kind !== target.kind || open?.name !== target.name)) await session.openFile(target);
-      else session.emit();
+      else {
+        await session.showCanvas();
+        session.emit();
+      }
       return;
     }
     await openProject(id, target);
@@ -470,7 +446,7 @@ export function createHome(editor: Editor, session: Session) {
         if (last && (await session.state.workspace!.hasProject(last))) {
           try {
             show(false);
-            await session.openProject(last);
+            await session.openProject(last, undefined, { later: target.kind === 'resume' && target.later });
             return;
           } catch {
             // project gone: show the list

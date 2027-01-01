@@ -1,13 +1,10 @@
-/** The right-click menu with everything the app brings. */
+/** The right-click menu with everything the app brings; the email's own come with its editor (`email.ts`). */
 import type { Editor } from 'grapesjs';
 import { compatData, loadCompat } from '../compat/data';
 import { cmdCompatGuide } from '../core/contracts';
-import { provideMenu } from '../core/contextMenu';
-import { activePlaces } from '../core/palette';
-import { canvasItems } from './canvas';
 import { codeItems } from './code';
 import type { ThingKind } from './codeThing';
-import { designItems, elementsItems, fieldItems } from './panel';
+import { emailFieldItems } from './fields';
 import { placeItems } from './places';
 import { mountContextMenu } from '.';
 
@@ -20,12 +17,5 @@ export function mountAppContextMenu(editor: Editor): () => void {
     return data.features.some((f) => is.test(f.title));
   };
   const lookUp = (query: string) => editor.runCommand(cmdCompatGuide, { query });
-  const offs = [
-    provideMenu((at) => (at.frame ? null : elementsItems(editor, at)), 1),
-    provideMenu((at) => designItems(editor, at), 1),
-    // Only while the email is what shows: not under Studio, Settings, Projects.
-    provideMenu((at) => (activePlaces().some((p) => p.id === 'email') ? canvasItems(editor, at) : null)),
-    mountContextMenu({ code: (at) => codeItems(at, { lookUp, known }), page: placeItems, field: (at) => fieldItems(editor, at) }),
-  ];
-  return () => offs.forEach((off) => off());
+  return mountContextMenu({ code: (at) => codeItems(at, { lookUp, known }), page: placeItems, field: emailFieldItems });
 }

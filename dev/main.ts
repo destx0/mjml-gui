@@ -1,13 +1,8 @@
 /**
- * App entry (see vite.config.mjs). Injects the
- * local GrapesJS fork's compiled CSS, exposes the fork as `window.grapesjs`,
- * and puts both plugins on `window` so index.html can use
- * `plugins: ['mahmail', 'mahmail-workspace']`.
+ * App entry (see vite.config.mjs): its pages, Projects and the address bar. The
+ * email editor, with our GrapesJS fork, is a chunk of its own (`editor.ts`).
  */
-import './styles';
-import grapesjs from 'grapesjs';
-import plugin from '../src';
-import workspace from '../src/workspace';
+import { startApp } from '../src/app/start';
 import { loadIconPack, readIconPack } from '../src/icons';
 import { registerServiceWorker, reportMissingParts } from '../src/workspace/serviceWorker';
 
@@ -18,12 +13,25 @@ declare global {
   }
 }
 
-(window as any).grapesjs = grapesjs;
-// `plugins: ['<id>']` looks ids up on `window`.
-(window as any).mahmail = plugin;
-(window as any)['mahmail-workspace'] = workspace;
-/** index.html starts the app after it: no flash of the default icons before the chosen ones. */
-(window as any).mahmailReady = loadIconPack(readIconPack());
-
 reportMissingParts();
 if (import.meta.env.PROD) registerServiceWorker();
+
+// The icons someone chose, when they aren't the default ones: no flash of those before.
+void loadIconPack(readIconPack()).then(() => {
+  (window as any).editor = startApp({
+    container: document.getElementById('gjs')!,
+    loadEditor: () => import('./editor'),
+    // The app's own fonts, served from fonts/ (see fonts/README.md).
+    // Brand fonts belong to projects (their fonts.json), not here.
+    webFonts: [
+      {
+        family: 'Mulish',
+        fallback: 'Arial, Helvetica, sans-serif',
+        faces: [
+          { url: 'fonts/Mulish-400.woff2', weight: 400 },
+          { url: 'fonts/Mulish-700.woff2', weight: 700 },
+        ],
+      },
+    ],
+  });
+});

@@ -7,7 +7,7 @@
 import type { Editor } from 'grapesjs';
 import { syncCanvasCovered } from '../ui/canvasCover';
 import { isClientPreview, setClientPreview } from '../clientPreview';
-import { isCodeMode, setCodeMode } from '../codeEditor/toggleCodeDock';
+import { isCodeMode, setCodeMode } from '../codeEditor/codeMode';
 import { showUnapplied, unappliedCode, unappliedText } from '../codeEditor/unapplied';
 import { cmdExportCases, cmdGetHtml, cmdImportCases, cmdPreview, evClientPreview, evCodeEdits, evPreview } from '../core/contracts';
 import { evDarkChange, getDarkSettings, isDarkPreview, paintDark } from '../darkMode';
@@ -21,7 +21,7 @@ import { getLayout } from '../ui/layout';
 import { onPref } from '../settings/preferences';
 import { popoverMenu } from '../ui/popover';
 import { closesPopup } from '../ui/popupKeys';
-import { Shell, evShellReady, getShell } from '../ui/shell';
+import { Shell, evShellReady, getShell } from '../ui/shellRef';
 import { uiIcon } from '../icons';
 import { evTemplateData, getTemplateDataStore, getTemplateLanguage } from '.';
 import {

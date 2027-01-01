@@ -4,6 +4,7 @@
  */
 import { type Files, type NameUse, type ProjectName, isStyles, nameAt, usesOfName } from './nameUses';
 import { MAH_LANGUAGE } from './mahLanguage';
+import { setNamesHere } from './namesHere';
 
 export interface NameActionOptions {
   /** The open file. */
@@ -17,10 +18,6 @@ export interface NameActionOptions {
   undo: () => void;
   redo: () => void;
 }
-
-/** What F2 renames at the cursor of an editor. */
-const namesHere = new WeakMap<object, () => ProjectName | null>();
-export const nameHere = (ed: object): ProjectName | null => namesHere.get(ed)?.() ?? null;
 
 const SCHEME = 'mahmail-project';
 
@@ -53,7 +50,7 @@ export function attachNameActions(monaco: any, ed: any, opts: NameActionOptions)
     step = { done, version: ed.getModel().getAlternativeVersionId() };
   };
 
-  namesHere.set(ed, () => {
+  setNamesHere(ed, () => {
     const model = ed.getModel();
     const files = here(model);
     return files && nameAt(files, opts.path()!, model.getOffsetAt(ed.getPosition()));

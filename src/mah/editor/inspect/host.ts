@@ -4,11 +4,11 @@
  * stylesheets, changed in their files. Every change is a step to undo.
  */
 import type { Component, Editor } from 'grapesjs';
-import { getCodeDock } from '../../../codeEditor/toggleCodeDock';
+import { getCodeDock } from '../../../codeEditor/codeMode';
 import { cmdCompatGuide } from '../../../core/contracts';
 import { plainSheet, readRules, sassSheet, type Sheet } from '../../../inspect/sheets';
 import type { INode, INodeAttr, InspectDoc, InspectHost, SourceEdit } from '../../../inspect/types';
-import { getShell } from '../../../ui/shell';
+import { getShell } from '../../../ui/shellRef';
 import { fontStack, getWebFonts } from '../../../webFonts';
 import { toast } from '../../../workspace/ui/kit';
 import { compileWithOrigins } from '../../styles';
@@ -17,7 +17,7 @@ import { documentSheets } from '../canvas';
 import { changeFiles, projectFiles } from '../changeFiles';
 import { MAH_TYPES, T, decodeEntities } from '../convert';
 import { directiveKind } from '../directives';
-import { ensureSass } from '..';
+import { ensureSass } from '../../sass';
 import { readMah } from '../source';
 import { rangeOfComponent } from '../sourceMap';
 import { type MahDocState, getMahState, hostOf } from '../state';

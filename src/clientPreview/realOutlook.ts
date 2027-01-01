@@ -21,7 +21,6 @@ import { InlinePart, emailWithImages } from '../exportImages';
 import { uiIcon } from '../icons';
 import { loadProduction } from '../loadProduction';
 import { missingCidRefs, packImages, placeholderSize } from './packImages';
-import { renderTemplateOutput } from '../templating/renderExport';
 
 /** Where the worker listens (this PC only). `mah-outlook-worker` in localStorage overrides it. */
 export const DEFAULT_WORKER_URL = 'http://127.0.0.1:24818';
@@ -360,7 +359,7 @@ export async function outlookPayload(editor: Editor): Promise<{ html: string; in
   if (!raw.trim()) throw new Error('The email does not compile yet');
   let html = raw;
   try {
-    html = (await renderTemplateOutput(editor, raw)).html;
+    html = (await (await import('../templating/renderExport')).renderTemplateOutput(editor, raw)).html;
   } catch {
     // Template errors: render the code as written.
   }

@@ -7,7 +7,7 @@ import { CANVAS_SCALE_PRESETS, getCanvasScale, getCurrentCanvasWidth, setCanvasS
 import { clientIcon } from '../../clientPreview/clientIcons';
 import { CLIENT_VARIANTS, getClientPreview, setClientPreview } from '../../clientPreview';
 import { arrange } from '../../clientPreview/emulators';
-import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
+import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/codeMode';
 import { cmdCopyHtml, cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm } from '../../commands/exportMenu';
 import { openLintRules } from '../../compat/lintRules';
 import { cmdClasses, cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview, cmdInspectPick, cmdShareReview } from '../../core/contracts';
@@ -40,7 +40,7 @@ import { projectStyleClasses } from '../../mah/editor/tokens';
 import { getTemplateDataStore } from '../../templating';
 import { parseScenarios } from '../../templating/scenarios';
 import { insertVariable, newVariableRow, variableMenuItems } from '../../templating/tokens';
-import { getShell } from '../../ui/shell';
+import { getShell } from '../../ui/shellRef';
 import { openSwitcher } from '../../ui/switcher';
 import { buildWorkspaceSwitcherOptions } from '../../ui/views/SwitcherPanel';
 import type { Session } from '../../workspace/session';

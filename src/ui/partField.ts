@@ -4,7 +4,7 @@ import { T } from '../mah/editor/convert';
 import type { CanvasPick } from '../mah/editor/deepSelect';
 import { evShowField, propsOfPart } from '../mah/editor/propOfPart';
 import { isMahActive } from '../mah/editor/state';
-import { getShell } from './shell';
+import { getShell } from './shellRef';
 import { showField } from './showField';
 
 export default function loadPartField(editor: Editor): void {

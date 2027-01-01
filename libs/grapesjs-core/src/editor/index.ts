@@ -95,7 +95,14 @@ export type ParsedRule = {
 
 export type EditorParam<T extends keyof Editor, N extends number> = Parameters<Editor[T]>[N];
 
-export default class Editor implements IBaseModule<EditorConfig> {
+/** mahMail: with `into`, that object becomes the editor (the app's own, made before GrapesJS was loaded). */
+class EditorBase {
+  constructor(into?: object) {
+    if (into) return Object.setPrototypeOf(into, new.target.prototype);
+  }
+}
+
+export default class Editor extends EditorBase implements IBaseModule<EditorConfig> {
   editorView?: EditorView;
   editor: EditorModel;
   $: any;
@@ -104,6 +111,7 @@ export default class Editor implements IBaseModule<EditorConfig> {
   events = EditorEvents;
 
   constructor(config: EditorConfig = {}, opts: any = {}) {
+    super(opts.into);
     const defaults = defConfig();
     this.config = {
       ...defaults,

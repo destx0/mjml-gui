@@ -4,13 +4,14 @@
  * provides Undo toasts on apply, and handles `.mahlayout.json` export/import.
  */
 import type { Editor } from 'grapesjs';
-import { isCodeMode, setCodeMode } from '../codeEditor/toggleCodeDock';
+import { isCodeMode, setCodeMode } from '../codeEditor/codeMode';
 import { cmdPreview } from '../core/contracts';
 import { pickFiles } from '../core/pickFiles';
 import { getDockHost } from '../ui/dock/host';
-import { saveLayout } from '../ui/dock/store';
+import { isAppOnly } from '../app/appEditor';
+import { saveLayout, setLayoutWorkspace } from '../ui/dock/store';
 import { getLayout } from '../ui/layout';
-import { getShell } from '../ui/shell';
+import { evShellReady, getShell } from '../ui/shellRef';
 import { toast, undoToast } from '../workspace/ui/kit';
 import {
   type EditorLayoutSnapshot,
@@ -47,6 +48,7 @@ export function bindLayoutEditor(editor: Editor | null): void {
 /** Layouts are kept per workspace: the docks go to the one of `key`. */
 export function setLayoutWorkspaceKey(key: string | null): void {
   activeWorkspaceKey = key;
+  setLayoutWorkspace(key);
   if (activeEditor) getDockHost(activeEditor)?.setWorkspaceKey(key);
 }
 
@@ -65,9 +67,13 @@ function viewportWidth(): number {
   return 1600;
 }
 
-/** Capture current editor pane state. */
+/** Applied before the editor was there: it opens with this one. */
+const waiting = new WeakMap<Editor, EditorLayoutSnapshot>();
+
+/** Capture current editor pane state; none before the editor is there. */
 export function captureEditorLayout(editor: Editor | null = activeEditor): EditorLayoutSnapshot | undefined {
   if (!editor) return undefined;
+  if (isAppOnly(editor)) return waiting.get(editor);
   const shell = getShell(editor);
   const layout = getLayout(editor);
   const previewOn = !!editor.Commands?.isActive?.(cmdPreview);
@@ -108,6 +114,14 @@ export function captureCurrentLayout(editor: Editor | null = activeEditor): Layo
 /** Apply an editor layout snapshot directly (no toast). */
 export function applyEditorSnapshot(editor: Editor | null, snap: EditorLayoutSnapshot | undefined): void {
   if (!editor || !snap) return;
+  if (isAppOnly(editor)) {
+    const first = !waiting.has(editor);
+    waiting.set(editor, snap);
+    if (snap.dock) saveLayout('editor', activeWorkspaceKey, snap.dock);
+    // Once its docks are up, and the code view after them.
+    if (first) editor.once(evShellReady, () => setTimeout(() => applyEditorSnapshot(editor, waiting.get(editor))));
+    return;
+  }
   const shell = getShell(editor);
   const layout = getLayout(editor);
 

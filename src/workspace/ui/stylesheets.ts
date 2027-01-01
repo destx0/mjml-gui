@@ -6,9 +6,9 @@
  */
 import type { Editor } from 'grapesjs';
 import type { StylesheetDiagnostic } from '../../codeEditor/dock';
-import { cmdCodeDock, ensureCodeDock, getCodeDock } from '../../codeEditor/toggleCodeDock';
+import { cmdCodeDock, ensureCodeDock, getCodeDock } from '../../codeEditor/codeMode';
 import type { MahDiagnostic } from '../../mah/ast';
-import { ensureSass } from '../../mah/editor';
+import { ensureSass } from '../../mah/sass';
 import { compileStylesheet, stylesheetCached } from '../../mah/styles';
 import type { Session } from '../session';
 import { confirm, dialog, el, toast, W } from './kit';

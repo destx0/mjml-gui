@@ -1,7 +1,7 @@
 /** Find and replace over the canvas: one bar for each editor. */
 import type { Editor } from 'grapesjs';
 import { getClientPreview } from '../../clientPreview';
-import { isCodeMode } from '../../codeEditor/toggleCodeDock';
+import { isCodeMode } from '../../codeEditor/codeMode';
 import { undoToast } from '../../workspace/ui/kit';
 import { type Mounted, mountComponent } from '../kit';
 import FindBar from './FindBar.svelte';

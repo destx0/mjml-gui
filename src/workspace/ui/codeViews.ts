@@ -10,7 +10,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { CodeDockHandle, evCodeTab } from '../../codeEditor/dock';
-import { evCodeStylesheet } from '../../codeEditor/toggleCodeDock';
+import { evCodeStylesheet } from '../../codeEditor/codeMode';
 import { uiIcon, UiIconName } from '../../icons';
 import { getDockHost } from '../../ui/dock/host';
 import { mountComponent } from '../../ui/kit';

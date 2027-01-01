@@ -4,13 +4,13 @@
  * wherever you are; and what can be done with them.
  */
 import type { Editor } from 'grapesjs';
-import { getCodeDock } from '../../codeEditor/toggleCodeDock';
+import { getCodeDock } from '../../codeEditor/codeMode';
 import { cmdStudio } from '../../core/contracts';
 import { PaletteItem, providePlace } from '../../core/palette';
 import { UiIconName } from '../../icons';
 import { pref } from '../../settings/preferences';
 import { isCompatGuideOpen } from '../../compat/guideState';
-import { getShell } from '../../ui/shell';
+import { getShell } from '../../ui/shellRef';
 import { backTo } from '../../workspace/trail';
 import type { Route } from '../../workspace/router';
 import { OpenFile, Session, evFiles, evState } from '../../workspace/session';
@@ -30,7 +30,7 @@ export interface FilePlaces {
   session: Session;
   go: (route: Route) => unknown;
   home: Pick<Home, 'isShown' | 'newProject' | 'pickFolder' | 'renameProject' | 'duplicateProject' | 'deleteProject'>;
-  topbar: Topbar;
+  topbar: () => Topbar | undefined;
   open: Openers;
 }
 
@@ -53,7 +53,7 @@ async function savedStudioFiles(): Promise<{ id: string; name: string; dir: stri
     .concat(out);
 }
 
-export function provideFiles({ editor, session, go, home, topbar, open }: FilePlaces): () => void {
+export function provideFiles({ editor, session, go, home, topbar: getTopbar, open }: FilePlaces): () => void {
   const files = createWorkspaceFileActions(editor, session, async () => {
     session.filesChanged();
     editor.trigger(evFiles);
@@ -230,6 +230,7 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
     const showing = inEmail();
     const dock = getCodeDock(editor);
     const shell = getShell(editor);
+    const topbar = getTopbar();
     const view = (id: string) => () => {
       if (shell?.dockHost?.hasPanel(id)) shell.dockHost.activatePanel(id);
       else {
@@ -265,8 +266,8 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
         step: () => ({ title: 'Open project', placeholder: 'Project name', items: async () => (await workspace.listProjects()).map(projectItem) }),
       },
       'workspace.folder': !!home.pickFolder && { detail: workspace?.name, run: () => home.pickFolder!() },
-      'version.save': showing && { detail: changes.length ? `${changes.length} changed` : 'nothing changed', run: () => topbar.saveVersion() },
-      'version.history': showing && {
+      'version.save': showing && !!topbar && { detail: changes.length ? `${changes.length} changed` : 'nothing changed', run: () => topbar.saveVersion() },
+      'version.history': showing && !!shell && {
         run: () => {
           shell?.setRightOpen(true);
           shell?.setRightTab('history');
@@ -274,7 +275,7 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
       },
       'version.changes': showing && !!dock && view('changes'),
       'version.graph': showing && !!dock && view('graph'),
-      'version.file': showing && !!file && {
+      'version.file': showing && !!topbar && !!file && {
         detail: file.name,
         run: () => {
           shell?.setRightOpen(true);
@@ -282,10 +283,10 @@ export function provideFiles({ editor, session, go, home, topbar, open }: FilePl
           topbar.versions.actions.setScope('file', session.pathOf(file));
         },
       },
-      'branch.switch': showing && { value: branch, step: branchStep('Switch branch', topbar.branches.repo, false, topbar.branches.switchTo) },
-      'branch.new': showing && (() => topbar.branches.create()),
-      'branch.merge': showing && { detail: `into ${branch}`, step: branchStep(`Merge into ${branch}`, topbar.branches.repo, true, topbar.branches.merge) },
-      'branch.delete': showing && { danger: true, step: branchStep('Delete a branch', topbar.branches.repo, true, topbar.branches.remove, true) },
+      'branch.switch': showing && !!topbar && { value: branch, step: branchStep('Switch branch', topbar.branches.repo, false, topbar.branches.switchTo) },
+      'branch.new': showing && !!topbar && (() => topbar.branches.create()),
+      'branch.merge': showing && !!topbar && { detail: `into ${branch}`, step: branchStep(`Merge into ${branch}`, topbar.branches.repo, true, topbar.branches.merge) },
+      'branch.delete': showing && !!topbar && { danger: true, step: branchStep('Delete a branch', topbar.branches.repo, true, topbar.branches.remove, true) },
       'code.files': showing && !!dock && view('files'),
       'code.layers': showing && !!dock && view('layers'),
       // Its shortcut works in the code; elsewhere the same keys search from here.

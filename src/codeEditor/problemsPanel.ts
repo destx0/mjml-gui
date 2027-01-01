@@ -10,7 +10,7 @@ import { emailIssues } from '../compat/emailIssues';
 import { compatSettings } from '../compat/settings';
 import { cmdCompatGuide } from '../core/contracts';
 import { getMahState, evMahState } from '../mah/editor/state';
-import type { Shell } from '../ui/shell';
+import type { Shell } from '../ui/shellRef';
 import type { ValidationError } from './diagnostics';
 import { ensureProblemStyles } from './problemsList';
 

@@ -6,7 +6,7 @@
  * workspace default layouts, URL sync via `replaceState`, and tab/workspace CRUD.
  */
 import type { Editor } from 'grapesjs';
-import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
+import { getCodeDock, isCodeMode, setCodeMode } from '../../codeEditor/codeMode';
 import { leaveCompatGuide, isCompatGuideOpen, type GuidePlace } from '../../compat/guideState';
 import {
   cmdCompatGuide,

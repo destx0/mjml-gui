@@ -9,7 +9,6 @@ import { lazy } from '../core/lazy';
 import { decodeEntities } from '../core/htmlText';
 import { getExportName } from '../exportFiles';
 import { resolveAssets, standInImages } from '../library/context';
-import { renderedScenarios } from '../templating/renderExport';
 import { getActiveViewController } from '../ui/views/bridge';
 import { mountComponent } from '../ui/kit/mount';
 import { toast, undoToast } from '../workspace/ui/kit';
@@ -17,6 +16,8 @@ import { type DeckSource, type Received, addReview, removeReview, restoreReview 
 import { type ReviewComment, isReviewFile, parseReview } from './types';
 
 const loadShare = lazy(() => import('./share'));
+/** With the email editor, which is there by then. */
+const loadCases = lazy(() => import('../templating/renderExport'));
 const loadPanel = lazy(async () => {
   const [panel, show] = await Promise.all([import('./view/ReviewPanel.svelte'), import('./show')]);
   return { Panel: panel.default, showComment: show.showComment };
@@ -28,7 +29,7 @@ export const titleOf = (html: string) => decodeEntities(/<title[^>]*>([\s\S]*?)<
 async function shareEmail(editor: Editor) {
   const raw = String(((await editor.Commands.run(cmdGetHtml)) ?? {}).html ?? '');
   if (!raw.trim()) return toast('This email doesn’t compile yet: mend its code first.', { kind: 'error' });
-  const cases = await renderedScenarios(editor, raw);
+  const cases = await (await loadCases()).renderedScenarios(editor, raw);
   const list = (cases.length ? cases : [{ name: '', html: raw }]).map((c) => ({ name: c.name, html: standInImages(resolveAssets(c.html, editor)) }));
   const t = getActiveViewController()?.getActiveView()?.target;
   const source: DeckSource | null = t?.kind === 'email' ? { kind: 'mah', ...(t.root ? { root: t.root } : {}), project: t.project, file: t.file ?? null } : null;

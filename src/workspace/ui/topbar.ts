@@ -15,7 +15,7 @@ import { el, icon, toast, W } from './kit';
 import { openInVsCode } from './vscode';
 import { backTo } from '../trail';
 import { paletteButton } from '../../ui/paletteButton';
-import { getShell } from '../../ui/shell';
+import { getShell } from '../../ui/shellRef';
 import { BRAND_MARK, appMenuButton, setAppMenuContext } from './appMenu';
 import { modeSwitch } from './modeSwitch';
 import type { ProjectVersions } from './projectVersions';

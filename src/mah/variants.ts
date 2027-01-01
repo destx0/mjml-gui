@@ -83,3 +83,6 @@ export const boardName = (root: string) => `${root} variants`;
 export const boardOf = (name: string): string | undefined => /^([A-Z]\w*) variants$/.exec(name)?.[1];
 export const boardPath = (root: string) => `emails/.${root} variants.mah`;
 export const isBoard = (path: string) => /^emails\/\.[A-Z]\w* variants\.mah$/.test(path);
+
+/** Variants asked for side by side. */
+export const evVariants = 'mah:component:variants';

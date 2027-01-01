@@ -1,7 +1,7 @@
 /** Choosing, making, renaming and deleting variants of a component. */
 import type { Component, Editor } from 'grapesjs';
 import { type Files, renameProblem } from '../../codeEditor/nameUses';
-import { boardName, familyOf, fileOfTag, isBoard, rootOf, tagOfFile, variantLabel, variantTag, withMark } from '../variants';
+import { boardName, familyOf, fileOfTag, isBoard, rootOf, tagOfFile, variantLabel, variantTag, withMark, evVariants } from '../variants';
 import { onBoard } from './boardGuard';
 import { countUses, redrawAll, retarget } from './componentEdit';
 import { componentTargetOf } from './extract';
@@ -9,7 +9,7 @@ import { saveFiles } from './fileSteps';
 import { evMahState, getMahState } from './state';
 
 /** Open all variants side by side: `{ root: 'Button' }`; again when they are open already. */
-export const evVariants = 'mah:component:variants';
+export { evVariants };
 export const showVariants = (editor: Editor, root: string) => void editor.trigger(evVariants, { root, name: boardName(root) });
 export { onBoard };
 

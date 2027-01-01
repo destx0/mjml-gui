@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.99.0',
+      date: '2027-01-01',
+      title: 'Opens about twice as fast',
+      summary: 'Projects, Studio, Settings and the other pages start without the email editor. It loads when you open an email.',
+      improvements: [
+        'Projects, Studio, Settings, PNG fixer, Email forensics, Compatibility and the release log open in about half the time: the email editor was more than half of what loaded at the start, and now comes only with an email.',
+        'Your last project is still open behind a page: its email comes on the canvas when you close the page, pick its tab or open it from search.',
+        'Saved layouts and panel sides changed from another page are kept for the workspace on screen, and the editor opens with them.',
+      ],
+    },
+    {
       version: '1.98.1',
       date: '2027-01-01',
       title: 'The Node line first on the install page',

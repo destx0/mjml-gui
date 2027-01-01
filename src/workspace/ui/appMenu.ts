@@ -14,7 +14,7 @@
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen } from '../../compat/guideState';
 import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdForensics, cmdPngFixer, cmdPreview, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
-import { isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
+import { isCodeMode, setCodeMode } from '../../codeEditor/codeMode';
 import { keyHint } from '../../core/dom';
 import { hasPalette, openPalette } from '../../core/palette';
 import { commandInfo } from '../../palette/catalog';

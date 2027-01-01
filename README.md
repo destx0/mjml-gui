@@ -260,6 +260,14 @@ To share a project, push it with the git CLI to any remote.
 Commercial fonts are never committed. `fonts/hurme/` is git-ignored, and
 without it the editor falls back to Mulish or Arial.
 
+## How the app starts
+
+`dev/main.ts` starts the pages (`src/app/start.ts`) on a small editor object
+with events and commands only (`src/app/appEditor.ts`). When an email opens,
+`dev/editor.ts` loads: GrapesJS becomes that same object, with the .mah plugin
+and the workspace's panels around it (`src/app/editor.ts`). Nothing `start.ts`
+imports may import GrapesJS or the .mah editor, or every page waits for them.
+
 ## Using the plugins
 
 Both plugins can be used in your own GrapesJS setup:

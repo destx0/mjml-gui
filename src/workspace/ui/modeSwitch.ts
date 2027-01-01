@@ -4,7 +4,7 @@
  * palette), or the email alone with its test data.
  */
 import type { Editor } from 'grapesjs';
-import { isCodeMode, setCodeMode } from '../../codeEditor/toggleCodeDock';
+import { isCodeMode, setCodeMode } from '../../codeEditor/codeMode';
 import { cmdPreview, evCodeMode, evPreview } from '../../core/contracts';
 import { commandInfo } from '../../palette/catalog';
 import { chordText, keysFor, onKeys } from '../../palette/keys';

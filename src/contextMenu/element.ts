@@ -5,7 +5,7 @@
  * done now isn't there.
  */
 import type { Component, Editor } from 'grapesjs';
-import { getCodeDock } from '../codeEditor/toggleCodeDock';
+import { getCodeDock } from '../codeEditor/codeMode';
 import { type MenuAt, type MenuItem, SEP, tidy, titled } from '../core/contextMenu';
 import { availableCommands, openPaletteStep } from '../core/palette';
 import { type UiIconName, uiIcon } from '../icons';
@@ -36,7 +36,7 @@ import { type ElementItem, listElements } from '../ui/elements/catalog';
 import { askRenameVariant } from '../mah/editor/renameVariant';
 import { askNewVariant, chooseVariant, deleteVariant, familyOfUse, onBoard, showVariants } from '../mah/editor/variants';
 import { peekElement } from '../ui/elements/peek';
-import { getShell } from '../ui/shell';
+import { getShell } from '../ui/shellRef';
 import { showField } from '../ui/showField';
 import { commandItems } from './commands';
 import { copyText } from './text';

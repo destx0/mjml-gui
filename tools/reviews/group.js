@@ -73,6 +73,8 @@ function briefOf(rv) {
     inboxes: rv.inboxes.length,
     example: rv.example,
     // From the agent, and not seen yet.
+    // Of an archived one its problems aren't listed: only that something is still to come.
+    left: over ? { queued: rv.problems.filter((p) => p.state === 'queued').length, agent: rv.problems.filter((p) => ['sent', 'working'].includes(p.state)).length, sent: rv.problems.filter((p) => p.state === 'sent').length } : undefined,
     news: (rv.talk ?? []).filter((m) => m.unread).length,
     // To its agent, and not read yet.
     unheard: (rv.talk ?? []).filter((m) => m.who === 'you' && !m.read).length,

@@ -178,7 +178,7 @@ describe('minify and format', () => {
 
   test('the steps of the user’s own settings, unless others are named', async () => {
     expect((await post('minify', { html: ' <p>x</p> ' })).body).toMatchObject({ code: '<p>x</p>' });
-    expect(asked[0].args.steps).toEqual(['mso', 'brackets', 'velocity', 'chars', 'unused', 'markers', 'minify']);
+    expect(asked[0].args.steps).toEqual(['mso', 'brackets', 'velocity', 'links', 'chars', 'unused', 'markers', 'minify']);
     await post('minify', { html: '<p>x', steps: ['minify'] });
     expect(asked[1].args.steps).toEqual(['minify']);
     expect((await post('minify', { html: '<p>x', steps: ['nope'] })).body.error).toContain('nope');

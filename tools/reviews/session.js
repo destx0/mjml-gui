@@ -11,8 +11,8 @@ const { collect, addProblem, lost, settle, tell } = require('./problems.js');
 const GONE = 90_000;
 const isOpen = (b) => !!b && !b.closed && b.status !== 'approved';
 
-/** Sent, or written, and its own agent isn't there to read it. */
-const isFree = (b, now = Date.now()) => isOpen(b) && !b.example && !b.drawing && !b.waits && now - b.seen > GONE && ((b.status === 'sent' && b.problems.some((p) => p.state === 'sent')) || b.unheard > 0);
+/** Sent, or written, and its own agent isn't there to read it. Archived since then: it is still to do. */
+const isFree = (b, now = Date.now()) => (isOpen(b) || (!!b?.closed && !b.closed.by && b.left?.sent > 0)) && !b.example && !b.drawing && !b.waits && now - b.seen > GONE && ((b.status === 'sent' && (b.left?.sent > 0 || b.problems.some((p) => p.state === 'sent'))) || b.unheard > 0);
 
 /**
  * New tasks in the round that is there, without a new one: only they are looked

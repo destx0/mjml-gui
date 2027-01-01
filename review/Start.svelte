@@ -12,7 +12,7 @@
   import Segmented from '../src/ui/kit/Segmented.svelte';
   import TextInput from '../src/ui/kit/TextInput.svelte';
   import { post } from './api';
-  import { STAGES, type Stage, change, home, inFolder, isLost, isOver, isThere, pendingOf, saysOf, stageOf, wakeText, whoText } from './home.svelte';
+  import { STAGES, type Stage, change, home, inFolder, isLost, isOver, isThere, pendingOf, putBack, saysOf, stageOf, wakeText, whoText } from './home.svelte';
   import { plural, sorted } from './logic';
   import { prefs as store } from './prefs';
   import type { Brief } from './types';
@@ -79,7 +79,7 @@
     { label: 'Rename', icon: 'tText' as const, run: () => rename('title', b.id, b.title) },
     { label: 'Move to another project', icon: 'folder' as const, run: () => rename('move', b.id, b.project) },
     { label: 'Copy the words for an agent', icon: 'copy' as const, run: () => copy(b) },
-    isOver(b) ? { label: 'Reopen', icon: 'undo' as const, run: () => change(b.id, b.closed ? 'reopen' : 'approve', { undo: true }) } : { label: 'Close', icon: 'check' as const, run: () => each([b], 'close') },
+    isOver(b) ? { label: 'Put back', icon: 'undo' as const, run: () => putBack(b) } : { label: 'Archive', icon: 'check' as const, run: () => each([b], 'close') },
     { label: 'Delete', icon: 'trash' as const, danger: true, run: () => (doomed = [b]) },
   ];
   const ofProject = (project: string, list: Brief[]) => {

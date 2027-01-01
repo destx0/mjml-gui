@@ -1,12 +1,12 @@
 /**
  * Studio's tools, run in this order on an uploaded email:
  *
- *   Fix Outlook tags → Fix extra > → Fix Velocity → Fix characters → No lone last word → Inline CSS
- *   → Remove unused CSS → Compress class names → Remove section markers → Minify
+ *   Fix Outlook tags → Fix extra > → Fix Velocity → Fix links → Fix characters → No lone last word
+ *   → Inline CSS → Remove unused CSS → Compress class names → Remove section markers → Minify
  *
- * The first three repair what is broken: Outlook comments another program split
- * (outlookComments.ts), a second > after a tag (htmlChecks.ts), and Velocity mistakes with one clear fix
- * (velocityFixes.ts).
+ * The first four repair what is broken: Outlook comments another program split
+ * (outlookComments.ts), a second > after a tag (htmlChecks.ts), Velocity mistakes with one clear fix
+ * (velocityFixes.ts), and spaces and the like in addresses (linkFixes.ts).
  *
  * Fix characters repairs broken and not-email-friendly entities (the code
  * view's entity checks) and writes every non-ASCII character as a numeric
@@ -33,6 +33,7 @@ import { fixEntities } from '../codeEditor/entities';
 import { dropIgnoreComments } from '../codeEditor/ignore';
 import { dropMarkers } from '../codeEditor/markers';
 import { repairStrayBrackets } from '../codeEditor/htmlChecks';
+import { repairLinks } from '../codeEditor/linkFixes';
 import { repairOutlookComments } from '../codeEditor/outlookComments';
 import { applyVelocityFixes, velocityFixes } from '../codeEditor/velocityFixes';
 import { DetergentOverrides, detergeText } from '../pasteClean';
@@ -179,6 +180,7 @@ export function runTools(
     ['mso', (s: string) => repairOutlookComments(s).text],
     ['brackets', (s: string) => repairStrayBrackets(s).text],
     ['velocity', (s: string) => applyVelocityFixes(s, velocityFixes(s))],
+    ['links', (s: string) => repairLinks(s).text],
     ['chars', (s: string) => fixCharacters(s, chars)],
     ['widows', headingWidows],
     ['inline', inlineStyles],

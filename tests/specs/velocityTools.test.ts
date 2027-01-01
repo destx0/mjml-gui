@@ -39,7 +39,7 @@ describe('Velocity comes through Studio’s tools whole', () => {
     const src = MAILS[name];
     const want = { code: code(src), lines: lines(src) };
     for (let bits = 0; bits < 256; bits++) {
-      const out = runTools(src, { ...toolsOf(bits), brackets: true }).html;
+      const out = runTools(src, { ...toolsOf(bits), brackets: true, links: true }).html;
       const on = IDS.filter((_, i) => (bits >> i) & 1).join(' ');
       expect({ on, code: code(out) }).toEqual({ on, code: want.code });
       expect([on, joined(want.lines, lines(out))]).toEqual([on, []]);

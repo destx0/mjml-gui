@@ -148,8 +148,8 @@ const MEASURE = [
   },
 ];
 /** What minify can do, in the order it is done (`TOOLS` in src/htmlTools/toolsInfo.ts), and what it does unasked. */
-const STEPS = ['mso', 'brackets', 'velocity', 'chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify'];
-const DEFAULT_STEPS = ['mso', 'brackets', 'velocity', 'chars', 'unused', 'markers', 'minify'];
+const STEPS = ['mso', 'brackets', 'velocity', 'links', 'chars', 'widows', 'inline', 'unused', 'names', 'markers', 'minify'];
+const DEFAULT_STEPS = ['mso', 'brackets', 'velocity', 'links', 'chars', 'unused', 'markers', 'minify'];
 const FILES = {
   path: EMAIL.path,
   html: EMAIL.html,
@@ -189,7 +189,7 @@ const TOOLS = [
       steps: {
         type: 'array',
         items: { type: 'string', enum: STEPS },
-        description: `Only these steps. Default: ${DEFAULT_STEPS.join(', ')}. mso: repair broken Outlook comments; brackets: remove a second > after a tag; velocity: repair small Velocity mistakes with one clear fix; chars: repair entities, curly quotes and dashes, special characters as entities; unused: CSS, classes and ids nothing uses; markers: comments that mark sections; minify: indentation and line breaks. Not done unless named: widows (no lone last word in headings), inline (CSS into style=""), names (shorter class names). For whitespace alone: ["minify"].`,
+        description: `Only these steps. Default: ${DEFAULT_STEPS.join(', ')}. mso: repair broken Outlook comments; brackets: remove a second > after a tag; velocity: repair small Velocity mistakes with one clear fix; links: encode spaces, line breaks and accents in addresses; chars: repair entities, curly quotes and dashes, special characters as entities; unused: CSS, classes and ids nothing uses; markers: comments that mark sections; minify: indentation and line breaks. Not done unless named: widows (no lone last word in headings), inline (CSS into style=""), names (shorter class names). For whitespace alone: ["minify"].`,
       },
       ...SAVING,
     },

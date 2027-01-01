@@ -219,6 +219,8 @@ export interface Brief {
   status: Review['status'];
   drawing: boolean;
   closed?: Review['closed'];
+  /** Archived, and not through: to send, with its agent. */
+  left?: { queued: number; agent: number; sent: number };
   round: number;
   updated: number;
   created: number;

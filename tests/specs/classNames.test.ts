@@ -53,7 +53,7 @@ test('names in a condition are short too; the code is untouched, and no new name
 });
 
 test('the example email: smaller, and every element keeps its rules', () => {
-  const off = { mso: false, brackets: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
+  const off = { mso: false, brackets: false, velocity: false, links: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
   const run = runTools(EXAMPLE_EMAIL, { ...off, names: true }, DEFAULT_CHARS);
   expect(run.bytes).toBeLessThan(EXAMPLE_EMAIL.length - 60);
   const look = (html: string) => {

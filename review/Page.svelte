@@ -93,7 +93,7 @@
       if (selected && !news.problems.some((p) => p.id === selected)) (selected = null);
     }
     // Still being drawn, or all done until now: the first one that waits.
-    if (!first && view === 'problem' && !selected) begin();
+    if (!first && view === 'problem' && !selected && !news.closed) begin();
   }
   function begin() {
     const was = inboxOpen;
@@ -168,7 +168,7 @@
     const next = waitsFor;
     waitsFor = null;
     if (next && next !== selected) open(next);
-    else if (!pending.some((p) => p.id !== selected)) ((selected = null), queued && setFolder('queued'));
+    else if (!pending.some((p) => p.id !== selected)) ((selected = null), prefs.list !== 'sections' && queued && setFolder('queued'));
   }
 
   function onkeydown(e: KeyboardEvent) {
@@ -194,7 +194,7 @@
       b: () => rv!.round > 1 && (!every && prefs.compare !== 'flick' && !prefs.xray ? set({ compare: 'flick' }) : undefined, (old = !old)),
       f: () => problem && ['new', 'check'].includes(problem.state) && document.querySelector<HTMLElement>('[data-note]')?.focus(),
       i: () => problem?.state === 'new' && act('decide', { id: problem.id, decision: 'fine' }).then((ok) => ok && done()),
-      e: () => problem && (problem.state === 'settled' ? act('unsettle', { id: problem.id }) : act('settle', { id: problem.id }).then((ok) => ok && done())),
+      e: () => e.shiftKey ? !rv!.closed && archive(id) : problem && (problem.state === 'settled' ? act('unsettle', { id: problem.id }) : act('settle', { id: problem.id }).then((ok) => ok && done())),
       r: () => (switching = !switching),
       m: chat,
       u: () => problem && act('seen', { id: problem.id, unread: true }),
@@ -238,10 +238,21 @@
     if (queued && !(await act('send', {}))) return;
     try {
       for (const b of ready) await change(b.id, 'send');
-      setFolder('agent');
+      if (prefs.list !== 'sections') setFolder('agent');
     } catch (err) {
       failed = (err as Error).message;
     }
+  }
+  /** Out of the list; of the one that is open, on to the next that waits. */
+  async function archive(of: string) {
+    const to = of === id ? home.next(id, prefs)?.id : undefined;
+    try {
+      await change(of, 'close');
+    } catch (err) {
+      return void (failed = (err as Error).message);
+    }
+    if (to) onreview(to);
+    else if (of === id) ((selected = null), (view = 'problem'));
   }
   const news = $derived((rv?.talk?.filter((m) => m.unread).length ?? 0) + home.group(id, prefs).reduce((n, b) => n + (b.id === id ? 0 : b.news), 0));
   const chat = () => void (desk.open = !desk.open);
@@ -323,7 +334,7 @@
     {/if}
     <div class={['relative flex min-h-0 flex-1', desk.open && 'talking', prefs.inbox === 'right' && 'flex-row-reverse']}>
       {#if showInbox || inboxOpen}
-        <div class={['min-h-0 flex-none flex-col border-line bg-chrome', showInbox ? 'flex' : 'hidden max-[820px]:flex', 'max-[820px]:w-full!', !inboxOpen && 'max-[820px]:hidden']} style="width:{prefs.inboxWidth + (prefs.list === 'column' ? 112 : 0)}px"><Inbox {rv} problems={list} {folder} onfolder={setFolder} {onreview} {selected} onselect={open} {prefs} {act} /></div>
+        <div class={['min-h-0 flex-none flex-col border-line bg-chrome', showInbox ? 'flex' : 'hidden max-[820px]:flex', 'max-[820px]:w-full!', !inboxOpen && 'max-[820px]:hidden']} style="width:{prefs.inboxWidth + (prefs.list === 'column' ? 112 : 0)}px"><Inbox {rv} problems={list} {folder} onfolder={setFolder} {onreview} {selected} onselect={open} {prefs} {act} onarchive={archive} /></div>
         {#if showInbox}<div class="contents max-[820px]:hidden"><PaneSplitter label="Inbox width" right={prefs.inbox === 'right'} value={prefs.inboxWidth} range={WIDTHS} onmove={(from, by) => set({ inboxWidth: Math.round(Math.min(WIDTHS[1], Math.max(WIDTHS[0], from + by))) })} ondone={(reset) => reset && set({ inboxWidth: DEFAULTS.inboxWidth })} /></div>{/if}
       {/if}
       <main class={['flex min-h-0 min-w-0 flex-1 flex-col', inboxOpen && 'max-[820px]:hidden']}>

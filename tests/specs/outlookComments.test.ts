@@ -76,7 +76,7 @@ describe('broken Outlook comments', () => {
     expect(runTools(broken, toolsOf(0)).html).toBe(broken);
     for (const velocity of ['', '#if($a)x#end'])
       for (let bits = 0; bits < 256; bits++) {
-        const out = runTools(broken.replace('Hi', `Hi${velocity}`), { ...toolsOf(bits | mso), brackets: true }).html;
+        const out = runTools(broken.replace('Hi', `Hi${velocity}`), { ...toolsOf(bits | mso), brackets: true, links: true }).html;
         expect([bits, tokens(out)]).toEqual([bits, tokens(whole)]);
       }
     const pretty = beautifyHtml(whole);

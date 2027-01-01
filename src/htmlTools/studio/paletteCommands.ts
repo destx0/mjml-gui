@@ -321,6 +321,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.tool.mso': tool('mso'),
       'studio.tool.brackets': tool('brackets'),
       'studio.tool.velocity': tool('velocity'),
+      'studio.tool.links': tool('links'),
       'studio.tool.chars': tool('chars'),
       'studio.tool.widows': tool('widows'),
       'studio.tool.inline': tool('inline'),

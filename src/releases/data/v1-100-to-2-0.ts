@@ -7,6 +7,22 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.10.0',
+      date: '2027-01-01',
+      title: 'Archive, read and unread in Review, and links that fix themselves',
+      summary: 'Review’s list works like a mailbox: archive a review, see what you haven’t read, and what you dealt with is out of Pending. Studio repairs spaces in links.',
+      features: [
+        'Archive on each review in the list (or Shift+E for the open one) puts it in Archived, below Settled. Put back returns it, and so does news from the agent. What you sent goes on meanwhile.',
+        'Problems you haven’t read are bold. “15 unread” above the list shows only those. Mark one as read or unread on its row, or all of a review with a right-click.',
+        'Fix links, a new Autofix tool in Studio, on by default: “my plan.pdf” becomes “my%20plan.pdf” in the output, and line breaks, accents and lone % signs are written as an address has them. Velocity and placeholders such as {{link}} stay as they are.',
+      ],
+      improvements: [
+        'A review where nothing waits for you is no longer in Pending. Its problems are under To send, Working and Settled.',
+        'To send and Working don’t unfold by themselves any more, and only one section is open at a time.',
+        'Agents get Fix links too: the step “links” of email_minify.',
+      ],
+    },
+    {
       version: '2.9.0',
       date: '2027-01-01',
       title: 'Review gets a status bar, and a list that folds',

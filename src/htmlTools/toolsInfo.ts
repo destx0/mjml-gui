@@ -2,7 +2,7 @@
 
 import { decodeEntities } from '../core/htmlText';
 
-export type ToolId = 'mso' | 'brackets' | 'velocity' | 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'markers' | 'minify';
+export type ToolId = 'mso' | 'brackets' | 'velocity' | 'links' | 'chars' | 'widows' | 'inline' | 'unused' | 'names' | 'markers' | 'minify';
 
 /** Autofix repairs mistakes; the others make a sound email smaller or safer. */
 export type ToolGroup = 'Autofix' | 'Clean up';
@@ -32,6 +32,12 @@ export const TOOLS: readonly ToolInfo[] = [
     group: 'Autofix',
     label: 'Fix Velocity (VM)',
     title: 'Repair small Velocity mistakes with one clear fix: &amp;&amp; for &&, = for ==, curly quotes, #else if, #END, #set(a = 1), ${ name }. Your own code stays as it is: only the output is fixed. What needs a guess, such as a missing #end, is only marked in the code.',
+  },
+  {
+    id: 'links',
+    group: 'Autofix',
+    label: 'Fix links',
+    title: 'Write spaces, line breaks, accents and lone % signs in web addresses the way an address has them: “my plan.pdf” becomes “my%20plan.pdf”. Otherwise some inboxes cut the link there. Also for mailto: and tel: links. Velocity and placeholders such as {{link}} stay as written.',
   },
   {
     id: 'chars',
@@ -164,7 +170,7 @@ export const CHAR_GROUPS: readonly { label: string; items: readonly CharOptionIn
 export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.under || o[info.under]) && (!info.overridden || !o[info.overridden]);
 
 /**
- * Outlook tags and extra >s are repaired by default; Velocity only when asked, since a
+ * Outlook tags, extra >s and links are repaired by default; Velocity only when asked, since a
  * condition decides who reads what. The rest is on unless it costs more than it gives, matching the editor's export
  * (production.ts): characters fixed, no lone heading word, unused CSS out,
  * minified. Inline CSS stays off: .mah output is inlined already, and
@@ -172,7 +178,7 @@ export const charOptionLive = (info: CharOptionInfo, o: CharOptions) => (!info.u
  * class names is off too: the output's names then read like the source's.
  * Remove section markers is off: whoever reads the output may look for them.
  */
-export const DEFAULT_TOOLS: ToolState = { mso: true, brackets: true, velocity: false, chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true };
+export const DEFAULT_TOOLS: ToolState = { mso: true, brackets: true, velocity: false, links: true, chars: true, widows: true, inline: false, unused: true, names: false, markers: false, minify: true };
 
 const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 export const bytesOf = (s: string) => (encoder ? encoder.encode(s).length : s.length);

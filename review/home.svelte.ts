@@ -13,7 +13,9 @@ const GONE = 90_000;
 
 /** What is folded in the list, kept in this browser. */
 const FOLDS = 'mahmail.review.folds';
-type Folds = { folded: string[]; sections: Folder[] };
+/** What can be open below the pending ones. */
+export type Low = Folder | 'archived';
+type Folds = { folded: string[]; sections: Low[] };
 function foldsKept(): Partial<Folds> {
   try {
     const kept = JSON.parse(localStorage.getItem(FOLDS) ?? '{}');
@@ -34,7 +36,7 @@ class Home {
   /** Reviews folded in the group, by their id. */
   folded = $state.raw<Set<string>>(new Set(kept.folded));
   /** Open below the pending ones. */
-  sections = $state.raw<Set<Folder>>(new Set(kept.sections));
+  sections = $state.raw<Set<Low>>(new Set(kept.sections?.slice(0, 1)));
   #on = false;
 
   start() {
@@ -66,15 +68,19 @@ class Home {
     const me = this.of(id);
     return me ? (this.list ?? []).filter((b) => b === me || (!isOver(b) && !(b.example && !me.example) && (prefs.group !== 'project' || b.project === me.project))).sort((a, b) => a.project.localeCompare(b.project) || a.created - b.created) : [];
   }
+  /** Put away: archived, or approved. The last one first. */
+  archived(id: string, prefs: Prefs): Brief[] {
+    const me = this.of(id);
+    return (this.list ?? []).filter((b) => isOver(b) && !b.closed?.by && (!b.example || !!me?.example) && (prefs.group !== 'project' || b.project === me?.project)).sort((a, b) => (b.closed?.at ?? b.updated) - (a.closed?.at ?? a.updated));
+  }
   /** Where the person is needed next: in this project first, the one that waits longest. */
   next(id: string, prefs: Prefs): Brief | undefined {
     const mine = this.of(id)?.project;
     return (this.list ?? []).filter((b) => b.id !== id && stageOf(b) === 'you' && pendingOf(b, prefs).length).sort((a, b) => Number(b.project === mine) - Number(a.project === mine) || a.updated - b.updated)[0];
   }
-  toggle(f: Folder) {
-    const next = new Set(this.sections);
-    if (!next.delete(f)) next.add(f);
-    this.sections = next;
+  toggle(f: Low) {
+    // One at a time: several would leave each other no room.
+    this.sections = new Set(this.sections.has(f) ? [] : [f]);
     this.#keep();
   }
   /** One or several reviews of the list, folded or not. */
@@ -103,7 +109,7 @@ export type Stage = 'you' | 'agent' | 'done';
 export const STAGES: { id: Stage; label: string; title: string }[] = [
   { id: 'you', label: 'Needs you', title: 'You decide next' },
   { id: 'agent', label: 'With agents', title: 'Sent, or being drawn' },
-  { id: 'done', label: 'Done', title: 'Approved or closed' },
+  { id: 'done', label: 'Done', title: 'Approved or archived' },
 ];
 export const isOver = (b: Brief) => !!b.closed || b.status === 'approved';
 export const stageOf = (b: Brief): Stage => (isOver(b) ? 'done' : b.drawing || b.status === 'sent' ? 'agent' : 'you');
@@ -117,7 +123,7 @@ export const isThere = (b: Brief, now: number) => b.waits || now - b.seen < GONE
 export const isLost = (b: Brief, now: number) => b.status === 'sent' && !b.drawing && !b.closed && !b.example && !isThere(b, now) && (b.problems.some((p) => p.state === 'sent') || now - b.seen > 15 * 60_000);
 
 export function saysOf(b: Brief, prefs: Prefs, now: number): { text: string; tone: string } {
-  if (b.closed) return { text: b.closed.by ? 'Replaced' : 'Closed', tone: 'text-fg-3' };
+  if (b.closed) return { text: b.closed.by ? 'Replaced' : b.left?.queued ? `${b.left.queued} to send` : b.left?.agent ? 'Working' : 'Archived', tone: b.left?.queued || b.left?.agent ? 'text-override' : 'text-fg-3' };
   if (b.drawing) return { text: b.progress ? `Drawing ${b.progress.done} of ${b.progress.total}` : 'Drawing', tone: 'text-fg-3' };
   if (b.status === 'approved') return { text: 'Approved', tone: 'text-success' };
   if (b.status === 'sent') return isLost(b, now) ? { text: 'Not picked up', tone: 'text-warn' } : { text: b.problems.some((p) => p.state === 'working') ? 'Working' : 'Sent', tone: 'text-override' };
@@ -131,6 +137,9 @@ export const whoText = (b: Brief) => [b.agent, b.session ?? (b.branch && !/^(mai
 
 /** For an agent that lost the thread, or another one. */
 export const wakeText = (b: Pick<Brief, 'id' | 'title'>) => `Go on with the mahMail review ${b.id} (“${b.title}”): call email_review_read with "review": "${b.id}", fix what I decided, and answer with email_review_update.`;
+
+/** Back from the archive. */
+export const putBack = (b: Brief) => (b.closed ? change(b.id, 'reopen') : change(b.id, 'approve', { undo: true }));
 
 export const change = (id: string, action: string, body: object = {}) => post(`/${id}/${action}`, body);
 

@@ -482,6 +482,8 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     }
     const [said, shown] = [text(args.message, 8000), show.parse(rv, args.message_show)];
     const only = (working.length || says.length || said || shown) && args.done === undefined && args.findings === undefined;
+    // Written to the person: back in front of them.
+    if ((said || shown) && rv.closed && !rv.closed.by) delete rv.closed;
     const answer = () => (said || shown) && talk.say(rv, { who: 'agent', text: said, unread: true, ...(shown ? { show: { round: rv.round, ...shown } } : {}) });
     if (only && answer() && shown) jobs.push({ p: { id: 'message_show', at: [] }, show: rv.talk.at(-1).show });
     if (jobs.length) await pointAt(rv, base, jobs);
@@ -596,10 +598,10 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     const undecided = rv.problems.filter((p) => ['new', 'check', 'queued'].includes(p.state) && !p.change);
     const next = rv.drawing
       ? 'The screens are still being drawn. Read again in a moment.'
-      : rv.closed
-        ? rv.closed.by
-          ? `A newer review of the same emails took its place: ${rv.closed.by}.`
-          : 'The user closed this review without approving. Leave these emails as they are, unless they ask you to go on.'
+      : rv.closed?.by
+        ? `A newer review of the same emails took its place: ${rv.closed.by}.`
+      : rv.closed && !mine.length
+        ? 'The user archived this review without approving. Leave these emails as they are, unless they ask you to go on.'
       : rv.status === 'approved'
         ? 'Approved: this email is done. Nothing more to change.'
         : rv.status === 'sent'
@@ -607,7 +609,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
           : 'The user hasn’t sent anything yet. Ask them to, or read again with "wait": 120.';
     return {
       review: rv.id,
-      status: rv.drawing ? 'drawing' : rv.closed ? 'closed' : rv.status,
+      status: rv.drawing ? 'drawing' : rv.closed && (rv.closed.by || !mine.length) ? 'closed' : rv.status,
       round: rv.round,
       ...heardNow,
       fixes: rv.status === 'sent' ? mine.filter((p) => p.who !== 'you').map((p) => forAgent(rv, p)) : [],
@@ -732,8 +734,9 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       p.how = undefined;
       p.updated = Date.now();
     },
+    /** One, or every one that waits. */
     seen(rv, b) {
-      problemOf(rv, b).unread = !!b.unread;
+      for (const p of b.all ? rv.problems.filter((q) => ['new', 'check'].includes(q.state)) : [problemOf(rv, b)]) p.unread = !!b.unread;
     },
     /** A comment on a place in an email. */
     pin(rv, b) {
@@ -770,7 +773,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       rv.sentAt = Date.now();
       writeReviewFile(rv);
     },
-    /** Done with, without approving: out of the way, and back with `reopen`. */
+    /** Archived: out of the way. What was sent goes on; news from the agent, or `reopen`, brings it back. */
     close(rv) {
       rv.closed = { at: Date.now() };
     },

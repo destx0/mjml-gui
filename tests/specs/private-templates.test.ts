@@ -27,7 +27,7 @@ const hasJava = (() => {
 })();
 
 const SCENARIOS = 40;
-const OFF = { mso: false, brackets: false, velocity: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
+const OFF = { mso: false, brackets: false, velocity: false, links: false, chars: false, widows: false, inline: false, unused: false, names: false, markers: false, minify: false };
 type Level = 'exact' | 'tags';
 
 const format = (s: string) => {
@@ -44,7 +44,7 @@ const VARIANTS: Record<string, [Level, (src: string) => string]> = {
   'minify, then format': ['exact', (s) => format(runTools(s, { ...OFF, minify: true }).html)],
   'format, then minify': ['exact', (s) => runTools(format(s), { ...OFF, minify: true }).html],
   'unused CSS': ['tags', (s) => runTools(s, { ...OFF, unused: true }).html],
-  [EVERY]: ['tags', (s) => runTools(s, { mso: true, brackets: true, velocity: true, chars: false, widows: true, inline: true, unused: true, names: true, markers: true, minify: true }).html],
+  [EVERY]: ['tags', (s) => runTools(s, { mso: true, brackets: true, velocity: true, links: true, chars: false, widows: true, inline: true, unused: true, names: true, markers: true, minify: true }).html],
 };
 
 /** Data that takes every branch now and then, from the conditions in the template. Always the same. */

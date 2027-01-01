@@ -263,6 +263,7 @@ const GROUPS = {
     'studio.tool.mso': c('Tool: Fix Outlook (MSO) tags', 'settings', 'studio repair autofix auto conditional comments endif if mso'),
     'studio.tool.brackets': c('Tool: Fix extra >', 'settings', 'studio repair autofix auto stray double bracket greater than button'),
     'studio.tool.velocity': c('Tool: Fix Velocity (VM)', 'settings', 'studio repair autofix auto vm template mistakes'),
+    'studio.tool.links': c('Tool: Fix links', 'settings', 'studio repair autofix auto url href address space encode %20 unencoded'),
     'studio.tool.chars': c('Tool: Fix characters', 'settings', 'studio autofix entities detergent'),
     'studio.tool.widows': c('Tool: No lone last word', 'settings', 'studio widows headings'),
     'studio.tool.inline': c('Tool: Inline CSS', 'settings', 'studio style'),

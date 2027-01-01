@@ -403,6 +403,27 @@ describe('messages', () => {
 });
 
 describe('one session', () => {
+  test('archived: out of the way, what was sent goes on, and news brings it back', async () => {
+    const one = async (id: string) => (await call('GET', '/api/review')).body.reviews.find((b: any) => b.id === id);
+    const { id } = await begin();
+    const [a] = (await page(id)).problems;
+    await act(id, 'seen', { id: a.id });
+    expect((await one(id)).problems.find((p: any) => p.id === a.id).unread).toBe(false);
+    await act(id, 'seen', { all: true, unread: true });
+    expect((await one(id)).problems.every((p: any) => p.unread)).toBe(true);
+    await act(id, 'close');
+    expect((await tool('review_read', { review: id })).status).toBe('closed');
+    await act(id, 'decide', { id: a.id, decision: 'fix' });
+    await act(id, 'send');
+    await act(id, 'close');
+    expect(await one(id)).toMatchObject({ problems: [], left: { queued: 0, agent: 1, sent: 1 } });
+    const got = await tool('review_read', { review: id });
+    expect(got).toMatchObject({ status: 'sent' });
+    expect(got.fixes).toHaveLength(1);
+    await tool('review_update', { review: id, message: 'Which colour?' });
+    expect((await one(id)).closed).toBeFalsy();
+  });
+
   it('an agent adds a task without a new round, and takes its own back', async () => {
     const { id } = await begin();
     const got = await tool('review_tasks', { path: file('a.html'), add: [{ title: 'Wrong word', element: 'Small print' }, { title: 'Add a line about fees' }, { title: 'Not there', element: 'Nowhere' }], session: 'Copy' });

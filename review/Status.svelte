@@ -32,7 +32,7 @@
     setTimeout(() => (copied = false), 1800);
   };
   const title = $derived(
-    rv.closed ? (rv.closed.by ? 'Replaced' : 'Closed') : rv.drawing ? (rv.round > 1 ? 'Checking the fixes' : 'Drawing') : rv.status === 'approved' ? 'Approved' : rv.status === 'sent' ? (lost ? `${name} hasn’t picked this up` : working ? `${name} is working` : 'Sent') : pending ? `${pending} to decide` : rv.problems.some((p) => p.state === 'queued') ? 'Ready to send' : 'Nothing to decide',
+    rv.closed ? (rv.closed.by ? 'Replaced' : 'Archived') : rv.drawing ? (rv.round > 1 ? 'Checking the fixes' : 'Drawing') : rv.status === 'approved' ? 'Approved' : rv.status === 'sent' ? (lost ? `${name} hasn’t picked this up` : working ? `${name} is working` : 'Sent') : pending ? `${pending} to decide` : rv.problems.some((p) => p.state === 'queued') ? 'Ready to send' : 'Nothing to decide',
   );
 </script>
 
@@ -43,7 +43,7 @@
     <ul class={line ? 'm-0 flex flex-1 list-none flex-wrap gap-x-3 p-0' : 'm-0 mt-2 flex list-none flex-col gap-0.5 p-0'}>{#each facts as f (f.text)}<li class="text-fg-2"><b class="font-semibold tabular-nums {f.tone}">{f.n}</b> {f.text}</li>{/each}</ul>
   {/if}
   {#if !rv.drawing}
-    {#if rv.closed}<Button size="sm" class={line ? 'ml-auto' : 'mt-2.5'} onclick={onreopen}>Reopen</Button>
+    {#if rv.closed}<Button size="sm" class={line ? 'ml-auto' : 'mt-2.5'} onclick={onreopen}>Put back</Button>
     {:else if lost}<Button size="sm" class={line ? 'ml-auto' : 'mt-2.5 w-full'} title={`Paste it to your agent, or to a new one:\n${wakeText(rv)}`} onclick={wake}>{copied ? 'Copied' : `Copy for ${name}`}</Button>
     {:else if rv.status === 'approved'}<Button size="sm" class={line ? 'ml-auto' : 'mt-2.5'} onclick={onundo}>Take back</Button>
     {:else if rv.status === 'sent' && rv.example}<Button size="sm" class={line ? 'ml-auto' : 'mt-2.5 w-full'} disabled={answering} onclick={onanswer}>{answering ? 'Answering…' : 'Play the agent'}</Button>

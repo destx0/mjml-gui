@@ -80,7 +80,7 @@ describe('the Outlook worker, run by the local server', () => {
     servers.splice(0).forEach((s) => s.close());
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  const keep = (o: Record<string, unknown>) => fs.writeFileSync(path.join(dir, 'outlook-worker.json'), JSON.stringify(o));
+  const keep = (o: Record<string, unknown>) => fs.writeFileSync(path.join(dir, 'outlook-worker.json'), JSON.stringify({ auto: true, ...o }));
 
   test('starts it without PowerShell 7’s module path, waits for its answer, stops it', async () => {
     const port = await freePort();
@@ -97,6 +97,25 @@ describe('the Outlook worker, run by the local server', () => {
     expect(fs.readFileSync(path.join(dir, 'outlook-worker.cmd'), 'utf8')).toMatch(new RegExp(`-Port ${port} -WordWorkers [12] -NoOutlook`));
     await host.stop();
     expect((await host.status()).state).toBe('off');
+  });
+
+  test('left to itself it starts with the first real render, and not after it was stopped by hand', async () => {
+    const port = await freePort();
+    keep({ port, auto: false });
+    act = (child, at) => void fakeWorker(at, () => child.emit('close', 0)).then((s) => servers.push(s));
+    const host = make();
+    await host.start();
+    expect(spawned).toHaveLength(0);
+    expect(fs.existsSync(path.join(dir, 'outlook-worker.cmd'))).toBe(false);
+    await Promise.all([host.wake(), host.wake()]);
+    expect(spawned).toHaveLength(1);
+    expect((await host.status()).state).toBe('running');
+    await host.stop();
+    await host.wake();
+    expect(spawned).toHaveLength(1);
+    const off = make({ off: true });
+    await off.wake();
+    expect(spawned).toHaveLength(1);
   });
 
   test('a worker that is there already is used, not started twice', async () => {

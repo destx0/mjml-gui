@@ -47,7 +47,7 @@
       <Row id="authorName" label="Your name" hint="On every version you save. Empty: the name in the folder’s own Git settings." keywords="git author name commits history">
         <TextInput class="w-64" bind:value={name} placeholder="Your name" aria-label="Name on versions" onchange={saveAuthor} />
       </Row>
-      <Row id="authorEmail" label="Your email" hint="Stored in this browser only." keywords="git author email commits history">
+      <Row id="authorEmail" label="Your email" hint="Stored on this computer only." keywords="git author email commits history">
         <TextInput class="w-64" type="email" bind:value={email} placeholder="you@example.com" aria-label="Email on versions" onchange={saveAuthor} />
       </Row>
     {/if}

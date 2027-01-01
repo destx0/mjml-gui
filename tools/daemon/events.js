@@ -27,9 +27,10 @@ function createEvents({ statOf, may, log }) {
   let beat = null;
   let linger = null;
 
+  /** About a folder: to who may look at it. About anything else: to the owner. */
   const push = (type, data) => {
     const text = `data: ${JSON.stringify({ type, ...data })}\n\n`;
-    for (const [res, who] of clients) if (!data.ws || may(who.session, 'viewer', data.ws)) res.write(text);
+    for (const [res, who] of clients) if (data.ws ? may(who.session, 'viewer', data.ws) : may(who.session, 'owner')) res.write(text);
   };
 
   const begin = (f) => {

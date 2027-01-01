@@ -16,6 +16,7 @@
  *   node update.js --from https://mamail.pugg.in    another mahMail address
  *   node update.js --setup    install a new copy (default %LOCALAPPDATA%\mahMail,
  *                             or --dir <folder>), add the shortcuts, start it
+ *   node update.js --shortcuts   mahMail in the Start menu and on the desktop (Windows)
  *
  * The server has each build twice: a zip, which every copy can read, and the
  * same files packed with Brotli, about a quarter smaller. latest.json names
@@ -24,9 +25,11 @@
  *
  * Then restart `node serve.js` (Ctrl+C, and start it again).
  *
- * Node built-ins only. Office PCs often reach the internet only through the
- * system proxy, which Node doesn't use: on Windows the download then goes
- * through PowerShell, which does.
+ * Node built-ins only. Office PCs often reach the internet only through a
+ * proxy, with certificates of the office's own. So the download is tried
+ * again with Windows's certificates (Node 22.15 or newer) and the proxy set
+ * in Windows or in HTTPS_PROXY. Only when that fails too (a proxy that wants
+ * your Windows sign-in, or is found by a script) PowerShell makes it.
  *
  * In the repo this is tools/update.js; `npm run package:app` puts it at the
  * package's root, next to serve.js. The app's menu (Check for updates) runs
@@ -38,6 +41,9 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const http = require('http');
+const https = require('https');
+const tls = require('tls');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const { execFileSync } = require('child_process');
@@ -71,6 +77,63 @@ function local(dir = HERE) {
 
 const label = (b) => `${b.version || '?'}${b.commit ? ` (${b.commit})` : ''}`;
 
+/** The proxy for `url` in what Windows has (`reg query`, Internet Settings), or ''. */
+function proxyIn(reg, url) {
+  const value = (name) => (new RegExp(`^\\s*${name}\\s+REG_\\w+\\s+(.+?)\\s*$`, 'im').exec(reg) || [])[1] || '';
+  if (Number(value('ProxyEnable')) !== 1) return '';
+  // One for all, or one for each kind: http=a:80;https=b:80.
+  const all = value('ProxyServer').split(';').map((p) => p.trim()).filter(Boolean);
+  const own = all.find((p) => p.toLowerCase().startsWith(`${new URL(url).protocol.slice(0, -1)}=`));
+  const found = own ? own.split('=')[1] : all.find((p) => !p.includes('='));
+  return found ? (/^\w+:\/\//.test(found) ? found : `http://${found}`) : '';
+}
+function proxyFor(url) {
+  const named = url.startsWith('https:') ? process.env.HTTPS_PROXY || process.env.https_proxy : process.env.HTTP_PROXY || process.env.http_proxy;
+  if (named || process.platform !== 'win32') return named || '';
+  try {
+    return proxyIn(execFileSync('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }), url);
+  } catch {
+    return '';
+  }
+}
+
+/** With this PC's own certificates, and through `proxy` when there is one. */
+function downloadAsThisPc(url, proxy = proxyFor(url), redirects = 3) {
+  const to = new URL(url);
+  const secure = to.protocol === 'https:';
+  const ca = typeof tls.getCACertificates === 'function' ? [...new Set([...tls.getCACertificates('default'), ...tls.getCACertificates('system')])] : undefined;
+  return new Promise((resolve, reject) => {
+    const get = (options) => {
+      const req = (secure ? https : http).get({ timeout: 60000, ...options, headers: { 'User-Agent': 'mahmail-update', Host: to.host, ...options.headers } }, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
+          res.resume();
+          return resolve(downloadAsThisPc(new URL(res.headers.location, to).href, proxy, redirects - 1));
+        }
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('error', reject);
+        res.on('end', () => (res.statusCode === 200 ? resolve(Buffer.concat(chunks)) : reject(new Error(`${res.statusCode} ${res.statusMessage}`))));
+      });
+      req.on('timeout', () => req.destroy(new Error('no answer')));
+      req.on('error', reject);
+    };
+    if (!proxy) return get({ host: to.hostname, port: to.port || (secure ? 443 : 80), path: to.pathname + to.search, ...(secure ? { ca } : {}) });
+    const via = new URL(proxy);
+    const at = { host: via.hostname, port: via.port || 80 };
+    const auth = via.username ? { 'Proxy-Authorization': `Basic ${Buffer.from(`${decodeURIComponent(via.username)}:${decodeURIComponent(via.password)}`).toString('base64')}` } : {};
+    if (!secure) return get({ ...at, path: url, headers: auth });
+    const target = `${to.hostname}:${to.port || 443}`;
+    const tunnel = http.request({ ...at, method: 'CONNECT', path: target, headers: { Host: target, ...auth }, timeout: 20000 });
+    tunnel.on('connect', (res, socket) => {
+      if (res.statusCode !== 200) return socket.destroy(), reject(new Error(`the proxy answered ${res.statusCode}`));
+      get({ path: to.pathname + to.search, createConnection: () => tls.connect({ socket, servername: to.hostname, ca }) });
+    });
+    tunnel.on('timeout', () => tunnel.destroy(new Error('the proxy doesn’t answer')));
+    tunnel.on('error', reject);
+    tunnel.end();
+  });
+}
+
 /** PowerShell's WebClient with the PC's proxy and your Windows sign-in (office networks). */
 function downloadWithPowerShell(url) {
   const out = path.join(os.tmpdir(), `mahmail-update-${process.pid}-${Date.now()}.bin`);
@@ -85,7 +148,7 @@ function downloadWithPowerShell(url) {
     '$wc.DownloadFile($env:MAHMAIL_URL, $env:MAHMAIL_OUT)',
   ].join('; ');
   try {
-    execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+    execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-Command', script], {
       env: { ...process.env, MAHMAIL_URL: url, MAHMAIL_OUT: out },
       stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true,
@@ -107,7 +170,13 @@ async function download(url) {
   } catch (err) {
     first = err;
   }
-  if (first.final || process.platform !== 'win32') throw first;
+  if (first.final) throw first;
+  try {
+    return await downloadAsThisPc(url);
+  } catch (err) {
+    if (process.platform !== 'win32') throw first;
+    first = new Error(`${first.message}; with this PC's own network settings: ${err.message}`);
+  }
   try {
     return downloadWithPowerShell(url);
   } catch (err) {
@@ -274,10 +343,7 @@ function defaultDir() {
   return path.join(os.homedir(), 'mahmail');
 }
 
-/** Double-click to start it and open the browser (the same text package-app.js and install.ps1 write). */
-const LAUNCHER = '@echo off\r\ncd /d "%~dp0"\r\ntitle mahMail\r\nnode serve.js --open %*\r\nif errorlevel 1 pause\r\n';
-
-/** Start menu and desktop shortcuts to mahMail.cmd (your own profile: no administrator). */
+/** mahMail in the Start menu and on the desktop: node.exe with serve.js, no script file between (your own profile: no administrator). Where the first is. */
 function addShortcuts(dir) {
   const script = [
     "$ErrorActionPreference = 'Stop'",
@@ -285,23 +351,28 @@ function addShortcuts(dir) {
     "foreach ($place in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {",
     '  if (-not $place) { continue }',
     "  $link = $shell.CreateShortcut((Join-Path $place 'mahMail.lnk'))",
-    "  $link.TargetPath = Join-Path $env:MAHMAIL_HOME 'mahMail.cmd'",
+    '  $link.TargetPath = $env:MAHMAIL_NODE',
+    "  $link.Arguments = [char]34 + (Join-Path $env:MAHMAIL_HOME 'serve.js') + [char]34 + ' --open --window'",
     '  $link.WorkingDirectory = $env:MAHMAIL_HOME',
     "  $link.Description = 'mahMail (opens it in the browser)'",
     "  $link.IconLocation = $env:MAHMAIL_NODE + ',0'",
     '  $link.Save()',
+    '  $link.FullName',
     '}',
   ].join('\n');
-  execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+  const made = execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-Command', script], {
     env: { ...process.env, MAHMAIL_HOME: dir, MAHMAIL_NODE: process.execPath },
-    stdio: ['ignore', 'ignore', 'pipe'],
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
     windowsHide: true,
   });
+  return made.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
 }
+const firstLine = (err) => String((err.stderr && err.stderr.toString()) || err.message).trim().split(/\r?\n/)[0];
 
 /**
  * A new copy (or an update of the one there): download it into `dir`, add
- * the launcher and shortcuts on Windows, then start it (MAHMAIL_NO_START=1
+ * the shortcuts on Windows, then start it (MAHMAIL_NO_START=1
  * or start: false skips that). Running it again updates and keeps .env.
  */
 async function setup(opts = {}) {
@@ -312,30 +383,30 @@ async function setup(opts = {}) {
   log(had ? `updating ${dir}` : `installing in ${dir}`);
   const r = await install(from, { dir, log });
   log(r.updated ? `${had ? 'updated to' : 'installed'} ${label(r.latest)}` : `already the newest (${label(r.latest)})`);
-  const launcher = path.join(dir, 'mahMail.cmd');
+  const byHand = `cd "${dir}" && node serve.js --open`;
+  let shortcut = '';
   if (process.platform === 'win32') {
-    if (!fs.existsSync(launcher)) fs.writeFileSync(launcher, LAUNCHER);
     try {
-      addShortcuts(dir);
+      shortcut = addShortcuts(dir);
       log('added mahMail to the Start menu and the desktop');
     } catch (err) {
-      log(`no shortcuts (${String((err.stderr && err.stderr.toString()) || err.message).trim().split(/\r?\n/)[0]}); start it with ${launcher}`);
+      log(`no shortcuts (${firstLine(err)}); start it with: ${byHand}`);
     }
   }
   const start = opts.start !== undefined ? opts.start : process.env.MAHMAIL_NO_START !== '1';
   if (had && r.updated) log('mahMail already open? Close its window and start it again.');
-  if (!start) return log(process.platform === 'win32' ? 'done. Start it from the Start menu: mahMail' : `done. Start it with: cd "${dir}" && node serve.js --open`);
+  if (!start) return log(shortcut ? 'done. Start it from the Start menu: mahMail' : `done. Start it with: ${byHand}`);
   const { spawn } = require('child_process');
-  if (process.platform === 'win32') {
+  if (shortcut) {
     // As a double-click: Explorer opens it in a console of its own, where its messages show, and with
     // the desktop's environment (npx's, or a PowerShell 7's module path, breaks the Outlook worker).
-    spawn('explorer.exe', [launcher], { cwd: dir, detached: true, stdio: 'ignore' })
-      .on('error', () => log(`couldn't start it: double-click ${launcher}`))
+    spawn('explorer.exe', [shortcut], { cwd: dir, detached: true, stdio: 'ignore' })
+      .on('error', () => log(`couldn't start it: ${byHand}`))
       .unref();
     log('starting: the browser opens at http://localhost:24817/');
     log('next time: Start menu (or desktop) → mahMail');
   } else {
-    log(`starting (Ctrl+C stops it). Next time: cd "${dir}" && node serve.js --open`);
+    log(`starting (Ctrl+C stops it). Next time: ${byHand}`);
     spawn(process.execPath, [path.join(dir, 'serve.js'), '--open'], { cwd: dir, stdio: 'inherit' });
   }
 }
@@ -343,6 +414,15 @@ async function setup(opts = {}) {
 async function main() {
   // The npx package (no app beside this file) or --setup: a new copy.
   if (flag('--setup') || !fs.existsSync(path.join(HERE, 'dist-app'))) return setup({ dir: option('--dir'), from: option('--from') });
+  if (flag('--shortcuts')) {
+    if (process.platform !== 'win32') return console.log('Shortcuts are for Windows. Start it with: node serve.js --open');
+    try {
+      addShortcuts(HERE);
+    } catch (err) {
+      fail(`no shortcuts (${firstLine(err)}). Start it with: node serve.js --open`);
+    }
+    return console.log('mahMail is in the Start menu and on the desktop.');
+  }
   console.log(`mahMail here: ${label(local())}`);
   console.log(`Asking ${FROM} for the newest build...`);
   if (flag('--check')) {
@@ -357,7 +437,7 @@ async function main() {
   console.log('Restart the app: Ctrl+C in the serve.js window, then  node serve.js');
 }
 
-module.exports = { check, download, install, local, setup, defaultDir, DEFAULT_FROM };
+module.exports = { check, download, downloadAsThisPc, install, local, proxyIn, setup, defaultDir, DEFAULT_FROM };
 
 if (require.main === module) {
   main().catch((err) => {

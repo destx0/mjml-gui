@@ -173,7 +173,7 @@ export const emulators: Setting[] = section('emulators', {
     },
   ],
   'Windows worker': [
-    worker('auto', 'Start it with mahMail', { live: () => !!lastWorkerHost(), tip: 'When mahMail runs on this PC (node serve.js).' }),
+    worker('auto', 'Start it with mahMail', { live: () => !!lastWorkerHost(), hint: 'Off: it starts when you first pick Word or Outlook.', tip: 'On: the first render comes sooner, but PowerShell and Word run all the time. When mahMail runs on this PC (node serve.js).' }),
     worker('port', 'Port', { hint: 'The next free one is used when it’s taken.', control: { kind: 'number', min: 1024, max: 65535 } }),
     worker('outlook', 'Outlook engine', { hint: 'Off: only Word, which never touches your mailbox.' }),
     worker('wordWorkers', 'Word copies at once', { hint: 'More open only while emails wait.', control: { kind: 'number', min: 0, max: 8, zero: 'Automatic' }, tip: 'Automatic: 1 on a laptop, 2 on a PC with cores and memory to spare.' }),

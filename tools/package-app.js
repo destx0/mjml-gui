@@ -7,7 +7,7 @@
  * run `node serve.js`: no npm install, no internet, no .exe.
  *
  *   mahmail/
- *     serve.js        the one command (starts tools/serve.js)
+ *     serve.js        the one command (tools/launch.js; starts tools/serve.js)
  *     update.js       `node update.js`: the newest build from the mahMail server
  *     package.json    no dependencies (`npm start` works too); version, commit, build time
  *     README.txt
@@ -73,28 +73,8 @@ try {
 
 const builtAt = new Date().toISOString();
 fs.copyFileSync(path.join(ROOT, 'tools', 'update.js'), path.join(STAGE, 'update.js'));
-// Double-click to start it and open the browser (the installer's shortcuts point here; same text in tools/install.ps1).
-fs.writeFileSync(path.join(STAGE, 'mahMail.cmd'), '@echo off\r\ncd /d "%~dp0"\r\ntitle mahMail\r\nnode serve.js --open %*\r\nif errorlevel 1 pause\r\n');
-// serve.js runs the server (tools/serve.js) and starts it again when an update from the app asks to (exit 75).
-fs.writeFileSync(
-  path.join(STAGE, 'serve.js'),
-  `'use strict';
-// mahMail: \`node serve.js\` (options: --port 24817, --host 127.0.0.1, --no-worker, --open).
-// Runs the server and starts it again after an update from the app's menu.
-const { spawn } = require('child_process');
-const path = require('path');
-let child = null;
-const start = (again) => {
-  // MAHMAIL_RESTARTED: after an update the page reloads itself; --open doesn't open another tab.
-  child = spawn(process.execPath, [path.join(__dirname, 'tools', 'serve.js'), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, MAHMAIL_SUPERVISED: '1', ...(again ? { MAHMAIL_RESTARTED: '1' } : {}) } });
-  child.on('exit', (code, signal) => (code === 75 ? start(true) : process.exit(code ?? (signal ? 1 : 0))));
-};
-// Ctrl+C reaches the server (same console): it stops, then this ends with it.
-process.on('SIGINT', () => undefined);
-process.on('SIGTERM', () => child && child.kill('SIGTERM'));
-start();
-`
-);
+// No .cmd or .bat to start it: an office's security tools stop those. The shortcuts run node.exe (addShortcuts in tools/update.js).
+fs.copyFileSync(path.join(ROOT, 'tools', 'launch.js'), path.join(STAGE, 'serve.js'));
 fs.writeFileSync(
   path.join(STAGE, 'package.json'),
   JSON.stringify({ name: 'mahmail-app', version, commit, builtAt, private: true, type: 'commonjs', description: `mahMail ${version}${commit ? ` (${commit})` : ''}, packaged`, scripts: { start: 'node serve.js', update: 'node update.js' } }, null, 2) + '\n'
@@ -105,10 +85,13 @@ const readme = `mahMail ${version}${commit ? ` (${commit})` : ''}
 
 Start it (Node.js 18 or newer; nothing to install, works offline):
 
-  double-click mahMail.cmd     (opens the browser too)
-  or: node serve.js
+  node serve.js --open         (--open opens the browser too)
 
-Then open http://localhost:24817/ in the browser. Ctrl+C stops it.
+It is at http://localhost:24817/. Ctrl+C stops it.
+
+To start it with a double-click, once (Windows):
+
+  node update.js --shortcuts   adds mahMail to the Start menu and the desktop
 
 Another port:  node serve.js --port 8080
 No worker:     node serve.js --no-worker
@@ -119,22 +102,26 @@ Projects screen, and fill in the key (re_...), the sender and who may
 receive tests. They are saved in .env in this folder.
 
 Real Classic Outlook previews (Word / Outlook): on Windows with Office,
-serve.js starts the render worker itself (Windows PowerShell, in this
-window), so there is no .bat to run. Pick Word or Outlook on the Classic
-Outlook preview.
+pick Word or Outlook on the Classic Outlook preview. serve.js then starts
+the render worker itself (Windows PowerShell, in this window); the first
+picture takes up to a minute. Never picked: never started. No worker at
+all: node serve.js --no-worker.
 
 It doesn't draw? Settings > Emulators > Classic Outlook says why, and can
 stop it, start it again or start it in its own window. By hand:
 
-  double-click outlook-worker.cmd (written on the first start), or
+  double-click outlook-worker.cmd (there once the worker ran), or
   dist-app\\outlook-worker\\mahmail-outlook-worker.bat
 
-mahMail uses whichever worker answers on the port.
+mahMail uses whichever worker answers on the port. Pictures it drew are kept
+in data/render-cache in this folder (Settings says how much).
 
-Your emails and projects are kept in this browser's storage for this
-address (http://localhost:24817), not in this folder: use the same
-address and port every time. Versions before 1.89.1 opened
-http://127.0.0.1:24817 instead: work saved there still opens there.
+Folders you open stay where they are on this PC. Your settings are in
+data/settings.json in this folder, for every browser on this PC. Projects
+made without a folder are kept in the browser, for this address
+(http://localhost:24817): use the same one every time. Versions before
+1.89.1 opened http://127.0.0.1:24817 instead: work saved there still opens
+there.
 
 Install on another PC (Windows PowerShell; no administrator, no .exe):
 
@@ -145,6 +132,9 @@ Update to the newest version (needs internet; keeps your .env):
   node update.js            then restart node serve.js
   node update.js --check    only say whether there is a newer one
   node update.js --zip      download the zip, not the smaller Brotli file
+
+An office network's own certificates and proxy are used (Node 22.15 or
+newer); where that isn't enough, Windows PowerShell makes the download.
 `;
 fs.writeFileSync(path.join(STAGE, 'README.txt'), readme.replace(/\n/g, '\r\n'));
 

@@ -74,41 +74,31 @@
     }
   }
 
-  # The launcher (packages before it came without one; the same as package-app.js writes).
-  $launcher = Join-Path $Dir 'mahMail.cmd'
-  if (-not (Test-Path -LiteralPath $launcher)) {
-    $cmd = "@echo off`r`ncd /d `"%~dp0`"`r`ntitle mahMail`r`nnode serve.js --open %*`r`nif errorlevel 1 pause`r`n"
-    [IO.File]::WriteAllText($launcher, $cmd, (New-Object Text.ASCIIEncoding))
-  }
-
-  # Start menu and desktop shortcuts (your own profile: no administrator).
-  if (Test-Path -LiteralPath $launcher) {
-    try {
-      $shell = New-Object -ComObject WScript.Shell
-      $places = @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))
-      foreach ($place in $places) {
-        if (-not $place) { continue }
-        $link = $shell.CreateShortcut((Join-Path $place 'mahMail.lnk'))
-        $link.TargetPath = $launcher
-        $link.WorkingDirectory = $Dir
-        $link.Description = 'mahMail (opens it in the browser)'
-        $link.IconLocation = "$($node.Source),0"
-        $link.Save()
-      }
-      Say 'added mahMail to the Start menu and the desktop'
-    } catch {
-      Say "no shortcuts ($($_.Exception.Message)); start it with $launcher"
+  # Start menu and desktop shortcuts (your own profile: no administrator): node.exe with
+  # serve.js, no script file between. The same as addShortcuts in update.js.
+  $shortcut = ''
+  try {
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($place in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
+      if (-not $place) { continue }
+      $link = $shell.CreateShortcut((Join-Path $place 'mahMail.lnk'))
+      $link.TargetPath = $node.Source
+      $link.Arguments = '"' + (Join-Path $Dir 'serve.js') + '" --open --window'
+      $link.WorkingDirectory = $Dir
+      $link.Description = 'mahMail (opens it in the browser)'
+      $link.IconLocation = "$($node.Source),0"
+      $link.Save()
+      if (-not $shortcut) { $shortcut = $link.FullName }
     }
+    Say 'added mahMail to the Start menu and the desktop'
+  } catch {
+    Say "no shortcuts ($($_.Exception.Message))"
   }
 
-  if ($env:MAHMAIL_NO_START -eq '1') {
-    Say "done. Start it from the Start menu (mahMail) or with $launcher"
+  if ($env:MAHMAIL_NO_START -eq '1' -or -not $shortcut) {
+    Say "done. Start it from the Start menu (mahMail), or with: cd `"$Dir`"; node serve.js --open"
     return
   }
-  if (Test-Path -LiteralPath $launcher) {
-    Start-Process -FilePath $launcher -WorkingDirectory $Dir
-    Say 'starting: the browser opens at http://localhost:24817/'
-  } else {
-    Say "done. Start it with: cd `"$Dir`"; node serve.js"
-  }
+  Start-Process -FilePath $shortcut
+  Say 'starting: the browser opens at http://localhost:24817/'
 }

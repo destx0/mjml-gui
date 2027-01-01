@@ -54,7 +54,7 @@
   <Row label="Editor and app" hint="What Changed lists, except inboxes, output and Studio’s layout." keywords="reset editor defaults app preferences">
     <Button onclick={resetAppPreferences}>Reset</Button>
   </Row>
-  <Row label="Everything" hint="Every mahMail preference in this browser. Files, projects and .env stay." keywords="reset factory clear wipe storage all">
+  <Row label="Everything" hint="Every mahMail preference. Files, projects and .env stay." keywords="reset factory clear wipe storage all">
     <Button variant="danger" onclick={() => void resetEverything()}>Reset all</Button>
   </Row>
 </Group>

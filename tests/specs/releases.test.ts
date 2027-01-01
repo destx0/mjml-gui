@@ -28,7 +28,7 @@ describe('what the release log says', () => {
     counted.slice(0, -1).forEach((r, i) => {
       const [a, b, c] = r.version.split('.').map(Number);
       const [x, y, z] = counted[i + 1].version.split('.').map(Number);
-      const next = a === x && ((b === y && c === z + 1) || (b === y + 1 && c === 0));
+      const next = (a === x && ((b === y && c === z + 1) || (b === y + 1 && c === 0))) || (a === x + 1 && b === 0 && c === 0);
       expect(next, `${counted[i + 1].version} → ${r.version}`).toBe(true);
     });
   });

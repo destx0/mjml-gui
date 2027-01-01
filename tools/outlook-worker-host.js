@@ -2,8 +2,8 @@
 
 /**
  * The Classic Outlook worker, run by mahMail's own server on a Windows PC
- * (tools/serve.js, `node serve.js`): starts it with Windows PowerShell,
- * watches it, starts it again when it stops by itself, and says why it
+ * (tools/serve.js, `node serve.js`): starts it with Windows PowerShell when
+ * a real render is first asked for (or with the server, when set), watches it, starts it again when it stops by itself, and says why it
  * doesn't run. Settings → Emulators drives it:
  *
  *   GET  /api/outlook-worker            → status() below
@@ -25,7 +25,8 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 
-const DEFAULTS = { auto: true, port: 24818, wordWorkers: 0, idleMinutes: 10, outlook: true, cacheMB: 300, maxHeightPx: 12000 };
+// Not with the server: PowerShell and Word start when someone picks a real render (`wake`).
+const DEFAULTS = { auto: false, port: 24818, wordWorkers: 0, idleMinutes: 10, outlook: true, cacheMB: 300, maxHeightPx: 12000 };
 const RANGES = { port: [1024, 65535], wordWorkers: [0, 8], idleMinutes: [1, 240], cacheMB: [0, 4096], maxHeightPx: [1000, 60000] };
 /** Ports tried when the chosen one is taken or blocked (Hyper-V, WSL and Docker reserve whole ranges). */
 const TRY_PORTS = [0, 1, 2, 99, 100, 1000, 5000, 9000];
@@ -122,6 +123,8 @@ function createOutlookWorkerHost(o) {
   let reason = null;
   let lines = [];
   let stopping = false;
+  /** Stopped by hand: only a start by hand brings it back. */
+  let halted = false;
   let restarts = [];
   let turn = Promise.resolve();
 
@@ -209,6 +212,8 @@ function createOutlookWorkerHost(o) {
     if (!supported) return;
     if (child) return;
     reason = null;
+    halted = false;
+    writeLauncher();
     if (!fs.existsSync(o.script)) {
       state = 'failed';
       reason = { id: 'missing', line: `No worker at ${o.script}` };
@@ -409,6 +414,7 @@ function createOutlookWorkerHost(o) {
   const actions = {
     start: () => queue(begin),
     stop: () => {
+      halted = true;
       if (!child && state === 'starting') state = 'off'; // waiting for its window: don't
       return queue(end);
     },
@@ -455,13 +461,16 @@ function createOutlookWorkerHost(o) {
   return {
     handle,
     status,
-    start: () => {
-      writeLauncher();
-      return supported && !o.off && options.auto ? actions.start() : Promise.resolve();
-    },
+    start: () => (supported && !o.off && options.auto ? actions.start() : Promise.resolve()),
     stop: actions.stop,
     /** For the renders (tools/daemon/render.js): its port, as known now and looked for again, and how much they may take on disk. */
     port: () => port,
+    /** A render was asked for and nothing answers: started now, unless someone turned it off or it can't run here. Resolves when it answers, or won't. */
+    wake: async () => {
+      if (!supported || o.off || halted) return;
+      if (state === 'off') await queue(() => (state === 'off' ? begin() : undefined));
+      for (let i = 0; i < 180 && state === 'starting'; i++) await wait(500);
+    },
     look: async () => (supported ? (await status()).port : port),
     cacheMB: () => options.cacheMB,
     /** The server ends: the worker it started ends too (Ctrl+C reached it already; else it is asked). */

@@ -11,6 +11,7 @@
  *   GET  /api/daemon/dirs?path=      the folder picker: folders by name, anywhere
  *   POST /api/daemon/open            { path } → { id, name, path }
  *   GET  /api/daemon/workspaces      the ones opened before
+ *   GET  /api/daemon/settings        { values }: the app's settings, by name; POST { set } changes some
  *   GET  /api/events                 news, as server-sent events
  *   GET  /api/ws/<id>                its name and path
  *   GET  /api/ws/<id>/file?path=     the file's bytes; ETag is its rev
@@ -30,7 +31,7 @@ const { createEvents } = require('./events.js');
 const { createGitService } = require('./git/index.js');
 const { HttpError, readBytes, readJson, send, sendError, sendText } = require('./http.js');
 const { createRenderGateway } = require('./render.js');
-const { createRegistry } = require('./state.js');
+const { createRegistry, createSettings } = require('./state.js');
 const vfs = require('./vfs.js');
 
 const MAX_FILE = 64 * 1048576;
@@ -47,6 +48,7 @@ function createDaemon(o) {
   const boot = crypto.randomBytes(6).toString('hex');
   const auth = createAuth();
   const registry = createRegistry(o.dataDir);
+  const settings = createSettings(o.dataDir);
   const events = createEvents({ statOf: vfs.stat, may: auth.may, log });
   const git = createGitService({ log, builtin: o.builtinGit });
   const seen = (ws) => ({ id: ws.id, name: path.basename(ws.path), path: ws.path });
@@ -152,6 +154,12 @@ function createDaemon(o) {
       const ws = await registry.open((await readJson(req)).path);
       events.use(ws);
       send(res, 200, seen(ws));
+    },
+    'GET /api/daemon/settings': async (_req, res) => send(res, 200, { values: await settings.all() }),
+    'POST /api/daemon/settings': async (req, res, url, session) => {
+      const values = await settings.set((await readJson(req)).set);
+      if (Object.keys(values).length) events.push('settings', { values, by: { client: pageOf(req, url), actor: session.actor } });
+      send(res, 200, {});
     },
     'GET /api/events': (req, res, url, session) => events.connect(res, { client: pageOf(req, url), session }, { boot }),
   };

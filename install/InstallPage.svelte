@@ -20,7 +20,7 @@
     `node -e "fetch('${js}').then(r=>r.ok?r.text():Promise.reject(r.status)).catch(e=>process.platform=='win32'?''+child_process.execFileSync('powershell.exe',['-NoProfile','[Console]::Write((irm ${js}))']):Promise.reject(e)).then(eval)"`;
   const CMD = {
     ps: `irm ${origin}/install | iex`,
-    cmd: `curl.exe -L ${origin}/get -o mahmail.zip && tar -xf mahmail.zip && mahmail\\mahMail.cmd`,
+    cmd: `curl.exe -L ${origin}/get -o mahmail.zip && tar -xf mahmail.zip && cd mahmail && node serve.js --open`,
     node: nodeLine(`${origin}/install.js`),
     npx: `npx -y ${origin}/mahmail.tgz`,
   };
@@ -101,8 +101,8 @@ From then on, whenever you make or change an email: email_map first, email_xray 
             {#if way.note === 'ps'}
               Same install, over the PC’s own network settings. Paste it in a PowerShell window.
             {:else if way.note === 'cmd'}
-              Uses the <code>curl</code> and <code>tar</code> built into Windows 10 and 11. Installs into a <code>mahmail</code> folder where you run it; no
-              shortcuts, so start it with <code>mahmail\mahMail.cmd</code>.
+              Uses the <code>curl</code> and <code>tar</code> built into Windows 10 and 11. Installs into a <code>mahmail</code> folder where you run it; start
+              it there with <code>node serve.js --open</code>, or add the shortcuts once with <code>node update.js --shortcuts</code>.
             {:else}
               Same install, through npm.
             {/if}
@@ -162,7 +162,7 @@ From then on, whenever you make or change an email: email_map first, email_xray 
       </details>
       <details class="more">
         <summary>Another port</summary>
-        <p><code>mahMail.cmd --port 8080</code>. Emails saved on one port don’t show on another.</p>
+        <p><code>node serve.js --open --port 8080</code>, in the mahMail folder. Emails saved on one port don’t show on another.</p>
       </details>
       <details class="more">
         <summary>Uninstall</summary>
@@ -181,7 +181,7 @@ From then on, whenever you make or change an email: email_map first, email_xray 
           </li>
           <li><b class="font-medium text-fg">The Node line can’t connect</b>: it already tries PowerShell’s connection on Windows. Still nothing? Use the PowerShell or the Command Prompt line.</li>
           <li><b class="font-medium text-fg">fetch failed / ECONNREFUSED</b> with npx: the network needs its proxy; use the Node.js or PowerShell line.</li>
-          <li><b class="font-medium text-fg">Word and Outlook previews</b> start with mahMail on PCs with Microsoft Office; nothing else to run.</li>
+          <li><b class="font-medium text-fg">Word and Outlook previews</b> need Microsoft Office on the PC. What draws them starts when you first pick one; nothing else to run.</li>
         </ul>
       </details>
     </div>

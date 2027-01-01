@@ -95,8 +95,8 @@ export async function daemonFetch(path: string, init: RequestInit = {}): Promise
   return res;
 }
 
-export async function daemonJson<T = any>(path: string, body?: unknown): Promise<T> {
-  const res = await daemonFetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+export async function daemonJson<T = any>(path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
+  const res = await daemonFetch(path, body === undefined ? init : { ...init, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return res.json();
 }
 

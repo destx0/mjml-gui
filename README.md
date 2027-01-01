@@ -214,12 +214,21 @@ Requests through a proxy or the Cloudflare Tunnel are refused: agents name
 files by path. Classic Outlook isn't measured.
 
 **Portable copy.** `npm run package:app` writes `dist-pkg/mahmail-app.zip`:
-the built app (no source maps), `tools/serve.js` with its APIs, and the
-repo's `.env` without the Resend key (paste it in Settings on that PC). On any PC with Node 18+ (Windows included):
-unzip, then `node serve.js` and open `http://localhost:24817/`. No npm
-install, no internet: Monaco, fonts and icons are all bundled. On Windows
-with Office it also starts the real Classic Outlook render worker (Windows
-PowerShell; `--no-worker` skips it).
+the built app (no source maps) and `tools/serve.js` with its APIs, no `.env`
+(the key and sender are set in Settings on that PC). On any PC with Node 18+
+(Windows included): unzip, then `node serve.js --open`. No npm install, no
+internet: Monaco, fonts and icons are all bundled. `node update.js --shortcuts`
+adds it to the Windows Start menu. On Windows with Office, picking Word or
+Outlook as an inbox starts the real Classic Outlook render worker (Windows
+PowerShell; `--no-worker` leaves it out).
+
+**On this computer** the server is more than files (`tools/daemon/`): it opens
+folders (no permission prompts), tells the page what changes in them, runs Git
+(the computer's own, or the one in the app), passes real Outlook renders on and
+keeps them (`data/render-cache/`), and keeps the settings (`data/settings.json`).
+Only pages on `http://localhost` of the same computer may use it; through a
+proxy or tunnel it isn't there, and the browser opens folders itself (Chrome and
+Edge). `MAHMAIL_DATA` puts `data/` elsewhere.
 
 ## Workspace layout
 

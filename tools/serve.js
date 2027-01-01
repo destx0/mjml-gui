@@ -474,7 +474,7 @@ function sendBody(req, res, filePath, size, headers, transform) {
   });
 }
 
-/** `--open` (mahMail.cmd): open the app in the default browser, once (not after an update's restart). */
+/** `--open` (the shortcuts): open the app in the default browser, once (not after an update's restart). */
 const OPEN = process.argv.includes('--open') && process.env.MAHMAIL_RESTARTED !== '1';
 function openBrowser(url) {
   const { spawn } = require('node:child_process');

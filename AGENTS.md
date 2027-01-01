@@ -63,6 +63,14 @@
   isomorphic-git in `engine.cjs`, which `tools/build-git-engine.mjs` bundles
   (git-ignored; the build, the dev server and the tests make it). A new call
   has to be listed in `git/index.js`, with what its arguments may be.
+- Real Outlook renders go through it (`tools/daemon/render.js`): pages on
+  localhost never call the worker's own port. Images in an opened folder are only
+  named in such a request (`InlinePart.file`): never use that for what is sent or saved.
+- Settings are in `data/settings.json` too: `src/settings/onDisk.ts` passes on
+  whatever is written to localStorage under one of our names. Something that
+  belongs to one browser only goes in its `HERE`; what other tabs show at once, in `LIVE`.
+- The portable copy starts with `tools/launch.js` (its `serve.js`). No `.cmd` in
+  the package; PowerShell only where Node can't (shortcuts, the last try of a download).
 - Node built-ins only, nothing heavy on the server's own thread, no path that
   isn't inside an opened folder, and a role (`viewer`, `editor`, `owner`) for
   every endpoint. Saves say which version they replace (`expected`) and get 409

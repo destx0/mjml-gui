@@ -10,7 +10,7 @@
 import { WORKER_DOWNLOAD, quitWorker, resetOutlookStatus, setFoundWorker, setWorkerFinder, setWorkerUrl } from './realOutlook';
 
 export interface WorkerOptions {
-  /** Start it with mahMail. */
+  /** Start it with mahMail; else when a real render is first asked for. */
   auto: boolean;
   port: number;
   /** Word copies at once; 0: from the PC's cores and memory. */
@@ -22,7 +22,7 @@ export interface WorkerOptions {
   maxHeightPx: number;
 }
 
-export const WORKER_DEFAULTS: WorkerOptions = { auto: true, port: 24818, wordWorkers: 0, idleMinutes: 10, outlook: true, cacheMB: 300, maxHeightPx: 12000 };
+export const WORKER_DEFAULTS: WorkerOptions = { auto: false, port: 24818, wordWorkers: 0, idleMinutes: 10, outlook: true, cacheMB: 300, maxHeightPx: 12000 };
 
 export interface WorkerHost {
   /** `external`: running, but started by hand (or in its own window). */

@@ -80,4 +80,28 @@ function createRegistry(dataDir) {
   };
 }
 
-module.exports = { createJsonFile, createRegistry };
+const OURS = /^(mahmail|mah-|mjml-)[\w.:/ -]{0,200}$/;
+const isValue = (v) => v === null || (typeof v === 'string' && v.length <= 1048576);
+
+/** The app's settings (settings.json), by the name the browser keeps each under. `null`: taken away, so that no browser brings it back. */
+function createSettings(dataDir) {
+  const file = createJsonFile(path.join(dataDir, 'settings.json'), (raw) => ({
+    version: 1,
+    values: Object.fromEntries(Object.entries(raw.values && typeof raw.values === 'object' ? raw.values : {}).filter(([k, v]) => OURS.test(k) && isValue(v))),
+  }));
+  return {
+    all: async () => (await file.read()).values,
+    /** What of it was new. */
+    async set(changes) {
+      const wanted = Object.entries(changes && typeof changes === 'object' ? changes : {});
+      if (wanted.length > 1000 || wanted.some(([k, v]) => !OURS.test(k) || !isValue(v))) throw new HttpError(400, 'ESETTING', 'Not a setting of mahMail');
+      return file.update((data) => {
+        const made = Object.fromEntries(wanted.filter(([k, v]) => data.values[k] !== v));
+        Object.assign(data.values, made);
+        return made;
+      });
+    },
+  };
+}
+
+module.exports = { createJsonFile, createRegistry, createSettings };

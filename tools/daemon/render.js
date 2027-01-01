@@ -200,7 +200,11 @@ function createRenderGateway({ dataDir, worker = null, wine = () => null, openFo
 
   const draw = {
     async worker(r) {
-      const found = await findWorker(r.port);
+      let found = await findWorker(r.port);
+      if (!found && !r.port && worker?.wake) {
+        await worker.wake();
+        found = await findWorker(0);
+      }
       if (!found) throw new HttpError(503, 'EWORKER', 'The Outlook worker isn’t running on this PC');
       const body = Buffer.from(JSON.stringify({ html: r.html, inline: r.inline, mode: r.mode, width: r.width, dpi: r.dpi, dark: r.dark, fresh: r.fresh }));
       const a = await askWorker(found.port, 'POST', '/render', body, 180e3).catch((err) => {

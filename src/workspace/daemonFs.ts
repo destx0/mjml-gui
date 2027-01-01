@@ -30,6 +30,17 @@ export interface ScanOptions {
 const clean = (path: string) => path.split('/').filter((p) => p && p !== '.').join('/');
 const below = (dir: string, path: string) => clean(`${dir}/${path}`);
 
+/**
+ * The rev each file had when this page last read it, and when it last wrote
+ * it: a save can say what it was made from, and a page knows its own writes.
+ */
+const revs = { seen: new Map<string, string>(), own: new Map<string, string>() };
+const note = (map: Map<string, string>, key: string, rev: string) => {
+  map.delete(key);
+  map.set(key, rev);
+  if (map.size > 4000) map.delete(map.keys().next().value!);
+};
+
 /** A folder's files, by path. */
 export class FolderDisk {
   constructor(
@@ -38,11 +49,14 @@ export class FolderDisk {
   ) {}
   #url = (action: string, query = '') => `/api/ws/${this.ws}/${action}${query}`;
   #at = (path: string) => below(this.top, path);
+  #key = (path: string) => `${this.ws}:${this.#at(path)}`;
+  seenRev = (path: string) => revs.seen.get(this.#key(path));
+  ownRev = (path: string) => revs.own.get(this.#key(path));
   #own = (path: string) => (this.top ? path.slice(this.top.length + 1) : path);
 
   /** Where the page (an `<img>`) gets the file; with its rev the browser keeps it. */
   url(path: string, rev = ''): string {
-    return `${location.origin}${this.#url('file', `?path=${encodeURIComponent(this.#at(path))}${rev ? `&v=${rev}` : ''}`)}`;
+    return `${location.origin}${this.#url('file', `?path=${encodeURIComponent(this.#at(path)).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}${rev ? `&v=${rev}` : ''}`)}`;
   }
   async stat(paths: string[]): Promise<(DiskStat | null)[]> {
     if (!paths.length) return [];
@@ -63,7 +77,10 @@ export class FolderDisk {
     const out: DiskText[] = [];
     for (let i = 0; i < paths.length; i += 500) {
       const { files } = await daemonJson<{ files: DiskText[] }>(this.#url('read'), { paths: paths.slice(i, i + 500).map(this.#at) });
-      out.push(...files.map((f) => ({ ...f, path: this.#own(f.path) })));
+      for (const f of files) {
+        if (f.text !== undefined) note(revs.seen, `${this.ws}:${f.path}`, f.rev);
+        out.push({ ...f, path: this.#own(f.path) });
+      }
     }
     return out;
   }
@@ -71,7 +88,10 @@ export class FolderDisk {
   async write(path: string, data: BodyInit, expected?: string): Promise<DiskStat> {
     const query = `?path=${encodeURIComponent(this.#at(path))}${expected === undefined ? '' : `&expected=${encodeURIComponent(expected)}`}`;
     // Bytes: a Blob would bring its own type along.
-    return (await daemonFetch(this.#url('file', query), { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: data })).json();
+    const made: DiskStat = await (await daemonFetch(this.#url('file', query), { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: data })).json();
+    note(revs.seen, this.#key(path), made.rev);
+    note(revs.own, this.#key(path), made.rev);
+    return made;
   }
   mkdir = (path: string) => daemonJson(this.#url('mkdir'), { path: this.#at(path) });
   rename = (from: string, to: string) => daemonJson(this.#url('rename'), { from: this.#at(from), to: this.#at(to) });

@@ -19,7 +19,7 @@ import { appHeaderLinks, setAppMenuContext } from '../appMenu';
 import { type MenuAnchor, confirm, dialog, el, menu, prompt, toast, undoToast } from '../kit';
 import { setCovered } from '../../../ui/cover';
 import { canPickFolder, pickFolder as askForFolder } from '../folderPicker';
-import { revive } from '../../daemonFs';
+import { daemonDir, revive } from '../../daemonFs';
 import { openStylesheetEditor } from '../stylesheets';
 import { openInVsCode, rememberFolderPath } from '../vscode';
 import HomePage from './HomePage.svelte';
@@ -158,8 +158,10 @@ export function createHome(editor: Editor, session: Session) {
 
   /** Projects made, removed or edited outside the app (a sync, a file manager): the list again, without a reload. */
   let looking = false;
+  let lookNext = false;
   async function lookAgain(everything: boolean) {
     const ws = session.state.workspace;
+    if (looking) lookNext ||= everything;
     if (looking || making || !ws || !home.shown || home.library || !home.projects || !pref('projectWatch') || document.visibilityState === 'hidden') return;
     looking = true;
     try {
@@ -169,10 +171,16 @@ export function createHome(editor: Editor, session: Session) {
       // The folder is out of reach for a moment: the next look tells.
     } finally {
       looking = false;
+      if (lookNext) {
+        lookNext = false;
+        void lookAgain(true);
+      }
     }
   }
-  const onFocus = () => void lookAgain(true);
-  const lookTimer = setInterval(() => void lookAgain(false), 4000);
+  // The app's server tells when something changed (start.ts): only the browser's own folders are looked at.
+  const isServed = () => !!daemonDir(session.state.workspace?.root);
+  const onFocus = () => void (isServed() || lookAgain(true));
+  const lookTimer = setInterval(() => void (isServed() || lookAgain(false)), 4000);
   window.addEventListener('focus', onFocus);
   editor.on('destroy', () => {
     clearInterval(lookTimer);
@@ -480,6 +488,8 @@ export function createHome(editor: Editor, session: Session) {
   setAppMenuContext(editor, { session, isHome: () => home.shown, goHome: () => void goHome(), settings: () => void settings() });
 
   return {
+    /** The projects may be others: the list again, if it is on screen. */
+    lookAgain: () => void lookAgain(true),
     start,
     show: goHome,
     open: openRoute,

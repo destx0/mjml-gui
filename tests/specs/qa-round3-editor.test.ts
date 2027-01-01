@@ -64,7 +64,7 @@ describe('choosing a picture', () => {
   });
 
   test('a blob: address that gets in some other way becomes its file', async () => {
-    const project = { id: 'p', loadAssetUrls: async () => new Map([[ 'assets/a.png', BLOB ]]), assetUrl: (p: string) => (p === 'assets/a.png' ? BLOB : undefined) };
+    const project = { id: 'p', loadAssetUrls: async () => new Map([[ 'assets/a.png', BLOB ]]), assetUrl: (p: string) => (p === 'assets/a.png' ? BLOB : undefined), assetPathOf: (url: string) => (url === BLOB ? 'assets/a.png' : undefined) };
     bindProjectAssets(editor, { state: { project }, refreshStatus() {} } as any);
     await tick();
     open('<img src="cid:x" alt=""><box><p>A</p></box>');

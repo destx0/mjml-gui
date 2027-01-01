@@ -20,7 +20,8 @@ import { pref } from '../settings/preferences';
 import { DEMO_DATA, DEMO_FONTS } from '../mah/editor/demoData';
 import { WebFont, fontsFile, parseFontsFile } from '../webFonts';
 import { Author, createRepo, DEFAULT_AUTHOR, FALLBACK_GIT_DIR, Repo } from './git';
-import { copy, DirHandle, eachFew, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
+import { diskOf } from './daemonFs';
+import { copy, DirHandle, eachFew, exists, getFile, list, readText, readTextOr, readVersion, remove, rename, writeFile, writeVersion } from './fsa';
 
 export const LIBRARY_ID = '_library';
 export const EMAILS = 'emails';
@@ -126,6 +127,20 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
   const p = (...parts: string[]) => [dir, ...parts].join('/');
   const repo: Repo = createRepo(root, dir, () => ({ author: getAuthor() }));
   const assetUrls = new Map<string, string>();
+  /** Every address a picture had here, to its path. */
+  const assetPaths = new Map<string, string>();
+  const setAssetUrl = (path: string, url: string) => {
+    assetUrls.set(path, url);
+    assetPaths.set(url, path);
+  };
+  /** The app's server has the folder: whole folders in one call. */
+  const disk = diskOf(root);
+  /** The files below `folder` with these endings, by path in the project; null where each folder has to be asked. */
+  const scanned = async (folder: string, ext?: string[]) => {
+    if (!disk) return null;
+    const files = await disk.scan(p(folder), { ext, max: 20000 }).catch((err) => (err?.code === 'ENOENT' ? [] : Promise.reject(err)));
+    return files.map((f) => ({ ...f, path: f.path.slice(id.length + 1) }));
+  };
 
   const names = async (folder: string) => {
     try {
@@ -185,6 +200,16 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
       await remove(root, p(EMAILS, fileOf(name)));
       if (await exists(root, p(project.dataPath('email', name)))) await remove(root, p(project.dataPath('email', name)));
     },
+
+    /** A file's text and version, and what this page last wrote there itself. */
+    readVersion: async (path: string) => {
+      const found = await readVersion(root, p(path));
+      return found && { ...found, own: !!found.rev && found.rev === disk?.ownRev(p(path)) };
+    },
+    /** Writes over that version only (see `writeVersion`). */
+    writeVersion: (path: string, text: string, rev?: string) => writeVersion(root, p(path), text, rev),
+    /** Writes a file over what this page last read of it: changed since by someone else, it throws `ECONFLICT`. */
+    writeSeen: (path: string, text: string) => writeVersion(root, p(path), text, disk?.seenRev(p(path))),
 
     /* ---------------- sample data (template preview) ---------------- */
     dataPath: (kind: 'email' | 'component', name: string) => `${kind === 'email' ? EMAILS : COMPONENTS}/${baseName(name)}${DATA_EXT}`,
@@ -247,6 +272,16 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
     /** Text files a .mah document may read (components, stylesheets, emails), by project path. */
     async mahFiles(): Promise<Record<string, string>> {
       const out: Record<string, string> = {};
+      if (disk) {
+        const wanted = [EMAILS, COMPONENTS, STYLES].map((folder) => scanned(folder, folder === STYLES ? ['.css', '.scss', '.sass'] : [MAH_EXT]));
+        const paths = (await Promise.all(wanted)).flat().map((f) => f!.path).filter((f) => f.startsWith(`${STYLES}/`) || f.split('/').length === 2);
+        for (const f of await disk.readTexts(paths.map((path) => p(path)))) {
+          const path = f.path.slice(id.length + 1);
+          // Too big to come with the others.
+          if (f.text !== undefined || f.code === 'ETOOBIG') out[path] = f.text ?? (await readText(root, p(path)));
+        }
+        return out;
+      }
       const read = async (folder: string, keep: (n: string) => boolean) => {
         let entries: { kind: string; name: string }[] = [];
         try {
@@ -324,6 +359,8 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
     /* ---------------- stylesheets (styles/) ---------------- */
     /** Every stylesheet of the project by project path (`styles/system.css`, `styles/brand/x.css`…), sorted. */
     async stylesheets(): Promise<string[]> {
+      const all = await scanned(STYLES, ['.css', '.scss', '.sass']);
+      if (all) return all.map((f) => f.path).sort();
       const out: string[] = [];
       const walk = async (folder: string) => {
         let entries: { kind: string; name: string }[] = [];
@@ -474,24 +511,38 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
       const ext = dot > 0 ? file.name.slice(dot).toLowerCase() : '';
       const taken = existing.map((n) => n.replace(/\.[^.]+$/, ''));
       const name = `${uniqueName(stem, taken)}${ext}`;
-      await writeFile(root, p(ASSETS, name), file);
       const path = `${ASSETS}/${name}`;
-      assetUrls.set(path, URL.createObjectURL(file));
+      if (disk) setAssetUrl(path, disk.url(p(path), (await disk.write(p(path), file)).rev));
+      else {
+        await writeFile(root, p(path), file);
+        setAssetUrl(path, URL.createObjectURL(file));
+      }
       return path;
     },
-    /** Blob URLs for every asset (the canvas resolves `assets/…` with these). */
+    /** An address for every asset (the canvas resolves `assets/…` with these): the server's own, or a blob of the file. */
     async loadAssetUrls() {
+      const all = await scanned(ASSETS);
+      if (all) {
+        const files = all.filter((f) => f.path.split('/').length === 2);
+        const there = new Set(files.map((f) => f.path));
+        for (const path of [...assetUrls.keys()]) there.has(path) || assetUrls.delete(path);
+        for (const f of files) setAssetUrl(f.path, disk!.url(p(f.path), f.rev));
+        return assetUrls;
+      }
       for (const path of await project.assets()) {
         if (assetUrls.has(path)) continue;
         const file = await (await getFile(root, p(path))).getFile();
-        assetUrls.set(path, URL.createObjectURL(file));
+        setAssetUrl(path, URL.createObjectURL(file));
       }
       return assetUrls;
     },
     assetUrl: (path: string) => assetUrls.get(path),
+    /** The picture an address of ours shows. */
+    assetPathOf: (url: string) => assetPaths.get(url),
     releaseAssets() {
-      assetUrls.forEach((url) => URL.revokeObjectURL(url));
+      if (!disk) assetUrls.forEach((url) => URL.revokeObjectURL(url));
       assetUrls.clear();
+      assetPaths.clear();
     },
 
     /** Asset URLs and web fonts of this project, for the canvas and export. */
@@ -507,6 +558,10 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
     /** Latest modification among the project's files (for "edited 2h ago"). */
     async updatedAt() {
       let latest = 0;
+      if (disk) {
+        const all = (await Promise.all([EMAILS, COMPONENTS, STYLES].map((folder) => scanned(folder)))).flat();
+        return all.reduce((most, f) => Math.max(most, f!.mtime), 0);
+      }
       for (const folder of [EMAILS, COMPONENTS, STYLES]) {
         try {
           for (const e of await list(root, p(folder))) {

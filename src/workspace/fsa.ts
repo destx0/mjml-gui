@@ -88,6 +88,20 @@ export async function writeFile(root: DirHandle, path: string, data: string | Ui
   await writable.close();
 }
 
+/** A text and which version of the file it is; `rev` only where the app's server has the folder. */
+export async function readVersion(root: DirHandle, path: string): Promise<{ text: string; rev?: string } | null> {
+  const text = await readTextOr(root, path);
+  return text === null ? null : { text, rev: diskOf(root)?.seenRev(path) };
+}
+
+/** Writes over the version `rev` (none given: whatever is there), or throws `ECONFLICT`. Gives the new one. */
+export async function writeVersion(root: DirHandle, path: string, text: string, rev?: string): Promise<string | undefined> {
+  const disk = diskOf(root);
+  if (disk) return (await disk.write(path, text, rev)).rev;
+  await writeFile(root, path, text);
+  return undefined;
+}
+
 export async function exists(root: DirHandle, path: string): Promise<'file' | 'directory' | null> {
   const disk = diskOf(root);
   if (disk) return (await disk.stat([path]))[0]?.kind ?? null;

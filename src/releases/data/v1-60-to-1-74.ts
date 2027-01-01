@@ -6,6 +6,23 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.103.0',
+      date: '2027-01-01',
+      title: 'Projects follow the folder live',
+      summary: 'With a folder opened through the app’s own server, projects and the Send page show changes made elsewhere in a moment.',
+      features: [
+        '**Save in VS Code, see it on the canvas**: emails, components, stylesheets, fonts and pictures are read again as soon as they change. Two tabs on one project stay the same.',
+        '**Autosave never replaces someone else’s work**: when the open email was changed on disk meanwhile, you choose which one stays.',
+        '**New projects and .eml files appear by themselves** on Projects and in Send.',
+      ],
+      improvements: [
+        'Projects open faster: a whole project is read in two requests.',
+        'Pictures come straight from the folder when they are shown, and take no memory before that.',
+        'A save that fails says so, and is tried again.',
+        'In a folder with many .eml files, Send lists the newest 300.',
+      ],
+    },
+    {
       version: '1.102.0',
       date: '2027-01-01',
       title: 'Versions use the Git on your computer',

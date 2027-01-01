@@ -15,7 +15,9 @@ import { openSendingSettings } from '../sendSettings';
 import { isEmail, postSend, sendPause, sendPayload, sendStatus, type SendRequest, type SendStatus } from '../sendTest';
 import { pref } from '../settings/preferences';
 import { confirm } from '../workspace/ui/kit';
-import { revive } from '../workspace/daemonFs';
+import { pageId } from '../core/daemon';
+import { daemonDir, onFolderChange, revive } from '../workspace/daemonFs';
+import { eachFew } from '../workspace/fsa';
 import { MAX_FOLDER_FILES, canRead, isEmlName, scanFolder, uploadedFolder, type FolderFile } from './folder';
 import { DESIGN_ID, SendItem } from './item.svelte';
 import { kvGet, kvSet, loadLibrary, removeEml, saveEml } from './library';
@@ -135,6 +137,7 @@ export class Sender {
   }
   stop() {
     this.#closed = true;
+    this.#follow();
   }
 
   say(text = '', kind: 'ok' | 'error' = 'error') {
@@ -264,27 +267,43 @@ export class Sender {
   /** Swap in a fresh listing, keeping ticks (and anything parsed) for files that didn't change. */
   async #applyScan(f: OpenFolder, found: FolderFile[]) {
     const old = new Map(this.inFolder.map((it) => [it.path!, it]));
-    const next: SendItem[] = [];
-    for (const { path, file } of found) {
+    const next: SendItem[] = new Array(found.length);
+    await eachFew(found.entries(), async ([at, { path, size, modified, file }]) => {
       const prev = old.get(path);
-      if (prev && prev.modified === file.lastModified && prev.size === file.size) {
-        next.push(prev);
-        continue;
+      if (prev && prev.modified === modified && prev.size === size) {
+        next[at] = prev;
+        return;
       }
-      const big = file.size > MAX_FILE;
-      const item = new SendItem({ id: `dir:${path}`, name: path, raw: big ? '' : await readEmlFile(file), size: file.size, addedAt: file.lastModified, ...f.meta[path] });
+      const big = size > MAX_FILE;
+      const item = new SendItem({ id: `dir:${path}`, name: path, raw: big ? '' : await readEmlFile(await file()), size, addedAt: modified, ...f.meta[path] });
       item.path = path;
-      item.modified = file.lastModified;
+      item.modified = modified;
       item.ticked = !!prev?.ticked;
       if (big) item.error = 'Over 10 MB.';
-      next.push(this.#item(item));
-    }
+      next[at] = this.#item(item);
+    });
     if (this.folder !== f) return;
     f.truncated = found.length >= MAX_FOLDER_FILES;
     f.state = 'ok';
     this.inFolder = next;
     if (!this.items.includes(this.selected)) this.select(next.find((it) => it.path === this.selected.path) ?? this.design);
   }
+
+  #followed?: FileSystemDirectoryHandle;
+  #unfollow = () => undefined as void;
+  /** The app's server tells when something in the folder changes. */
+  #follow(handle?: FileSystemDirectoryHandle) {
+    if (handle === this.#followed) return;
+    this.#followed = handle;
+    this.#unfollow();
+    this.#unfollow = onFolderChange(handle ?? null, pageId, ({ paths, git }) => {
+      if (git || (paths.length && !paths.some((p) => isEmlName(p) || !/\.\w+$/.test(p)))) return;
+      // While emails go out the list stays as it is.
+      if (this.#busy) this.#missed = true;
+      else void this.rescan();
+    });
+  }
+  #missed = false;
 
   #scanning: Promise<void> | null = null;
   /** List the folder again; `ask` (from a click) may bring up the browser's permission prompt. */
@@ -294,6 +313,7 @@ export class Sender {
   async #scan(ask: boolean) {
     const f = this.folder;
     if (!f?.handle) return;
+    this.#follow(f.handle);
     try {
       if (!(await canRead(f.handle, ask))) {
         f.state = 'locked';
@@ -310,7 +330,7 @@ export class Sender {
   }
   /** Back from the file manager: pick up new and changed files. */
   onFocus() {
-    if (this.folder?.handle && this.folder.state === 'ok' && !this.#busy) void this.rescan();
+    if (this.folder?.handle && !daemonDir(this.folder.handle) && this.folder.state === 'ok' && !this.#busy) void this.rescan();
   }
 
   async openFolder(handle: FileSystemDirectoryHandle) {
@@ -332,6 +352,7 @@ export class Sender {
   }
   /** Take it off the list; the files stay on disk. */
   closeFolder() {
+    this.#follow();
     this.folder = null;
     this.inFolder = [];
     void kvSet(FOLDER_KEY, undefined);
@@ -383,6 +404,8 @@ export class Sender {
     } finally {
       this.#busy = false;
       this.progress = null;
+      if (this.#missed) void this.rescan();
+      this.#missed = false;
     }
   }
 

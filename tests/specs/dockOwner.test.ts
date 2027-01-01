@@ -181,22 +181,23 @@ describe('whose code the code view holds', () => {
   test('files open one at a time, in the order asked for; one that fails doesn’t stop the next', async () => {
     const { project } = session.state;
     const log: string[] = [];
-    const read = project!.readEmail;
+    const read = project!.readVersion;
     let slow = true;
-    project!.readEmail = async (name: string) => {
+    project!.readVersion = async (path: string) => {
+      const name = path.slice('emails/'.length);
       log.push(`read ${name}`);
       if (slow) await wait(60);
       slow = false;
-      const text = await read(name);
-      log.push(`got ${name}`);
-      return text;
+      const found = await read(path);
+      if (found) log.push(`got ${name}`);
+      return found;
     };
     const missing = session.openFile({ kind: 'email', name: 'Missing.mah' }).then(() => 'opened', () => 'failed');
     const second = session.openFile(SECOND);
     const welcome = session.openFile(WELCOME);
     expect(await missing).toBe('failed');
     await Promise.all([second, welcome]);
-    project!.readEmail = read;
+    project!.readVersion = read;
     expect(log).toEqual(['read Missing.mah', 'read Second.mah', 'got Second.mah', 'read Welcome.mah', 'got Welcome.mah']);
     expect(session.state.file).toEqual(WELCOME);
     expect(session.readCanvas()).toContain('Welcome to First');

@@ -269,7 +269,7 @@ export const canvas: Setting[] = section('canvas', {
       options: [{ value: '300', label: 'Fast (300 ms)' }, { value: '600', label: 'Balanced (600 ms)' }, { value: '2000', label: 'Relaxed (2 s)' }, { value: '5000', label: 'Slow (5 s)' }],
       list: true,
     }),
-    p('projectWatch', { label: 'Pick up outside edits', hint: 'From VS Code or git, when you come back to the tab.', keywords: 'sync reload external changes focus vscode disk' }),
+    p('projectWatch', { label: 'Pick up outside edits', hint: 'From VS Code, Git or another tab: at once in folders the app’s server opened, else when you come back to the tab.', keywords: 'sync reload external changes focus vscode disk' }),
   ],
   'New emails': [
     p('newEmailWidth', { label: 'Width', aria: 'New email width', keywords: 'new email template default body width 600', unit: 'px', step: 10 }),

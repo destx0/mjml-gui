@@ -19,7 +19,10 @@ import { mountAppPalette } from '../palette/mount';
 import { cmdCompatGuide, cmdForensics, cmdPngFixer, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../core/contracts';
 import { leaveCompatGuide } from '../compat/guideState';
 import { Home, createHome } from './ui/home';
-import { confirm, toast } from './ui/kit';
+import { confirm, dialog, toast } from './ui/kit';
+import { daemonDir, onFolderChange } from './daemonFs';
+import { pageId } from '../core/daemon';
+import { LIBRARY_ID } from './workspace';
 import { openFromHere } from './trail';
 import { offerCss } from './ui/sassToCss';
 import { ensureWorkspaceStyles } from './ui/styles';
@@ -83,7 +86,7 @@ export function startWorkspace(editor: Editor, opts: WorkspaceOptions = {}): Wor
   editor.on('destroy', mountAppContextMenu(editor));
   // Downloads are named after the open email.
   editor.on(evState, () => setExportName(session.state.file?.name?.replace(/\.mah$/, ''), editor));
-  watchExternalEdits(session);
+  watchExternalEdits(editor, session, home);
   offerCss(editor, session, evFiles);
   followComponentEdits(editor, session);
   if (booting) {
@@ -112,18 +115,30 @@ function plainGo(editor: Editor, home: Home) {
   };
 }
 
-/** Files edited elsewhere (VS Code, git pull…): pick the change up on focus. */
-function watchExternalEdits(session: Session) {
+/**
+ * Files edited elsewhere (VS Code, git pull, another tab). The app's server
+ * tells at once; folders the browser opened are looked at when the page is
+ * come back to.
+ */
+function watchExternalEdits(editor: Editor, session: Session, home: Home) {
+  const isServed = () => !!daemonDir(session.state.workspace?.root);
+  const isOff = () => !pref('projectWatch') || !session.state.project || document.visibilityState === 'hidden';
   let busy = false;
+  let again = false;
   const check = async () => {
-    if (busy || !pref('projectWatch') || !session.state.project || document.visibilityState === 'hidden') return;
+    if (isOff()) return;
+    if (busy) return void (again = true);
     busy = true;
     try {
       if (await session.checkExternal()) {
         // Autosave keeps the canvas on disk, so the folder is the truth here —
         // unless edits are still waiting to be saved: then ask.
         const name = session.state.file?.name;
-        if (
+        if (session.hasPendingEdits() && isServed()) {
+          // The server refuses to replace what it doesn't know: `onConflict` asks.
+          await session.flush();
+          if (!(await session.checkExternal())) return;
+        } else if (
           session.hasPendingEdits() &&
           !(await confirm(`“${name}” changed on disk`, 'Load the version on disk? Your latest edits here would be lost.', 'Load from disk', true))
         ) {
@@ -131,7 +146,8 @@ function watchExternalEdits(session: Session) {
           return;
         }
         await session.reload();
-        toast(`Loaded “${name}” — it changed on disk`);
+        // Live, every save elsewhere would say so.
+        if (!isServed()) toast(`Loaded “${name}” — it changed on disk`);
       } else {
         // New or removed files, branch switched from the CLI…
         session.filesChanged();
@@ -139,10 +155,72 @@ function watchExternalEdits(session: Session) {
       }
     } finally {
       busy = false;
+      if (again) {
+        again = false;
+        void check();
+      }
     }
   };
-  window.addEventListener('focus', check);
-  document.addEventListener('visibilitychange', check);
+
+  session.onConflict(async (name, gone) => {
+    const body = gone ? 'Your edits here aren’t in any file now.' : 'Someone else, or another program, saved it while you were editing. Loading that version loses your latest edits here.';
+    const answer = await dialog({
+      title: gone ? `“${name}” was removed from the folder` : `“${name}” changed on disk`,
+      body,
+      buttons: [
+        { label: gone ? 'Close it' : 'Load from disk', value: 'disk', danger: true },
+        { label: gone ? 'Put it back' : 'Keep mine', value: 'mine', primary: true },
+      ],
+    });
+    return answer === 'disk' ? 'disk' : 'mine';
+  });
+
+  /** What changed while nobody looked at the page: seen to when someone does. */
+  let missed: string[] | null = null;
+  const take = async (paths: string[]) => {
+    const { project } = session.state;
+    if (document.visibilityState === 'hidden') {
+      // None named: it may be anything.
+      missed = paths.length && missed?.length !== 0 ? [...(missed ?? []), ...paths] : [];
+      return;
+    }
+    if (!pref('projectWatch')) return;
+    if (!project) return home.lookAgain();
+    const inside = (id: string) => paths.filter((p) => p.startsWith(`${id}/`)).map((p) => p.slice(id.length + 1));
+    const [own, shared] = [inside(project.id), project.isLibrary ? [] : inside(LIBRARY_ID)];
+    if (paths.length && !own.length && !shared.length) return;
+    const all = [...own, ...shared];
+    if (!paths.length || all.some((p) => /^(components|styles|assets|fonts\.json)/.test(p))) {
+      await session.refreshLibrary();
+      for (const path of own) if (path.startsWith('assets/')) editor.trigger('workspace:asset-added', path);
+      if (shared.length) editor.trigger('workspace:library-changed');
+    }
+    await check();
+  };
+
+  let root: FileSystemDirectoryHandle | undefined;
+  let unfollow = () => undefined as void;
+  const follow = () => {
+    if (session.state.workspace?.root === root) return;
+    root = session.state.workspace?.root;
+    unfollow();
+    unfollow = onFolderChange(root ?? null, pageId, ({ paths, git }) => (git ? session.refreshStatus() : void take(paths).catch((err) => console.warn('[mahMail] changes on disk', err))));
+  };
+  editor.on(evState, follow);
+  const onShown = () => {
+    if (!isServed()) return void check();
+    if (document.visibilityState === 'hidden' || !missed) return;
+    const paths = missed;
+    missed = null;
+    void take(paths);
+  };
+  window.addEventListener('focus', onShown);
+  document.addEventListener('visibilitychange', onShown);
+  editor.on('destroy', () => {
+    unfollow();
+    window.removeEventListener('focus', onShown);
+    document.removeEventListener('visibilitychange', onShown);
+  });
 }
 
 /** Double-click an instance / "Edit main component" / Ctrl-click in code: open the component; the top bar's breadcrumbs lead back. */

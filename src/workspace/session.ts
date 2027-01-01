@@ -60,6 +60,8 @@ export function createSession(editor: Editor, { loadEditor }: SessionOptions = {
 
   /** What's on disk for the open file, as we last read or wrote it. */
   let diskText = '';
+  /** Which version of the file that is, where the app's server has it. */
+  let diskRev: string | undefined;
   /** Canvas source right after loading (unchanged canvas → no write). */
   let loadedText = '';
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -95,8 +97,21 @@ export function createSession(editor: Editor, { loadEditor }: SessionOptions = {
   /** A component whose variants are open side by side: not a file. */
   const board = (file: OpenFile | null) => (file?.kind === 'component' ? boardOf(file.name) : undefined);
   const pathOf = (file: OpenFile) => (board(file) ? boardPath(board(file)!) : file.kind === 'email' ? state.project!.emailPath(file.name) : state.project!.componentPath(file.name));
-  const read = async (file: OpenFile) => (board(file) ? (await canvas()).board(await allMahFiles(), board(file)!) : file.kind === 'email' ? state.project!.readEmail(file.name) : state.project!.readComponent(file.name));
-  const write = (file: OpenFile, src: string) => (file.kind === 'email' ? state.project!.writeEmail(file.name, src) : state.project!.writeComponent(file.name, src));
+  const readFile = async (file: OpenFile): Promise<{ text: string; rev?: string }> => {
+    if (board(file)) return { text: (await canvas()).board(await allMahFiles(), board(file)!) };
+    const found = await state.project!.readVersion(pathOf(file));
+    if (!found) throw Object.assign(new Error(`“${file.name}” isn’t there any more`), { code: 'ENOENT' });
+    return found;
+  };
+  /** The file as it is now; from here on edits are made to this version. */
+  const read = async (file: OpenFile) => {
+    const { text, rev } = await readFile(file);
+    diskRev = rev;
+    return text;
+  };
+
+  /** Asks whose version stays. Nobody to ask: the one here. */
+  let whose: (name: string, gone: boolean) => Promise<'mine' | 'disk'> = async () => 'mine';
 
   let statusTimer: ReturnType<typeof setTimeout> | null = null;
   const refreshStatus = (delay = 250) => {
@@ -155,11 +170,58 @@ export function createSession(editor: Editor, { loadEditor }: SessionOptions = {
     if (isMahActive(editor)) canvasDocs()!.updateFiles(editor, await allMahFiles());
   };
 
+  /** Saves a file that isn't the open one, over the version this page has. Someone else's newer one stays, and is read instead. */
+  const saveSeen = async (project: Project, path: string, text: string) => {
+    try {
+      await project.writeSeen(path, /\.css$/i.test(path) && !text.endsWith('\n') ? `${text}\n` : text);
+    } catch (err) {
+      if ((err as { code?: string })?.code !== 'ECONFLICT') throw err;
+      setTimeout(() => void refreshLibrary().then(filesChanged));
+      throw Object.assign(new Error(`“${path}” changed on disk just now. It was loaded again, without your last change to it.`), { code: 'ESTALE' });
+    }
+  };
+
   /** Component files being written: read after they are. */
   let writing: Promise<unknown> = Promise.resolve();
 
-  /** Write the canvas to disk now (if it changed). */
-  const flush = async () => {
+  /**
+   * Writes `text` over the version it was made from. Changed meanwhile by
+   * someone else, the person decides; false: what is on disk stays.
+   */
+  const save = async (file: OpenFile, text: string): Promise<boolean> => {
+    const project = state.project!;
+    const path = pathOf(file);
+    for (;;) {
+      try {
+        diskRev = await project.writeVersion(path, text, diskRev);
+        return true;
+      } catch (err) {
+        if ((err as { code?: string })?.code !== 'ECONFLICT') throw err;
+      }
+      const now = await project.readVersion(path);
+      // Only touched, or written by this page itself (a rename in many files…).
+      const ours = now && (now.own || now.text === diskText || now.text === text);
+      if (ours || (await whose(file.name, !now)) === 'mine') {
+        diskRev = now ? now.rev : 'none';
+        continue;
+      }
+      if (now) {
+        diskText = now.text;
+        diskRev = now.rev;
+        await loadIntoCanvas(now.text, file);
+      } else setTimeout(() => void session.reload());
+      return false;
+    }
+  };
+
+  /** Write the canvas to disk now (if it changed). One after the other: each says which version it replaces. */
+  let saving: Promise<unknown> = Promise.resolve();
+  const flush = (): Promise<void> => {
+    const run = saving.then(flushNow);
+    saving = run.catch(() => undefined);
+    return run;
+  };
+  const flushNow = async () => {
     const waited = timer != null;
     timer && clearTimeout(timer);
     timer = null;
@@ -175,7 +237,7 @@ export function createSession(editor: Editor, { loadEditor }: SessionOptions = {
     state.saving = true;
     emit();
     try {
-      await write(file, text);
+      if (!(await save(file, text))) return;
       diskText = text;
       loadedText = text;
       if (file.kind === 'component') await refreshLibrary();
@@ -189,8 +251,19 @@ export function createSession(editor: Editor, { loadEditor }: SessionOptions = {
   const schedule = () => {
     if (loading || waiting || !state.file || board(state.file)) return;
     timer && clearTimeout(timer);
-    timer = setTimeout(flush, pref('projectAutoSaveMs'));
+    timer = setTimeout(autosave, pref('projectAutoSaveMs'));
   };
+  let complained = false;
+  const autosave = () =>
+    flush().then(
+      () => void (complained = false),
+      (err) => {
+        if (destroyed) return;
+        if (!complained) toast(`Couldn’t save “${state.file?.name}”: ${err?.message || err}. Trying again.`, { kind: 'error' });
+        complained = true;
+        timer ??= setTimeout(autosave, 4000);
+      },
+    );
   editor.on('update', schedule);
 
   /** Of the workspace too: two folders can have a project of the same name. */
@@ -413,7 +486,10 @@ export function createSession(editor: Editor, { loadEditor }: SessionOptions = {
       if (!file || !state.project || loading || waiting) return false;
       let src: string;
       try {
-        src = await read(file);
+        const now = await readFile(file);
+        src = now.text;
+        // Only touched: the same text, under a new version.
+        if (src === diskText && state.file === file) diskRev = now.rev;
       } catch {
         return false;
       }
@@ -426,11 +502,13 @@ export function createSession(editor: Editor, { loadEditor }: SessionOptions = {
 
     /** Canvas edits not yet on disk (autosave pending). */
     hasPendingEdits: () => timer != null,
+    /** Who to ask when a save finds another version on disk (`gone`: the file was removed). */
+    onConflict: (ask: typeof whose) => void (whose = ask),
 
     /** Save a stylesheet; the open .mah canvas and Design panel follow at once. */
     async saveStylesheet(path: string, text: string) {
       if (!state.project) return;
-      await state.project.writeStylesheet(path, text);
+      await saveSeen(state.project, path, text);
       await refreshLibrary();
       filesChanged();
       refreshStatus();
@@ -483,13 +561,12 @@ export function createSession(editor: Editor, { loadEditor }: SessionOptions = {
         if (path.startsWith('library/')) {
           await (await session.library()).writeStylesheet(name, src || '');
           editor.trigger('workspace:library-changed');
-        } else if (path.startsWith('components/')) await (src === undefined ? project.deleteComponent(name) : project.writeComponent(name, src));
-        else if (src === undefined) return;
-        else await (path.startsWith('emails/') ? project.writeEmail(name, src) : project.writeStylesheet(path, src));
+        } else if (src === undefined) return path.startsWith('components/') ? void (await project.deleteComponent(name)) : undefined;
+        else await saveSeen(project, path, src);
       };
       writing = writing
         .then(save)
-        .catch(() => toast(`Couldn't save “${name}”.`, { kind: 'error' }))
+        .catch((err) => toast(err?.code === 'ESTALE' ? err.message : `Couldn't save “${name}”.`, { kind: 'error' }))
         .then(() => {
           filesChanged();
           refreshStatus();

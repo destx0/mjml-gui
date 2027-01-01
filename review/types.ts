@@ -36,6 +36,17 @@ export interface Show {
   pictures: ShownPicture[];
 }
 
+/** One exact change, as tried in the Inspector. null: it wasn't there, or isn't any more. */
+export interface Edit {
+  what: 'style' | 'class' | 'attribute' | 'text' | 'removed' | 'code';
+  element: string;
+  media?: string;
+  line?: number;
+  property?: string;
+  from: string | null;
+  to: string | null;
+}
+
 export interface Problem {
   id: string;
   key: string;
@@ -59,7 +70,11 @@ export interface Problem {
   scope: Scope;
   sync: boolean;
   from?: { t: number; c: number };
-  thread: { who: 'you' | 'agent' | 'mahmail'; text: string; at: number; round: number; show?: Show; /** What it says it did. */ answer?: boolean }[];
+  thread: { who: 'you' | 'agent' | 'mahmail'; text: string; at: number; round: number; show?: Show; /** What it says it did. */ answer?: boolean; edits?: Edit[] }[];
+  /** Tried in the Inspector: what is to be changed, exactly. */
+  edits?: Edit[];
+  /** In a list of reviews, which has no places: on how many it is. */
+  screens?: number;
   /** With the finding itself. */
   show?: Show;
   verdict?: { kind: 'fixed' | 'partly' | 'not' | 'changed' | 'unchanged'; left: number; total: number };
@@ -96,6 +111,10 @@ export interface Cell {
 
 export interface Review {
   id: string;
+  project: string;
+  agent?: string;
+  session?: string;
+  closed?: { at: number; /** A newer review of the same emails. */ by?: string };
   rev: number;
   title: string;
   status: 'reviewing' | 'sent' | 'approved';
@@ -126,6 +145,8 @@ export interface SceneItem {
   box: [number, number, number, number];
   facts: string;
   sheet: Sheet;
+  /** Its way down from the body. */
+  path?: string;
 }
 export interface Scene {
   client: string;
@@ -148,12 +169,27 @@ export interface At {
   client: string;
 }
 
+/** A review in short. Its problems have no places, only how many screens (`screens`). */
 export interface Brief {
   id: string;
   title: string;
-  status: string;
+  project: string;
+  branch?: string;
+  session?: string;
+  agent?: string;
+  status: Review['status'];
+  drawing: boolean;
+  closed?: Review['closed'];
   round: number;
   updated: number;
-  templates: number;
-  waiting: number;
+  created: number;
+  progress: Review['progress'];
+  templates: string[];
+  cases: number;
+  inboxes: number;
+  example?: boolean;
+  problems: Problem[];
+  /** Its agent waits for the person right now, and when it last asked anything. */
+  waits: boolean;
+  seen: number;
 }

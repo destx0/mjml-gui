@@ -8,10 +8,13 @@
  * again, and the person sees what changed.
  *
  *   GET  /review/<id>                       the page (dist-app/review/)
- *   GET  /api/review                        all reviews, and the settings they share
+ *   GET  /api/review?since=<rev>            all reviews in short, and the settings they share; `since` as below
+ *   POST /api/review/project                { from, to }: a project gets another name
  *   GET  /api/review/<id>?since=<rev>       one; with `since`, once it is newer (or after 25 s)
  *   GET  /api/review/<id>/shot/<round>/<template>/<case>/<inbox>/<light|dark>.<png|json>
  *                                           (a long one in pieces: light.png, light.1.png, …)
+ *   GET  /api/review/<id>/email/<round>/<template>/<case>
+ *                                           the email itself, for the page's Inspector (`EmailInput` in src/xray/engine.ts)
  *   GET  /api/review/<id>/shown/<file>      a picture the agent sent
  *   POST /api/review/<id>/<action>          what the person does (ACTIONS below)
  *   POST /api/review/example                the built-in example; /<id>/answer plays its agent
@@ -24,6 +27,7 @@ const { createStore } = require('./store.js');
 const { createQueue } = require('./queue.js');
 const example = require('./example.js');
 const { createShow, MIME, SHOW } = require('./show.js');
+const { agentName, briefOf, isReplacedBy, rootOf } = require('./group.js');
 const { addProblem, fineKey, firstRound, inScope, nextRound, plural, screenOf, settle, tell } = require('./problems.js');
 
 const MOST = { templates: 20, cases: 60, clients: 10, screens: 3000, findings: 100 };
@@ -48,11 +52,24 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   const rounds = new Map();
   const watchers = new Map();
   const drawing = new Map();
+  /** Reviews in short, until they change; and a number that goes up with any of them. */
+  const briefs = new Map();
+  const LIST = { id: '*', rev: 1 };
+  /** Per review: how many calls of its agent wait for the user now, and when it last asked. */
+  const agents = new Map();
 
+  /** One kept before there were projects gets its own now. */
+  const placed = (rv) => {
+    if (rv && !rv.project) {
+      const { root, branch } = rv.example ? { root: path.join(dir, 'Example') } : rootOf(rv.templates[0].path);
+      Object.assign(rv, { root, branch, project: store.options().projects?.[root] ?? path.basename(root) });
+    }
+    return rv;
+  };
   const get = (id) => {
     let rv = open.get(id);
     if (!rv) {
-      rv = store.load(String(id));
+      rv = placed(store.load(String(id)));
       if (!rv) throw new Refused(`There is no review "${id}".`);
       open.set(id, rv);
       for (const old of [...open.keys()].slice(0, -20)) if (!drawing.has(old)) open.delete(old);
@@ -70,13 +87,33 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     }
     return r;
   };
-  const changed = (rv, keep = true) => {
-    rv.rev++;
-    rv.updated = Date.now();
-    if (keep) store.save(rv);
-    const all = watchers.get(rv.id);
-    watchers.delete(rv.id);
+  const wakeUp = (id) => {
+    const all = watchers.get(id);
+    watchers.delete(id);
     all?.forEach((f) => f());
+  };
+  const listChanged = () => {
+    LIST.rev++;
+    wakeUp(LIST.id);
+  };
+  /** `quiet`: nothing happened in it, so it keeps its place in the list. */
+  const changed = (rv, keep = true, quiet = false) => {
+    rv.rev++;
+    if (!quiet) rv.updated = Date.now();
+    if (keep) store.save(rv);
+    briefs.delete(rv.id);
+    wakeUp(rv.id);
+    listChanged();
+  };
+  /** Its agent is there: the person sees whether anybody reads what they send. */
+  const heard = (rv, by = 0) => {
+    const a = agents.get(rv.id) ?? { waits: 0, seen: 0 };
+    agents.set(rv.id, { waits: a.waits + by, seen: Date.now() });
+    listChanged();
+  };
+  const presence = (rv) => {
+    const a = agents.get(rv.id);
+    return { waits: !!a?.waits, seen: a?.seen || rv.heard || 0 };
   };
   /** Until `ready`, or the time is over, or nobody waits any more. */
   const until = async (rv, ready, ms, gone = () => false) => {
@@ -272,6 +309,14 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   const linkOf = (rv, base) => `${base}/review/${rv.id}`;
   const waitFor = (args, most = 300) => Math.max(0, Math.min(most, Number(args.wait) || 0)) * 1000;
 
+  /** An agent asks about it: which one, and that it is there. */
+  const meet = (rv, args) => {
+    if (args.who) rv.agent = args.who;
+    if (text(args.session, 80)) rv.session = text(args.session, 80);
+    rv.heard = Date.now();
+    heard(rv);
+  };
+
   async function create(args, base) {
     const was = args.before_id ? String(args.before_id) : '';
     if (was && store.load(was)) return update({ ...args, review: was, done: args.done }, base);
@@ -295,7 +340,17 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     if (screens > MOST.screens) throw new Refused(`That is ${screens} screens; ${MOST.screens} is the most. Use fewer cases or inboxes.`);
     const rv = { v: 1, id: store.newId(), rev: 0, title: text(args.title, 120) || (templates.length === 1 ? templates[0].name : plural(templates.length, 'template')), status: 'reviewing', round: 1, rounds: [{ at: Date.now() }], created: Date.now(), updated: Date.now(), clients: all.map((c) => c.id), inboxes: all, templates, findings: [], problems: [], count: 0, auto: args.auto !== false, message: '', approved: [], ...(args.example ? { example: true } : {}) };
     rv.findings = findingsOf(args.findings, rv);
+    placed(rv);
+    if (text(args.project, 60)) rv.project = text(args.project, 60);
+    Object.assign(rv, { session: text(args.session, 80) || undefined, agent: args.who, heard: Date.now() });
+    for (const id of store.ids()) {
+      const old = open.get(id) ?? store.load(id);
+      if (!old || agents.get(id)?.waits || !isReplacedBy(old, rv)) continue;
+      old.closed = { at: Date.now(), by: rv.id };
+      changed(old, true, true);
+    }
     open.set(rv.id, rv);
+    heard(rv);
     draw(rv, base);
     store.tidy();
     await until(rv, () => !rv.drawing, 20000);
@@ -305,6 +360,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   async function update(args, base) {
     const rv = get(String(args.review ?? ''));
     if (rv.drawing) throw new Refused('The screens of this review are still being drawn: try again in a moment.');
+    meet(rv, args);
     const byId = (id) => rv.problems.find((p) => p.id === String(id).toUpperCase());
     const says = list(args.say).map((s) => {
       const p = byId(s?.id);
@@ -352,6 +408,8 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     }
     const fresh = findingsOf(args.findings, rv);
     rv.findings.push(...fresh);
+    // It has news: back in front of the user.
+    delete rv.closed;
     rv.round++;
     rv.rounds.push({ at: Date.now(), summary: text(args.summary, 2000) });
     rv.status = 'reviewing';
@@ -394,11 +452,26 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     applies_to: p.scope === 'case' ? 'only this test case' : p.scope === 'template' ? 'this template, every case' : 'every template in "where"',
     sync_other_templates: !!p.sync,
     ...(p.verdict ? { last_check: p.verdict } : {}),
+    ...(p.edits?.length ? { exact_changes: p.edits } : {}),
   });
+  /** What the person can go on with, for an agent that has lost the id. */
+  const openOnes = () =>
+    list(store.ids().map(brief)).filter((b) => b && !b.closed && b.status !== 'approved').sort((a, b) => b.updated - a.updated).slice(0, 30).map((b) => ({ review: b.id, title: b.title, project: b.project, ...(b.branch ? { branch: b.branch } : {}), ...(b.session ? { session: b.session } : {}), status: b.drawing ? 'drawing' : b.status, templates: b.templates }));
 
   async function read(args) {
-    const rv = get(String(args.review ?? args.id ?? ''));
-    await until(rv, () => !rv.drawing && rv.status !== 'reviewing', waitFor(args), args.gone);
+    if (!args.review && !args.id) return { reviews: openOnes(), next: 'Read again with "review" set to the one you are working on.' };
+    const rv = get(String(args.review ?? args.id));
+    meet(rv, args);
+    const ms = waitFor(args);
+    if (ms) {
+      heard(rv, 1);
+      try {
+        await until(rv, () => !rv.drawing && (rv.status !== 'reviewing' || !!rv.closed), ms, args.gone);
+      } finally {
+        heard(rv, -1);
+      }
+      if (args.gone?.()) return {};
+    }
     const mine = rv.problems.filter((p) => ['sent', 'working'].includes(p.state));
     if (rv.status === 'sent') {
       mine.forEach((p) => p.state === 'sent' && ((p.state = 'working'), (p.updated = Date.now())));
@@ -408,6 +481,10 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     const undecided = rv.problems.filter((p) => ['new', 'check', 'queued'].includes(p.state) && !p.change);
     const next = rv.drawing
       ? 'The screens are still being drawn. Read again in a moment.'
+      : rv.closed
+        ? rv.closed.by
+          ? `A newer review of the same emails took its place: ${rv.closed.by}.`
+          : 'The user closed this review without approving. Leave these emails as they are, unless they ask you to go on.'
       : rv.status === 'approved'
         ? 'Approved: this email is done. Nothing more to change.'
         : rv.status === 'sent'
@@ -415,11 +492,12 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
           : 'The user hasn’t sent anything yet. Ask them to, or read again with "wait": 120.';
     return {
       review: rv.id,
-      status: rv.drawing ? 'drawing' : rv.status,
+      status: rv.drawing ? 'drawing' : rv.closed ? 'closed' : rv.status,
       round: rv.round,
       ...(rv.message ? { message: rv.message } : {}),
       fixes: rv.status === 'sent' ? mine.filter((p) => p.who !== 'you').map((p) => forAgent(rv, p)) : [],
       pins: rv.status === 'sent' ? mine.filter((p) => p.who === 'you').map((p) => ({ ...forAgent(rv, p), at: p.pin })) : [],
+      ...(rv.status === 'sent' && mine.some((p) => p.edits?.length) ? { about_exact_changes: 'The user tried these in the Inspector and wants exactly this: make them in the code, the same in every place "applies_to" names. Lines are of the email as it was in this round (for a .mah file, of the HTML compiled from it).' } : {}),
       ignored: settled.filter((p) => p.decision === 'fine').map((p) => ({ id: p.id, title: p.title, rule: p.rule, elements: p.names.slice(0, 5) })),
       settled: settled.filter((p) => p.decision !== 'fine' && p.how !== 'old').map((p) => ({ id: p.id, title: p.title })),
       undecided: undecided.slice(0, 40).map((p) => ({ id: p.id, title: p.title, state: p.state })),
@@ -489,6 +567,12 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     store.saveFine(all);
   };
   const scopes = ['all', 'template', 'case'];
+  /** What the person changed in the Inspector, as the agent gets it. */
+  const editsOf = (given) =>
+    list(given)
+      .slice(0, 80)
+      .flatMap((e) => (e && typeof e === 'object' && text(e.what, 20) ? [{ what: text(e.what, 20), element: text(e.element, 200), ...(text(e.media, 200) ? { media: text(e.media, 200) } : {}), ...(Number.isInteger(e.line) ? { line: e.line } : {}), ...(text(e.property, 60) ? { property: text(e.property, 60) } : {}), from: text(e.from, 2000) || null, to: text(e.to, 2000) || null }] : []));
+  const changesText = (edits) => `Change ${[...new Set(edits.map((e) => e.property || e.what))].slice(0, 3).join(', ')} of ${edits[0].element}`;
   const ACTIONS = {
     /** fix (with how, and where) or fine; null takes it back. */
     decide(rv, b) {
@@ -500,8 +584,10 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       p.sync = !!b.sync;
       p.decision = ['fix', 'fine'].includes(b.decision) ? b.decision : null;
       p.unread = false;
+      if (p.decision !== 'fix' || p.state !== 'queued') delete p.edits;
       if (p.decision === 'fix') {
         p.note = text(b.note);
+        if (b.edits !== undefined) p.edits = editsOf(b.edits);
         p.state = 'queued';
         p.before = p.left?.length ? p.left : p.at;
       } else if (p.decision === 'fine') {
@@ -532,12 +618,13 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     },
     /** A comment on a place in an email. */
     pin(rv, b) {
-      const said = text(b.text);
+      const edits = editsOf(b.edits);
+      const said = text(b.text) || (edits.length ? changesText(edits) : '');
       if (!said) throw new Refused('Write what should change.');
       const [t, c] = [Number(b.t), Number(b.c)];
       if (!rv.templates[t]?.cases[c] || !rv.clients.includes(b.client)) throw new Refused('That screen isn’t in this review.');
       const n = Number.isInteger(b.n) ? b.n : null;
-      const p = addProblem(rv, { key: `pin|${rv.count + 1}`, rule: 'comment', title: said.split('\n')[0].slice(0, 160), who: 'you', severity: 'medium', kind: text(b.kind, 20), names: b.name ? [text(b.name, 80)] : [], ...(b.html_id ? { html_id: text(b.html_id, 80) } : {}), at: [[t, c, b.client, n, Number.isInteger(b.line) ? b.line : null, 0]], details: [text(b.about, 300)], scope: scopes.includes(b.scope) ? b.scope : 'template', from: { t, c }, sync: !!b.sync, note: said, pin: { client: b.client, dark: !!b.dark, x: Math.round(Number(b.x) || 0), y: Math.round(Number(b.y) || 0), ...(b.about ? { about: text(b.about, 300) } : {}) } }, 'queued');
+      const p = addProblem(rv, { key: `pin|${rv.count + 1}`, rule: 'comment', title: said.split('\n')[0].slice(0, 160), who: 'you', severity: 'medium', kind: text(b.kind, 20), names: b.name ? [text(b.name, 80)] : [], ...(b.html_id ? { html_id: text(b.html_id, 80) } : {}), at: [[t, c, b.client, n, Number.isInteger(b.line) ? b.line : null, 0]], details: [text(b.about, 300)], scope: scopes.includes(b.scope) ? b.scope : 'template', from: { t, c }, sync: !!b.sync, note: said, ...(edits.length ? { edits } : {}), pin: { client: b.client, dark: !!b.dark, x: Math.round(Number(b.x) || 0), y: Math.round(Number(b.y) || 0), ...(b.about ? { about: text(b.about, 300) } : {}) } }, 'queued');
       Object.assign(p, { decision: 'fix', unread: false, before: p.at });
     },
     drop(rv, b) {
@@ -553,11 +640,22 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       if (!all.length && !rv.message) throw new Refused('Nothing to send yet: choose Fix on a problem, or comment on an email.');
       for (const p of all) {
         p.state = 'sent';
-        tell(p, 'you', p.note || 'Please fix this.', rv.round);
+        tell(p, 'you', p.note || (p.edits?.length ? 'Please change it like this.' : 'Please fix this.'), rv.round, p.edits?.length ? { edits: p.edits } : undefined);
       }
       rv.status = 'sent';
       rv.sentAt = Date.now();
       writeReviewFile(rv);
+    },
+    /** Done with, without approving: out of the way, and back with `reopen`. */
+    close(rv) {
+      rv.closed = { at: Date.now() };
+    },
+    reopen(rv) {
+      delete rv.closed;
+    },
+    about(rv, b) {
+      if (text(b.title, 120)) rv.title = text(b.title, 120);
+      if (text(b.project, 60)) rv.project = text(b.project, 60);
     },
     approve(rv, b) {
       const t = b.t === undefined || b.t === null ? null : Number(b.t);
@@ -645,21 +743,51 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     return fs.promises.readFile(file);
   }
 
-  const brief = (id) => {
-    const rv = open.get(id) ?? store.load(id);
-    return rv && { id, title: rv.title, status: rv.drawing ? 'drawing' : rv.status, round: rv.round, updated: rv.updated, templates: rv.templates.length, waiting: rv.problems.filter((p) => ['new', 'check'].includes(p.state) && !p.change).length };
-  };
+  function brief(id) {
+    let b = briefs.get(id);
+    if (!b) {
+      const rv = open.get(id) ?? placed(store.load(id));
+      if (!rv) return null;
+      briefs.set(id, (b = { ...briefOf(rv), heard: rv.heard }));
+    }
+    const { heard: last, ...rest } = b;
+    return { ...rest, ...presence({ id, heard: last }) };
+  }
 
   /** Requests of the page. `send(status, json)`, `body()`. */
   async function handle(req, res, { url, base, sendJson, readJson }) {
     const parts = url.pathname.split('/').slice(3).map(decodeURIComponent);
     const post = req.method === 'POST';
-    if (!parts[0]) return sendJson(res, 200, { reviews: store.ids().map(brief).filter(Boolean).sort((a, b) => b.updated - a.updated), options: store.options() });
+    // `wait=0`: a tab nobody looks at, which holds no connection.
+    const ms = url.searchParams.get('wait') === '0' ? 0 : 25000;
+    if (!parts[0]) {
+      const since = url.searchParams.get('since');
+      if (since !== null) await until(LIST, () => LIST.rev !== Number(since), ms, () => res.destroyed);
+      if (res.destroyed) return undefined;
+      const { rev } = LIST;
+      return sendJson(res, 200, since !== null && rev === Number(since) ? { rev, same: true } : { rev, reviews: store.ids().map(brief).filter(Boolean).sort((a, b) => b.updated - a.updated), options: store.options() });
+    }
+    if (parts[0] === 'project' && post) {
+      const b = await readJson(req);
+      const [from, to] = [text(b.from, 60), text(b.to, 60)];
+      if (!from || !to) throw new Refused('A project needs a name.');
+      const projects = { ...store.options().projects };
+      for (const id of store.ids()) {
+        if (brief(id)?.project !== from) continue;
+        const rv = get(id);
+        rv.project = to;
+        // The next review of these emails goes there too.
+        if (rv.root) projects[rv.root] = to;
+        changed(rv, true, true);
+      }
+      store.saveOptions({ ...store.options(), projects });
+      return sendJson(res, 200, {});
+    }
     if (parts[0] === 'options' && post) {
       const b = await readJson(req);
       const options = { ...store.options(), ...(typeof b.autoSettle === 'boolean' ? { autoSettle: b.autoSettle } : {}) };
       store.saveOptions(options);
-      open.forEach((rv) => changed(rv, false));
+      open.forEach((rv) => changed(rv, false, true));
       return sendJson(res, 200, options);
     }
     if (parts[0] === 'example' && post) {
@@ -676,6 +804,11 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       res.writeHead(200, { 'Content-Type': m[3] === 'png' ? 'image/png' : 'application/json; charset=utf-8', 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
       return res.end(bytes);
     }
+    if (parts[1] === 'email' && !post) {
+      const u = roundOf(rv, Number(parts[2]))?.units[`${Number(parts[3])},${Number(parts[4])}`];
+      if (!u) throw new Refused('No such email.');
+      return sendJson(res, 200, inputOf(rv, u));
+    }
     if (parts[1] === 'shown' && !post) {
       const file = store.shownFile(rv.id, parts[2] || '');
       if (!file || !fs.existsSync(file)) throw new Refused('No such picture.');
@@ -685,7 +818,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     }
     if (!post) {
       const since = url.searchParams.get('since');
-      if (since !== null) await until(rv, () => rv.rev !== Number(since), 25000, () => res.destroyed);
+      if (since !== null) await until(rv, () => rv.rev !== Number(since), ms, () => res.destroyed);
       if (res.destroyed) return undefined;
       return sendJson(res, 200, since !== null && rv.rev === Number(since) ? { rev: rv.rev, same: true } : forPage(rv));
     }
@@ -702,14 +835,19 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     if (parts[1] === 'remove') {
       if (rv.drawing) throw new Refused('It is still being drawn.');
       open.delete(rv.id);
+      briefs.delete(rv.id);
+      agents.delete(rv.id);
       store.remove(rv.id);
+      listChanged();
       return sendJson(res, 200, {});
     }
     const act = Object.hasOwn(ACTIONS, parts[1]) ? ACTIONS[parts[1]] : null;
     if (!act) throw new Refused(`No "${parts[1]}" here.`);
+    const quiet = ['seen', 'about', 'close', 'reopen'].includes(parts[1]);
     act(rv, b && typeof b === 'object' ? b : {});
-    if (!['seen', 'message'].includes(parts[1]) && rv.status === 'approved' && parts[1] !== 'approve') rv.status = 'reviewing';
-    changed(rv);
+    if (!quiet && parts[1] !== 'message') delete rv.closed;
+    if (!quiet && parts[1] !== 'message' && rv.status === 'approved' && parts[1] !== 'approve') rv.status = 'reviewing';
+    changed(rv, true, quiet);
     return sendJson(res, 200, { rev: rv.rev });
   }
 
@@ -739,6 +877,7 @@ const FINDINGS = {
     required: ['title'],
   },
 };
+const SESSION = { type: 'string', description: 'What you are working on, in a few words ("Fix the button spacing"): the user may have several agents at work.' };
 const SPECS = (clients) => [
   {
     name: 'email_review_create',
@@ -752,7 +891,9 @@ const SPECS = (clients) => [
       cases: { type: ['array', 'string'], items: { type: ['object', 'string'] }, description: 'Test cases: "all" (every record of an .xml; the default), record names, or [{ "name": "No savings", "values": { "savings": 0 } }, { "name": "Gold", "data": "/data/gold.json" }]. "values" win over the data; null means there is no such value.' },
       clients,
       findings: FINDINGS,
-      title: { type: 'string' },
+      title: { type: 'string', description: 'What these emails are, so the user can tell it from other reviews.' },
+      project: { type: 'string', description: 'Reviews of one project are shown together. Default: the repository or folder the emails are in.' },
+      session: SESSION,
       auto: { type: 'boolean', description: 'false: only your findings, not mahMail’s own. Default true.' },
       before_id: { type: 'string', description: 'An earlier review: goes on with it, as email_review_update does.' },
     },
@@ -761,9 +902,8 @@ const SPECS = (clients) => [
   {
     name: 'email_review_read',
     title: 'What the user decided',
-    description: 'What to do: "fixes" and "pins" (the user’s own comments), each with its files, lines, elements, cases, inboxes and instruction; "ignored" is fine as it is, leave it. With "sync_other_templates" the same belongs in templates outside this review too. Reading it shows the user that you are working on it.',
-    props: { review: { type: 'string', description: 'The id from email_review_create.' }, wait: { type: 'number', description: 'Seconds to wait for the user to send (at most 300). Default 0.' } },
-    required: ['review'],
+    description: 'What to do: "fixes" and "pins" (the user’s own comments), each with its files, lines, elements, cases, inboxes and instruction; "ignored" is fine as it is, leave it. With "sync_other_templates" the same belongs in templates outside this review too. Where there are "exact_changes", the user tried them out: make exactly those. Reading it shows the user that you are working on it. Without "review" it lists the open reviews, to find yours again.',
+    props: { review: { type: 'string', description: 'The id from email_review_create.' }, session: SESSION, wait: { type: 'number', description: 'Seconds to wait for the user to send (at most 300). Default 0.' } },
     writes: false,
   },
   {

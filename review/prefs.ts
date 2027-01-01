@@ -8,6 +8,10 @@ export interface Prefs {
   inbox: 'left' | 'right' | 'hidden';
   inboxWidth: number;
   folders: 'list' | 'tabs' | 'column';
+  /** The other reviews of the same project beside it: with their problems, by name, or not. */
+  group: 'all' | 'names' | 'off';
+  /** The sidebar while the Inspector is in it. */
+  inspectWidth: number;
   rows: 'full' | 'two' | 'one';
   /** The sidebar on the other side: deciding, which email, how it is shown. */
   side: boolean;
@@ -49,6 +53,8 @@ export const DEFAULTS: Prefs = {
   inbox: 'left',
   inboxWidth: 280,
   folders: 'tabs',
+  group: 'all',
+  inspectWidth: 380,
   rows: 'two',
   side: true,
   sort: 'severity',
@@ -96,9 +102,12 @@ export function clean(raw: Partial<Prefs>, base: Prefs = DEFAULTS): Prefs {
   }
   const w = Number(raw.inboxWidth);
   if (w >= WIDTHS[0] && w <= WIDTHS[1]) out.inboxWidth = w;
+  const i = Number(raw.inspectWidth);
+  if (i >= INSPECT_WIDTHS[0] && i <= INSPECT_WIDTHS[1]) out.inspectWidth = i;
   return out as unknown as Prefs;
 }
 export const WIDTHS: [number, number] = [230, 560];
+export const INSPECT_WIDTHS: [number, number] = [300, 900];
 
 type Option = { [K in keyof Prefs]: { key: K; label: string; help?: string; /** Left out: on or off. */ choices?: Prefs[K] extends string ? [Prefs[K], string][] : never } }[keyof Prefs];
 
@@ -118,6 +127,7 @@ export const GROUPS: { title: string; options: Option[] }[] = [
     options: [
       { key: 'inbox', label: 'Place', choices: [['left', 'Left'], ['right', 'Right'], ['hidden', 'Hidden']] },
       { key: 'folders', label: 'Folders', choices: [['tabs', 'Tabs'], ['list', 'List'], ['column', 'Column']], help: 'In one line, in a list above the problems, or in a column of their own' },
+      { key: 'group', label: 'Other reviews', choices: [['all', 'Shown'], ['names', 'Names'], ['off', 'Hidden']], help: 'Of the same project: with their problems, only their names, or not at all' },
       { key: 'rows', label: 'Rows', choices: [['one', '1 line'], ['two', '2 lines'], ['full', 'All']] },
       { key: 'sort', label: 'Order', choices: [['severity', 'Worst first'], ['screens', 'Most screens first'], ['newest', 'Newest first'], ['template', 'By template']] },
       { key: 'small', label: 'Small changes', choices: [['closed', 'Folded'], ['open', 'Shown'], ['hidden', 'Hidden']], help: 'What changed a little and nobody asked for' },

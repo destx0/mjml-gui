@@ -83,6 +83,12 @@
   through a bounded queue (`queue.js`) that always leaves a hidden page free.
 - What an agent points at (`show`: marks in the email, its own screenshots) is in
   `tools/reviews/show.js`; the page finds the same thing on other screens by name.
+- Reviews of one project are one group: `tools/reviews/group.js` says which project,
+  agent and branch, and makes the short form that lists get (`briefOf`).
+  `review/home.svelte.ts` keeps that list live for every part of the page.
+- Its Inspector (`review/inspect/`, loaded when opened) is `src/inspect/` on a live
+  drawing. It never writes a file: changes are a draft in memory (`review/drafts.svelte.ts`)
+  and reach the agent as `exact_changes` (`review/inspect/changes.ts`).
 - A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).
 
 ## Commits & pull requests

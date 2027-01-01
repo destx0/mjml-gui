@@ -98,6 +98,20 @@ function answer(dir, asked, round) {
   };
   const done = asked.map((p) => {
     const names = p.where.map((w) => path.basename(w.path, '.vm'));
+    // Tried out in the Inspector: just that, on its line.
+    if (p.exact_changes?.length) {
+      let made = 0;
+      edit(names, (s) => {
+        const lines = s.split('\n');
+        for (const { line, from, to } of p.exact_changes) {
+          if (!from || !to || !lines[line - 1]?.includes(from)) continue;
+          lines[line - 1] = lines[line - 1].replace(from, () => to);
+          made++;
+        }
+        return lines.join('\n');
+      });
+      return { id: p.id, reply: made ? 'Just as you tried it.' : 'I am only a stand-in: I can only swap one value for another on its line.' };
+    }
     if (/^Gap above the button/.test(p.title)) {
       edit(names, (s, name) => {
         if (first && name === 'payment-reminder') return s;

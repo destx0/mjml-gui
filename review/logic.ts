@@ -18,7 +18,7 @@ export const keyOf = (a: Place | At) => (Array.isArray(a) ? `${a[T]}|${a[C]}|${a
 
 /** The places it is about now: after a fix those left; of a fixed one, where it was. */
 export const placesOf = (p: Problem): Place[] => (p.verdict && p.state !== 'new' ? (p.left?.length ? p.left : (p.before ?? p.at)) : p.at);
-export const screensOf = (p: Problem) => new Set(placesOf(p).map(keyOf)).size;
+export const screensOf = (p: Problem) => p.screens ?? new Set(placesOf(p).map(keyOf)).size;
 
 /** A change so small it is only worth a look if you like. */
 export const isSmall = (p: Problem, prefs: Pick<Prefs, 'smallPx'>) => !!p.change && p.small !== null && p.small !== undefined && p.small <= Number(prefs.smallPx);

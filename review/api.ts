@@ -1,7 +1,17 @@
 /** The page's calls to tools/reviews/. */
-import type { At, Brief, Review, Scene } from './types';
+import type { At, Review, Scene } from './types';
 
 const ROOT = '/api/review';
+
+/** A tab nobody looks at only asks now and then: a browser has six connections for all of them. */
+export const waiting = (rev: number | null) => (rev === null ? '' : `?since=${rev}${document.hidden ? '&wait=0' : ''}`);
+/** Also over as soon as somebody looks. */
+export const pause = (ms: number) =>
+  new Promise<void>((ok) => {
+    const done = () => (clearTimeout(timer), document.removeEventListener('visibilitychange', done), ok());
+    const timer = setTimeout(done, ms);
+    document.addEventListener('visibilitychange', done);
+  });
 
 async function answer<T>(res: Response): Promise<T> {
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
@@ -12,19 +22,28 @@ async function answer<T>(res: Response): Promise<T> {
 export const get = async <T>(path: string, signal?: AbortSignal) => answer<T>(await fetch(`${ROOT}${path}`, { signal }));
 export const post = async <T>(path: string, body: unknown = {}) => answer<T>(await fetch(`${ROOT}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
 
-export const reviews = () => get<{ reviews: Brief[] }>('');
+/** The last ones looked at: going back to one shows it at once. */
+const known = new Map<string, Review>();
 
 /** Keeps giving the newest version of a review, until the returned function is called. */
 export function follow(id: string, onnews: (rv: Review) => void, onerror: (text: string) => void): () => void {
   const stop = new AbortController();
+  const had = known.get(id);
+  if (had) onnews(had);
   void (async () => {
-    let rev: number | null = null;
+    let rev: number | null = had?.rev ?? null;
     while (!stop.signal.aborted) {
       try {
-        const rv: Review & { same?: boolean } = await get(`/${id}${rev === null ? '' : `?since=${rev}`}`, stop.signal);
-        if (!rv.same) onnews(rv);
+        const rv: Review & { same?: boolean } = await get(`/${id}${waiting(rev)}`, stop.signal);
+        if (!rv.same) {
+          onnews(rv);
+          known.delete(id);
+          known.set(id, rv);
+          for (const old of [...known.keys()].slice(0, -12)) known.delete(old);
+        }
         onerror('');
         rev = rv.rev;
+        if (document.hidden) await pause(4000);
       } catch (err) {
         if (stop.signal.aborted) return;
         const text = (err as Error).message;

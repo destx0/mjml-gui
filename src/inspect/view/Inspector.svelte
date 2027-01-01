@@ -64,7 +64,7 @@
         if (e.key === 'Enter' && s.rows[0]) s.pick(s.rows[0].node);
         if (e.key === 'Escape' && s.query) (e.stopPropagation(), (s.query = ''));
       }} />
-      {#if !wide}<IconButton size="sm" icon="devtools" label="Chrome’s DevTools instead" onclick={() => inspectPrefs.set({ devtools: true })} />{/if}
+      {#if !wide && !s.host.apart}<IconButton size="sm" icon="devtools" label="Chrome’s DevTools instead" onclick={() => inspectPrefs.set({ devtools: true })} />{/if}
     </div>
     <Tree {s} onenter={() => details?.querySelector<HTMLInputElement>('input[data-field]:not([readonly])')?.focus()} />
   </div>
@@ -82,7 +82,8 @@
           { value: 'styles', label: 'Styles', title: 'As they are written' },
           { value: 'why', label: 'Why', title: 'What each property comes to, and what decided it' },
         ]} />
-      {#if s.node}<button type="button" class="insp-place min-w-0 truncate-1 font-mono" title="Show in the code" onclick={() => s.node && s.host.openNode(s.node)}>{labelOf(s.node)}{s.node.line ? ` ${s.node.line}` : ''}</button>{/if}
+      {#if s.node && s.host.apart}<span class="insp-place min-w-0 truncate-1 font-mono">{labelOf(s.node)}</span>
+      {:else if s.node}<button type="button" class="insp-place min-w-0 truncate-1 font-mono" title="Show in the code" onclick={() => s.node && s.host.openNode(s.node)}>{labelOf(s.node)}{s.node.line ? ` ${s.node.line}` : ''}</button>{/if}
       <span class="flex-1"></span>
       {#if shared && s.prefs.tab === 'styles'}
         <Segmented
@@ -95,7 +96,7 @@
             { value: 'one', label: 'Only this', title: 'A change to a class goes into this element’s own style' },
           ]} />
       {/if}
-      {#if wide}<IconButton size="sm" icon="devtools" label="Chrome’s DevTools instead" onclick={() => inspectPrefs.set({ devtools: true })} />{/if}
+      {#if wide && !s.host.apart}<IconButton size="sm" icon="devtools" label="Chrome’s DevTools instead" onclick={() => inspectPrefs.set({ devtools: true })} />{/if}
       {#if close}<IconButton size="sm" icon="close" label="Close the Inspector (Alt+I)" onclick={close} />{/if}
     </div>
     {#if !s.node}

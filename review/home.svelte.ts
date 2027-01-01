@@ -1,0 +1,120 @@
+/**
+ * Every review on this computer, in short and always up to date: for the list
+ * at /review, the switch in the header, and the reviews of one project beside
+ * each other. Kept while the page is open, across the reviews looked at.
+ */
+import { get, pause, post, waiting } from './api';
+import { type Folder, folderOf, isSmall, shown } from './logic';
+import type { Prefs } from './prefs';
+import type { Brief, Problem } from './types';
+
+/** So long after its last question an agent counts as gone. */
+const GONE = 90_000;
+
+class Home {
+  list = $state.raw<Brief[]>();
+  error = $state('');
+  /** Goes on every half minute: what is said about time is worked out again. */
+  now = $state(Date.now());
+  /** The folder looked at, the same in the next review. */
+  folder = $state<Folder>('you');
+  /** Reviews folded in the group, by their id. */
+  folded = $state.raw<Set<string>>(new Set());
+  #on = false;
+
+  start() {
+    if (this.#on) return;
+    this.#on = true;
+    setInterval(() => (this.now = Date.now()), 30_000);
+    void (async () => {
+      let rev: number | null = null;
+      for (;;) {
+        try {
+          const r: { rev: number; same?: boolean; reviews: Brief[] } = await get(waiting(rev));
+          if (!r.same) this.list = r.reviews;
+          this.now = Date.now();
+          this.error = '';
+          rev = r.rev;
+          await pause(300);
+        } catch (err) {
+          this.error = (err as Error).message;
+          if (/only work on/.test(this.error)) return;
+          await pause(3000);
+        }
+        if (document.hidden) await pause(5000);
+      }
+    })();
+  }
+  of = (id: string) => this.list?.find((b) => b.id === id);
+  /** The open reviews of a review's project, and itself: always in the same order. */
+  group(id: string): Brief[] {
+    const me = this.of(id);
+    return me ? (this.list ?? []).filter((b) => b === me || (b.project === me.project && !isOver(b))).sort((a, b) => a.created - b.created) : [];
+  }
+  /** Where the person is needed next: in this project first, the one that waits longest. */
+  next(id: string, prefs: Prefs): Brief | undefined {
+    const mine = this.of(id)?.project;
+    return (this.list ?? []).filter((b) => b.id !== id && stageOf(b) === 'you' && pendingOf(b, prefs).length).sort((a, b) => Number(b.project === mine) - Number(a.project === mine) || a.updated - b.updated)[0];
+  }
+  fold(id: string) {
+    const next = new Set(this.folded);
+    if (!next.delete(id)) next.add(id);
+    this.folded = next;
+  }
+}
+export const home = new Home();
+
+/* ---------- how one stands ---------- */
+
+export type Stage = 'you' | 'agent' | 'done';
+export const STAGES: { id: Stage; label: string; title: string }[] = [
+  { id: 'you', label: 'Needs you', title: 'You decide next' },
+  { id: 'agent', label: 'With agents', title: 'Sent, or being drawn' },
+  { id: 'done', label: 'Done', title: 'Approved or closed' },
+];
+export const isOver = (b: Brief) => !!b.closed || b.status === 'approved';
+export const stageOf = (b: Brief): Stage => (isOver(b) ? 'done' : b.drawing || b.status === 'sent' ? 'agent' : 'you');
+
+export const inFolder = (b: Brief, folder: Folder, prefs: Prefs): Problem[] => b.problems.filter((p) => folderOf(p) === folder && shown(p, prefs) && !(folder === 'you' && isSmall(p, prefs)));
+export const pendingOf = (b: Brief, prefs: Prefs) => inFolder(b, 'you', prefs);
+
+/** Its agent is waiting for the person, or has just asked. */
+export const isThere = (b: Brief, now: number) => b.waits || now - b.seen < GONE;
+/** Sent, and nobody came for it; or at work and not heard of for long. */
+export const isLost = (b: Brief, now: number) => b.status === 'sent' && !b.drawing && !b.closed && !b.example && !isThere(b, now) && (b.problems.some((p) => p.state === 'sent') || now - b.seen > 15 * 60_000);
+
+export function saysOf(b: Brief, prefs: Prefs, now: number): { text: string; tone: string } {
+  if (b.closed) return { text: b.closed.by ? 'Replaced' : 'Closed', tone: 'text-fg-3' };
+  if (b.drawing) return { text: b.progress ? `Drawing ${b.progress.done} of ${b.progress.total}` : 'Drawing', tone: 'text-fg-3' };
+  if (b.status === 'approved') return { text: 'Approved', tone: 'text-success' };
+  if (b.status === 'sent') return isLost(b, now) ? { text: 'Not picked up', tone: 'text-warn' } : { text: b.problems.some((p) => p.state === 'working') ? 'Working' : 'Sent', tone: 'text-override' };
+  const n = pendingOf(b, prefs).length;
+  if (n) return { text: `${n} pending`, tone: 'text-fg' };
+  const q = inFolder(b, 'queued', prefs).length;
+  return q ? { text: `${q} to send`, tone: 'text-override' } : { text: 'Nothing open', tone: 'text-fg-3' };
+}
+/** Which agent, on what: enough to tell two sessions apart. */
+export const whoText = (b: Brief) => [b.agent, b.session ?? (b.branch && !/^(main|master)$/.test(b.branch) ? b.branch : '')].filter(Boolean).join(' · ');
+
+/** For an agent that lost the thread, or another one. */
+export const wakeText = (b: Pick<Brief, 'id' | 'title'>) => `Go on with the mahMail review ${b.id} (“${b.title}”): call email_review_read with "review": "${b.id}", fix what I decided, and answer with email_review_update.`;
+
+export const change = (id: string, action: string, body: object = {}) => post(`/${id}/${action}`, body);
+
+/* ---------- where one was in it ---------- */
+
+const KEY = (id: string) => `mahmail.review.${id}`;
+export const keepPlace = (id: string, hash: string) => {
+  try {
+    sessionStorage.setItem(KEY(id), hash);
+  } catch {
+    // Then it opens at its beginning.
+  }
+};
+export const placeIn = (id: string) => {
+  try {
+    return sessionStorage.getItem(KEY(id)) ?? '';
+  } catch {
+    return '';
+  }
+};

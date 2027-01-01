@@ -123,6 +123,8 @@ export interface InspectHost {
   inbox(): string;
   /** `.mah` is compiled first: what the compiler sees to isn't an inbox's trouble. */
   mah: boolean;
+  /** Beside no code and no DevTools (Review): a place in the code is only named. */
+  apart?: boolean;
   /** The page is drawn again a moment after a change: until then it shows what was tried. */
   settles?: boolean;
   /** The project's colours and fonts, for the lists. `path`: a stylesheet, which can name its variables. */

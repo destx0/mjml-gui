@@ -9,6 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { DEFAULTS, GROUPS, PRESETS, clean } from '../../review/prefs';
 import { labelsOf, linesFor, stylesOf } from '../../review/xray';
+import { diff, without } from '../../review/inspect/changes';
+import { studioDoc } from '../../src/inspect/studioHost';
 import { badgeOf, between, folderOf, isSmall, marksFor, showFor, shownOn, squares, standOf, together } from '../../review/logic';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createXrayApi } = require('../../tools/xray-api.js');
@@ -230,6 +232,112 @@ describe('what the agent shows', () => {
   });
 });
 
+describe('several at once', () => {
+  const list = async () => (await call('GET', '/api/review')).body;
+  const one = async (id: string) => (await list()).reviews.find((b: any) => b.id === id);
+
+  it('belong to the project of their emails, which can be renamed', async () => {
+    fs.mkdirSync(path.join(dir, 'shop', '.git'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'shop', '.git', 'HEAD'), 'ref: refs/heads/spacing\n');
+    fs.mkdirSync(path.join(dir, 'shop', 'emails'), { recursive: true });
+    // A worktree is the same project.
+    fs.mkdirSync(path.join(dir, 'tree'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'shop', '.git', 'worktrees', 'tree'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tree', '.git'), `gitdir: ${path.join(dir, 'shop', '.git', 'worktrees', 'tree')}\n`);
+    write('shop/emails/a.html', 10);
+    write('tree/a.html', 10);
+    const made = (name: string, more: object = {}) => tool('review_create', { path: file(name), clients: ['gmail'], ...more });
+    const [a, b] = [await made('shop/emails/a.html', { session: 'Spacing' }), await made('tree/a.html')];
+    expect(await one(a.review)).toMatchObject({ project: 'shop', branch: 'spacing', session: 'Spacing', problems: [{ title: 'Text is very small', state: 'new', screens: 2, at: [] }] });
+    expect((await one(b.review)).project).toBe('shop');
+    await call('POST', '/api/review/project', { from: 'shop', to: 'Shop letters' });
+    expect((await list()).reviews.map((x: any) => x.project)).toEqual(['Shop letters', 'Shop letters']);
+    // The next one goes there too; its own project is only for that one.
+    write('shop/emails/b.html', 10);
+    expect((await one((await made('shop/emails/b.html')).review)).project).toBe('Shop letters');
+    await act(b.review, 'about', { project: 'Trees', title: 'Mine' });
+    expect(await one(b.review)).toMatchObject({ project: 'Trees', title: 'Mine' });
+    expect((await one(a.review)).project).toBe('Shop letters');
+  });
+
+  it('the list answers once something changes', async () => {
+    const { id } = await begin();
+    const { rev } = await list();
+    expect((await call('GET', `/api/review?since=${rev}&wait=0`)).body).toEqual({ rev, same: true });
+    const waiting = call('GET', `/api/review?since=${rev}`);
+    await act(id, 'settle', { id: 'P1' });
+    expect((await waiting).body.reviews[0].problems[0].state).toBe('settled');
+  });
+
+  it('close, open again, and make way for a newer one only when nothing was decided', async () => {
+    const { id } = await begin();
+    await act(id, 'close');
+    expect((await one(id)).closed.at).toBeGreaterThan(0);
+    await act(id, 'reopen');
+    expect((await one(id)).closed).toBeFalsy();
+
+    const second = await begin();
+    expect((await one(id)).closed.by).toBe(second.id);
+    await act(second.id, 'decide', { id: 'P1', decision: 'fix', scope: 'all', from: { t: 0, c: 0 } });
+    await begin();
+    expect((await one(second.id)).closed).toBeFalsy();
+  });
+
+  it('an agent that lost the id finds its review again', async () => {
+    const { id } = await begin({ title: 'Letters', session: 'Dark mode' });
+    expect((await tool('review_read', {})).reviews).toMatchObject([{ review: id, title: 'Letters', session: 'Dark mode', status: 'reviewing' }]);
+  });
+});
+
+describe('changes tried in the Inspector', () => {
+  const html = `<html><head><style>
+.cta { padding: 4px 8px }
+@media (max-width: 480px) { .cta { padding: 2px } }
+</style></head><body>
+<h1 style="margin: 0; color: #222">Hello $name</h1>
+<a class="cta" href="https://x.y" style="border-radius: 0px">Open <b>it</b></a>
+<div><!--[if mso]><table><tr><td><![endif]--><p>Words</p><!--[if mso]></td></tr></table><![endif]--></div>
+</body></html>`;
+  const changed = (...to: [string, string][]) => diff(studioDoc(html), studioDoc(to.reduce((t, [a, b]) => t.replace(a, b), html)), new Set());
+
+  it('are said element by element', () => {
+    expect(changed()).toEqual([]);
+    expect(changed(['border-radius: 0px', 'border-radius: 8px'], ['; color: #222', '; font-size: 20px'])).toEqual([
+      { what: 'style', element: 'h1 "Hello $name"', line: 5, property: 'color', from: '#222', to: null },
+      { what: 'style', element: 'h1 "Hello $name"', line: 5, property: 'font-size', from: null, to: '20px' },
+      { what: 'style', element: expect.stringContaining('a.cta'), line: 6, property: 'border-radius', from: '0px', to: '8px' },
+    ]);
+    expect(changed(['padding: 2px', 'padding: 6px'])).toMatchObject([{ what: 'class', element: '.cta', property: 'padding', from: '2px', to: '6px', media: '@media (max-width: 480px)' }]);
+    expect(changed(['Hello $name', 'Dear $name'])).toMatchObject([{ what: 'text', from: 'Hello $name', to: 'Dear $name' }]);
+    expect(changed(['https://x.y', 'https://x.z'])).toMatchObject([{ what: 'attribute', property: 'href', to: 'https://x.z' }]);
+  });
+  it('name the lines when no element fits, never a whole email', () => {
+    expect(changed(['<p>Words</p>', '<p>Words <i>more</i></p>'])).toEqual([{ what: 'code', element: 'the email', line: 7, from: expect.stringContaining('<p>Words</p>'), to: expect.stringContaining('<i>more</i>') }]);
+  });
+  it('an element taken out is one change, and the rest still fits', () => {
+    const [base, link] = [studioDoc(html), '<a class="cta" href="https://x.y" style="border-radius: 0px">Open <b>it</b></a>'];
+    const gone = without(base, base, new Set(), base.nodes.find((n) => n.tag === 'a')!);
+    expect(gone.size).toBe(2);
+    expect(diff(base, studioDoc(html.replace(link, '').replace('margin: 0', 'margin: 4px')), gone)).toMatchObject([{ what: 'removed', line: 6 }, { element: 'h1 "Hello $name"', property: 'margin', to: '4px' }]);
+  });
+
+  it('reach the agent exactly, for a problem and as a comment', async () => {
+    const { id } = await begin();
+    expect((await call('GET', `/api/review/${id}/email/1/1/0`)).body.source).toBe('<p>size:10</p>');
+    expect((await call('GET', `/api/review/${id}/email/1/7/0`)).status).toBe(422);
+    const edit = { what: 'style', element: 'p', line: 3, property: 'font-size', from: '10px', to: '12px' };
+    await act(id, 'decide', { id: 'P1', decision: 'fix', scope: 'all', from: { t: 0, c: 0 }, edits: [edit, 'nonsense', { what: 5 }] });
+    await act(id, 'pin', { t: 0, c: 0, client: 'phone', text: '', scope: 'case', edits: [{ ...edit, property: 'color', from: null, to: 'red' }] });
+    await act(id, 'send');
+    const sent = await tool('review_read', { review: id });
+    expect(sent.fixes[0].exact_changes).toEqual([edit]);
+    expect(sent.pins[0].exact_changes).toMatchObject([{ property: 'color', from: null, to: 'red' }]);
+    expect(sent.about_exact_changes).toMatch(/exactly this/);
+    // The files are as they were: only the agent writes them.
+    expect(fs.readFileSync(file('a.html'), 'utf8')).toBe('<p>size:10</p>');
+  });
+});
+
 describe('the server', () => {
   it('answers the page of this computer only', async () => {
     expect((await call('GET', '/api/review', undefined, { Host: 'mahmail.example.com' })).status).not.toBe(200);
@@ -271,7 +379,7 @@ describe('the page', () => {
   it('has only settings that exist, in every layout', () => {
     const keys = GROUPS.flatMap((g) => g.options.map((o) => o.key));
     expect(new Set(keys).size).toBe(keys.length);
-    expect([...keys, 'inboxWidth'].sort()).toEqual(Object.keys(DEFAULTS).sort());
+    expect([...keys, 'inboxWidth', 'inspectWidth'].sort()).toEqual(Object.keys(DEFAULTS).sort());
     for (const p of PRESETS) expect(clean({ ...DEFAULTS, ...p.set })).toEqual({ ...DEFAULTS, ...p.set });
     expect(clean({ inbox: 'top', xray: 'yes', inboxWidth: 9999 } as any)).toEqual(DEFAULTS);
   });

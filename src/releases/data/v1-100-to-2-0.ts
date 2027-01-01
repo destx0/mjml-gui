@@ -7,6 +7,28 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.5.0',
+      date: '2027-01-01',
+      title: 'Several reviews at once, and an Inspector in them',
+      summary: 'Reviews of one project are one group now: you see all of their problems in one list and go through them without going back. In the Inspector you try a fix on the email itself, and your agent gets the exact change.',
+      features: [
+        'The Inspector in a review (Alt+I): click anything in the email, change its styles, text or classes, and see it at once. “Fix like this” sends your agent the exact values, from and to, with their lines. Your files stay as they are until the agent changes them.',
+        'Without a problem it works too: what you change goes to your agent as a comment.',
+        'The list on the left has every open review of the project, each with its problems. J and K go from one review into the next, and “Send all” sends what you decided in all of them.',
+        'The title on top is a switch between reviews (R), with how many others still need you.',
+        'The start page says what needs you, what agents have and what is done, by project, with a search. Reviews can be renamed, moved to another project, closed and opened again.',
+        'You see which agent and session a review belongs to, and whether it is waiting for you. When nobody picks up what you sent, there are words to paste into the old session or a new one.',
+      ],
+      improvements: [
+        'The problem itself comes first: larger, in full, with the explanation right below it.',
+        'A new review of the same emails takes the place of one you hadn’t started on.',
+        'The review page fits narrow windows better.',
+      ],
+      fixes: [
+        'Inspector, everywhere: after changing the last value of a rule, a click on a value below it was lost.',
+      ],
+    },
+    {
       version: '2.4.0',
       date: '2027-01-01',
       title: 'Your agent shows you where',

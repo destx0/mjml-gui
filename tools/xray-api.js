@@ -23,6 +23,7 @@ const path = require('node:path');
 const { isLocalRequest } = require('./mail-api.js');
 const { openHidden } = require('./xray-browser.js');
 const { createReviews, REVIEW_SPECS } = require('./reviews/index.js');
+const { agentName } = require('./reviews/group.js');
 
 const VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 /** The first without a handshake: every request says its version. */
@@ -636,10 +637,10 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
   }
 
   /** Any tool: MCP's `content`, and the same as plain JSON. */
-  async function call(tool, args, base, gone) {
+  async function call(tool, args, base, gone, who) {
     if (Object.hasOwn(reviews.tools, tool)) {
       try {
-        const json = await reviews.tools[tool]({ ...args, example: undefined, gone }, base);
+        const json = await reviews.tools[tool]({ ...args, example: undefined, gone, who }, base);
         return { content: [{ type: 'text', text: JSON.stringify(json, null, 1) }], json };
       } catch (err) {
         return failed(err);
@@ -666,6 +667,8 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
     if (/^(::1|(::ffff:)?127\.0\.0\.1)$/.test(at)) return `http://localhost:${req.socket.localPort}`;
     return `http://${at.includes(':') && !at.startsWith('::ffff:') ? `[${at}]` : at.replace('::ffff:', '')}:${req.socket.localPort}`;
   };
+  /** The program that asks, as it calls itself. */
+  const whoIs = (req, params) => agentName(params?._meta?.['io.modelcontextprotocol/clientInfo']?.name) ?? agentName(req.headers['user-agent']);
   const info = { name: 'mahmail', title: 'mahMail email X-ray', version };
 
   async function rpc(m, req, gone) {
@@ -702,7 +705,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
         const tool = TOOLS.find((t) => t.name === params.name);
         if (!tool) return fail(modern ? 400 : 200, -32602, `Unknown tool: ${params.name}`);
         const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
-        const a = await call(tool.name, args, baseOf(req), gone);
+        const a = await call(tool.name, args, baseOf(req), gone, whoIs(req, params));
         if (a.error) return result({ content: [{ type: 'text', text: a.error }], isError: true });
         return result({ content: a.content, ...(a.isError ? { isError: true } : {}) });
       }
@@ -750,7 +753,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
         }
         const tool = TOOLS.find((t) => t.name === name || t.name === `email_${name}`);
         if (!tool) return sendJson(res, 404, { error: `No tool "${name}". Tools: ${TOOLS.map((t) => t.name).join(', ')}.` });
-        const a = await call(tool.name, body && typeof body === 'object' ? body : {}, baseOf(req), () => res.destroyed);
+        const a = await call(tool.name, body && typeof body === 'object' ? body : {}, baseOf(req), () => res.destroyed, whoIs(req));
         if (a.error) return sendJson(res, 422, { error: a.error });
         return sendJson(res, 200, a.json);
       })

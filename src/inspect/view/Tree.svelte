@@ -78,7 +78,7 @@
       const cls = classesOf(n);
       return tidy([
         titled(labelOf(n), n.kind === 'code' ? 'logic' : 'code', n.line ? `line ${n.line}` : undefined),
-        { label: 'Show in the code', icon: 'code', run: () => s.host.openNode(n) },
+        !s.host.apart && { label: 'Show in the code', icon: 'code', run: () => s.host.openNode(n) },
         !!r.shell.length && { label: 'Pick a table around it', icon: 'tTable', items: r.shell.map((x) => ({ label: labelOf(x), run: () => s.pick(x) })) },
         !!n.parent && { label: 'Pick what it is in', icon: 'arrowUp', run: () => s.pick(n.parent) },
         SEP,

@@ -17,6 +17,8 @@
   import Overview from './Overview.svelte';
   import Screens from './Screens.svelte';
   import Row from './Row.svelte';
+  import Switcher from './Switcher.svelte';
+  import { home, inFolder as linesIn, keepPlace, pendingOf } from './home.svelte';
   import Settings from './Settings.svelte';
   import Side from './Side.svelte';
   import Status from './Status.svelte';
@@ -26,7 +28,7 @@
   import { DEFAULTS, type Prefs, WIDTHS, prefs as store } from './prefs';
   import type { At, Problem, Review } from './types';
 
-  let { id, onleave }: { id: string; onleave: () => void } = $props();
+  let { id, onleave, onreview }: { id: string; onleave: () => void; /** To another review, maybe at one of its problems. */ onreview: (id: string, problem?: string) => void } = $props();
 
   const live = fromStore(() => store.get(), (f: () => void) => store.subscribe(f));
   const prefs = $derived(live.current);
@@ -38,7 +40,8 @@
 
   type View = 'overview' | 'problem' | 'screens' | 'screen';
   let view = $state<View>('overview');
-  let folder = $state<Folder>('you');
+  const folder = $derived(home.folder);
+  const setFolder = (f: Folder) => void (home.folder = f);
   let template = $state<number | null>(null);
   let inbox = $state('');
   let selected = $state<string | null>(null);
@@ -48,6 +51,7 @@
   let used = $state.raw<Tone[]>([]);
   let message = $state('');
   let settings = $state(false);
+  let switching = $state(false);
   /** In a narrow window the inbox and the rest take turns. */
   let inboxOpen = $state(true);
   let answering = $state(false);
@@ -62,6 +66,7 @@
     if (!rv) return;
     const q = new URLSearchParams({ v: view, ...(view === 'problem' && selected ? { p: selected } : {}), ...(view === 'overview' ? {} : { t: String(screen.t), c: String(screen.c), b: screen.client }) });
     history.replaceState(history.state, '', `#${q}`);
+    keepPlace(id, `#${q}`);
   });
 
   function arrive(news: Review) {
@@ -82,7 +87,7 @@
       else if (!at.view) begin();
     } else if (round !== news.round || (selected && !news.problems.some((p) => p.id === selected))) {
       // The agent answered: what it did is what to look at.
-      if (round !== news.round) ((every = prefs.check === 'all'), (old = false), (folder = 'you'));
+      if (round !== news.round) ((every = prefs.check === 'all'), (old = false), setFolder('you'));
       if (selected && !news.problems.some((p) => p.id === selected)) ((selected = null), view === 'problem' && (view = 'overview'));
     }
   }
@@ -132,7 +137,15 @@
   function go(by: number) {
     const i = inFolder.findIndex((p) => p.id === selected);
     const to = inFolder[i < 0 ? (by > 0 ? 0 : inFolder.length - 1) : i + by];
-    if (to) open(to.id);
+    if (to) return open(to.id);
+    // Past the end of this one: on in the next of the group.
+    if (prefs.group !== 'all' || i < 0) return;
+    const group = home.group(id);
+    const at = group.findIndex((b) => b.id === id);
+    for (const b of by > 0 ? group.slice(at + 1) : group.slice(0, at).reverse()) {
+      const p = sorted(linesIn(b, folder, prefs), prefs.sort).at(by > 0 ? 0 : -1);
+      if (p) return onreview(b.id, p.id);
+    }
   }
   /** The next one that waits; found before the decided one leaves the list. */
   const ahead = $derived.by(() => {
@@ -148,14 +161,16 @@
     const next = waitsFor;
     waitsFor = null;
     if (next && next !== selected) open(next);
-    else if (!pending.some((p) => p.id !== selected)) ((view = 'overview'), (selected = null), queued && (folder = 'queued'));
+    else if (!pending.some((p) => p.id !== selected)) ((view = 'overview'), (selected = null), queued && setFolder('queued'));
   }
 
   function onkeydown(e: KeyboardEvent) {
     const el = e.target as HTMLElement;
-    if (e.ctrlKey || e.metaKey || e.altKey || !rv) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !rv || e.defaultPrevented) return;
     if (e.key === 'Escape' && settings) return void (settings = false);
     if (el.closest('input:not([type=checkbox], [type=range]), textarea, [role="listbox"], [role="menu"], [role="radiogroup"], [data-slot="select-trigger"]')) return;
+    // Its tree and fields have the same keys.
+    if (el.closest('[data-inspect]')) return;
     const quick: Record<string, () => unknown> = {
       j: () => go(1),
       k: () => go(-1),
@@ -170,6 +185,7 @@
       f: () => problem && ['new', 'check'].includes(problem.state) && document.querySelector<HTMLElement>('[data-note]')?.focus(),
       i: () => problem?.state === 'new' && act('decide', { id: problem.id, decision: 'fine' }).then((ok) => ok && done()),
       e: () => problem && (problem.state === 'settled' ? act('unsettle', { id: problem.id }) : act('settle', { id: problem.id }).then((ok) => ok && done())),
+      r: () => (switching = !switching),
       u: () => problem && act('seen', { id: problem.id, unread: true }),
       Escape: () => (view === 'problem' || view === 'screen' ? (view = view === 'screen' ? 'screens' : 'overview') : undefined),
     };
@@ -191,16 +207,19 @@
   const isApproved = $derived(!!rv && (template === null ? rv.status === 'approved' : rv.approved.includes(template)));
   const showInbox = $derived(prefs.inbox !== 'hidden');
   const check = () => {
-    folder = 'you';
+    setFolder('you');
     if (pending[0]) open(pending[0].id);
   };
-  const send = async () => (message === (rv?.message ?? '') || (await act('message', { text: message }))) && (await act('send', {})) && ((folder = 'agent'), (message = ''));
+  const send = async () => (message === (rv?.message ?? '') || (await act('message', { text: message }))) && (await act('send', {})) && (setFolder('agent'), (message = ''));
+  const next = $derived(home.next(id, prefs));
+  const elsewhere = $derived((home.list ?? []).filter((b) => b.id !== id && !b.drawing && b.status === 'reviewing' && !b.closed && pendingOf(b, prefs).length).length);
   const KEYS: [Tone, string][] = [['special', 'Only in some cases'], ['every', 'In every case'], ['plan', 'Will be fixed'], ['not', 'Not fixed here'], ['other', 'Something else changed'], ['good', 'Fixed']];
   async function answer() {
     answering = true;
     await act('answer', {});
     answering = false;
   }
+  const VIEWS: { value: View; label: string }[] = [{ value: 'overview', label: 'Overview' }, { value: 'problem', label: 'Problems' }, { value: 'screens', label: 'Screens' }];
   const choose = (v: View) => {
     view = v;
     inboxOpen = false;
@@ -213,7 +232,7 @@
 
 <svelte:window {onkeydown} />
 
-{#snippet status(line: boolean)}{#if rv}<Status {rv} {prefs} {line} pending={pending.length} {answering} onanswer={answer} oncheck={check} onundo={() => act('approve', { undo: true })} />{/if}{/snippet}
+{#snippet status(line: boolean)}{#if rv}<Status {next} onnext={(to) => onreview(to)} onreopen={() => act('reopen', {})} {rv} {prefs} {line} pending={pending.length} {answering} onanswer={answer} oncheck={check} onundo={() => act('approve', { undo: true })} />{/if}{/snippet}
 
 <!-- Beside the overview and the screens: how it stands, what is shown, and what goes to the agent. -->
 {#snippet side()}
@@ -241,16 +260,19 @@
 
 <div class="ui relative flex h-screen flex-col overflow-hidden bg-ground">
   <AppHeader title="Review" homeHref="/" homeLabel="Open mahMail" onClose={onleave} closeLabel="All reviews" centerFit actionsRow>
-    {#snippet crumb()}{#if rv}<span class="truncate-1 text-xs text-fg-3 max-[1000px]:hidden" title="{plural(rv.templates.length, 'template')}, {plural(new Set(rv.templates.flatMap((t) => t.cases)).size, 'case')}, {plural(rv.inboxes.length, 'inbox')}, round {rv.round}">{rv.title}</span>{/if}{/snippet}
+    {#snippet crumb()}{#if rv}<Switcher {id} title={rv.title} {prefs} bind:open={switching} {elsewhere} {onreview} {onleave} about="{plural(rv.templates.length, 'template')}, {plural(new Set(rv.templates.flatMap((t) => t.cases)).size, 'case')}, {plural(rv.inboxes.length, 'inbox')}, round {rv.round}" />{/if}{/snippet}
     {#snippet center()}
-      {#if rv}<Segmented size="sm" label="View" value={view === 'screen' ? 'screens' : view} options={[{ value: 'overview', label: 'Overview' }, { value: 'problem', label: 'Problems' }, { value: 'screens', label: 'Screens' }]} onchange={choose} />{/if}
+      {#if rv}
+        <div class="max-[820px]:hidden"><Segmented size="sm" label="View" value={view === 'screen' ? 'screens' : view} options={VIEWS} onchange={choose} /></div>
+        <div class="hidden max-[820px]:block"><Select label="View" value={view === 'screen' ? 'screens' : view} options={VIEWS} onchange={choose} /></div>
+      {/if}
     {/snippet}
     {#snippet actions()}
       {#if rv}
         <IconButton icon="inbox" label="Inbox" class="hidden max-[820px]:inline-flex" aria-pressed={inboxOpen} onclick={() => (inboxOpen = !inboxOpen)} />
         <IconButton icon="settings" label="Layout and settings" aria-pressed={settings} onclick={() => (settings = !settings)} />
         <IconButton icon="panelRight" label={prefs.side ? 'Hide the sidebar (S)' : 'Show the sidebar (S)'} aria-pressed={prefs.side} onclick={() => set({ side: !prefs.side })} />
-        <Button variant="ghost" disabled={rv.drawing} onclick={() => (isApproved ? act('approve', { undo: true, ...(template === null ? {} : { t: template }) }) : approve())} title={isApproved ? 'Take it back' : pending.length ? `${plural(pending.length, 'problem')} still open: your agent is told which` : 'Done: nothing more to change'}>{isApproved ? 'Approved' : template === null ? 'Approve' : `Approve ${rv.templates[template].name}`}</Button>
+        <Button variant="ghost" disabled={rv.drawing || !!rv.closed} onclick={() => (isApproved ? act('approve', { undo: true, ...(template === null ? {} : { t: template }) }) : approve())} title={isApproved ? 'Take it back' : pending.length ? `${plural(pending.length, 'problem')} still open: your agent is told which` : 'Done: nothing more to change'}>{isApproved ? 'Approved' : template === null ? 'Approve' : `Approve ${rv.templates[template].name}`}</Button>
         <Button variant="primary" disabled={(!queued && !message.trim()) || rv.drawing} title={queued ? 'Your agent gets everything you chose to fix' : 'Choose Fix on a problem, or comment on an email'} onclick={send}>Send{queued ? ` ${queued}` : ''}</Button>
       {/if}
     {/snippet}
@@ -269,7 +291,7 @@
     {/if}
     <div class={['relative flex min-h-0 flex-1', prefs.inbox === 'right' && 'flex-row-reverse']}>
       {#if showInbox || inboxOpen}
-        <div class={['min-h-0 flex-none flex-col border-line bg-chrome', showInbox ? 'flex' : 'hidden max-[820px]:flex', 'max-[820px]:w-full!', !inboxOpen && 'max-[820px]:hidden']} style="width:{prefs.inboxWidth + (prefs.folders === 'column' ? 112 : 0)}px"><Inbox {rv} problems={list} {folder} onfolder={(f) => (folder = f)} {selected} onselect={open} {prefs} {act} /></div>
+        <div class={['min-h-0 flex-none flex-col border-line bg-chrome', showInbox ? 'flex' : 'hidden max-[820px]:flex', 'max-[820px]:w-full!', !inboxOpen && 'max-[820px]:hidden']} style="width:{prefs.inboxWidth + (prefs.folders === 'column' ? 112 : 0)}px"><Inbox {rv} problems={list} {folder} onfolder={setFolder} {onreview} {selected} onselect={open} {prefs} {act} /></div>
         {#if showInbox}<div class="contents max-[820px]:hidden"><PaneSplitter label="Inbox width" right={prefs.inbox === 'right'} value={prefs.inboxWidth} range={WIDTHS} onmove={(from, by) => set({ inboxWidth: Math.round(Math.min(WIDTHS[1], Math.max(WIDTHS[0], from + by))) })} ondone={(reset) => reset && set({ inboxWidth: DEFAULTS.inboxWidth })} /></div>{/if}
       {/if}
       <main class={['flex min-h-0 min-w-0 flex-1 flex-col', inboxOpen && 'max-[820px]:hidden']}>
@@ -292,10 +314,10 @@
               <IconButton size="sm" icon="chevronUp" label="Problem before (K)" disabled={i <= 0} onclick={() => go(-1)} /><IconButton size="sm" icon="chevron" label="Next problem (J)" disabled={i < 0 || i === inFolder.length - 1} onclick={() => go(1)} />
               <span class="ml-1 tabular-nums">{i < 0 ? '' : `${i + 1} of ${inFolder.length}`}</span>
               <span class="flex-1"></span>
-              <Segmented size="sm" label="Folder" value={folder} options={FOLDERS.map((f) => ({ value: f.id, label: f.label, title: f.title }))} onchange={(f) => ((folder = f), queueMicrotask(() => inFolder[0] && open(inFolder[0].id)))} />
+              <Segmented size="sm" label="Folder" value={folder} options={FOLDERS.map((f) => ({ value: f.id, label: f.label, title: f.title }))} onchange={(f) => (setFolder(f), queueMicrotask(() => inFolder[0] && open(inFolder[0].id)))} />
             </div>
           {/if}
-          <Viewer {rv} p={problem} problems={list} {screen} onscreen={(at) => (screen = at)} onselect={open} {prefs} {set} {every} onevery={(on) => (every = on)} {old} onold={(on) => (old = on)} {act} ondone={done} />
+          <Viewer {rv} p={problem} problems={list} {screen} onscreen={(at) => (screen = at)} onselect={open} {prefs} {set} {every} onevery={(on) => (every = on)} {old} onold={(on) => (old = on)} {act} ondone={done} onfail={(text) => (failed = text)} />
         {/if}
       </main>
       {#if settings}<Settings {prefs} {set} autoSettle={!!rv.options.autoSettle} onauto={(on) => post('/options', { autoSettle: on }).catch((err: Error) => (failed = err.message))} onclose={() => (settings = false)} />{/if}

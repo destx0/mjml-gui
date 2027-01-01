@@ -52,7 +52,7 @@
         <div class="grid gap-0.5 pb-2 pl-7 pr-2.5">
           {#each said as x, i (i)}
             {const lost = $derived(i > 0 && s.look?.beaten.has(x.decl))}
-            <button type="button" data-ds="row" class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 rounded-sm px-1.5 py-0.5 text-left font-mono" title="Show in the code" onclick={() => show(x)}>
+            <button type="button" data-ds="row" class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 rounded-sm px-1.5 py-0.5 text-left font-mono" title={s.host.apart ? undefined : 'Show in the code'} onclick={() => show(x)}>
               <span class={['break-words', lost && 'text-fg-3 line-through']}>{x.decl.name === name ? '' : `${x.decl.name}: `}{x.decl.value}{x.decl.important ? ' !important' : ''}</span>
               <span class="text-right text-fg-3">{where(x)}</span>
               <span class="break-words text-fg-2">{who(x)}</span>

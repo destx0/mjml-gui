@@ -3,23 +3,27 @@
   and after, with the X-ray. A click in the email is a comment.
 -->
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Button from '../src/ui/kit/Button.svelte';
   import IconButton from '../src/ui/kit/IconButton.svelte';
   import Segmented from '../src/ui/kit/Segmented.svelte';
   import Select from '../src/ui/kit/Select.svelte';
   import Switch from '../src/ui/kit/Switch.svelte';
+  import PaneSplitter from '../src/ui/kit/PaneSplitter.svelte';
+  import TextInput from '../src/ui/kit/TextInput.svelte';
+  import Changes from './Changes.svelte';
   import Compare from './Compare.svelte';
   import Decide from './Decide.svelte';
   import Row from './Row.svelte';
   import Screen from './Screen.svelte';
   import Side from './Side.svelte';
   import { B, C, type Mark, STAND, T, alsoChanged, inboxName, marksFor, type NumberedMark, placesOf, plural, shownOn, standOf, together } from './logic';
-  import { type Prefs, XRAY } from './prefs';
+  import { draftKey, drafts, triedIn } from './drafts.svelte';
+  import { DEFAULTS, INSPECT_WIDTHS, type Prefs, XRAY } from './prefs';
   import Words from './Words.svelte';
   import { LABELS, hasLabels, stylesOf } from './xray';
   import type { At, Problem, Review, Scene, SceneItem, Scope } from './types';
-  import { TONE } from './words';
+  import { TONE, statusOf } from './words';
 
   type Props = {
     rv: Review;
@@ -37,8 +41,9 @@
     onold: (on: boolean) => void;
     act: (action: string, body: object) => Promise<boolean>;
     ondone: () => void;
+    onfail: (text: string) => void;
   };
-  let { rv, p, problems, screen, onscreen, onselect, prefs, set, every, onevery, old, onold, act, ondone }: Props = $props();
+  let { rv, p, problems, screen, onscreen, onselect, prefs, set, every, onevery, old, onold, act, ondone, onfail }: Props = $props();
 
   const inbox = $derived(rv.inboxes.find((b) => b.id === screen.client) ?? rv.inboxes[0]);
   const again = $derived(rv.round > 1);
@@ -50,6 +55,59 @@
   const words = $derived(prefs.xray && hasLabels(prefs) ? LABELS : 0);
   /** Two beside each other and the words too: where that gets too small, they take turns. */
   const how = $derived(!again ? 'after' : prefs.compare === 'side' && words && (room - 48 - words) / (inbox.width * 2) < 0.6 ? 'flick' : prefs.compare);
+
+  /* ---------- the Inspector ---------- */
+
+  type Kit = typeof import('./inspect');
+  let kit = $state.raw<Kit>();
+  let bench = $state.raw<InstanceType<Kit['Bench']>>();
+  let inspecting = $state(false);
+  let word = $state('');
+  const key = $derived(draftKey(rv.id, rv.round, screen.t, p?.id));
+  const tried = $derived(triedIn(key));
+  const canInspect = $derived(screen.client !== 'outlook' && !rv.drawing && !rv.cells[`${screen.t},${screen.c}`]?.error);
+  async function inspect(on = !inspecting) {
+    if (!on) return void (inspecting = false);
+    if (!canInspect) return onfail(screen.client === 'outlook' ? 'Classic Outlook is a picture only: choose another inbox to inspect.' : 'This email can’t be inspected right now.');
+    draft = null;
+    onevery(false);
+    onold(false);
+    try {
+      kit ??= await import('./inspect');
+      bench ??= new kit.Bench(onfail);
+      inspecting = true;
+    } catch {
+      onfail('The Inspector didn’t load. Reload the page and try again.');
+    }
+  }
+  $effect(() => {
+    if (!inspecting || !bench) return;
+    if (!canInspect) return void (inspecting = false);
+    const at = p && [...placesOf(p)].find((a) => a[T] === screen.t && a[C] === screen.c && a[B] === screen.client);
+    const shows = { id: rv.id, round: rv.round, screen: { ...screen }, inbox, dark: prefs.dark, key, start: at?.[3] };
+    untrack(() => bench!.show(shows));
+  });
+  $effect(() => {
+    if (!inspecting) bench?.session.stop();
+  });
+  onDestroy(() => bench?.dispose());
+  /** The changes go where the problem goes, or are a comment of their own. */
+  const asFix = $derived(!!p && ['new', 'check', 'queued'].includes(p.state));
+  async function hand() {
+    const edits = $state.snapshot(tried);
+    if (!edits.length || !bench) return;
+    let ok: boolean;
+    if (p && asFix) ok = await act('decide', { id: p.id, decision: 'fix', note: word.trim() || p.note || '', scope: p.decision ? p.scope : prefs.scope, sync: p.decision ? p.sync : prefs.sync, from: { t: screen.t, c: screen.c }, edits });
+    else {
+      const it = await bench.item().catch(() => undefined);
+      ok = await act('pin', { ...screen, dark: prefs.dark && inbox.dark, x: it?.box[0] ?? 0, y: it?.box[1] ?? 0, text: word, scope: prefs.scope === 'all' ? 'template' : prefs.scope, sync: prefs.sync, edits, ...(it ? { n: it.n, line: it.line, kind: it.kind, name: it.name.slice(0, 80), html_id: it.html_id } : {}) });
+    }
+    if (!ok) return;
+    drafts.delete(key);
+    word = '';
+    inspecting = false;
+    if (asFix) ondone();
+  }
 
   /** Cases and inboxes this problem has: what the arrows go through. */
   const mine = $derived(p ? [...placesOf(p), ...(p.before ?? [])] : []);
@@ -126,6 +184,7 @@
   const styles = $derived(prefs.xray && prefs.side && !every && scene ? stylesOf(scene) : []);
   let allStyles = $state(false);
   const onkeydown = (e: KeyboardEvent) => {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyI') return e.preventDefault(), void inspect();
     if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, [role="listbox"], [data-slot="select-trigger"]')) return;
     e.preventDefault();
     goSpot(e.shiftKey ? -1 : 1);
@@ -174,6 +233,7 @@
       }
       return 0.28;
     }
+    if (inspecting) return Math.max(0.2, Math.min(1, inner / inbox.width));
     const two = how === 'side' ? 2 : 1;
     return Math.max(words ? 0.45 : 0.2, Math.min(1, (inner - words - 16 * (two - 1)) / (inbox.width * two)));
   });
@@ -227,7 +287,7 @@
       <IconButton size="sm" icon="arrowLeft" label="Case before (←)" disabled={caseList.length < 2} onclick={() => step(-1)} />
       <Select label="Test case" class="max-w-48" value={String(screen.c)} options={rv.templates[screen.t].cases.map((c, i) => ({ value: String(i), label: mark(caseList.includes(i), c) }))} onchange={(v) => onscreen({ ...screen, c: Number(v) })} />
       <IconButton size="sm" icon="arrowRight" label="Next case (→)" disabled={caseList.length < 2} onclick={() => step(1)} />
-      {#if !every && count > 1}
+      {#if !every && !inspecting && count > 1}
         <span class="ml-1 flex items-center text-2xs text-fg-3 tabular-nums"><IconButton size="sm" icon="chevronUp" label="Spot before in this email (Shift+N)" onclick={() => goSpot(-1)} />{spot === null ? (style ? `1 of ${count}` : `${count} spots`) : `${spot + 1} of ${count}`}<IconButton size="sm" icon="chevron" label="Next spot in this email (N)" onclick={() => goSpot(1)} /></span>
       {/if}
       {#if prefs.side}
@@ -237,6 +297,7 @@
         {#if rv.inboxes.length > 1}{@render inboxes('max-w-44')}{/if}
         {#if again}{@render versions('')}{/if}
         <span class="flex-1"></span>
+        <IconButton size="sm" icon="inspect" label="Inspector (Alt+I)" aria-pressed={inspecting} onclick={() => inspect()} />
         <IconButton size="sm" icon="ruler" label="X-ray (X)" aria-pressed={prefs.xray} onclick={() => set({ xray: !prefs.xray })} />
         <IconButton size="sm" icon={prefs.dark ? 'moon' : 'sun'} label="Dark mode (D)" aria-pressed={prefs.dark} onclick={() => set({ dark: !prefs.dark })} />
         {@render zooms('w-18')}
@@ -244,7 +305,9 @@
     </div>
     <div class="min-h-0 min-w-0 flex-1 overflow-auto" data-scroll bind:this={scroller} onscroll={(e) => (top = e.currentTarget.scrollTop)} bind:clientWidth={room}>
       <div class={['flex w-max min-w-full items-start gap-4 px-4 py-3', every ? 'max-w-full flex-wrap' : 'justify-center']}>
-        {#if every}
+        {#if inspecting && bench && kit}
+          <kit.Live {bench} width={inbox.width} height={clipOf(inbox.id)?.[1]} {zoom} />
+        {:else if every}
           {#each boxes as b, i (b.id)}
             {const cell = $derived(clipOf(b.id))}
             <figure>
@@ -262,20 +325,41 @@
         {/if}
       </div>
     </div>
-    {#if !beside && draft}{@render composer(draft)}
-    {:else if !beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {onmark} />{/key}{/if}
+    {#if inspecting}<!-- Its own sidebar has all of it. -->
+    {:else if !beside && draft}{@render composer(draft)}
+    {:else if !beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} oninspect={canInspect ? () => inspect(true) : undefined} {onmark} />{/key}{/if}
   </div>
 
-  {#if prefs.side}
+  {#if inspecting && bench && kit}
+    <div class="contents max-[820px]:hidden"><PaneSplitter label="Inspector width" right value={prefs.inspectWidth} range={INSPECT_WIDTHS} onmove={(from, by) => set({ inspectWidth: Math.round(Math.min(INSPECT_WIDTHS[1], Math.max(INSPECT_WIDTHS[0], from + by))) })} ondone={(reset) => reset && set({ inspectWidth: DEFAULTS.inspectWidth })} /></div>
+    <Side width={prefs.inspectWidth} fill>
+      <header class="flex items-start gap-2 py-2!">
+        <div class="min-w-0 flex-1">
+          {#if p}<h2 class="line-clamp-2 font-semibold text-fg" style="font-size:15px;line-height:20px" title={p.title}>{p.title}</h2><p class="truncate-1 text-2xs text-fg-3" title={p.detail}>{p.detail || statusOf(p).text}</p>
+          {:else}<h2 class="text-base leading-snug font-semibold text-fg">Inspector</h2><p class="text-2xs text-fg-3">{rv.templates[screen.t].name}, {inbox.name}</p>{/if}
+        </div>
+        <IconButton size="sm" icon="close" label="Close the Inspector (Alt+I)" onclick={() => inspect(false)} />
+      </header>
+      <div class="min-h-0 flex-1! p-0!"><kit.Panel s={bench.session} /></div>
+      <footer class="py-2!">
+        {#if tried.length}
+          <div class="max-h-28 overflow-y-auto"><Changes edits={tried} /></div>
+          <TextInput class="mt-2 w-full" bind:value={word} placeholder="Anything to add? (optional)" aria-label="A word with these changes" onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing && hand()} />
+          <div class="mt-2 flex gap-1.5"><Button class="flex-1" title="The email as it was" onclick={() => bench?.reset()}>Start over</Button><Button class="flex-1" variant="primary" title="Goes with what you send to your agent" onclick={hand}>{asFix ? 'Fix like this' : 'Add'}</Button></div>
+        {:else}<p class="text-2xs text-fg-3" title="Ctrl+Z takes a change back">Change a value to try it. Your agent gets the exact change; the file stays as it is.</p>{/if}
+      </footer>
+    </Side>
+  {:else if prefs.side}
     <Side>
       {#if beside && draft}{@render composer(draft)}
-      {:else if beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {onmark} />{/key}{/if}
+      {:else if beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} oninspect={canInspect ? () => inspect(true) : undefined} {onmark} />{/key}{/if}
       <section aria-label="Shown">
         {#if rv.templates.length > 1}<Row label="Template">{@render templates('w-full')}</Row>{/if}
         {#if rv.inboxes.length > 1}<Row label="Inbox">{@render inboxes('w-full')}</Row>{/if}
         {#if again}<Row label={every ? 'Version' : 'Compare'}>{@render versions('w-full')}</Row>{/if}
         {#if rv.round > 2}<Row label="Before is"><Select label="Before is" class="w-full" value={String(before)} options={rv.rounds.slice(0, -1).map((_, i) => ({ value: String(i + 1), label: i ? `Round ${i + 1}` : 'The first version' }))} onchange={(v) => (chosen = Number(v))} /></Row>{/if}
         <Row label="Size">{@render zooms('w-full')}</Row>
+        {#if !p && canInspect}<Row label="Inspector" title="Every element with its styles, to try changes on (Alt+I)"><Button size="sm" icon="inspect" onclick={() => inspect(true)}>{tried.length ? plural(tried.length, 'change') : 'Open'}</Button></Row>{/if}
         <Row label="X-ray" title="Distances, outlines and properties (X)"><Switch label="X-ray" checked={prefs.xray} onchange={(on) => set({ xray: on })} /></Row>
         {#if prefs.xray}
           <div class="mb-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-2xs text-fg-2" role="group" aria-label="The X-ray shows">{#each XRAY as [key, label, title] (key)}<label class="flex items-center gap-2" {title}><input type="checkbox" class="accent-primary" checked={prefs[key]} onchange={(e) => set({ [key]: e.currentTarget.checked })} />{label}</label>{/each}</div>

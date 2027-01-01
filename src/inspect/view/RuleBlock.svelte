@@ -1,4 +1,11 @@
 <!-- A rule for the picked element: who it is for, where it is written, its declarations, and room for more. -->
+<script module lang="ts">
+  /** A button of the mouse is down: nothing may move away from under it. */
+  let pressed = false;
+  addEventListener('pointerdown', () => (pressed = true), true);
+  for (const type of ['pointerup', 'pointercancel', 'dragend']) addEventListener(type, () => (pressed = false), true);
+</script>
+
 <script lang="ts">
   import { tick } from 'svelte';
   import { plural } from '../../core/dom';
@@ -37,7 +44,13 @@
     await tick();
     valueEl?.focus();
   }
-  const done = () => ((adding = false), (name = ''));
+  const over = () => ((adding = false), (name = ''));
+  /** The row goes once a click that left it is through: what is below moves up then. */
+  const done = () => {
+    if (!pressed) return over();
+    const up = () => setTimeout(() => !nameEl?.matches(':focus') && !valueEl?.matches(':focus') && over(), 0);
+    addEventListener('pointerup', up, { once: true, capture: true });
+  };
   async function valued(text: string, by: string) {
     if (!text) return by !== 'tab' && done();
     const all = parseTyped(`${name}: ${text}`) ?? [{ name, ...splitImportant(text) }];
@@ -67,7 +80,7 @@
     tidy([
       titled(title, 'style', own ? undefined : s.usedBy(a)),
       !why && { label: 'Add a property', icon: 'plus', run: () => void start() },
-      !!place && { label: 'Show in the code', icon: 'code', run: () => s.host.openPlace(place) },
+      !!place && !s.host.apart && { label: 'Show in the code', icon: 'code', run: () => s.host.openPlace(place) },
       { label: 'Copy', icon: 'copy', run: () => void navigator.clipboard?.writeText(`${a.rule.selector || '.name'} {\n${a.rule.decls.filter((x) => !x.off).map((x) => `  ${x.name}: ${x.value}${x.important ? ' !important' : ''};`).join('\n')}\n}`) },
       SEP,
       a.inherited && { label: `Pick ${labelOf(a.node)}`, icon: 'target', run: () => s.pick(a.node) },
@@ -84,7 +97,7 @@
     </span>
     <span class="flex-1"></span>
     {#if !own && a.uses > 1}<span class="tabular flex-none text-fg-3" title={`For ${plural(a.uses, 'element')} of the email`}>{a.uses}×</span>{/if}
-    {#if place}<button type="button" class="insp-place" title={`Show in ${place.path || 'the code'}`} onclick={() => s.host.openPlace(place)}>{file ? `${file}:` : 'line '}{place.line}</button>{/if}
+    {#if place && s.host.apart}<span class="insp-place">line {place.line}</span>{:else if place}<button type="button" class="insp-place" title={`Show in ${place.path || 'the code'}`} onclick={() => s.host.openPlace(place)}>{file ? `${file}:` : 'line '}{place.line}</button>{/if}
     {#if !why}<IconButton size="sm" icon="plus" label="Add a property" class="insp-add" tabindex={-1} onclick={() => void start()} />{/if}
   </header>
   {#each decls as d, i (i)}

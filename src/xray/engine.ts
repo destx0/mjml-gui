@@ -97,20 +97,30 @@ export async function htmlOf(input: EmailInput, notes: string[]): Promise<string
   return darkMetaTags(res.html, parseDarkCss(input.source));
 }
 
-export async function prepare(id: string, input: EmailInput): Promise<Email> {
-  const notes: string[] = [];
-  const code = await htmlOf(input, notes);
-  const linesOf = input.kind === 'mah' ? 'the HTML compiled from it' : input.name || 'the HTML';
+export type Filled = Pick<Email, 'html' | 'mark' | 'index' | 'notes'>;
+
+/**
+ * The email as it is sent, its values filled in, every tag marked with its
+ * place in `code` (what `htmlOf` gives). `made`: pictures already given an
+ * address, for one that is drawn again and again.
+ */
+export function fillIn(code: string, input: EmailInput, notes: string[], blobs: string[], made?: Map<string, string>): Filled {
   const { taggedHtml, index } = tagSourceForPreview(code);
   let html = taggedHtml;
   if (VELOCITY_SYNTAX_RE.test(code)) html = fill(html, code, input, notes);
   for (const [ref, url] of Object.entries(input.images ?? {})) for (const q of ['"', "'"]) html = html.split(`${q}${ref}${q}`).join(`${q}${url}${q}`);
   for (const [ref, url] of Object.entries(input.images ?? {})) html = html.split(`url(${ref})`).join(`url(${url})`);
-  const blobs: string[] = [];
-  html = lightImages(standInImages(resolveAssets(html)), code, blobs);
+  html = lightImages(standInImages(resolveAssets(html)), code, blobs, made);
   if (!/<html[\s>]/i.test(html)) html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${html}</body></html>`;
-  const marked = unmark(html);
-  const email: Email = { id, input, ...marked, index, linesOf, notes, numbers: new Map(), sections: [], views: new Map(), blobs };
+  return { ...unmark(html), index, notes };
+}
+
+export async function prepare(id: string, input: EmailInput): Promise<Email> {
+  const notes: string[] = [];
+  const blobs: string[] = [];
+  const filled = fillIn(await htmlOf(input, notes), input, notes, blobs);
+  const linesOf = input.kind === 'mah' ? 'the HTML compiled from it' : input.name || 'the HTML';
+  const email: Email = { id, input, ...filled, linesOf, numbers: new Map(), sections: [], views: new Map(), blobs };
   try {
     await number(email);
   } catch (err) {
@@ -149,8 +159,7 @@ export function unmark(html: string): Pick<Email, 'html' | 'mark'> {
 }
 
 /** Pictures put in here (files, stand-ins) by a short address: their bytes are not the email's. */
-function lightImages(html: string, code: string, blobs: string[]): string {
-  const made = new Map<string, string>();
+function lightImages(html: string, code: string, blobs: string[], made = new Map<string, string>()): string {
   return html.replace(/data:image\/([a-z+]+)(;base64|;[a-z=-]+)?,[^"'\s)]+/gi, (url, type: string, how = '') => {
     if (code.includes(url.slice(0, 120))) return url;
     let at = made.get(url);

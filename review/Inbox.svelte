@@ -5,11 +5,10 @@
 -->
 <script lang="ts">
   import { context } from '../src/core/contextMenu';
-  import Button from '../src/ui/kit/Button.svelte';
   import Icon from '../src/ui/kit/Icon.svelte';
   import IconButton from '../src/ui/kit/IconButton.svelte';
   import SearchField from '../src/ui/kit/SearchField.svelte';
-  import { type Folder, FOLDERS, folderOf, isSmall, plural, screensOf, shown, sorted, whereText } from './logic';
+  import { type Folder, FOLDERS, folderOf, isSmall, screensOf, shown, sorted, whereText } from './logic';
   import { change, home, inFolder, isLost, saysOf, stageOf, whoText } from './home.svelte';
   import type { Prefs } from './prefs';
   import type { Brief, Problem, Review } from './types';
@@ -34,9 +33,10 @@
   const settled = (p: Problem) => p.state === 'settled';
   const folded = (p: Problem) => isSmall(p, prefs) && folderOf(p) === 'you';
   /** All open reviews of this project: one group, each with a part of the list. */
-  const group = $derived(prefs.group === 'off' ? [] : home.group(rv.id));
+  const group = $derived(prefs.group === 'off' ? [] : home.group(rv.id, prefs));
   const many = $derived(group.length > 1);
-  const others = $derived(many && prefs.group === 'all' ? group.filter((b) => b.id !== rv.id) : []);
+  const full = $derived(prefs.group === 'all' || prefs.group === 'project');
+  const others = $derived(many && full ? group.filter((b) => b.id !== rv.id) : []);
   const sections = $derived(prefs.list === 'sections');
   /** The folder that is above, in full. */
   const top = $derived<Folder>(sections ? 'you' : folder);
@@ -45,12 +45,8 @@
   /** Of one that isn't open only the first few, until asked. */
   const FEW = 5;
   let whole = $state.raw<string[]>([]);
-  const toSend = $derived((many ? group : [home.of(rv.id)]).filter((b): b is Brief => !!b && !b.drawing && inFolder(b, 'queued', prefs).length > 0));
   let problem = $state('');
   const other = (id: string, action: string, body: object = {}) => change(id, action, body).then(() => (problem = ''), (err: Error) => void (problem = err.message));
-  async function sendAll() {
-    for (const b of toSend) await other(b.id, 'send');
-  }
 
   let searching = $state(false);
   let search = $state('');
@@ -79,7 +75,7 @@
   /** Below: of every review of the group, in its order. */
   const LOW: { id: Folder; icon: UiIconName }[] = [{ id: 'queued', icon: 'send' }, { id: 'agent', icon: 'clock' }, { id: 'settled', icon: 'check' }];
   type Line = { p: Problem; of?: Brief };
-  const low = (f: Folder): Line[] => (many && prefs.group === 'all' ? group : [home.of(rv.id)]).flatMap((b): Line[] => (!b || b.id === rv.id ? problems.filter((p) => folderOf(p) === f).map((p) => ({ p, of: b })) : inFolder(b, f, prefs).map((p) => ({ p, of: b }))));
+  const low = (f: Folder): Line[] => (many && full ? group : [home.of(rv.id)]).flatMap((b): Line[] => (!b || b.id === rv.id ? problems.filter((p) => folderOf(p) === f).map((p) => ({ p, of: b })) : inFolder(b, f, prefs).map((p) => ({ p, of: b }))));
   const lower = $derived(LOW.map((l) => ({ ...l, lines: low(l.id) })).filter((l) => l.lines.length));
   const MOST = 40;
   const focus = (el: HTMLElement) => el.querySelector('input')?.focus();
@@ -148,7 +144,6 @@
     </div>
     <div class="min-h-0 flex-1 overflow-y-auto p-1.5" data-list>
       {#if problem}<p class="px-2.5 py-1 text-2xs text-danger" role="alert">{problem}</p>{/if}
-      {#if !sections && folder === 'queued' && !q && toSend.length > 1}<div class="px-1 pb-2"><Button size="sm" class="w-full" onclick={sendAll}>Send all {count('queued')}, in {plural(toSend.length, 'review')}</Button></div>{/if}
       {#if many}
         {#each group as b, i (b.id)}
           {const mine = $derived(b.id === rv.id)}
@@ -181,7 +176,7 @@
             <div class="flex flex-none items-center gap-1"><button type="button" class="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-xs text-fg-2 hover:bg-hover hover:text-fg" aria-expanded={open} title={f.title} onclick={() => home.toggle(id)}>
               <Icon name={id === 'agent' ? 'spinner' : icon} size={14} class="flex-none {id === 'agent' ? 'animate-spin text-override' : id === 'queued' ? 'text-override' : ''}" />
               <span class="flex-1">{f.label}</span><span class="tabular-nums">{lines.length}</span><span class={['turn', !open && 'shut']}><Icon name="chevron" size={12} /></span>
-            </button>{#if id === 'queued' && toSend.length}<Button size="sm" variant="primary" title={toSend.length > 1 ? `All ${lines.length}, in ${plural(toSend.length, 'review')}` : 'Your agent gets them'} onclick={sendAll}>{toSend.length > 1 ? 'Send all' : 'Send'}</Button>{/if}</div>
+            </button></div>
             {#if open}
               <div class="min-h-0 overflow-y-auto pb-1">
                 <ul class="m-0 flex list-none flex-col gap-px p-0">{#each lines.slice(0, MOST) as { p, of } (`${of?.id}${p.id}`)}{@render row(p, of && of.id !== rv.id ? of.id : undefined, many ? of : undefined)}{/each}</ul>

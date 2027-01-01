@@ -90,8 +90,12 @@
   drawing. It never writes a file: changes are a draft in memory (`review/drafts.svelte.ts`)
   and reach the agent as `exact_changes` (`review/inspect/changes.ts`).
 - The person and the agent write to each other at any time (`tools/reviews/talk.js`,
-  `review/Talk.svelte`). Messages, comments and Fix notes share one field
+  `review/Timeline.svelte`). Messages, comments and Fix notes share one field
   (`review/Composer.svelte`): `@` tags, a click in the email tags a thing, pictures.
+- There is one session: `/review` opens everything that is open (`/review/all` is the
+  list), a review is a part of it. Agents join emails that are there already, add and
+  take back tasks (`email_review_tasks`, `tools/reviews/session.js`), and get what nobody
+  picked up from `email_review_read` without an id. `review/timeline.ts` puts it in order.
 - The page says each fact once and explains only in tooltips: no extra lines of text.
 - A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).
 

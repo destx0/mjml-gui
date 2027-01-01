@@ -45,9 +45,9 @@ const agentName = (said) => AGENTS.find(([re]) => re.test(String(said ?? '')))?.
 
 /** A problem as a line of a list: how it stands, without its places. */
 function lineOf(p) {
-  const { id, title, detail, rule, who, severity, kind, state, decision, how, note, scope, sync, verdict, change, small, broke, unread, round, updated } = p;
+  const { id, title, detail, rule, who, severity, kind, state, decision, how, note, scope, sync, verdict, change, small, broke, unread, round, updated, created, settled, by } = p;
   const places = p.verdict && p.state !== 'new' ? (p.left?.length ? p.left : (p.before ?? p.at)) : p.at;
-  return { id, title, detail: detail?.slice(0, 200), rule, who, severity, kind, state, decision, how, note: note?.slice(0, 200), scope, sync, verdict, change, small, broke, unread, round, updated, names: p.names.slice(0, 3), details: [], at: [], thread: [], screens: new Set(places.map(screenOf)).size };
+  return { id, title, detail: detail?.slice(0, 200), rule, who, severity, kind, state, decision, how, note: note?.slice(0, 200), scope, sync, verdict, change, small, broke, unread, round, updated, created, settled, by, names: p.names.slice(0, 3), details: [], at: [], thread: p.thread.slice(-4).map((m) => ({ who: m.who, text: m.text.slice(0, 200), at: m.at, round: m.round, answer: m.answer })), screens: new Set(places.map(screenOf)).size };
 }
 const ORDER = { new: 0, check: 0, queued: 1, sent: 2, working: 2, settled: 3 };
 
@@ -74,6 +74,11 @@ function briefOf(rv) {
     example: rv.example,
     // From the agent, and not seen yet.
     news: (rv.talk ?? []).filter((m) => m.unread).length,
+    // To its agent, and not read yet.
+    unheard: (rv.talk ?? []).filter((m) => m.who === 'you' && !m.read).length,
+    // For the timeline of the whole session.
+    rounds: rv.rounds.slice(-6).map((r, i, all) => ({ ...r, n: rv.rounds.length - all.length + i + 1 })),
+    talk: over ? [] : (rv.talk ?? []).slice(-12).map((m) => ({ id: m.id, who: m.who, text: m.text.slice(0, 400), at: m.at, round: m.round, tags: [], pictures: [], read: m.read, unread: m.unread })),
     problems: lines.slice(0, MOST_LINES).map(lineOf),
   };
 }

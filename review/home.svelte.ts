@@ -48,10 +48,10 @@ class Home {
     })();
   }
   of = (id: string) => this.list?.find((b) => b.id === id);
-  /** The open reviews of a review's project, and itself: always in the same order. */
-  group(id: string): Brief[] {
+  /** What is open in the session, and the review itself: always in the same order, a project together. */
+  group(id: string, prefs: Prefs): Brief[] {
     const me = this.of(id);
-    return me ? (this.list ?? []).filter((b) => b === me || (b.project === me.project && !isOver(b))).sort((a, b) => a.created - b.created) : [];
+    return me ? (this.list ?? []).filter((b) => b === me || (!isOver(b) && !(b.example && !me.example) && (prefs.group !== 'project' || b.project === me.project))).sort((a, b) => a.project.localeCompare(b.project) || a.created - b.created) : [];
   }
   /** Where the person is needed next: in this project first, the one that waits longest. */
   next(id: string, prefs: Prefs): Brief | undefined {
@@ -110,10 +110,23 @@ export const change = (id: string, action: string, body: object = {}) => post(`/
 
 /* ---------- where one was in it ---------- */
 
+/** What /review opens: where one was last, or where one is needed. Undefined: nothing is open. */
+export function entrance(list: Brief[]): string | undefined {
+  const live = list.filter((b) => !isOver(b));
+  let last = '';
+  try {
+    last = localStorage.getItem('mahmail.review.last') ?? '';
+  } catch {
+    // Then where one is needed.
+  }
+  return (live.find((b) => b.id === last) ?? live.find((b) => stageOf(b) === 'you' && !b.example) ?? live[0])?.id;
+}
+
 const KEY = (id: string) => `mahmail.review.${id}`;
 export const keepPlace = (id: string, hash: string) => {
   try {
     sessionStorage.setItem(KEY(id), hash);
+    localStorage.setItem('mahmail.review.last', id);
   } catch {
     // Then it opens at its beginning.
   }

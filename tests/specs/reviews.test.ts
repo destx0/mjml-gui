@@ -11,6 +11,7 @@ import { DEFAULTS, GROUPS, PRESETS, clean } from '../../review/prefs';
 import { labelsOf, linesFor, stylesOf } from '../../review/xray';
 import { diff, without } from '../../review/inspect/changes';
 import { studioDoc } from '../../src/inspect/studioHost';
+import { clock, entriesOf, timeline } from '../../review/timeline';
 import { badgeOf, between, folderOf, isSmall, marksFor, showFor, shownOn, squares, standOf, together } from '../../review/logic';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createXrayApi } = require('../../tools/xray-api.js');
@@ -400,6 +401,87 @@ describe('messages', () => {
     expect(got.fixes[0]).toMatchObject({ about: [{ client: 'gmail' }], pictures: [expect.stringContaining(picture)] });
     expect(got.pins[0].pictures).toHaveLength(1);
     expect((await page(id)).problems[0].thread.at(-1)).toMatchObject({ tags: [{ kind: 'inbox' }], pictures: [picture] });
+  });
+});
+
+describe('one session', () => {
+  it('an agent adds a task without a new round, and takes its own back', async () => {
+    const { id } = await begin();
+    const got = await tool('review_tasks', { path: file('a.html'), add: [{ title: 'Wrong word', element: 'Small print' }, { title: 'Add a line about fees' }, { title: 'Not there', element: 'Nowhere' }], session: 'Copy' });
+    expect(got.added).toMatchObject([{ review: id, title: 'Wrong word', screens: 2 }, { title: 'Add a line about fees', screens: 2 }]);
+    let rv = await page(id);
+    expect(rv.round).toBe(1);
+    expect(rv.problems.filter((p: any) => p.who === 'agent')).toHaveLength(got.added.length);
+
+    const [one, two] = got.added;
+    await tool('review_tasks', { remove: [{ review: id, id: one.id, why: 'Same as another' }] });
+    rv = await page(id);
+    expect(rv.problems.find((p: any) => p.id === one.id)).toMatchObject({ state: 'settled', how: 'back' });
+    // What the user wants, and what mahMail found, no agent takes away.
+    await act(id, 'decide', { id: two.id, decision: 'fix', scope: 'all', from: { t: 0, c: 0 } });
+    expect((await tool('review_tasks', { remove: [{ review: id, id: two.id }] })).error).toMatch(/wants/);
+    expect((await tool('review_tasks', { remove: [{ review: id, id: 'P1' }] })).error).toMatch(/mahMail found/);
+    // The next round doesn't bring it back.
+    await act(id, 'send');
+    await tool('review_update', { review: id, done: [{ id: two.id, reply: 'Added' }] });
+    expect((await page(id)).problems.find((p: any) => p.id === one.id).state).toBe('settled');
+  });
+
+  it('a task for an email that isn’t open puts it there', async () => {
+    const got = await tool('review_tasks', { path: file('a.html'), clients: ['gmail'], add: [{ title: 'Wrong word', element: 'Small print' }] });
+    expect(got.added).toHaveLength(1);
+    expect((await page(got.added[0].review)).problems.map((p: any) => p.title)).toEqual(['Wrong word']);
+    expect((await tool('review_tasks', { add: [{ title: 'Where?' }] })).error).toMatch(/which email/);
+  });
+
+  it('the same emails again are joined once something was decided', async () => {
+    const { id } = await begin();
+    await act(id, 'decide', { id: 'P1', decision: 'fix', scope: 'all', from: { t: 0, c: 0 } });
+    const again = await begin({ findings: [{ title: 'Wrong word', element: 'Small print' }] });
+    expect(again.id).toBe(id);
+    expect(again.made.joined).toBeTruthy();
+    const rv = await page(id);
+    expect([rv.round, rv.problems.length, rv.problems[0].state]).toEqual([1, 2, 'queued']);
+    // Edited meanwhile: a new version of it.
+    write('a.html', 12);
+    expect((await begin()).id).toBe(id);
+    expect((await page(id)).round).toBe(2);
+  });
+
+  it('an agent without an id is given what nobody has picked up', async () => {
+    const { id } = await begin();
+    await act(id, 'decide', { id: 'P1', decision: 'fix', scope: 'all', from: { t: 0, c: 0 } });
+    await act(id, 'send');
+    // Its own agent was here a moment ago.
+    expect((await tool('review_read', {})).to_do).toBeUndefined();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 100_000);
+    try {
+      expect((await tool('review_read', { wait: 5 })).to_do).toMatchObject([{ review: id, tasks: ['Text is very small'] }]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('the timeline has all of it in order, things found together as one', () => {
+    const p = (id: string, more: object) => ({ id, title: id, who: 'mahmail', rule: '', severity: 'high', names: [], details: [], at: [], thread: [], state: 'new', decision: null, scope: 'all', sync: false, unread: false, round: 1, updated: 0, created: 1000, ...more });
+    const rv: any = {
+      id: 'a', title: 'A', agent: 'Claude Code', rounds: [{ at: 1000 }, { at: 900_000, summary: 'Two fixed' }],
+      problems: [
+        p('P1', { thread: [{ who: 'you', text: 'Please fix this.', at: 500_000, round: 1 }, { who: 'agent', text: 'Done.', at: 950_000, round: 2, answer: true }] }),
+        p('P2', { created: 3000 }),
+        p('P3', { who: 'agent', by: 'Codex · Copy', created: 400_000, state: 'settled', how: 'back', settled: 600_000, thread: [{ who: 'agent', text: 'Same as P1', at: 600_000, round: 1 }] }),
+        p('P4', { change: true, small: 1, created: 950_000 }),
+      ],
+      talk: [{ id: 'M1', who: 'you', text: 'Hello', at: 700_000, round: 1, tags: [], pictures: [] }],
+    };
+    const all = entriesOf(rv, DEFAULTS).sort((a, b) => a.at - b.at);
+    expect(all.map((e) => [e.kind, e.by, e.lines.map((l) => l.p.id + (l.text ? `: ${l.text}` : '')).join()])).toEqual([
+      ['found', '', 'P1,P2'], ['found', 'Codex · Copy', 'P3'], ['sent', '', 'P1'], ['back', 'Codex · Copy', 'P3: Same as P1'], ['talk', '', ''], ['answer', 'Claude Code', 'P1'],
+    ]);
+    expect(all.at(-1)).toMatchObject({ round: 2, summary: 'Two fixed' });
+    const other: any = { ...rv, id: 'b', problems: [p('P1', { created: 2000 })], talk: [], rounds: [] };
+    expect(timeline(rv, [other], DEFAULTS).slice(0, 2).map((e) => e.of.id)).toEqual(['a', 'b']);
+    expect(clock(0)).toMatch(/\d/);
   });
 });
 

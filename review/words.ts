@@ -16,7 +16,7 @@ export function statusOf(p: Problem): Status {
   if (p.state === 'queued') return { text: p.verdict || p.change ? 'Goes back to your agent' : p.who === 'you' ? 'Your comment, not sent' : 'To fix, not sent', tone: 'plan', icon: 'send' };
   if (p.state === 'sent') return { text: 'Sent, not read yet', tone: 'plan', icon: 'clock' };
   if (p.state === 'working') return { text: 'Agent is working on it', tone: 'plan', icon: 'spinner' };
-  if (p.state === 'settled') return { text: { good: 'Settled by you', fine: 'Fine as it is', gone: 'Not there any more', old: 'From an earlier round' }[p.how ?? 'good'], tone: 'none', icon: 'check' };
+  if (p.state === 'settled') return { text: { good: 'Settled by you', fine: 'Fine as it is', gone: 'Not there any more', old: 'From an earlier round', back: 'Taken back by the agent' }[p.how ?? 'good'], tone: 'none', icon: 'check' };
   const v = p.verdict;
   if (v) {
     if (v.kind === 'fixed') return { text: `Fixed on all ${plural(v.total, 'screen')}`, tone: 'good', icon: 'check' };
@@ -59,3 +59,8 @@ export function aboutIcon(p: Problem): UiIconName {
 }
 /** The same colour for the same name, always. */
 export const hueOf = (name: string) => [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
+/** `Claude Code` → `CC`, `Codex` → `CX`. */
+export const initials = (name: string) => {
+  const w = name.split(' · ')[0].split(/\s+/);
+  return (w.length > 1 ? w[0][0] + w[1][0] : name[0] + (/[^aeiou]$/i.test(w[0]) ? w[0].at(-1)! : (w[0][1] ?? ''))).toUpperCase();
+};

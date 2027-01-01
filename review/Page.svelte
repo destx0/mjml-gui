@@ -18,12 +18,12 @@
   import Screens from './Screens.svelte';
   import Row from './Row.svelte';
   import Switcher from './Switcher.svelte';
-  import { home, inFolder as linesIn, keepPlace, pendingOf } from './home.svelte';
+  import { change, home, inFolder as linesIn, keepPlace, pendingOf } from './home.svelte';
   import Settings from './Settings.svelte';
   import Side from './Side.svelte';
   import Status from './Status.svelte';
   import Viewer from './Viewer.svelte';
-  import Talk from './Talk.svelte';
+  import Timeline from './Timeline.svelte';
   import { desk } from './desk.svelte';
   import { follow, post } from './api';
   import { B, C, FOLDERS, type Folder, T, type Tone, folderOf, isSmall, placesOf, plural, showFor, shown, sorted, touches } from './logic';
@@ -144,8 +144,8 @@
     const to = inFolder[i < 0 ? (by > 0 ? 0 : inFolder.length - 1) : i + by];
     if (to) return open(to.id);
     // Past the end of this one: on in the next of the group.
-    if (prefs.group !== 'all' || i < 0) return;
-    const group = home.group(id);
+    if (!['all', 'project'].includes(prefs.group) || i < 0) return;
+    const group = home.group(id, prefs);
     const at = group.findIndex((b) => b.id === id);
     for (const b of by > 0 ? group.slice(at + 1) : group.slice(0, at).reverse()) {
       const p = sorted(linesIn(b, folder, prefs), prefs.sort).at(by > 0 ? 0 : -1);
@@ -191,7 +191,7 @@
       i: () => problem?.state === 'new' && act('decide', { id: problem.id, decision: 'fine' }).then((ok) => ok && done()),
       e: () => problem && (problem.state === 'settled' ? act('unsettle', { id: problem.id }) : act('settle', { id: problem.id }).then((ok) => ok && done())),
       r: () => (switching = !switching),
-      m: () => (desk.open = !desk.open),
+      m: chat,
       u: () => problem && act('seen', { id: problem.id, unread: true }),
       Escape: () => (view === 'problem' || view === 'screen' ? (view = view === 'screen' ? 'screens' : 'overview') : undefined),
     };
@@ -216,8 +216,25 @@
     setFolder('you');
     if (pending[0]) open(pending[0].id);
   };
-  const send = async () => (await act('send', {})) && setFolder('agent');
-  const news = $derived(rv?.talk?.filter((m) => m.unread).length ?? 0);
+  /** One session, one Send: everything that was decided, in every review of it. */
+  const ready = $derived(prefs.group === 'off' ? [] : home.group(id, prefs).filter((b) => b.id !== id && !b.drawing && linesIn(b, 'queued', prefs).length));
+  const toSend = $derived(queued + ready.reduce((n, b) => n + linesIn(b, 'queued', prefs).length, 0));
+  async function send() {
+    if (queued && !(await act('send', {}))) return;
+    try {
+      for (const b of ready) await change(b.id, 'send');
+      setFolder('agent');
+    } catch (err) {
+      failed = (err as Error).message;
+    }
+  }
+  const news = $derived((rv?.talk?.filter((m) => m.unread).length ?? 0) + home.group(id, prefs).reduce((n, b) => n + (b.id === id ? 0 : b.news), 0));
+  /** Beside the overview there is room for it; elsewhere it takes the sidebar's place. */
+  const chatting = $derived(desk.open || (view === 'overview' && prefs.chat && prefs.side));
+  const chat = () => {
+    if (desk.open || !chatting) return void (desk.open = !desk.open);
+    set({ chat: false });
+  };
   /** To what somebody tagged. */
   function goTag(g: Tag) {
     if (!rv) return;
@@ -261,24 +278,38 @@
 
 <svelte:window {onkeydown} />
 
-{#snippet status(line: boolean)}{#if rv}<Status {next} onnext={(to) => onreview(to)} onreopen={() => act('reopen', {})} {rv} {prefs} {line} pending={pending.length} {answering} onanswer={answer} oncheck={check} onundo={() => act('approve', { undo: true })} />{/if}{/snippet}
+{#snippet status(line: boolean, tight = false)}{#if rv}<Status {tight} {next} onnext={(to) => onreview(to)} onreopen={() => act('reopen', {})} {rv} {prefs} {line} pending={pending.length} {answering} onanswer={answer} oncheck={check} onundo={() => act('approve', { undo: true })} />{/if}{/snippet}
 
 <!-- Beside the overview and the screens: how it stands, what is shown, and what goes to the agent. -->
-{#snippet side()}
+{#snippet whichTemplate()}{#if rv}<Select label="Template" class="w-full" value={template === null ? '' : String(template)} options={[{ value: '', label: 'All templates' }, ...rv.templates.map((t, i) => ({ value: String(i), label: t.name }))]} onchange={(v) => ((template = v === '' ? null : Number(v)), template !== null && (screen = { ...screen, t: template, c: 0 }))} />{/if}{/snippet}
+{#snippet whichInbox()}{#if rv}<Select label="Inbox" class="w-full" value={inbox} options={[{ value: '', label: 'All inboxes' }, ...rv.inboxes.map((b) => ({ value: b.id, label: b.name }))]} onchange={(v) => (inbox = v)} />{/if}{/snippet}
+{#snippet colours(cls: string)}<ul aria-label="Colours" class={['m-0 flex list-none gap-1 p-0 text-2xs text-fg-2', cls]}>{#each KEYS as [tone, text] (tone)}{#if used.includes(tone)}<li class="flex items-center gap-2"><i class="key" data-tone={tone}></i>{text}</li>{/if}{/each}</ul>{/snippet}
+{#snippet about()}
   {#if rv}
-    <Side>
+    <div class="about">
       {@render status(false)}
       {#if rv.templates.length > 1 || (view === 'overview' && rv.inboxes.length > 1)}
         <section aria-label="Shown">
-          {#if rv.templates.length > 1}<Row label="Template"><Select label="Template" class="w-full" value={template === null ? '' : String(template)} options={[{ value: '', label: 'All templates' }, ...rv.templates.map((t, i) => ({ value: String(i), label: t.name }))]} onchange={(v) => ((template = v === '' ? null : Number(v)), template !== null && (screen = { ...screen, t: template, c: 0 }))} /></Row>{/if}
-          {#if view === 'overview' && rv.inboxes.length > 1}<Row label="Inbox"><Select label="Inbox" class="w-full" value={inbox} options={[{ value: '', label: 'All inboxes' }, ...rv.inboxes.map((b) => ({ value: b.id, label: b.name }))]} onchange={(v) => (inbox = v)} /></Row>{/if}
+          {#if rv.templates.length > 1}<Row label="Template">{@render whichTemplate()}</Row>{/if}
+          {#if view === 'overview' && rv.inboxes.length > 1}<Row label="Inbox">{@render whichInbox()}</Row>{/if}
         </section>
       {/if}
       {#if view === 'overview' && used.length}
-        <ul aria-label="Colours" class="list-none flex flex-col gap-1 text-2xs text-fg-2">{#each KEYS as [tone, text] (tone)}{#if used.includes(tone)}<li class="flex items-center gap-2"><i class="key" data-tone={tone}></i>{text}</li>{/if}{/each}</ul>
+        {@render colours('flex-col')}
       {/if}
-      {#if rv.findings.length && rv.round === 1 && !rv.drawing}<p class="text-2xs text-fg-3" title={rv.findings.map((f) => `${f.title}${f.problem ? `: ${f.problem}` : ''}`).join('\n')}>Not found: {rv.findings[0].title}{rv.findings.length > 1 ? ` +${rv.findings.length - 1}` : ''}</p>{/if}
-    </Side>
+    </div>
+  {/if}
+{/snippet}
+{#snippet brief()}
+  {#if rv}
+    <div class="flex flex-col gap-2 border-b border-line px-3.5 py-2.5">
+      {@render status(false, true)}
+      {#if rv.templates.length > 1 || rv.inboxes.length > 1}<div class="grid grid-cols-2 gap-1.5">
+        {#if rv.templates.length > 1}{@render whichTemplate()}{/if}
+        {#if rv.inboxes.length > 1}{@render whichInbox()}{/if}
+      </div>{/if}
+      {#if used.length}{@render colours('flex-row flex-wrap gap-x-3')}{/if}
+    </div>
   {/if}
 {/snippet}
 
@@ -296,10 +327,10 @@
         <IconButton icon="inbox" label="Inbox" class="hidden max-[820px]:inline-flex" aria-pressed={inboxOpen} onclick={() => (inboxOpen = !inboxOpen)} />
         <IconButton icon="settings" label="Layout and settings" aria-pressed={settings} onclick={() => (settings = !settings)} />
         <IconButton icon="panelRight" class="max-[820px]:hidden" label={prefs.side ? 'Hide the sidebar (S)' : 'Show the sidebar (S)'} aria-pressed={prefs.side} onclick={() => set({ side: !prefs.side })} />
-        <span class="max-[820px]:hidden"><Button variant="ghost" icon="mail" aria-pressed={desk.open} title="Write to your agent about anything here (M)" onclick={() => (desk.open = !desk.open)}>Message{#if news}<span class="rounded-full bg-primary px-1.5 text-2xs text-primary-foreground tabular-nums">{news}</span>{/if}</Button></span>
-        <IconButton icon="mail" label="Message your agent (M)" class="hidden max-[820px]:inline-flex" aria-pressed={desk.open} onclick={() => (desk.open = !desk.open)} />
+        <span class="max-[820px]:hidden"><Button variant="ghost" icon="mail" aria-pressed={chatting} title="What happened, and messages to your agent (M)" onclick={chat}>Timeline{#if news}<span class="rounded-full bg-primary px-1.5 text-2xs text-primary-foreground tabular-nums">{news}</span>{/if}</Button></span>
+        <IconButton icon="mail" label="Timeline (M)" class="hidden max-[820px]:inline-flex" aria-pressed={desk.open} onclick={() => (desk.open = !desk.open)} />
         <Button variant="ghost" disabled={rv.drawing || !!rv.closed} onclick={() => (isApproved ? act('approve', { undo: true, ...(template === null ? {} : { t: template }) }) : approve())} title={isApproved ? 'Take it back' : pending.length ? `${plural(pending.length, 'problem')} still open: your agent is told which` : 'Done: nothing more to change'}>{isApproved ? 'Approved' : template === null ? 'Approve' : `Approve ${rv.templates[template].name}`}</Button>
-        <Button variant="primary" disabled={!queued || rv.drawing} title={queued ? 'Your agent gets everything you chose to fix' : 'Choose Fix on a problem, or comment on an email'} onclick={send}>Send{queued ? ` ${queued}` : ''}</Button>
+        <Button variant="primary" disabled={!toSend || rv.drawing} title={toSend ? 'Your agents get everything you chose to fix' : 'Choose Fix on a problem, or comment on an email'} onclick={send}>Send{toSend ? ` ${toSend}` : ''}</Button>
       {/if}
     {/snippet}
   </AppHeader>
@@ -315,7 +346,7 @@
         {/each}
       </nav>
     {/if}
-    <div class={['relative flex min-h-0 flex-1', desk.open && 'talking', prefs.inbox === 'right' && 'flex-row-reverse']}>
+    <div class={['relative flex min-h-0 flex-1', chatting && 'talking', prefs.inbox === 'right' && 'flex-row-reverse']}>
       {#if showInbox || inboxOpen}
         <div class={['min-h-0 flex-none flex-col border-line bg-chrome', showInbox ? 'flex' : 'hidden max-[820px]:flex', 'max-[820px]:w-full!', !inboxOpen && 'max-[820px]:hidden']} style="width:{prefs.inboxWidth + (prefs.list === 'column' ? 112 : 0)}px"><Inbox {rv} problems={list} {folder} onfolder={setFolder} {onreview} {selected} onselect={open} {prefs} {act} /></div>
         {#if showInbox}<div class="contents max-[820px]:hidden"><PaneSplitter label="Inbox width" right={prefs.inbox === 'right'} value={prefs.inboxWidth} range={WIDTHS} onmove={(from, by) => set({ inboxWidth: Math.round(Math.min(WIDTHS[1], Math.max(WIDTHS[0], from + by))) })} ondone={(reset) => reset && set({ inboxWidth: DEFAULTS.inboxWidth })} /></div>{/if}
@@ -325,7 +356,7 @@
         {#if view === 'overview'}
           <div class="flex min-h-0 flex-1 max-[820px]:flex-col">
             <div class="min-h-0 min-w-0 flex-1 overflow-auto"><Overview {rv} problems={list} {template} {inbox} {prefs} onopen={(at) => ((screen = at), (selected = null), (view = 'screen'))} ontemplate={(t) => (template = t)} onused={(t) => (used = t)} /></div>
-            {#if prefs.side}{@render side()}{/if}
+            {#if prefs.side && !chatting}<Side>{@render about()}</Side>{/if}
           </div>
         {:else if view === 'screens'}
           <div class="flex min-h-0 flex-1 max-[820px]:flex-col">
@@ -346,13 +377,22 @@
           <Viewer {rv} p={problem} problems={list} {screen} onscreen={(at) => (screen = at)} onselect={open} {prefs} {set} {every} onevery={(on) => (every = on)} {old} onold={(on) => (old = on)} {act} ondone={done} onfail={(text) => (failed = text)} ontag={goTag} />
         {/if}
       </main>
-      {#if desk.open}{#key rv.id}<Talk {rv} from={view === 'problem' || view === 'screen' ? screen : undefined} {act} ontag={goTag} onmark={(m) => ((screen = m.at), (desk.lit = null), showScreen())} onclose={() => (desk.open = false)} />{/key}{/if}
+      {#if chatting}{#key rv.id}<Timeline {prefs} {set} focused={desk.open} top={!desk.open && view === 'overview' ? brief : undefined} onopen={(to, p) => (to !== id ? onreview(to, p) : p ? open(p) : undefined)} {rv} from={view === 'problem' || view === 'screen' ? screen : undefined} {act} ontag={goTag} onmark={(m) => ((screen = m.at), (desk.lit = null), showScreen())} onclose={chat} />{/key}{/if}
       {#if settings}<Settings {prefs} {set} autoSettle={!!rv.options.autoSettle} onauto={(on) => post('/options', { autoSettle: on }).catch((err: Error) => (failed = err.message))} onclose={() => (settings = false)} />{/if}
     </div>
   {/if}
 </div>
 
 <style>
+  .about {
+    padding: 0 !important;
+  }
+  .about > :global(*) {
+    padding: 12px 14px;
+  }
+  .about > :global(* + *) {
+    border-top: 1px solid var(--mj-line);
+  }
   /* The conversation is where the sidebar is otherwise. */
   .talking :global(.side) {
     display: none;

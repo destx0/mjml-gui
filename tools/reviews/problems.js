@@ -168,7 +168,7 @@ const tell = (p, who, text, round, more) => {
 };
 
 function addProblem(rv, about, state = 'new') {
-  const p = { scope: 'all', sync: false, state, decision: null, names: [], details: [''], ...about, id: `P${++rv.count}`, round: rv.round, thread: [], updated: Date.now(), unread: true };
+  const p = { scope: 'all', sync: false, state, decision: null, names: [], details: [''], ...about, id: `P${++rv.count}`, round: rv.round, thread: [], created: Date.now(), updated: Date.now(), unread: true };
   rv.problems.push(p);
   return p;
 }
@@ -262,7 +262,8 @@ function settle(p, how) {
   p.was = p.state === 'settled' ? p.was : p.state;
   p.state = 'settled';
   p.how = how;
+  p.settled = Date.now();
   p.unread = false;
 }
 
-module.exports = { collect, changesOf, firstRound, nextRound, addProblem, settle, tell, inScope, screenOf, fineKey, plural, sayWhat };
+module.exports = { lost, collect, changesOf, firstRound, nextRound, addProblem, settle, tell, inScope, screenOf, fineKey, plural, sayWhat };

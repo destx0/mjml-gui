@@ -9,8 +9,8 @@ export interface Prefs {
   inboxWidth: number;
   /** Sections: what waits fills it, the rest is folded below. */
   list: 'sections' | 'tabs' | 'list' | 'column';
-  /** The other reviews of the same project beside it: with their problems, by name, or not. */
-  group: 'all' | 'names' | 'off';
+  /** The rest of the session in the list: all of it, this project, by name, or not. */
+  group: 'all' | 'project' | 'names' | 'off';
   /** The sidebar while the Inspector is in it. */
   inspectWidth: number;
   rows: 'full' | 'two' | 'one';
@@ -41,6 +41,10 @@ export interface Prefs {
   thumbs: 's' | 'm' | 'l';
   alike: boolean;
   thread: 'last' | 'all';
+  /** Of every review in the session, or of the one that is open. */
+  timeline: 'all' | 'this';
+  /** Beside the overview. */
+  chat: boolean;
   mine: boolean;
   low: boolean;
   smallPx: '0' | '1' | '2' | '4' | '8';
@@ -83,6 +87,8 @@ export const DEFAULTS: Prefs = {
   thumbs: 'm',
   alike: true,
   thread: 'last',
+  timeline: 'all',
+  chat: true,
   mine: true,
   low: true,
   smallPx: '2',
@@ -128,7 +134,7 @@ export const GROUPS: { title: string; options: Option[] }[] = [
     options: [
       { key: 'inbox', label: 'Place', choices: [['left', 'Left'], ['right', 'Right'], ['hidden', 'Hidden']] },
       { key: 'list', label: 'Folders', choices: [['sections', 'Sections'], ['tabs', 'Tabs'], ['list', 'List'], ['column', 'Column']], help: 'Folded below what waits for you, in one line, in a list above, or in a column of their own' },
-      { key: 'group', label: 'Other reviews', choices: [['all', 'Shown'], ['names', 'Names'], ['off', 'Hidden']], help: 'Of the same project: with their problems, only their names, or not at all' },
+      { key: 'group', label: 'Other reviews', choices: [['all', 'All'], ['project', 'This project'], ['names', 'Names'], ['off', 'Hidden']] },
       { key: 'rows', label: 'Rows', choices: [['one', '1 line'], ['two', '2 lines'], ['full', 'All']] },
       { key: 'sort', label: 'Order', choices: [['severity', 'Worst first'], ['screens', 'Most screens first'], ['newest', 'Newest first'], ['template', 'By template']] },
       { key: 'small', label: 'Small changes', choices: [['closed', 'Folded'], ['open', 'Shown'], ['hidden', 'Hidden']], help: 'What changed a little and nobody asked for' },
@@ -144,6 +150,8 @@ export const GROUPS: { title: string; options: Option[] }[] = [
       { key: 'side', label: 'Sidebar' },
       { key: 'decide', label: 'Fix and Fine', choices: [['beside', 'Sidebar'], ['below', 'Below']], help: 'In the sidebar, or below the email' },
       { key: 'templates', label: 'Templates', choices: [['row', 'Row'], ['hidden', 'Hidden']], help: 'All of them in a row on top; they are in the sidebar anyway' },
+      { key: 'chat', label: 'Timeline beside the overview' },
+      { key: 'timeline', label: 'Timeline of', choices: [['all', 'Everything'], ['this', 'This review']] },
       { key: 'thread', label: 'Conversation', choices: [['last', 'Last'], ['all', 'All']], help: 'The last message, or all of them' },
     ],
   },

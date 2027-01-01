@@ -27,6 +27,7 @@ const { createStore } = require('./store.js');
 const { createQueue } = require('./queue.js');
 const example = require('./example.js');
 const { createTalk } = require('./talk.js');
+const { addTasks, takeBack, partOf, isFree, isOpen } = require('./session.js');
 const { createShow, MIME, SHOW } = require('./show.js');
 const { agentName, briefOf, isReplacedBy, rootOf } = require('./group.js');
 const { addProblem, fineKey, firstRound, inScope, nextRound, plural, screenOf, settle, tell } = require('./problems.js');
@@ -59,6 +60,10 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   const LIST = { id: '*', rev: 1 };
   /** Per review: how many calls of its agent wait for the user now, and when it last asked. */
   const agents = new Map();
+  /** What is being added to a review: one after the other, and no round meanwhile. */
+  const lanes = new Map();
+  /** When a page last asked for the list. */
+  let looked = 0;
 
   /** One kept before there were projects gets its own now. */
   const placed = (rv) => {
@@ -180,7 +185,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   /* ---------- measuring a round ---------- */
 
   const askedOf = (rv, t, c) =>
-    rv.findings.flatMap((f, i) => ((f.path && f.path !== rv.templates[t].path) || (f.case && f.case !== rv.templates[t].cases[c].label) ? [] : [{ i, element: f.element, check: f.check, clients: f.clients }]));
+    rv.findings.flatMap((f, i) => (f.off || (f.path && f.path !== rv.templates[t].path) || (f.case && f.case !== rv.templates[t].cases[c].label) ? [] : [{ i, element: f.element, check: f.check, clients: f.clients }]));
 
   /** Draws and measures every screen behind the page; `done`: what the agent says it did, per problem. */
   function draw(rv, base, done) {
@@ -344,6 +349,8 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     const rv = { v: 1, id: store.newId(), rev: 0, title: text(args.title, 120) || (templates.length === 1 ? templates[0].name : plural(templates.length, 'template')), status: 'reviewing', round: 1, rounds: [{ at: Date.now() }], created: Date.now(), updated: Date.now(), clients: all.map((c) => c.id), inboxes: all, templates, findings: [], problems: [], count: 0, auto: args.auto !== false, talk: [], approved: [], ...(args.example ? { example: true } : {}) };
     rv.findings = findingsOf(args.findings, rv);
     placed(rv);
+    const there = !args.example && partOf(store.ids().map((id) => open.get(id) ?? store.load(id)), rv);
+    if (there && (agents.get(there.id)?.waits || !isReplacedBy(there, rv))) return join(get(there.id), args, base);
     if (text(args.project, 60)) rv.project = text(args.project, 60);
     Object.assign(rv, { session: text(args.session, 80) || undefined, agent: args.who, heard: Date.now() });
     for (const id of store.ids()) {
@@ -360,8 +367,97 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     return { rv, screens };
   }
 
+  /** These emails are in the session already: what is new goes there. */
+  async function join(rv, args, base) {
+    await lanes.get(rv.id);
+    const was = roundOf(rv, rv.round)?.units ?? {};
+    const edited = Object.entries(readAll(rv)).some(([key, u]) => !sameEmail(u, was[key]));
+    const busy = rv.problems.some((p) => ['sent', 'working'].includes(p.state));
+    if (edited && !busy) return { ...(await update({ ...args, review: rv.id, done: [], title: undefined }, base)), joined: true };
+    // Whoever is at it stays the one it belongs to.
+    const { waits, seen } = presence(rv);
+    if (!waits && Date.now() - seen > 90_000) meet(rv, args);
+    if (list(args.findings).length) await add(rv, args.findings, args, base);
+    else changed(rv, true, true);
+    return { rv, joined: true };
+  }
+
+  /** Tasks for the round that is there; answers those that were found in the emails. */
+  function add(rv, given, args, base) {
+    const fresh = findingsOf(given, rv);
+    const job = (async () => {
+      await lanes.get(rv.id);
+      await drawing.get(rv.id);
+      const r = roundOf(rv, rv.round);
+      const clients = rv.clients.filter((c) => c !== CLASSIC);
+      const measure = async (u, asked) => (await queue.add(() => ask('screens', { input: inputOf(rv, u), args: { clients, asked } }, base))).data.screens;
+      const added = await addTasks(rv, fresh, { units: r.units, askedOf, measure, fine: store.fine(), by: [args.who, text(args.session, 80)].filter(Boolean).join(' · ') });
+      store.saveRound(rv.id, rv.round, r);
+      await pointAll(rv, base, null);
+      if (added.length) {
+        delete rv.closed;
+        rv.approved = [];
+        if (rv.status === 'approved') rv.status = 'reviewing';
+      }
+      changed(rv);
+      return added;
+    })();
+    lanes.set(rv.id, job.catch(() => undefined));
+    return job;
+  }
+
+  /** Adds tasks and takes them back, in whichever part of the session has the email. */
+  async function tasks(args, base) {
+    const parts = () => store.ids().map((id) => open.get(id) ?? store.load(id)).filter((r) => isOpen(r) && !r.example).sort((a, b) => b.updated - a.updated);
+    const byId = args.review ? get(String(args.review)) : null;
+    const groups = new Map();
+    for (const f of list(args.add).filter((x) => x && typeof x === 'object')) {
+      const file = f.path ?? args.path;
+      if (!byId && !file) throw new Refused('Say which email each task is about ("path"), or which "review".');
+      const key = file ? path.resolve(String(file)) : '';
+      groups.set(key, [...(groups.get(key) ?? []), { ...f, ...(file ? { path: file } : {}) }]);
+    }
+    const out = { added: [], removed: [], not_found: [] };
+    const say = (rv, all, given) => {
+      out.added.push(...all.map((p) => ({ review: rv.id, id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size, link: `${linkOf(rv, base)}#v=problem&p=${p.id}` })));
+      const names = new Set(all.map((p) => p.title));
+      out.not_found.push(...given.filter((f) => !names.has(text(f.title, 200))).map((f) => text(f.title, 200)));
+    };
+    for (const [file, given] of groups) {
+      const rv = byId ?? parts().find((r) => r.templates.some((t) => t.path === file));
+      if (rv) {
+        const mine = get(rv.id);
+        say(mine, await add(mine, given, args, base), given);
+        continue;
+      }
+      // Not in the session yet: now it is.
+      const { rv: made } = await create({ path: file, data: args.data, derived: args.derived, cases: args.cases, clients: args.clients, project: args.project, session: args.session, who: args.who, auto: false, findings: given }, base);
+      say(made, made.problems.filter((p) => p.who === 'agent'), given);
+    }
+    for (const r of list(args.remove)) {
+      const one = r && typeof r === 'object' ? r : { id: r };
+      const rv = one.review ? get(String(one.review)) : byId;
+      if (!rv) throw new Refused('Say in which "review" the task to remove is.');
+      const p = rv.problems.find((q) => q.id === String(one.id).toUpperCase());
+      if (!p) throw new Refused(`No problem "${one.id}" in this review.`);
+      if (p.who !== 'agent') throw new Refused(`${p.id} is not an agent's task: ${p.who === 'you' ? 'the user wrote it' : 'mahMail found it, and it goes when it is fixed'}.`);
+      if (p.decision === 'fix' && p.state !== 'check') throw new Refused(`The user wants ${p.id} fixed: answer it with email_review_update instead.`);
+      if (rv.drawing) throw new Refused('The screens of this review are still being drawn: try again in a moment.');
+      await lanes.get(rv.id);
+      const round = roundOf(rv, rv.round);
+      takeBack(rv, p, text(one.why, 500), round.units);
+      store.saveRound(rv.id, rv.round, round);
+      changed(rv);
+      out.removed.push(p.id);
+    }
+    if (!groups.size && !list(args.remove).length) throw new Refused('Give "add" or "remove".');
+    return { ...Object.fromEntries(Object.entries(out).filter(([, v]) => v.length)), ...(isSeen() ? { user: 'has the session open and sees this now' } : {}), next: 'The user decides on each: wait for that with email_review_read, "review" and "wait": 120.' };
+  }
+  const isSeen = () => Date.now() - looked < 40_000;
+
   async function update(args, base) {
     const rv = get(String(args.review ?? ''));
+    await lanes.get(rv.id);
     if (rv.drawing) throw new Refused('The screens of this review are still being drawn: try again in a moment.');
     meet(rv, args);
     const byId = (id) => rv.problems.find((p) => p.id === String(id).toUpperCase());
@@ -469,7 +565,14 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     list(store.ids().map(brief)).filter((b) => b && !b.closed && b.status !== 'approved').sort((a, b) => b.updated - a.updated).slice(0, 30).map((b) => ({ review: b.id, title: b.title, project: b.project, ...(b.branch ? { branch: b.branch } : {}), ...(b.session ? { session: b.session } : {}), status: b.drawing ? 'drawing' : b.status, templates: b.templates }));
 
   async function read(args) {
-    if (!args.review && !args.id) return { reviews: openOnes(), next: 'Read again with "review" set to the one you are working on.' };
+    if (!args.review && !args.id) {
+      const free = () => store.ids().map(brief).filter((b) => isFree(b));
+      const ms = waitFor(args);
+      if (ms) await until(LIST, () => free().length > 0, ms, args.gone);
+      if (args.gone?.()) return {};
+      const todo = free().map((b) => ({ review: b.id, title: b.title, tasks: b.problems.filter((p) => p.state === 'sent').map((p) => p.title), ...(b.unheard ? { messages: b.unheard } : {}) }));
+      return { ...(todo.length ? { to_do: todo } : {}), reviews: openOnes(), next: todo.length ? 'Nobody has picked up what is in "to_do": take one by reading it with its "review".' : 'This is the session: read again with "review" set to the one you are working on, or with "wait" to take what nobody has picked up.' };
+    }
     const rv = get(String(args.review ?? args.id));
     meet(rv, args);
     const ms = waitFor(args);
@@ -541,17 +644,18 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       ...(rv.round > 1 ? { also_changed: rv.problems.filter((p) => p.change && p.round === rv.round).slice(0, 20).map((p) => ({ id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size })) } : {}),
       ...(lost.length && !rv.drawing ? { not_found: lost.map((f) => `${f.title}: ${f.problem ?? (f.check ? 'the check holds everywhere, or the element isn’t there' : 'no such element in these inboxes')}`) } : {}),
       ...seenOf(rv),
-      next: `Give the user this link: ${url} . When you write to them about one problem, give its own "link": it opens with the place marked. Then call email_review_read with "review": "${rv.id}" and "wait": 120 until they have sent their decisions.`,
+      next: `${isSeen() ? `The user has the session open and sees it there already (${url}).` : `Give the user this link: ${url} .`} When you write to them about one problem, give its own "link": it opens with the place marked. Then call email_review_read with "review": "${rv.id}" and "wait": 120 until they have sent their decisions.`,
     };
   };
 
   /** The MCP tools; what they answer is JSON. */
   const tools = {
     async email_review_create(args, base) {
-      const { rv, screens } = await create(args, base);
-      return summaryOf(rv, linkOf(rv, base), screens);
+      const { rv, screens, joined } = await create(args, base);
+      return { ...(joined ? { joined: 'These emails were in the session already: this is that review, with what was decided in it.' } : {}), ...summaryOf(rv, linkOf(rv, base), screens) };
     },
     email_review_read: (args) => read(args),
+    email_review_tasks: (args, base) => tasks(args, base),
     async email_review_update(args, base) {
       const { rv, only } = await update(args, base);
       if (only) return { review: rv.id, status: rv.status, working: rv.problems.filter((p) => p.state === 'working').map((p) => p.id), ...seenOf(rv) };
@@ -789,6 +893,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     // `wait=0`: a tab nobody looks at, which holds no connection.
     const ms = url.searchParams.get('wait') === '0' ? 0 : 25000;
     if (!parts[0]) {
+      looked = Date.now();
       const since = url.searchParams.get('since');
       if (since !== null) await until(LIST, () => LIST.rev !== Number(since), ms, () => res.destroyed);
       if (res.destroyed) return undefined;
@@ -914,7 +1019,7 @@ const SPECS = (clients) => [
   {
     name: 'email_review_create',
     title: 'Review emails with the user',
-    description: 'Opens a review of one or many emails for the user: every template × test case × inbox is drawn, the same problem is listed once, and the user says what to fix, what is fine, and comments on the emails. Give them the "url" it answers, then email_review_read.',
+    description: 'Puts emails into the one session the user has with all agents (emails that are there already are joined, not opened twice). Opens a review of one or many emails for the user: every template × test case × inbox is drawn, the same problem is listed once, and the user says what to fix, what is fine, and comments on the emails. Give them the "url" it answers, then email_review_read.',
     props: {
       path: { type: 'string', description: 'Absolute path of one email (.html, .vm, .mah).' },
       templates: { type: 'array', description: 'Or several: [{ "path": "/emails/a.vm", "data": "/data/a.xml", "derived": "/data/derived.vm", "cases": "all" }, …]. What they share can stand beside it.', items: { type: 'object', properties: { path: { type: 'string' }, data: { type: 'string' }, derived: { type: 'string' }, cases: { type: ['array', 'string'] } }, required: ['path'] } },
@@ -934,8 +1039,23 @@ const SPECS = (clients) => [
   {
     name: 'email_review_read',
     title: 'What the user decided',
-    description: 'What to do: "fixes" and "pins" (the user’s own comments), each with its files, lines, elements, cases, inboxes and instruction; "ignored" is fine as it is, leave it. With "sync_other_templates" the same belongs in templates outside this review too. Where there are "exact_changes", the user tried them out: make exactly those. Reading it shows the user that you are working on it. "messages" is what the user wrote to you, at any time: with what they tagged ("about") and pictures they pasted (files to open). "wait" ends when one comes. Without "review" it lists the open reviews, to find yours again.',
+    description: 'What to do: "fixes" and "pins" (the user’s own comments), each with its files, lines, elements, cases, inboxes and instruction; "ignored" is fine as it is, leave it. With "sync_other_templates" the same belongs in templates outside this review too. Where there are "exact_changes", the user tried them out: make exactly those. Reading it shows the user that you are working on it. "messages" is what the user wrote to you, at any time: with what they tagged ("about") and pictures they pasted (files to open). "wait" ends when one comes. Without "review" it is the whole session: every open review, and "to_do", what the user sent and no agent has picked up ("wait" ends when there is something).',
     props: { review: { type: 'string', description: 'The id from email_review_create.' }, session: SESSION, wait: { type: 'number', description: 'Seconds to wait for the user to send (at most 300). Default 0.' } },
+    writes: false,
+  },
+  {
+    name: 'email_review_tasks',
+    title: 'Add or remove tasks',
+    description: 'Adds tasks to the session while it is open, or takes back your own, without drawing the emails again. Each is looked for on every screen of its email and the user decides on it. An email that isn’t in the session yet is put there.',
+    props: {
+      add: FINDINGS,
+      remove: { type: 'array', description: 'Tasks of agents that no longer matter: [{ "review": "…", "id": "P4", "why": "The same as P2" }].', items: { type: 'object', properties: { review: { type: 'string' }, id: { type: 'string' }, why: { type: 'string' } }, required: ['id'] } },
+      review: { type: 'string', description: 'Which review. Left out: the one that has the email ("path").' },
+      path: { type: 'string', description: 'The email the tasks are about, where they don’t say it themselves.' },
+      data: { type: 'string', description: 'For an email that is new in the session: its values, as in email_review_create.' },
+      cases: { type: ['array', 'string'], items: { type: ['object', 'string'] } },
+      session: SESSION,
+    },
     writes: false,
   },
   {

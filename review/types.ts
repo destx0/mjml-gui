@@ -94,7 +94,12 @@ export interface Problem {
   left?: Place[];
   state: ProblemState;
   decision: 'fix' | 'fine' | null;
-  how?: 'good' | 'fine' | 'gone' | 'old';
+  how?: 'good' | 'fine' | 'gone' | 'old' | 'back';
+  created?: number;
+  /** When it was settled the last time. */
+  settled?: number;
+  /** The agent that added it later. */
+  by?: string;
   note?: string;
   scope: Scope;
   sync: boolean;
@@ -221,6 +226,8 @@ export interface Brief {
   example?: boolean;
   /** Messages of the agent that weren't seen. */
   news: number;
+  talk?: Message[];
+  rounds?: { at: number; n: number; summary?: string }[];
   problems: Problem[];
   /** Its agent waits for the person right now, and when it last asked anything. */
   waits: boolean;

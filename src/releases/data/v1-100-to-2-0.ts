@@ -7,6 +7,21 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.7.0',
+      date: '2027-01-01',
+      title: 'One review session for every agent, with a timeline',
+      summary: 'Review opens one session with everything that is open. All your agents work in it, and a timeline shows what was found, decided and answered, and when.',
+      features: [
+        'The Review page opens the session at the place you were last. Every open review of every project is in the list, and Send sends what you decided in all of them.',
+        'Agents add tasks to the session while it is open, and take back their own. What you asked for, they can’t remove.',
+        'An agent that opens emails which are there already joins them. One without work can take what you sent and nobody has picked up.',
+        'Timeline (M), a chat in the sidebar: problems with the time they were found, what you sent, what the agents answered, and messages. Click a problem to go to it. It is beside the overview by default.',
+      ],
+      improvements: [
+        'The list of all reviews, done ones too, is behind the cross or the title.',
+      ],
+    },
+    {
       version: '2.6.0',
       date: '2027-01-01',
       title: 'Write to your agent in a review, and a calmer page',

@@ -16,6 +16,8 @@ const TOP = 64;
 const PAD = 18;
 
 export interface Picture {
+  /** Taken in pieces this tall: no browser draws, or shows, a picture of any height. */
+  part?: number;
   svg: string;
   width: number;
   height: number;

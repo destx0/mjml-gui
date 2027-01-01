@@ -3,7 +3,8 @@
 /**
  * What a review keeps, in `data/reviews/`: `<id>/review.json`, each round's
  * measurements (`r<n>.json`), the emails as they were (`in/`, by their hash:
- * "before" needs them) and the pictures drawn (`p/`, made again when gone).
+ * "before" needs them), the pictures drawn (`p/`, made again
+ * when gone) and those an agent sent (`shown/`).
  * `fine.json`: what was called fine, per email. Node built-ins only.
  */
 const crypto = require('node:crypto');
@@ -56,6 +57,14 @@ function createStore(dir) {
     savePicture(file, bytes) {
       write(file, bytes);
     },
+    /** A picture the agent sent. */
+    putShown(id, bytes, ext) {
+      const name = `${hash(bytes)}.${ext}`;
+      const file = at(id, 'shown', name);
+      if (!fs.existsSync(file)) write(file, bytes);
+      return name;
+    },
+    shownFile: (id, name) => (/^[a-f0-9]{24}\.(png|jpg|gif|webp)$/.test(name) ? at(id, 'shown', name) : null),
     fine: () => read(fineFile, {}),
     saveFine: (all) => write(fineFile, JSON.stringify(all, null, 1)),
     options: () => read(optionsFile, {}),

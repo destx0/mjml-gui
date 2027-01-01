@@ -38,7 +38,10 @@ export function follow(id: string, onnews: (rv: Review) => void, onerror: (text:
   return () => stop.abort();
 }
 
-export const shotUrl = (id: string, round: number, at: At, dark: boolean, ext: 'png' | 'json') => `${ROOT}/${id}/shot/${round}/${at.t}/${at.c}/${encodeURIComponent(at.client)}/${dark ? 'dark' : 'light'}.${ext}`;
+/** `v`: as in tools/reviews/index.js, for the browser's own copies. */
+export const shotUrl = (id: string, round: number, at: At, dark: boolean, ext: 'png' | 'json', part = 0) => `${ROOT}/${id}/shot/${round}/${at.t}/${at.c}/${encodeURIComponent(at.client)}/${dark ? 'dark' : 'light'}${part ? `.${part}` : ''}.${ext}?v=2`;
+
+export const shownUrl = (id: string, file: string) => `${ROOT}/${id}/shown/${file}`;
 
 const scenes = new Map<string, Promise<Scene>>();
 /** What is where in a picture. Kept: the same few are looked at again and again. */

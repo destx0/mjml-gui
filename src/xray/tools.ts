@@ -434,8 +434,10 @@ export function match(before: Item[], after: Item[]): { pairs: [Item, Item][]; g
     open.delete(b);
   };
   const named = (i: Item) => `${i.kind === 'button' ? 'text' : i.kind}|${i.name}`;
+  const called = new Map<string, Item[]>();
+  for (const a of before) (called.get(named(a)) ?? called.set(named(a), []).get(named(a))!).push(a);
   for (const b of after) {
-    const a = [...left].find((i) => named(i) === named(b));
+    const a = called.get(named(b))?.shift();
     if (a) join(a, b);
   }
   for (const b of [...open]) {

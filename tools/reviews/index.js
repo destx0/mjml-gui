@@ -11,6 +11,8 @@
  *   GET  /api/review                        all reviews, and the settings they share
  *   GET  /api/review/<id>?since=<rev>       one; with `since`, once it is newer (or after 25 s)
  *   GET  /api/review/<id>/shot/<round>/<template>/<case>/<inbox>/<light|dark>.<png|json>
+ *                                           (a long one in pieces: light.png, light.1.png, …)
+ *   GET  /api/review/<id>/shown/<file>      a picture the agent sent
  *   POST /api/review/<id>/<action>          what the person does (ACTIONS below)
  *   POST /api/review/example                the built-in example; /<id>/answer plays its agent
  *
@@ -21,6 +23,7 @@ const path = require('node:path');
 const { createStore } = require('./store.js');
 const { createQueue } = require('./queue.js');
 const example = require('./example.js');
+const { createShow, MIME, SHOW } = require('./show.js');
 const { addProblem, fineKey, firstRound, inScope, nextRound, plural, screenOf, settle, tell } = require('./problems.js');
 
 const MOST = { templates: 20, cases: 60, clients: 10, screens: 3000, findings: 100 };
@@ -40,6 +43,7 @@ const list = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] :
 function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic = () => null }) {
   const store = createStore(dir);
   const queue = createQueue(Math.max(1, pages - 1));
+  const show = createShow({ store, Refused });
   const open = new Map();
   const rounds = new Map();
   const watchers = new Map();
@@ -180,6 +184,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       .then(() => {
         if (n === 1) firstRound(rv, result.units, store.fine());
         else nextRound(rv, result.units, store.fine(), done, store.options());
+        return pointAll(rv, base, done);
       })
       .catch((err) => {
         rv.error = err.message;
@@ -194,6 +199,33 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       });
     drawing.set(rv.id, job);
     return job;
+  }
+  /** What the agent shows, put on the problems it belongs to, and looked up in the emails as they are now. */
+  async function pointAll(rv, base, done) {
+    const jobs = [];
+    rv.findings.forEach((f, i) => {
+      if (!f.show || f.shown) return;
+      const p = rv.problems.find((q) => q.key === `agent|${i}`);
+      if (!p) return;
+      f.shown = true;
+      p.show = { round: rv.round, ...structuredClone(f.show) };
+      jobs.push({ p, show: p.show });
+    });
+    for (const id of done?.keys() ?? []) {
+      const p = rv.problems.find((q) => q.id === id);
+      const said = p?.thread.findLast((m) => m.answer && m.round === rv.round);
+      if (said?.show) jobs.push({ p, show: said.show });
+    }
+    await pointAt(rv, base, jobs);
+  }
+  async function pointAt(rv, base, jobs) {
+    const clients = rv.clients.filter((c) => c !== CLASSIC);
+    rv.notShown = await show.point(rv, jobs, async (t, c, names) => {
+      const u = roundOf(rv, rv.round)?.units[`${t},${c}`];
+      if (!u || u.error) throw new Error(u?.error ?? 'No such screen.');
+      const { data } = await queue.add(() => ask('screens', { input: inputOf(rv, u), args: { clients, asked: names.map((element, i) => ({ i, element })) } }, base));
+      return data.screens;
+    });
   }
   const finished = (units) => Object.fromEntries(Object.entries(units).filter(([, u]) => !u.pending));
 
@@ -217,15 +249,21 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       if (!text(f.title)) throw new Refused('Every finding needs a "title", such as "Gap above the button is 56 px".');
       const file = f.path ? path.resolve(f.path) : undefined;
       if (file && !rv.templates.some((t) => t.path === file)) throw new Refused(`The finding "${f.title}" names ${f.path}, which isn't in this review.`);
+      const shown = show.parse(rv, f.show);
+      // What is shown says where it is too, as far as the finding itself doesn't.
+      const first = shown?.marks[0];
+      const element = f.element !== undefined && f.element !== '' ? f.element : (first?.element ?? first?.gap?.[1]);
+      const only = element === undefined ? first : undefined;
       return {
         title: text(f.title, 200),
         detail: text(f.detail, 2000),
         rule: text(f.rule, 80),
         severity: ['high', 'medium', 'low'].includes(f.severity) ? f.severity : 'medium',
-        ...(f.element !== undefined && f.element !== '' ? { element: f.element } : {}),
-        ...(file ? { path: file } : {}),
-        ...(f.case ? { case: String(f.case) } : {}),
-        ...(f.clients ? { clients: list(f.clients).map(String) } : {}),
+        ...(element !== undefined ? { element } : {}),
+        ...(file || only?.path ? { path: file ?? only.path } : {}),
+        ...(f.case || only?.case ? { case: String(f.case ?? only.case) } : {}),
+        ...(f.clients ? { clients: list(f.clients).map(String) } : only?.client ? { clients: [only.client] } : {}),
+        ...(shown ? { show: shown } : {}),
         ...(f.check && typeof f.check === 'object' ? { check: { ...f.check, ...(f.check.item === undefined && !f.check.gap && f.element !== undefined ? { item: f.element } : {}) } } : {}),
       };
     });
@@ -268,15 +306,29 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     const rv = get(String(args.review ?? ''));
     if (rv.drawing) throw new Refused('The screens of this review are still being drawn: try again in a moment.');
     const byId = (id) => rv.problems.find((p) => p.id === String(id).toUpperCase());
+    const says = list(args.say).map((s) => {
+      const p = byId(s?.id);
+      if (!p) throw new Refused(`No problem "${s?.id}" in this review.`);
+      const shown = show.parse(rv, s.show);
+      if (!shown && !text(s.text)) throw new Refused('Each "say" needs a "text", something to "show", or both.');
+      return { p, said: text(s.text), shown };
+    });
     const working = list(args.working);
     for (const id of working) {
       const p = byId(id);
       if (!p) throw new Refused(`No problem "${id}" in this review.`);
       if (['sent', 'queued'].includes(p.state)) p.state = 'working';
     }
-    if (working.length && args.done === undefined) {
+    const jobs = [];
+    for (const { p, said, shown } of says) {
+      const one = shown && { round: rv.round, ...shown };
+      tell(p, 'agent', said, rv.round, one ? { show: one } : undefined);
+      if (one) jobs.push({ p, show: one });
+    }
+    if (says.length) await pointAt(rv, base, jobs);
+    if ((working.length || says.length) && args.done === undefined && args.findings === undefined) {
       changed(rv);
-      return { rv, only: 'working' };
+      return { rv, only: true };
     }
     const sent = rv.problems.filter((p) => ['sent', 'working'].includes(p.state));
     let done = null;
@@ -294,7 +346,8 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
           else rv.findings[p.finding].check = check;
           if (p.who === 'you' || p.change) p.key = `agent|${p.finding}`;
         }
-        done.set(p.id, { reply: text(one.reply ?? one.note, 2000) });
+        const shown = show.parse(rv, one.show);
+        done.set(p.id, { reply: text(one.reply ?? one.note, 2000), ...(shown ? { show: shown } : {}) });
       }
     }
     const fresh = findingsOf(args.findings, rv);
@@ -375,6 +428,15 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     };
   }
 
+  /** Found by the agent, with nothing to see: no thing in the email, no mark, no picture. */
+  const wordsOnly = (rv) => rv.problems.filter((p) => p.who === 'agent' && p.state !== 'settled' && !p.show && !p.thread.some((m) => m.show) && p.at.every((a) => a[3] === null)).map((p) => p.id);
+  const seenOf = (rv) => {
+    const blind = rv.drawing ? [] : wordsOnly(rv);
+    return {
+      ...(blind.length ? { only_words: `The user can't see where ${blind.join(', ')} ${blind.length === 1 ? 'is' : 'are'}: point at it with email_review_update and "say": [{ "id": "${blind[0]}", "show": [{ "element": …, "label": … }] }].` } : {}),
+      ...(rv.notShown?.length && !rv.drawing ? { not_shown: rv.notShown } : {}),
+    };
+  };
   const summaryOf = (rv, url, screens) => {
     const lost = rv.findings.filter((f) => f.found === false && !rv.problems.some((p) => p.finding !== undefined && rv.findings[p.finding] === f));
     return {
@@ -384,10 +446,11 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       status: rv.drawing ? 'drawing' : rv.status,
       ...(screens ? { screens } : {}),
       ...(rv.progress ? { progress: `${rv.progress.done} of ${rv.progress.total} emails drawn` } : {}),
-      problems: rv.problems.filter((p) => p.state !== 'settled' && !p.change).slice(0, 60).map((p) => ({ id: p.id, title: p.title, found_by: p.who === 'you' ? 'the user' : p.who, screens: new Set(p.at.map(screenOf)).size, state: p.state, ...(p.verdict ? { check: p.verdict } : {}) })),
+      problems: rv.problems.filter((p) => p.state !== 'settled' && !p.change).slice(0, 60).map((p) => ({ id: p.id, title: p.title, found_by: p.who === 'you' ? 'the user' : p.who, screens: new Set(p.at.map(screenOf)).size, state: p.state, link: `${url}#v=problem&p=${p.id}`, ...(p.verdict ? { check: p.verdict } : {}) })),
       ...(rv.round > 1 ? { also_changed: rv.problems.filter((p) => p.change && p.round === rv.round).slice(0, 20).map((p) => ({ id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size })) } : {}),
       ...(lost.length && !rv.drawing ? { not_found: lost.map((f) => `${f.title}: ${f.problem ?? (f.check ? 'the check holds everywhere, or the element isn’t there' : 'no such element in these inboxes')}`) } : {}),
-      next: `Give the user this link: ${url} . Then call email_review_read with "review": "${rv.id}" and "wait": 120 until they have sent their decisions.`,
+      ...seenOf(rv),
+      next: `Give the user this link: ${url} . When you write to them about one problem, give its own "link": it opens with the place marked. Then call email_review_read with "review": "${rv.id}" and "wait": 120 until they have sent their decisions.`,
     };
   };
 
@@ -400,7 +463,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     email_review_read: (args) => read(args),
     async email_review_update(args, base) {
       const { rv, only } = await update(args, base);
-      if (only) return { review: rv.id, status: rv.status, working: rv.problems.filter((p) => p.state === 'working').map((p) => p.id) };
+      if (only) return { review: rv.id, status: rv.status, working: rv.problems.filter((p) => p.state === 'working').map((p) => p.id), ...seenOf(rv) };
       return summaryOf(rv, linkOf(rv, base));
     },
   };
@@ -525,7 +588,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     const r = roundOf(rv, rv.round);
     const cells = {};
     for (const [key, u] of Object.entries(r?.units ?? {})) cells[key] = u.pending ? { pending: true } : u.error ? { error: u.error } : { same: u.same, notes: u.notes, s: Object.fromEntries(u.screens.map((s) => [s.client, [s.look, s.height, s.clip?.size ?? 0, s.clip?.cut ?? 0]])) };
-    const { findings, done: _done, templates, ...rest } = rv;
+    const { findings, done: _done, notShown: _not, templates, ...rest } = rv;
     const about = (p) => {
       const check = findings[p.finding]?.check;
       return check ? { prop: check.gap ? 'gap-below' : String(check.property) } : {};
@@ -534,11 +597,12 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   }
 
   const shots = new Map();
-  async function shot(rv, n, t, c, client, dark, ext, base, left) {
+  async function shot(rv, n, t, c, client, dark, ext, base, left, part = 0) {
     const u = roundOf(rv, n)?.units[`${t},${c}`];
     // `width:390`: the email as written, as wide as one of the inboxes: what Gmail cuts off is shown from it.
     if (!u || !(rv.clients.includes(client) || rv.inboxes.some((b) => client === `width:${b.width}`))) throw new Refused('No such screen.');
-    const key = JSON.stringify([u.base, u.extra, u.case, u.values, client, dark]);
+    // 2: what the map of a picture has in it. Another number, and those kept are made again.
+    const key = JSON.stringify([2, u.base, u.extra, u.case, u.values, client, dark]);
     const [png, json] = ['png', 'json'].map((e) => store.pictureFile(rv.id, key, e));
     // Once more when the one who asked first has left, and the job with them.
     while (!fs.existsSync(png) || !fs.existsSync(json)) {
@@ -561,7 +625,8 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
                 store.savePicture(png, image);
                 return store.savePicture(json, JSON.stringify({ ...plain, client, label: 'Classic Outlook', about: true, ...size, notes: [], clip: undefined, items: plain.items.map((i) => ({ ...i, box: [i.box[0], i.box[1] * (size.height / plain.height), i.box[2], i.box[3] * (size.height / plain.height)] })), gaps: [] }));
               }
-              const { data, image } = await ask('scene', { input, args: { clients: [client], dark } }, base);
+              const { data, image, images } = await ask('scene', { input, args: { clients: [client], dark } }, base);
+              images.slice(1).forEach((more, i) => store.savePicture(store.pictureFile(rv.id, key, `${i + 1}.png`), more));
               store.savePicture(json, JSON.stringify(data));
               return store.savePicture(png, image);
             },
@@ -575,7 +640,9 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       if (!job.waiting.includes(left)) job.waiting.push(left);
       await job;
     }
-    return fs.promises.readFile(ext === 'png' ? png : json);
+    const file = ext === 'json' ? json : part ? store.pictureFile(rv.id, key, `${part}.png`) : png;
+    if (!fs.existsSync(file)) throw new Refused('No such screen.');
+    return fs.promises.readFile(file);
   }
 
   const brief = (id) => {
@@ -602,11 +669,18 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     const rv = get(parts[0]);
     wake(rv, base);
     if (parts[1] === 'shot') {
-      const m = /^(light|dark)\.(png|json)$/.exec(parts[6] || '');
+      const m = /^(light|dark)(?:\.(\d{1,2}))?\.(png|json)$/.exec(parts[6] || '');
       if (!m) throw new Refused('No such screen.');
-      const bytes = await shot(rv, Number(parts[2]), Number(parts[3]), Number(parts[4]), parts[5], m[1] === 'dark', m[2], base, () => res.destroyed);
+      const bytes = await shot(rv, Number(parts[2]), Number(parts[3]), Number(parts[4]), parts[5], m[1] === 'dark', m[3], base, () => res.destroyed, Number(m[2] ?? 0));
       if (!bytes || res.destroyed) return undefined;
-      res.writeHead(200, { 'Content-Type': m[2] === 'png' ? 'image/png' : 'application/json; charset=utf-8', 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+      res.writeHead(200, { 'Content-Type': m[3] === 'png' ? 'image/png' : 'application/json; charset=utf-8', 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(bytes);
+    }
+    if (parts[1] === 'shown' && !post) {
+      const file = store.shownFile(rv.id, parts[2] || '');
+      if (!file || !fs.existsSync(file)) throw new Refused('No such picture.');
+      const bytes = await fs.promises.readFile(file);
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file).slice(1)], 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
       return res.end(bytes);
     }
     if (!post) {
@@ -647,12 +721,13 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
 const CHECK = { type: 'object', description: 'How mahMail can tell it is right: a rule of email_check, such as { "gap": ["Your plan is ready", "button"], "equals": 24 } or { "item": "button", "property": "corners", "equals": 8 }. With it the page says "fixed on 238 of 240 screens"; without it, only whether it changed.' };
 const FINDINGS = {
   type: 'array',
-  description: 'What you found yourself. One per problem: it is looked for on every screen. mahMail adds its own (clipped by Gmail, missing alt text, tiny text, corners that don’t show, leftover Velocity, odd ones out).',
+  description: 'What you found yourself. One per problem: it is looked for on every screen. Always say where, with "element" or "show": the user looks at the email, not at a description. mahMail adds its own (clipped by Gmail, missing alt text, tiny text, corners that don’t show, leftover Velocity, odd ones out).',
   items: {
     type: 'object',
     properties: {
       title: { type: 'string', description: 'Short and concrete: "Gap above the button is 56 px".' },
       element: { type: ['string', 'number'], description: 'What it is about: button "Review plan", "Some words", css:.cta. Names work for every case; numbers don’t.' },
+      show: SHOW,
       detail: { type: 'string' },
       check: CHECK,
       severity: { type: 'string', enum: ['high', 'medium', 'low'] },
@@ -697,7 +772,8 @@ const SPECS = (clients) => [
     description: 'After editing the files: draws every screen again, checks each fix, finds what else changed, and shows the user before and after. Answers with what is fixed, what is still there and what changed besides: put that right before you tell the user it is done.',
     props: {
       review: { type: 'string' },
-      done: { type: 'array', description: 'Each with the id from email_review_read and a reply for the user: [{ "id": "P1", "reply": "24 px on phones, 40 on desktop", "check": {…} }]. Left out: everything you were sent.', items: { type: 'object', properties: { id: { type: 'string' }, reply: { type: 'string' }, check: CHECK }, required: ['id'] } },
+      done: { type: 'array', description: 'Each with the id from email_review_read and a reply for the user: [{ "id": "P1", "reply": "24 px on phones, 40 on desktop", "check": {…} }]. Left out: everything you were sent.', items: { type: 'object', properties: { id: { type: 'string' }, reply: { type: 'string' }, show: SHOW, check: CHECK }, required: ['id'] } },
+      say: { type: 'array', description: 'To explain or point something out on a problem without drawing anything again: [{ "id": "P3", "text": "It is this line", "show": [{ "element": "Retirement age", "label": "This one" }] }].', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, show: SHOW }, required: ['id'] } },
       working: { type: 'array', items: { type: 'string' }, description: 'Ids you have begun with. Alone (without "done") nothing is drawn: the user only sees that you are on them.' },
       findings: FINDINGS,
       summary: { type: 'string', description: 'One or two sentences about this round.' },

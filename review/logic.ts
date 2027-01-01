@@ -1,6 +1,6 @@
 /** What the page works out from a review: folders, counts, and how each screen stands. */
 import type { Prefs } from './prefs';
-import type { At, Place, Problem, Review, Scene, SceneItem } from './types';
+import type { Area, At, Place, Problem, Review, Scene, SceneItem, Show, ShownItem, ShownMark } from './types';
 
 export const T = 0, C = 1, B = 2, N = 3, LINE = 4, D = 5, WAS = 6;
 
@@ -159,6 +159,9 @@ export interface Mark {
   gap?: boolean;
   /** Its problem, to open it. */
   id?: string;
+  /** Said by the agent: its number, and the words in the badge. */
+  n?: number;
+  lit?: boolean;
 }
 
 /** `font-size 10 → 12, colour a → b` in as few words as fit. */
@@ -188,13 +191,33 @@ export function itemFor(p: Problem, screen: At, scene: Scene, old: boolean): { i
   return found ? { item: found, place } : null;
 }
 
+/** All of them on this screen, from the top: a long email can have the same problem many times. */
+function hitsFor(p: Problem, screen: At, scene: Scene, old: boolean): { item: SceneItem; place?: Place }[] {
+  const key = keyOf(screen);
+  const on = (list?: Place[]) => (list ?? []).filter((a) => keyOf(a) === key && a[N] !== null);
+  const now = p.change ? on(p.at) : p.left?.length ? on(p.left) : p.verdict ? on(p.changed?.flatMap((c) => c.at)) : on(p.at);
+  const places = old && !p.change && on(p.before).length ? on(p.before) : now;
+  if (places.length > 1) {
+    const byN = new Map(scene.items.map((i) => [i.n, i]));
+    const hits = new Map<SceneItem, Place>();
+    for (const a of places) {
+      const item = byN.get((old && p.change ? a[WAS] : a[N]) ?? -1);
+      if (item && (!p.kind || item.kind === p.kind) && !hits.has(item)) hits.set(item, a);
+    }
+    if (hits.size) return [...hits].map(([item, place]) => ({ item, place })).sort((a, b) => a.item.box[1] - b.item.box[1]);
+  }
+  const one = itemFor(p, screen, scene, old);
+  return one ? [one] : [];
+}
+
 export function marksFor(p: Problem, screen: At, scene: Scene, old: boolean, stand: Stand): Mark[] {
   if (stand === 'same' || stand === 'other') return [];
-  const hit = itemFor(p, screen, scene, old);
-  if (!hit) return [];
+  return hitsFor(p, screen, scene, old).map((hit) => markOf(p, hit, screen, scene, old, stand));
+}
+function markOf(p: Problem, hit: { item: SceneItem; place?: Place }, screen: At, scene: Scene, old: boolean, stand: Stand): Mark {
   const tone = old ? 'none' : STAND[stand].tone;
   const key = keyOf(screen);
-  const what = p.change ? p.details[hit.place?.[D] ?? 0] || p.title.replace(/^\w+: /, '') : p.changed?.find((c) => at(c.at, key))?.what;
+  const what = p.change ? p.details[hit.place?.[D] ?? 0] || p.title.replace(/^\w+: /, '') : (p.changed?.find((c) => c.at.some((a) => keyOf(a) === key && a[N] === hit.item.n)) ?? p.changed?.find((c) => at(c.at, key)))?.what;
   const badge = !old && what ? badgeOf(what) : undefined;
   const isGap = /^gap/.test(p.prop ?? '') || (what !== undefined && /^space (below|beside)/.test(what));
   if (isGap) {
@@ -202,7 +225,81 @@ export function marksFor(p: Problem, screen: At, scene: Scene, old: boolean, sta
     // Above or below it: the one with the px that were found.
     const px = parseFloat(/-?[\d.]+(?= →)/.exec(old ? (what ?? '') : '')?.[0] ?? /→ (-?[\d.]+)/.exec(what ?? '')?.[1] ?? /-?\d[\d.]*/.exec(`${hit.place ? p.details[hit.place[D]] : ''} ${p.title}`.replace(/#\d+/g, ''))?.[0] ?? '');
     const gap = near.sort((a, b) => (Number.isNaN(px) ? 0 : Math.abs(a.px - px) - Math.abs(b.px - px)))[0];
-    if (gap) return [{ box: gap.box, tone, gap: true, badge: badge ?? `${gap.px} px`, id: p.id }];
+    if (gap) return { box: gap.box, tone, gap: true, badge: badge ?? `${gap.px} px`, id: p.id };
   }
-  return [{ box: hit.item.box, tone, badge, id: p.id }];
+  return { box: hit.item.box, tone, badge, id: p.id };
+}
+
+/* ---------- what the agent points at ---------- */
+
+/** What it showed about that version: not any more once it has answered with something else. */
+export function showFor(p: Problem, round: number): Show | null {
+  let now = p.show && p.show.round <= round ? p.show : null;
+  for (const m of p.thread) if (m.who === 'agent' && m.round <= round && (m.show || m.answer)) now = m.show ?? null;
+  return now;
+}
+
+export type NumberedMark = ShownMark & { i: number; /** Nowhere in the email. */ lost: boolean };
+export const numbered = (show: Show): NumberedMark[] => show.marks.map((m, i) => ({ ...m, i, lost: !m.area && (!m.hits?.length || m.hits.some((h) => !h.length)) }));
+
+/** The same thing on this screen: by its number where it was looked up, by its name elsewhere. */
+function itemsOf(hits: ShownItem[], at: At, screen: At, scene: Scene, sameVersion: boolean): SceneItem[] {
+  const own = sameVersion && at.t === screen.t && at.c === screen.c;
+  const out = new Set<SceneItem>();
+  for (const h of hits) {
+    const n = own ? h.n[screen.client] : undefined;
+    const alike = scene.items.filter((i) => i.kind === h.kind);
+    // Words with a value in them are others in every case: the line says it is the same place.
+    const it = (n !== undefined && scene.items.find((i) => i.n === n)) || alike.find((i) => i.name === h.name && i.line === h.line) || alike.find((i) => i.name === h.name) || (sameVersion && at.t === screen.t && h.line !== null && alike.find((i) => i.line === h.line));
+    if (it) out.add(it);
+  }
+  return [...out];
+}
+
+/** From one to the other, whichever way they stand. */
+export function between(a: Area, b: Area): Area | null {
+  const [over, under] = a[1] <= b[1] ? [a, b] : [b, a];
+  if (under[1] >= over[1] + over[3]) {
+    const left = Math.max(a[0], b[0]);
+    const right = Math.min(a[0] + a[2], b[0] + b[2]);
+    const [l, r] = right > left ? [left, right] : [Math.min(a[0], b[0]), Math.max(a[0] + a[2], b[0] + b[2])];
+    return [l, over[1] + over[3], r - l, under[1] - over[1] - over[3]];
+  }
+  const [l, r] = a[0] <= b[0] ? [a, b] : [b, a];
+  const gap = r[0] - l[0] - l[2];
+  return gap >= 0 ? [l[0] + l[2], Math.max(l[1], r[1]), gap, Math.max(2, Math.min(l[1] + l[3], r[1] + r[3]) - Math.max(l[1], r[1]))] : null;
+}
+
+/** Its marks on this picture, of version `round`; the one chosen is `lit`. */
+export function shownOn(p: Problem, screen: At, scene: Scene, round: number, lit: number | null = null): Mark[] {
+  const show = showFor(p, round);
+  if (!show) return [];
+  const same = show.round === round;
+  const out: Mark[] = [];
+  numbered(show).forEach((m) => {
+    const add = (box: Area, gap = false) => out.push({ box, tone: 'plan', n: m.i + 1, badge: m.label, gap, lit: lit === m.i });
+    if (m.area) {
+      if (same && keyOf(m.at) === keyOf(screen)) add(m.area);
+    } else if (!m.lost) {
+      const [a, b] = m.hits!.map((h) => itemsOf(h, m.at, screen, scene, same));
+      if (!m.gap) a.forEach((i) => add(i.box));
+      else if (a[0] && b[0]) {
+        const box = scene.gaps.find((g) => (g.from === a[0].n && g.to === b[0].n) || (g.from === b[0].n && g.to === a[0].n))?.box ?? between(a[0].box, b[0].box);
+        if (box) add(box, true);
+      }
+    }
+  });
+  return out;
+}
+
+/** One frame where both mark the same thing: the agent's, as it has the words; after a fix with how it turned out. */
+export function together(said: Mark[], found: Mark[], answered = false): Mark[] {
+  const same = (a: Mark, b: Mark) => a.box.every((v, i) => Math.abs(v - b.box[i]) < 3);
+  return [
+    ...said.map((s) => {
+      const f = answered ? found.find((q) => same(s, q)) : undefined;
+      return f ? { ...s, tone: f.tone, badge: [s.badge, f.badge].filter(Boolean).join(': ') } : s;
+    }),
+    ...found.filter((f) => !said.some((s) => same(s, f))),
+  ];
 }

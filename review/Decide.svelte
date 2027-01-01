@@ -7,7 +7,8 @@
   import Button from '../src/ui/kit/Button.svelte';
   import Icon from '../src/ui/kit/Icon.svelte';
   import Select from '../src/ui/kit/Select.svelte';
-  import { plural, screensOf } from './logic';
+  import Shown from './Shown.svelte';
+  import { type NumberedMark, numbered, plural, screensOf, showFor } from './logic';
   import type { Prefs } from './prefs';
   import type { At, Problem, Review, Scope } from './types';
   import { TONE, WHO, statusOf } from './words';
@@ -21,8 +22,11 @@
     act: (action: string, body: object) => Promise<boolean>;
     /** Decided: on to the next. */
     ondone: () => void;
+    lit: number | null;
+    /** To the place in the email the agent points at. */
+    onmark: (m: NumberedMark) => void;
   };
-  let { rv, p, screen, prefs, beside, act, ondone }: Props = $props();
+  let { rv, p, screen, prefs, beside, act, ondone, lit, onmark }: Props = $props();
 
   // Another problem is another instance (a {#key} around it): what it starts with is read once.
   // svelte-ignore state_referenced_locally
@@ -46,6 +50,8 @@
   /** mahMail's own check is the line below the title already. */
   const said = $derived(wholeThread ? p.thread : p.thread.filter((m) => m.round === p.thread.at(-1)?.round && m.who === 'agent').slice(-1));
 
+  const show = $derived(showFor(p, rv.round));
+
   const decide = async (decision: 'fix' | 'fine' | null, next = true) => (await act('decide', { id: p.id, decision, note, scope, sync, from: { t: screen.t, c: screen.c } })) && next && ondone();
   const settle = async () => (await act('settle', { id: p.id })) && ondone();
   const wide = $derived(beside ? 'flex-1' : '');
@@ -58,12 +64,13 @@
     {#if p.change}<span>{plural(screensOf(p), 'screen')}, nobody asked for it</span>{/if}
     {#if p.thread.length > 1 && (all !== undefined || p.thread.length > said.length)}<button type="button" class="underline-offset-2 hover:text-fg hover:underline" onclick={() => (all = !wholeThread)}>{wholeThread ? 'Less' : 'Whole conversation'}</button>{/if}
   </p>
-  {#if p.detail && !p.thread.length && p.detail !== st.text}<p class="mt-1.5 text-fg-2">{p.detail}</p>{/if}
+  {#if p.detail && !p.thread.some((m) => m.answer || m.who === 'you') && p.detail !== st.text}<p class="mt-1.5 text-fg-2">{p.detail}</p>{/if}
   {#if said.length}
     <ol class={['m-0 mt-2 flex list-none p-0 flex-col gap-1.5', !beside && 'max-h-20 overflow-y-auto']} aria-label="Conversation">
-      {#each said as m, i (i)}<li class="whitespace-pre-line [overflow-wrap:anywhere] {m.who === 'mahmail' ? 'text-fg-3' : 'text-fg-2'}"><span class="text-fg-3">{WHO[m.who]}:</span> {m.text}</li>{/each}
+      {#each said as m, i (i)}<li class="whitespace-pre-line [overflow-wrap:anywhere] {m.who === 'mahmail' ? 'text-fg-3' : 'text-fg-2'}"><span class="text-fg-3">{WHO[m.who]}:</span> {m.text}{#if m.show && m.show !== show}<Shown id={rv.id} show={{ ...m.show, marks: [] }} marks={[]} {onmark} />{/if}</li>{/each}
     </ol>
   {/if}
+  {#if show}<div class={[!beside && 'max-h-28 overflow-y-auto']}><Shown id={rv.id} {show} marks={numbered(show)} {lit} {onmark} /></div>{/if}
 
   <div class={['mt-2.5 flex gap-2', beside ? 'flex-col' : 'flex-wrap items-center']}>
     {#if open}

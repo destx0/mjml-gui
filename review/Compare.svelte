@@ -16,7 +16,7 @@
     onold: (old: boolean) => void;
     status?: { text: string; class: string };
   };
-  let { before, after, how, marks, heights, old, onold, status, onpick, ...rest }: Props = $props();
+  let { before, after, how, marks, heights, old, onold, status, onpick, onready, ...rest }: Props = $props();
 
   let at = $state(50);
   const w = $derived(rest.inbox.width * rest.zoom);
@@ -27,14 +27,14 @@
 {/snippet}
 
 {#if how === 'side'}
-  <figure>{@render cap('Before')}<Screen {...rest} round={before} height={heights[0]} marks={(s) => marks(s, true)} reveal={false} /></figure>
-  <figure>{@render cap('After', status)}<Screen {...rest} {onpick} round={after} height={heights[1]} marks={(s) => marks(s, false)} /></figure>
+  <figure>{@render cap('Before')}<Screen {...rest} bare round={before} height={heights[0]} marks={(s) => marks(s, true)} reveal={false} /></figure>
+  <figure>{@render cap('After', status)}<Screen {...rest} {onpick} {onready} round={after} height={heights[1]} marks={(s) => marks(s, false)} /></figure>
 {:else if how === 'slider'}
   <figure>
     <figcaption class="mb-1.5 flex h-5 items-baseline justify-between gap-2 text-2xs text-fg-3" style="width:{w}px"><b class="font-semibold text-fg">Before</b>{#if status}<span class={status.class}>{status.text}</span>{/if}<b class="font-semibold text-fg">After</b></figcaption>
     <div class="relative" style="width:{w}px">
-      <Screen {...rest} round={after} height={heights[1]} marks={(s) => marks(s, false)} />
-      <div class="absolute inset-0 overflow-hidden" style="clip-path:inset(0 {100 - at}% 0 0)"><Screen {...rest} reveal={false} round={before} height={heights[0]} marks={(s) => marks(s, true)} /></div>
+      <Screen {...rest} {onready} round={after} height={heights[1]} marks={(s) => marks(s, false)} />
+      <div class="absolute inset-0 overflow-hidden" style="clip-path:inset(0 {100 - at}% 0 0)"><Screen {...rest} bare reveal={false} round={before} height={heights[0]} marks={(s) => marks(s, true)} /></div>
       <span class="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[#0b62c4]" style="left:{at}%"></span>
       <input type="range" min="0" max="100" step="0.5" bind:value={at} aria-label="Before and after" class="slide" />
     </div>
@@ -48,11 +48,11 @@
       </figcaption>
       <!-- Both are there: turning is instant. -->
       <div class="grid *:col-start-1 *:row-start-1 *:self-start">
-        <div class={[old && 'invisible']}><Screen {...rest} {onpick} round={after} height={heights[1]} marks={(s) => marks(s, false)} /></div>
+        <div class={[old && 'invisible']}><Screen {...rest} {onpick} {onready} round={after} height={heights[1]} marks={(s) => marks(s, false)} /></div>
         <div class={[!old && 'invisible']}><Screen {...rest} reveal={false} round={before} height={heights[0]} marks={(s) => marks(s, true)} /></div>
       </div>
     {:else}
-      {@render cap(before < 1 ? rest.inbox.name : 'After', status)}<Screen {...rest} {onpick} round={after} height={heights[1]} marks={(s) => marks(s, false)} />
+      {@render cap(before < 1 ? rest.inbox.name : 'After', status)}<Screen {...rest} {onpick} {onready} round={after} height={heights[1]} marks={(s) => marks(s, false)} />
     {/if}
   </figure>
 {/if}

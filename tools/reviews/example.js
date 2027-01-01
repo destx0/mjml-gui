@@ -82,7 +82,7 @@ function write(dir) {
     templates: TEMPLATES.map(([name]) => ({ path: path.join(dir, `${name}.vm`) })),
     cases: CASES.map(([name, own]) => ({ name, values: { ...BASE, ...own } })),
     clients: ['gmail', 'gmail-app.iphone', 'apple-mail.iphone', 'outlook-com'],
-    findings: [{ title: 'Gap above the button is 56 px on phones', detail: 'It is 40 on a desktop; 24 would suit a phone.', element: 'button', check: { item: '"Retirement age"', property: 'gap-below', max: 30 }, clients: ['gmail-app.iphone', 'apple-mail.iphone'], rule: 'button-gap' }],
+    findings: [{ title: 'Gap above the button is 56 px on phones', detail: 'It is 40 on a desktop; 24 would suit a phone.', element: 'button', show: [{ gap: ['"Retirement age"', 'button'], label: '56 px here; 24 would suit a phone', case: 'Standard', client: 'gmail-app.iphone' }, { element: 'button', label: 'It looks lost this far down', client: 'gmail-app.iphone' }], check: { item: '"Retirement age"', property: 'gap-below', max: 30 }, clients: ['gmail-app.iphone', 'apple-mail.iphone'], rule: 'button-gap' }],
   };
 }
 
@@ -105,7 +105,7 @@ function answer(dir, asked, round) {
         // The slip: a width that is too small for these words.
         return first && name === 'welcome' ? fixed.replace('padding:13px 26px;border-radius:8px', 'padding:13px 26px;border-radius:8px;width:90px') : fixed;
       });
-      return { id: p.id, reply: '24 px on phones now, still 40 on a desktop.' };
+      return { id: p.id, reply: '24 px on phones now, still 40 on a desktop.', show: [{ gap: ['"Retirement age"', 'button'], label: 'This is the distance I changed', client: 'gmail-app.iphone' }] };
     }
     if (/alt text/.test(p.title)) {
       edit(names, (s) => s.replace('<img src="cid:logo" width', '<img src="cid:logo" alt="Our logo" width'));
@@ -117,7 +117,7 @@ function answer(dir, asked, round) {
     }
     if (/very small/.test(p.title)) {
       edit(names, (s) => s.replace('font-size:10px;line-height:14px', 'font-size:12px;line-height:18px'));
-      return { id: p.id, reply: 'The small print is 12 px now.' };
+      return { id: p.id, reply: 'The small print is 12 px now.', show: [{ element: '"You get this email"', label: 'This line' }] };
     }
     if (/space below|width|height|Button/.test(p.title)) {
       edit(names, (s) => s.replace(';width:90px', ''));

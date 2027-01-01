@@ -22,7 +22,7 @@
   import Status from './Status.svelte';
   import Viewer from './Viewer.svelte';
   import { follow, post } from './api';
-  import { B, C, FOLDERS, type Folder, T, type Tone, folderOf, isSmall, placesOf, plural, shown, sorted, touches } from './logic';
+  import { B, C, FOLDERS, type Folder, T, type Tone, folderOf, isSmall, placesOf, plural, showFor, shown, sorted, touches } from './logic';
   import { DEFAULTS, type Prefs, WIDTHS, prefs as store } from './prefs';
   import type { At, Problem, Review } from './types';
 
@@ -74,7 +74,10 @@
       const there = at.b && news.inboxes.some((i) => i.id === at.b) && news.templates[Number(at.t)]?.cases[Number(at.c)] !== undefined;
       screen = there ? { t: Number(at.t), c: Number(at.c), client: at.b! } : { t: 0, c: 0, client: news.inboxes[0].id };
       every = news.round > 1 && prefs.check === 'all';
-      if (at.view === 'problem' && news.problems.some((p) => p.id === at.p)) ((selected = at.p), (view = 'problem'), (inboxOpen = false));
+      if (at.view === 'problem' && news.problems.some((p) => p.id === at.p)) {
+        if (there) ((selected = at.p), (view = 'problem'), (inboxOpen = false));
+        else open(at.p!);
+      }
       else if (at.view === 'screens' || (at.view === 'screen' && there)) view = at.view;
       else if (!at.view) begin();
     } else if (round !== news.round || (selected && !news.problems.some((p) => p.id === selected))) {
@@ -113,10 +116,13 @@
     const p = rv?.problems.find((q) => q.id === pid);
     if (!p) return;
     const places = placesOf(p).filter((a) => template === null || a[T] === template);
+    // Where the agent points is the best place to see it.
+    const said = showFor(p, rv!.round)?.marks.find((m) => template === null || m.at.t === template)?.at;
     const at = places.find((a) => a[T] === screen.t && a[C] === screen.c && a[B] === screen.client) ?? places[0] ?? p.at[0];
     selected = pid;
     old = false;
-    if (at) screen = { t: at[T], c: at[C], client: at[B] };
+    if (said) screen = said;
+    else if (at) screen = { t: at[T], c: at[C], client: at[B] };
     if (rv!.round > 1) every = prefs.check === 'all';
     view = 'problem';
     inboxOpen = false;
@@ -160,7 +166,7 @@
       x: () => set({ xray: !prefs.xray }),
       d: () => set({ dark: !prefs.dark }),
       s: () => set({ side: !prefs.side }),
-      b: () => rv!.round > 1 && (!every && prefs.compare !== 'flick' ? set({ compare: 'flick' }) : undefined, (old = !old)),
+      b: () => rv!.round > 1 && (!every && prefs.compare !== 'flick' && !prefs.xray ? set({ compare: 'flick' }) : undefined, (old = !old)),
       f: () => problem && ['new', 'check'].includes(problem.state) && document.querySelector<HTMLElement>('[data-note]')?.focus(),
       i: () => problem?.state === 'new' && act('decide', { id: problem.id, decision: 'fine' }).then((ok) => ok && done()),
       e: () => problem && (problem.state === 'settled' ? act('unsettle', { id: problem.id }) : act('settle', { id: problem.id }).then((ok) => ok && done())),

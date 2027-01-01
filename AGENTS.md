@@ -81,6 +81,8 @@
   `email_review_*` tools (`tools/reviews/`, mounted by `tools/xray-api.js`), on
   this computer only. What is kept is in `data/reviews/`. Screens are measured
   through a bounded queue (`queue.js`) that always leaves a hidden page free.
+- What an agent points at (`show`: marks in the email, its own screenshots) is in
+  `tools/reviews/show.js`; the page finds the same thing on other screens by name.
 - A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).
 
 ## Commits & pull requests

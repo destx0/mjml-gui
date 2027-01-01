@@ -25,7 +25,8 @@ const FLAGS = ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '-
 
 /**
  * Opens it. `page()` is one more page on `url`, which works beside the others:
- * `run(expression)` evaluates there, `shot(w, h)` is a PNG of its top left.
+ * `run(expression)` evaluates there, `shot(w, h)` is a PNG of its top left,
+ * or from `y` down.
  */
 async function openHidden(url, { timeout = 45000 } = {}) {
   const bin = browsers().find((b) => fs.existsSync(b));
@@ -120,7 +121,7 @@ async function openHidden(url, { timeout = 45000 } = {}) {
         if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
         return r.result.value;
       };
-      const shot = async (width, height) => Buffer.from((await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 } })).data, 'base64');
+      const shot = async (width, height, y = 0) => Buffer.from((await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y, width, height, scale: 1 } })).data, 'base64');
       return { run, shot, close: closePage };
     } catch (err) {
       await closePage();

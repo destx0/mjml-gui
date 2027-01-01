@@ -67,7 +67,7 @@ async function ask({ tool, id, input, before, beforeInput, args }: Ask) {
     const { picture, text, data } = await TOOLS[tool](e, args, (await old) ?? undefined);
     if (picture) await show(picture);
     const head = [`${e.id}${e.input.name ? ` · ${e.input.name}` : ''} · ${e.numbers.size} things in ${e.sections.length} sections · lines are of ${e.linesOf}`, ...e.notes.map((n) => `! ${n}`)];
-    return { text: `${head.join('\n')}\n\n${text}`, data, picture: picture && { width: picture.width, height: picture.height } };
+    return { text: `${head.join('\n')}\n\n${text}`, data, picture: picture && { width: picture.width, height: picture.height, part: picture.part } };
   } catch (err) {
     if (err instanceof AskError) return { error: err.message };
     return { error: `The X-ray failed: ${err instanceof Error ? err.message : String(err)}`, bug: err instanceof Error ? err.stack : undefined };

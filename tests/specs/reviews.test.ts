@@ -8,7 +8,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { DEFAULTS, GROUPS, PRESETS, clean } from '../../review/prefs';
-import { badgeOf, folderOf, isSmall, marksFor, squares, standOf } from '../../review/logic';
+import { labelsOf, linesFor, stylesOf } from '../../review/xray';
+import { badgeOf, between, folderOf, isSmall, marksFor, showFor, shownOn, squares, standOf, together } from '../../review/logic';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createXrayApi } = require('../../tools/xray-api.js');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -33,7 +34,7 @@ function measure({ tool, input, before, args }: any) {
         width: 375,
         height: 700,
         found: size < 12 ? [{ rule: 'text-small', title: 'Text is very small', detail: `${size} px`, severity: 'medium', n: 2, line: 3, kind: 'text', name: 'Small print' }] : [],
-        asked: [],
+        asked: (args.asked ?? []).filter((a: any) => a.element !== 'Nowhere').map((a: any) => ({ i: a.i, at: a.element === undefined ? [] : [{ n: client === 'phone' ? 5 : 2, line: 3, kind: 'text', name: String(a.element) }] })),
         changes: before
           ? [
               ...(sizeIn(before) !== size ? [{ n: 2, was: 2, line: 3, wasLine: 3, kind: 'text', name: 'Small print', what: { 'font-size': `${sizeIn(before)} → ${size}` } }] : []),
@@ -181,6 +182,54 @@ describe('a round', () => {
   });
 });
 
+describe('what the agent shows', () => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+  it('puts marks and a screenshot on its finding, kept with the review', async () => {
+    fs.writeFileSync(file('shot.png'), PNG);
+    const show = [{ element: 'Small print', label: 'This line', client: 'phone' }, { gap: ['Small print', 'Go'], label: '56 px' }, { image: file('shot.png'), label: 'In the app', marks: [{ area: [0, 0, 1, 1], label: 'Cut off' }] }];
+    const { made, id } = await begin({ auto: false, findings: [{ title: 'Hard to read', show }] });
+    fs.rmSync(file('shot.png'));
+    expect(made.problems).toMatchObject([{ id: 'P1', link: expect.stringMatching(/#v=problem&p=P1$/) }]);
+    expect(made.only_words ?? made.not_shown).toBeUndefined();
+    const [p] = (await page(id)).problems;
+    expect(p.show).toMatchObject({ round: 1, marks: [{ label: 'This line', at: { t: 0, c: 0, client: 'phone' }, hits: [[{ n: { gmail: 2, phone: 5 } }]] }, { hits: [[{}], [{}]] }], pictures: [{ label: 'In the app' }] });
+    expect((await call('GET', `/api/review/${id}/shown/${p.show.pictures[0].file}`)).status).toBe(200);
+    for (const bad of ['..%2Freview.json', 'review.json']) expect((await call('GET', `/api/review/${id}/shown/${bad}`)).status).toBe(422);
+  });
+
+  it('asks for a place when there are only words, and takes it without drawing again', async () => {
+    const { made, id } = await begin({ auto: false, findings: [{ title: 'Something is off' }, { title: 'And here', show: { element: 'Small print' } }] });
+    expect(made.only_words).toMatch(/where P1 is/);
+    const said = await tool('review_update', { review: id, say: [{ id: 'P1', text: 'Here', show: [{ element: 'Nowhere' }] }] });
+    expect(said.only_words).toBeUndefined();
+    expect(said.not_shown).toEqual([expect.stringMatching(/^P1: no "Nowhere" in a\.html/)]);
+    const rv = await page(id);
+    expect(rv.round).toBe(1);
+    expect(rv.problems[0].thread).toMatchObject([{ who: 'agent', text: 'Here', show: { round: 1 } }]);
+  });
+
+  it('refuses what is no picture, no place and no such inbox', async () => {
+    const { id } = await begin();
+    fs.writeFileSync(file('not.png'), 'secret words');
+    for (const show of [{ image: file('not.png') }, { image: file('a.html') }, { image: 'shot.png' }, { area: [1, 2, 3] }, { label: 'Where?' }, { element: 'Go', client: 'nope' }]) expect((await tool('review_update', { review: id, say: [{ id: 'P1', show: [show] }] })).error).toBeTruthy();
+    expect((await page(id)).problems[0].thread).toEqual([]);
+  });
+
+  it('marks the same thing on other screens, and lets go of it after an answer', () => {
+    const show: any = { round: 1, pictures: [], marks: [{ label: 'Here', at: { t: 0, c: 0, client: 'gmail' }, hits: [[{ kind: 'text', name: 'Hi Sam', line: 4, n: { gmail: 7 } }]] }, { label: 'Spot', area: [1, 2, 3, 4], at: { t: 0, c: 0, client: 'gmail' } }] };
+    const p: any = { show, thread: [] };
+    const scene = (n: number, name: string): any => ({ items: [{ n, kind: 'text', name, line: 4, box: [0, 10, 50, 20] }], gaps: [] });
+    expect(shownOn(p, { t: 0, c: 0, client: 'gmail' }, scene(7, 'Hi Sam'), 1, 1).map((m) => [m.n, m.lit])).toEqual([[1, false], [2, true]]);
+    expect(shownOn(p, { t: 0, c: 3, client: 'phone' }, scene(9, 'Hi Alexandria'), 1)).toMatchObject([{ n: 1, box: [0, 10, 50, 20], badge: 'Here' }]);
+    p.thread.push({ who: 'agent', round: 2, answer: true });
+    expect([showFor(p, 1), showFor(p, 2)]).toEqual([show, null]);
+    expect(between([0, 0, 100, 20], [20, 60, 40, 20])).toEqual([20, 20, 40, 40]);
+    expect(together([{ box: [0, 0, 9, 9], tone: 'plan' }], [{ box: [1, 0, 9, 9], tone: 'bad' }, { box: [50, 0, 9, 9], tone: 'bad' }])).toHaveLength(2);
+    expect(together([{ box: [0, 0, 9, 9], tone: 'plan', badge: 'Here' }], [{ box: [0, 0, 9, 9], tone: 'good', badge: '56 → 24 px' }], true)).toMatchObject([{ tone: 'good', badge: 'Here: 56 → 24 px' }]);
+  });
+});
+
 describe('the server', () => {
   it('answers the page of this computer only', async () => {
     expect((await call('GET', '/api/review', undefined, { Host: 'mahmail.example.com' })).status).not.toBe(200);
@@ -196,6 +245,7 @@ describe('the server', () => {
     expect(all.map((r) => r.status)).toEqual([200, 200, 200]);
     expect(all[0].body).toBe('png');
     expect((await call('GET', `/api/review/${id}/shot/1/0/0/width:375/light.png`)).status).toBe(200);
+    expect((await call('GET', `/api/review/${id}/shot/1/0/0/gmail/light.1.png`)).status).toBe(422);
     expect((await call('GET', `/api/review/${id}/shot/1/0/0/width:999/light.png`)).status).toBe(422);
     expect((await call('GET', `/api/review/${id}/shot/1/7/0/gmail/light.png`)).status).toBe(422);
   });
@@ -224,6 +274,31 @@ describe('the page', () => {
     expect([...keys, 'inboxWidth'].sort()).toEqual(Object.keys(DEFAULTS).sort());
     for (const p of PRESETS) expect(clean({ ...DEFAULTS, ...p.set })).toEqual({ ...DEFAULTS, ...p.set });
     expect(clean({ inbox: 'top', xray: 'yes', inboxWidth: 9999 } as any)).toEqual(DEFAULTS);
+  });
+
+  it('the X-ray says size, line height, font and colours, as switched on', () => {
+    const run = { text: '', size: 16, line: 24, weight: 700, italic: false, family: 'Arial', color: '#222222' };
+    const sheet: any = { box: { l: 0, t: 0, r: 200, b: 24 }, runs: [run], fill: { color: '#FFFFFF' }, corners: [8, 8, 8, 8], border: '', borderColor: '' };
+    const on = { xrayFonts: true, xrayColours: true, xraySizes: true, xrayCorners: true };
+    const said = (kind: string, more = {}) => linesFor(kind, sheet, { ...on, ...more }).map((l) => l.map((p) => p.text).join(' '));
+    expect(said('button')).toEqual(['Button 16 px line 24 Arial bold', '#222222 on #FFFFFF', '200 × 24', 'corners 8']);
+    expect(said('text', { xrayColours: false, xraySizes: false })).toEqual(['16 px line 24 Arial bold']);
+    const item = (n: number, top: number) => ({ n, kind: 'text', box: [0, top, 200, 24], sheet });
+    const scene: any = { items: [item(1, 0), item(2, 30)] };
+    expect(labelsOf(scene, 1, on)).toMatchObject([{ top: 0, items: [{ n: 1 }, { n: 2 }] }]);
+  });
+
+  it('a very long email: labels stay by their things, styles are counted, and every spot is marked', () => {
+    const sheet = (size: number): any => ({ box: { l: 0, t: 0, r: 200, b: 20 }, runs: [{ text: '', size, line: 20, weight: 400, italic: false, family: 'Arial', color: '#222222' }], fill: { color: '#FFFFFF' }, corners: [0, 0, 0, 0], border: '', borderColor: '' });
+    const items: any[] = Array.from({ length: 600 }, (_, i) => ({ n: i + 1, kind: 'text', name: `Line ${i}`, line: i, box: [0, i * 30, 200, 20], sheet: sheet(i === 400 ? 13 : 14 + (i % 3)) }));
+    const scene: any = { items, gaps: [] };
+    const labels = labelsOf(scene, 0.5, { xrayFonts: true, xrayColours: true, xraySizes: false, xrayCorners: true });
+    expect(Math.max(...labels.map((l) => Math.abs(l.top - l.items[0].box[1] * 0.5)))).toBeLessThan(80);
+    expect(labels.reduce((n, l) => n + l.items.length, 0)).toBe(600);
+    expect(stylesOf(scene).map((s) => s.items.length)).toEqual([200, 200, 199, 1]);
+    const at = { t: 0, c: 0, client: 'phone' };
+    const p: any = { id: 'P1', kind: 'text', names: items.slice(0, 30).map((i) => i.name), title: 'Small', details: [''], state: 'new', at: items.slice(0, 90).map((i) => [0, 0, 'phone', i.n, i.line, 0]) };
+    expect(marksFor(p, at, scene, false, 'is')).toHaveLength(90);
   });
 
   it('marks the distance a problem is about, not the one beside it', () => {

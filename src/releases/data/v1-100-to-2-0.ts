@@ -7,6 +7,27 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.4.0',
+      date: '2027-01-01',
+      title: 'Your agent shows you where',
+      summary: 'In a review, your agent can point at the spot in the email or send a screenshot, so you no longer have to find it from a description. The X-ray there writes fonts and colours beside the email.',
+      features: [
+        'Your agent marks things, distances and areas in the email, each with a number and a few words. The same numbers are in the sidebar: click one to go to its place.',
+        'It can add screenshots of its own, with marks on them. Click one to see it large.',
+        'Its answers can show things too: what it changed is marked, with the result of the check beside it.',
+        'Made for very long emails too: the X-ray says a style once per screenful, right beside where it is used, and pictures are whole however long the email is.',
+        'The same problem many times in one email? Every spot is marked, and N or the arrows on top go from one to the next.',
+        'With the X-ray on, the sidebar lists every text style in the email with how often it is used, so the one heading of 19 px among 20s stands out. Click one to see where it is.',
+        'The X-ray of a review shows font size, line height, font and colours beside the email, with a line to each thing. Sizes, corners, distances and outlines have their own switch in the sidebar.',
+      ],
+      improvements: [
+        'An agent that sends only words is asked to show the place.',
+        'Distances between close lines have their number beside them, off the words.',
+        'Comparing two versions of a very long email is about five times faster, in a review and for agents.',
+        'Every problem has its own link, which opens the email with the place marked.',
+      ],
+    },
+    {
       version: '2.3.0',
       date: '2027-01-01',
       title: 'Review: you and your agent go through emails together',

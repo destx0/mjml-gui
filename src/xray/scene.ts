@@ -25,6 +25,8 @@ export interface SceneItem {
   box: [number, number, number, number];
   /** Its data sheet. */
   facts: string;
+  /** The same to draw labels from, in email px. */
+  sheet: Pick<Item, 'box' | 'runs' | 'fill' | 'corners' | 'hiddenCorners' | 'border' | 'borderColor'>;
   /** For `.review.json`: its way down from the body, as src/review has it. */
   path: string;
   tag: string;
@@ -46,6 +48,8 @@ export interface Scene {
   label: string;
   width: number;
   height: number;
+  /** In pieces this tall, when it is longer. */
+  part?: number;
   /** Picture px per email px. */
   scale: number;
   items: SceneItem[];
@@ -55,8 +59,9 @@ export interface Scene {
   clip?: { size: number; cut: number | null; rest?: number };
 }
 
-/** Chromium draws no picture taller than this. */
-const TALLEST = 16000;
+/** Chromium draws nothing over 16384 px in one picture: a longer email comes in pieces. */
+const PART = 8000;
+const TALLEST = 80000;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 function wayTo(el: Element): string {
@@ -97,15 +102,16 @@ export async function scene(email: Email, args: Args & { rest?: boolean }): Prom
     html_id: i.el.closest('[id]')?.id || undefined,
     box: [r1(i.box.l * k), r1(i.box.t * k), r1(width(i.box) * k), r1(height(i.box) * k)],
     facts: itemText(view, i, ['spacing', 'sizes', 'fonts', 'colours', 'corners'], near).split('\n').slice(1).map((s) => s.trim()).join('\n'),
+    sheet: { box: i.box, runs: i.runs.map((r) => ({ ...r, text: '' })), fill: i.fill, corners: i.corners, hiddenCorners: i.hiddenCorners, border: i.border, borderColor: i.borderColor },
     path: wayTo(i.el),
     tag: i.el.tagName,
     props: propsOf(view.reader, view, i),
   }));
-  const data: Scene = { client, label: view.label, width: view.width, height: tall, scale: k, items, gaps: gapsOf(view), notes: view.notes };
+  const data: Scene = { client, label: view.label, width: view.width, height: tall, ...(tall > PART ? { part: PART } : {}), scale: k, items, gaps: gapsOf(view), notes: view.notes };
   if (view.height * k > TALLEST) data.notes.push(`Very long: the picture stops after ${TALLEST} px.`);
   if (view.clip) data.clip = { ...view.clip, rest: view.clip.cut === null ? undefined : await restFrom(email, view) };
   const whole: Box = { l: 0, t: 0, r: view.width / k, b: tall / k };
-  const picture: Picture = { svg: '', width: view.width, height: tall, real: [{ view, x: 0, y: 0, k, crop: whole }] };
+  const picture: Picture = { svg: '', width: view.width, height: tall, part: data.part, real: [{ view, x: 0, y: 0, k, crop: whole }] };
   return { text: '', data, picture };
 }
 

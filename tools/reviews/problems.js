@@ -161,8 +161,8 @@ function changesOf(rv, units, asked) {
   return { own: alike(own), forFix };
 }
 
-const tell = (p, who, text, round) => {
-  p.thread.push({ who, text, at: Date.now(), round });
+const tell = (p, who, text, round, more) => {
+  p.thread.push({ who, text, at: Date.now(), round, ...more });
   p.updated = Date.now();
   p.unread = who !== 'you';
 };
@@ -202,7 +202,7 @@ function nextRound(rv, units, fine, done, options = {}) {
     const before = p.at;
     if (answered.includes(p)) {
       const said = done?.get(p.id);
-      tell(p, 'agent', said?.reply || 'Done.', rv.round);
+      tell(p, 'agent', said?.reply || 'Done.', rv.round, { answer: true, ...(said?.show ? { show: { round: rv.round, ...said.show } } : {}) });
       const scoped = p.before.filter((a) => inScope(p, a));
       const total = new Set(scoped.map(screenOf)).size;
       p.changed = [...(forFix.get(p.id)?.values() ?? [])].map(({ what, words, at }) => ({ what, words, at: at.slice(0, 2000) })).sort((a, b) => b.at.length - a.at.length).slice(0, 12);

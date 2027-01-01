@@ -73,4 +73,4 @@ export function measure(doc: Document): Measured {
   return { items, bands: bands.filter((b) => b.px >= LEAST), scale: r.scale };
 }
 
-export const sizeText = (it: Item) => `${round(width(it.box))} × ${round(height(it.box))}`;
+export const sizeText = (it: Pick<Item, 'box'>) => `${round(width(it.box))} × ${round(height(it.box))}`;

@@ -161,18 +161,27 @@ function commonOf(a: Element, b: Element): Element {
 /** A gap across that is mostly the unused end of a line of text: nobody set it. */
 export const ragged = (g: Gap) => g.axis === 'x' && g.parts.some((p) => p.kind === 'space' && p.px > 24);
 
+type Near = Map<Item, { below?: Item; right?: Item }>;
+/** Of the lists asked about: each thing's properties ask again, and a long email has hundreds. */
+const known = new WeakMap<Item[], Near>();
+
 /** The nearest thing below and to the right of each, among those in the same box. */
-export function neighbours(items: Item[]): Map<Item, { below?: Item; right?: Item }> {
-  const out = new Map<Item, { below?: Item; right?: Item }>();
+export function neighbours(items: Item[]): Near {
+  const had = known.get(items);
+  if (had) return had;
+  const out: Near = new Map();
+  const inBox = new Map<Item | null, Item[]>();
+  for (const it of items) (inBox.get(it.parent) ?? inBox.set(it.parent, []).get(it.parent)!).push(it);
   for (const it of items) {
     const next: { below?: Item; right?: Item } = {};
-    for (const o of items) {
-      if (o === it || o.parent !== it.parent) continue;
+    for (const o of inBox.get(it.parent)!) {
+      if (o === it) continue;
       const [dy, dx] = [o.box.t - it.box.b, o.box.l - it.box.r];
       if (dy >= -0.6 && overlap(it.box, o.box, 'x') > 0.5 && (!next.below || o.box.t < next.below.box.t - 0.5)) next.below = o;
       if (dx >= -0.6 && overlap(it.box, o.box, 'y') > 0.5 && (!next.right || o.box.l < next.right.box.l - 0.5)) next.right = o;
     }
     out.set(it, next);
   }
+  known.set(items, out);
   return out;
 }

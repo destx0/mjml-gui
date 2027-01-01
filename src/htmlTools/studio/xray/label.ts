@@ -8,7 +8,8 @@ import { sizeText } from './measure';
 export type Line = Array<{ text: string; color?: string; dim?: boolean }>;
 
 const WEIGHTS: Record<number, string> = { 100: 'thin', 200: 'extra light', 300: 'light', 400: '', 500: 'medium', 600: 'semibold', 700: 'bold', 800: 'extra bold', 900: 'black' };
-export const fontLine = (r: Run) => [`${r.size}/${r.line ?? 'auto'}`, r.family, WEIGHTS[r.weight] ?? r.weight, r.italic && 'italic'].filter(Boolean).join(' ');
+export const weightWord = (w: number) => WEIGHTS[w] ?? String(w);
+export const fontLine = (r: Run) => [`${r.size}/${r.line ?? 'auto'}`, r.family, weightWord(r.weight), r.italic && 'italic'].filter(Boolean).join(' ');
 
 const KIND = { text: '', button: 'Button', image: 'Image', box: 'Box', line: 'Line' } as const;
 /** Styles of a text written out; more are counted. */

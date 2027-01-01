@@ -3,6 +3,7 @@
   and after, with the X-ray. A click in the email is a comment.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Button from '../src/ui/kit/Button.svelte';
   import IconButton from '../src/ui/kit/IconButton.svelte';
   import Segmented from '../src/ui/kit/Segmented.svelte';
@@ -13,8 +14,10 @@
   import Row from './Row.svelte';
   import Screen from './Screen.svelte';
   import Side from './Side.svelte';
-  import { B, C, type Mark, STAND, T, alsoChanged, inboxName, marksFor, placesOf, plural, standOf } from './logic';
-  import type { Prefs } from './prefs';
+  import { B, C, type Mark, STAND, T, alsoChanged, inboxName, marksFor, type NumberedMark, placesOf, plural, shownOn, standOf, together } from './logic';
+  import { type Prefs, XRAY } from './prefs';
+  import Words from './Words.svelte';
+  import { LABELS, hasLabels, stylesOf } from './xray';
   import type { At, Problem, Review, Scene, SceneItem, Scope } from './types';
   import { TONE } from './words';
 
@@ -42,7 +45,11 @@
   /** Which version is "before": the last one, unless another is chosen. */
   let chosen = $state<number>();
   const before = $derived(chosen && chosen < rv.round ? chosen : rv.round - 1);
-  const how = $derived(again ? prefs.compare : 'after');
+  let room = $state(900);
+  /** What the X-ray's words need beside the email. */
+  const words = $derived(prefs.xray && hasLabels(prefs) ? LABELS : 0);
+  /** Two beside each other and the words too: where that gets too small, they take turns. */
+  const how = $derived(!again ? 'after' : prefs.compare === 'side' && words && (room - 48 - words) / (inbox.width * 2) < 0.6 ? 'flick' : prefs.compare);
 
   /** Cases and inboxes this problem has: what the arrows go through. */
   const mine = $derived(p ? [...placesOf(p), ...(p.before ?? [])] : []);
@@ -81,17 +88,75 @@
   });
   const focus = (el: HTMLElement) => el.focus({ preventScroll: true });
 
+  /** Of what the agent points at, the one that was clicked. */
+  let lit = $state<number | null>(null);
+  // Its words stand beside an email: one at a time then.
+  const xray = $derived(prefs.xray);
+  $effect(() => {
+    if (xray && hasLabels(untrack(() => prefs))) untrack(() => every && onevery(false));
+  });
+  const pid = $derived(p?.id);
+  $effect(() => {
+    void pid;
+    lit = null;
+    style = null;
+  });
+  /** What is on the one screen shown, and which of its marks was gone to. */
+  let scene = $state.raw<Scene>();
+  let count = $state(0);
+  let spot = $state<number | null>(null);
+  $effect(() => {
+    void [pid, screen.t, screen.c, screen.client, style, every];
+    spot = null;
+  });
+  $effect(() => {
+    if (!prefs.xray) style = null;
+  });
+  const onready = (s: Scene, n: number) => {
+    scene = s;
+    count = n;
+  };
+  const goSpot = (by: number) => {
+    if (every || count < 2) return;
+    lit = null;
+    spot = spot === null ? (by > 0 ? (style ? 1 : 0) : count - 1) : (spot + by + count) % count;
+  };
+  /** A look of text, chosen in the sidebar: where it is used is marked instead. */
+  let style = $state<string | null>(null);
+  const styles = $derived(prefs.xray && prefs.side && !every && scene ? stylesOf(scene) : []);
+  let allStyles = $state(false);
+  const onkeydown = (e: KeyboardEvent) => {
+    if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, [role="listbox"], [data-slot="select-trigger"]')) return;
+    e.preventDefault();
+    goSpot(e.shiftKey ? -1 : 1);
+  };
+  const onmark = (m: NumberedMark) => {
+    lit = m.i;
+    spot = null;
+    style = null;
+    onold(false);
+    if (every || m.area || m.at.t !== screen.t || m.at.c !== screen.c) onscreen(m.at);
+    onevery(false);
+  };
+
   const marks = (client: string) => (scene: Scene, was: boolean): Mark[] => {
     const at = { ...screen, client };
+    if (style && !every) {
+      const items = was ? [] : (stylesOf(scene).find((s) => s.says === style)?.items ?? []);
+      return items.map((i, k): Mark => ({ box: i.box, tone: 'plan', lit: k === (spot ?? 0) }));
+    }
     const all = p ? [...marksFor(p, at, scene, was, standOf(p, at, problems))] : was ? [] : here.slice(0, 20).flatMap((q) => marksFor(q, at, scene, false, standOf(q, at, problems)));
+    const said = p ? shownOn(p, at, scene, was ? before : rv.round, lit) : [];
+    if (said.length) all.splice(0, all.length, ...together(said, all, !!p?.verdict && !was));
     // Broken elsewhere by the same fixes: shown too, where it is.
     const other = p && !was ? alsoChanged(p, at, problems) : undefined;
     if (other && !p?.change) all.push(...marksFor(other, at, scene, false, 'changed'));
     if (draft && draft.client === client && !was && draft.item) all.unshift({ box: draft.item.box, tone: 'plan' });
-    return all;
+    if (spot === null || was || every) return all;
+    const list = [...all].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
+    return list.map((m, i) => ({ ...m, lit: i === spot }));
   };
 
-  let room = $state(900);
   const boxes = $derived(every ? rv.inboxes : [inbox]);
   const zoom = $derived.by(() => {
     if (prefs.zoom !== 'fit') return Number(prefs.zoom) / 100;
@@ -110,7 +175,19 @@
       return 0.28;
     }
     const two = how === 'side' ? 2 : 1;
-    return Math.max(0.2, Math.min(1, (inner - 16 * (two - 1)) / (inbox.width * two)));
+    return Math.max(words ? 0.45 : 0.2, Math.min(1, (inner - words - 16 * (two - 1)) / (inbox.width * two)));
+  });
+  /** Larger or smaller (the X-ray's words take room): what was in the middle stays there. */
+  let scroller = $state<HTMLElement>();
+  let top = 0;
+  let was = 0;
+  $effect(() => {
+    const now = zoom;
+    if (was && was !== now && scroller && !untrack(() => every)) {
+      const half = scroller.clientHeight / 2;
+      scroller.scrollTop = ((top + half) * now) / was - half;
+    }
+    was = now;
   });
   /** The sidebar has the deciding too, unless that is wanted below (or there is no sidebar). */
   const beside = $derived(prefs.side && prefs.decide === 'beside');
@@ -120,6 +197,8 @@
     return { text: `${s.sign} ${s.text}`.trim(), class: TONE[s.tone] };
   };
 </script>
+
+<svelte:window {onkeydown} />
 
 {#snippet composer(d: NonNullable<typeof draft>)}
   <form class={['flex-none text-xs', !beside && 'border-t border-line bg-chrome px-3 py-2']} onsubmit={(e) => (e.preventDefault(), comment())}>
@@ -148,6 +227,9 @@
       <IconButton size="sm" icon="arrowLeft" label="Case before (←)" disabled={caseList.length < 2} onclick={() => step(-1)} />
       <Select label="Test case" class="max-w-48" value={String(screen.c)} options={rv.templates[screen.t].cases.map((c, i) => ({ value: String(i), label: mark(caseList.includes(i), c) }))} onchange={(v) => onscreen({ ...screen, c: Number(v) })} />
       <IconButton size="sm" icon="arrowRight" label="Next case (→)" disabled={caseList.length < 2} onclick={() => step(1)} />
+      {#if !every && count > 1}
+        <span class="ml-1 flex items-center text-2xs text-fg-3 tabular-nums"><IconButton size="sm" icon="chevronUp" label="Spot before in this email (Shift+N)" onclick={() => goSpot(-1)} />{spot === null ? (style ? `1 of ${count}` : `${count} spots`) : `${spot + 1} of ${count}`}<IconButton size="sm" icon="chevron" label="Next spot in this email (N)" onclick={() => goSpot(1)} /></span>
+      {/if}
       {#if prefs.side}
         <span class="ml-1 truncate-1 text-2xs text-fg-3">{caseList.length > 1 && caseList.includes(screen.c) ? `${caseList.indexOf(screen.c) + 1} of ${caseList.length} in ` : ''}{rv.templates[screen.t].name}</span>
       {:else}
@@ -160,7 +242,7 @@
         {@render zooms('w-18')}
       {/if}
     </div>
-    <div class="min-h-0 min-w-0 flex-1 overflow-auto" data-scroll bind:clientWidth={room}>
+    <div class="min-h-0 min-w-0 flex-1 overflow-auto" data-scroll bind:this={scroller} onscroll={(e) => (top = e.currentTarget.scrollTop)} bind:clientWidth={room}>
       <div class={['flex w-max min-w-full items-start gap-4 px-4 py-3', every ? 'max-w-full flex-wrap' : 'justify-center']}>
         {#if every}
           {#each boxes as b, i (b.id)}
@@ -170,24 +252,24 @@
                 <button type="button" class="block max-w-full truncate-1 text-fg-2 hover:text-fg hover:underline" title="Only {b.name}{b.dark || !prefs.dark ? '' : '. It has no dark mode.'}" onclick={() => (onscreen({ ...screen, client: b.id }), onevery(false))}>{b.name}</button>
                 <span class={['block truncate-1', p ? tone(b.id).class : 'text-fg-3']}>{p ? tone(b.id).text : cell?.[2] ? `${Math.round(cell[2] / 1024)} of 102 KB` : `${b.width} px`}</span>
               </figcaption>
-              <Screen id={rv.id} round={old && again ? before : rv.round} screen={{ ...screen, client: b.id }} inbox={b} height={cell?.[1]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={(s) => marks(b.id)(s, old && again)} reveal={i === 0} onpick={old && again ? undefined : pick(b.id)} onmark={p ? undefined : onselect} />
+              <Screen id={rv.id} round={old && again ? before : rv.round} screen={{ ...screen, client: b.id }} inbox={b} height={cell?.[1]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={(s) => marks(b.id)(s, old && again)} brief bare reveal={i === 0} onpick={old && again ? undefined : pick(b.id)} onmark={p ? undefined : onselect} />
             </figure>
           {/each}
         {:else}
           {#key screen.client}
-            <Compare id={rv.id} {before} after={rv.round} {how} {screen} {inbox} heights={[clipOf(inbox.id)?.[1], clipOf(inbox.id)?.[1]]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={marks(inbox.id)} {old} {onold} status={p && again ? tone(inbox.id) : undefined} reveal onpick={pick(inbox.id)} onmark={p ? undefined : onselect} />
+            <Compare id={rv.id} {before} after={rv.round} {how} {screen} {inbox} heights={[clipOf(inbox.id)?.[1], clipOf(inbox.id)?.[1]]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={marks(inbox.id)} {old} {onold} {onready} status={p && again ? tone(inbox.id) : undefined} reveal onpick={pick(inbox.id)} onmark={p ? undefined : onselect} />
           {/key}
         {/if}
       </div>
     </div>
     {#if !beside && draft}{@render composer(draft)}
-    {:else if !beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} />{/key}{/if}
+    {:else if !beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {onmark} />{/key}{/if}
   </div>
 
   {#if prefs.side}
     <Side>
       {#if beside && draft}{@render composer(draft)}
-      {:else if beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} />{/key}{/if}
+      {:else if beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {onmark} />{/key}{/if}
       <section aria-label="Shown">
         {#if rv.templates.length > 1}<Row label="Template">{@render templates('w-full')}</Row>{/if}
         {#if rv.inboxes.length > 1}<Row label="Inbox">{@render inboxes('w-full')}</Row>{/if}
@@ -195,8 +277,22 @@
         {#if rv.round > 2}<Row label="Before is"><Select label="Before is" class="w-full" value={String(before)} options={rv.rounds.slice(0, -1).map((_, i) => ({ value: String(i + 1), label: i ? `Round ${i + 1}` : 'The first version' }))} onchange={(v) => (chosen = Number(v))} /></Row>{/if}
         <Row label="Size">{@render zooms('w-full')}</Row>
         <Row label="X-ray" title="Distances, outlines and properties (X)"><Switch label="X-ray" checked={prefs.xray} onchange={(on) => set({ xray: on })} /></Row>
+        {#if prefs.xray}
+          <div class="mb-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-2xs text-fg-2" role="group" aria-label="The X-ray shows">{#each XRAY as [key, label, title] (key)}<label class="flex items-center gap-2" {title}><input type="checkbox" class="accent-primary" checked={prefs[key]} onchange={(e) => set({ [key]: e.currentTarget.checked })} />{label}</label>{/each}</div>
+        {/if}
         <Row label="Dark mode" title="D"><Switch label="Dark mode" checked={prefs.dark} onchange={(on) => set({ dark: on })} /></Row>
       </section>
+      {#if styles.length}
+        <section aria-label="Text styles">
+          <h3 class="mb-1 text-2xs text-fg-3" title="Every look text and buttons have in this email. One that is there once or twice is often a slip.">{plural(styles.length, 'text style')}</h3>
+          <ul class="m-0 -mx-2 list-none p-0">
+            {#each allStyles || styles.length < 10 ? styles : [...styles.slice(0, 4), ...styles.slice(-4)] as s (s.says)}
+              <li><button type="button" data-ds="row" aria-pressed={style === s.says} aria-current={style === s.says ? 'true' : undefined} title={style === s.says ? 'Stop marking it' : 'Mark where it is used'} class="flex h-auto w-full items-start gap-2 px-2 py-1 text-left text-2xs text-fg-2" onclick={() => (style = style === s.says ? null : s.says)}><span class="min-w-0 flex-1 overflow-hidden">{#each s.lines as line, k (k)}<Words {line} />{/each}</span><span class="text-fg-3 tabular-nums">×{s.items.length}</span></button></li>
+            {/each}
+          </ul>
+          {#if styles.length > 9}<button type="button" class="mt-1 text-2xs text-fg-3 hover:text-fg hover:underline" onclick={() => (allStyles = !allStyles)}>{allStyles ? 'Fewer' : `${styles.length - 8} more`}</button>{/if}
+        </section>
+      {/if}
       <section aria-label="Also on this screen">
         {#if others.length}
           <h3 class="mb-1 text-2xs text-fg-3">{p ? 'Also here' : 'Found here'}</h3>

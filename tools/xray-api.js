@@ -509,7 +509,12 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
       if (answer.error) return { answer };
       if (input) known.add(id);
       if (ask.before) known.add(ask.before);
-      return { answer, image: answer.picture ? await page.shot(answer.picture.width, answer.picture.height) : undefined };
+      const images = [];
+      if (answer.picture) {
+        const { width, height, part = height } = answer.picture;
+        for (let y = 0; y < height; y += part) images.push(await page.shot(width, Math.min(part, height - y), y));
+      }
+      return { answer, image: images[0], images };
     });
   }
   const idOf = (input) => `e${crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex').slice(0, 15)}`;
@@ -521,9 +526,9 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
     Refused,
     classic: () => classic?.() ?? null,
     async ask(tool, { input, before, args }, base) {
-      const { answer, image } = await work({ tool, id: input ? idOf(input) : '', args, ...(before ? { before: idOf(before) } : {}) }, input, before, base);
+      const { answer, image, images } = await work({ tool, id: input ? idOf(input) : '', args, ...(before ? { before: idOf(before) } : {}) }, input, before, base);
       if (answer.error) throw new Refused(told(answer));
-      return { data: answer.data, image };
+      return { data: answer.data, image, images };
     },
   });
 

@@ -25,6 +25,10 @@ export interface Prefs {
   xray: boolean;
   xrayBoxes: boolean;
   xrayGaps: boolean;
+  xrayFonts: boolean;
+  xrayColours: boolean;
+  xraySizes: boolean;
+  xrayCorners: boolean;
   xrayFacts: boolean;
   zoom: 'fit' | '50' | '75' | '100';
   dark: boolean;
@@ -61,6 +65,10 @@ export const DEFAULTS: Prefs = {
   xray: false,
   xrayBoxes: true,
   xrayGaps: true,
+  xrayFonts: true,
+  xrayColours: true,
+  xraySizes: false,
+  xrayCorners: true,
   xrayFacts: true,
   zoom: 'fit',
   dark: false,
@@ -93,6 +101,16 @@ export function clean(raw: Partial<Prefs>, base: Prefs = DEFAULTS): Prefs {
 export const WIDTHS: [number, number] = [230, 560];
 
 type Option = { [K in keyof Prefs]: { key: K; label: string; help?: string; /** Left out: on or off. */ choices?: Prefs[K] extends string ? [Prefs[K], string][] : never } }[keyof Prefs];
+
+/** What the X-ray shows: here, and in the sidebar while it is on. */
+export const XRAY = [
+  ['xrayFonts', 'Fonts', 'Font size, line height, the font and its weight'],
+  ['xrayColours', 'Colours', 'Text, background and border colours'],
+  ['xrayGaps', 'Distances', 'The space between things'],
+  ['xraySizes', 'Sizes', 'Width × height'],
+  ['xrayCorners', 'Corners', 'How round the corners are'],
+  ['xrayBoxes', 'Outlines', 'A line around every thing'],
+] as const;
 
 export const GROUPS: { title: string; options: Option[] }[] = [
   {
@@ -149,9 +167,8 @@ export const GROUPS: { title: string; options: Option[] }[] = [
     title: 'X-ray',
     options: [
       { key: 'xray', label: 'On' },
-      { key: 'xrayGaps', label: 'Distances' },
-      { key: 'xrayBoxes', label: 'Outlines' },
-      { key: 'xrayFacts', label: 'Properties under the pointer' },
+      ...XRAY.map(([key, label, help]) => ({ key, label, help })),
+      { key: 'xrayFacts', label: 'Everything about what is under the pointer' },
     ],
   },
   {

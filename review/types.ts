@@ -1,9 +1,40 @@
 /** What tools/reviews/ answers, as the page reads it. */
+import type { Item } from '../src/xray/types';
+
 /** `[template, case, inbox, number, line, detail, number before]` */
 export type Place = [number, number, string, number | null, number | null, number, (number | null)?];
 
 export type ProblemState = 'new' | 'queued' | 'sent' | 'working' | 'check' | 'settled';
 export type Scope = 'all' | 'template' | 'case';
+
+/** A thing in the email an agent points at, and its number in each inbox of the case it was looked up in. */
+export interface ShownItem {
+  kind: string;
+  name: string;
+  line: number | null;
+  n: Record<string, number>;
+}
+export type Area = [number, number, number, number];
+export interface ShownMark {
+  label: string;
+  /** One of these three. A gap has the hits of both its ends. */
+  element?: string | number;
+  gap?: [string | number, string | number];
+  area?: Area;
+  at: At;
+  hits?: ShownItem[][];
+}
+export interface ShownPicture {
+  file: string;
+  label: string;
+  marks: { area: Area; label: string }[];
+}
+/** What an agent shows, in the version (`round`) it was said about. */
+export interface Show {
+  round: number;
+  marks: ShownMark[];
+  pictures: ShownPicture[];
+}
 
 export interface Problem {
   id: string;
@@ -28,7 +59,9 @@ export interface Problem {
   scope: Scope;
   sync: boolean;
   from?: { t: number; c: number };
-  thread: { who: 'you' | 'agent' | 'mahmail'; text: string; at: number; round: number }[];
+  thread: { who: 'you' | 'agent' | 'mahmail'; text: string; at: number; round: number; show?: Show; /** What it says it did. */ answer?: boolean }[];
+  /** With the finding itself. */
+  show?: Show;
   verdict?: { kind: 'fixed' | 'partly' | 'not' | 'changed' | 'unchanged'; left: number; total: number };
   changed?: { what: string; at: Place[] }[];
   /** Nobody asked for it: it is different since the last fixes. */
@@ -83,6 +116,7 @@ export interface Review {
   options: { autoSettle?: boolean };
 }
 
+export type Sheet = Pick<Item, 'box' | 'runs' | 'fill' | 'corners' | 'hiddenCorners' | 'border' | 'borderColor'>;
 export interface SceneItem {
   n: number;
   kind: string;
@@ -91,12 +125,15 @@ export interface SceneItem {
   html_id?: string;
   box: [number, number, number, number];
   facts: string;
+  sheet: Sheet;
 }
 export interface Scene {
   client: string;
   label: string;
   width: number;
   height: number;
+  /** A long one comes in pieces this tall. */
+  part?: number;
   items: SceneItem[];
   gaps: { from: number; to: number; px: number; axis: 'x' | 'y'; box: [number, number, number, number]; why: string }[];
   notes: string[];

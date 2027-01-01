@@ -76,6 +76,13 @@
   every endpoint. Saves say which version they replace (`expected`) and get 409
   when that is gone. Its own files are in `data/` (git-ignored, `MAHMAIL_DATA`).
 
+## Reviews with an agent
+- `/review` (`review/`, its own small Svelte page, as `install/` is) and the
+  `email_review_*` tools (`tools/reviews/`, mounted by `tools/xray-api.js`), on
+  this computer only. What is kept is in `data/reviews/`. Screens are measured
+  through a bounded queue (`queue.js`) that always leaves a hidden page free.
+- A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).
+
 ## Commits & pull requests
 - Every commit updates the app version, in the same commit:
   `npm version patch --no-git-tag-version` (it changes `package.json` and

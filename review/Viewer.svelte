@@ -1,0 +1,209 @@
+<!--
+  One problem, or one email, looked at closely: in one inbox or in all, before
+  and after, with the X-ray. A click in the email is a comment.
+-->
+<script lang="ts">
+  import Button from '../src/ui/kit/Button.svelte';
+  import IconButton from '../src/ui/kit/IconButton.svelte';
+  import Segmented from '../src/ui/kit/Segmented.svelte';
+  import Select from '../src/ui/kit/Select.svelte';
+  import Switch from '../src/ui/kit/Switch.svelte';
+  import Compare from './Compare.svelte';
+  import Decide from './Decide.svelte';
+  import Row from './Row.svelte';
+  import Screen from './Screen.svelte';
+  import Side from './Side.svelte';
+  import { B, C, type Mark, STAND, T, alsoChanged, inboxName, marksFor, placesOf, plural, standOf } from './logic';
+  import type { Prefs } from './prefs';
+  import type { At, Problem, Review, Scene, SceneItem, Scope } from './types';
+  import { TONE } from './words';
+
+  type Props = {
+    rv: Review;
+    p: Problem | null;
+    /** All that may be seen on this screen. */
+    problems: Problem[];
+    screen: At;
+    onscreen: (at: At) => void;
+    onselect: (id: string) => void;
+    prefs: Prefs;
+    set: (patch: Partial<Prefs>) => void;
+    every: boolean;
+    onevery: (on: boolean) => void;
+    old: boolean;
+    onold: (on: boolean) => void;
+    act: (action: string, body: object) => Promise<boolean>;
+    ondone: () => void;
+  };
+  let { rv, p, problems, screen, onscreen, onselect, prefs, set, every, onevery, old, onold, act, ondone }: Props = $props();
+
+  const inbox = $derived(rv.inboxes.find((b) => b.id === screen.client) ?? rv.inboxes[0]);
+  const again = $derived(rv.round > 1);
+  /** Which version is "before": the last one, unless another is chosen. */
+  let chosen = $state<number>();
+  const before = $derived(chosen && chosen < rv.round ? chosen : rv.round - 1);
+  const how = $derived(again ? prefs.compare : 'after');
+
+  /** Cases and inboxes this problem has: what the arrows go through. */
+  const mine = $derived(p ? [...placesOf(p), ...(p.before ?? [])] : []);
+  const caseList = $derived(p ? [...new Set(mine.filter((a) => a[T] === screen.t).map((a) => a[C]))].sort((a, b) => a - b) : rv.templates[screen.t].cases.map((_, i) => i));
+  const step = (by: number) => {
+    const list = caseList.length ? caseList : [screen.c];
+    const at = list.indexOf(screen.c);
+    onscreen({ ...screen, c: list[(at + by + list.length) % list.length] });
+  };
+  const mark = (has: boolean, label: string) => (p && mine.length && !has ? `${label} (not here)` : label);
+
+  const stand = (client: string) => (p ? standOf(p, { ...screen, client }, problems) : 'same');
+  const clipOf = (client: string) => rv.cells[`${screen.t},${screen.c}`]?.s?.[client];
+  const here = $derived(problems.filter((q) => q.state !== 'settled' && placesOf(q).some((a) => a[T] === screen.t && a[C] === screen.c && a[B] === screen.client)));
+
+  let draft = $state.raw<{ item: SceneItem | null; x: number; y: number; client: string } | null>(null);
+  let said = $state('');
+  // svelte-ignore state_referenced_locally
+  let scope = $state<Scope>(prefs.scope === 'all' ? 'template' : prefs.scope);
+  // svelte-ignore state_referenced_locally
+  let sync = $state(prefs.sync);
+  const pick = (client: string) => (item: SceneItem | null, x: number, y: number) => {
+    draft = { item, x, y, client };
+    said = '';
+  };
+  const about = (d: NonNullable<typeof draft>) => (d.item ? `${d.item.kind} ${d.item.name ? `“${d.item.name.slice(0, 60)}”` : ''}`.trim() : 'the email');
+  async function comment() {
+    if (!draft || !said.trim()) return;
+    const { item, x, y, client } = draft;
+    const ok = await act('pin', { ...screen, client, dark: prefs.dark && inbox.dark, x, y, text: said, scope, sync, ...(item ? { n: item.n, line: item.line, kind: item.kind, name: item.name.slice(0, 80), html_id: item.html_id, about: about(draft) } : {}) });
+    if (ok) draft = null;
+  }
+  $effect(() => {
+    void [screen.t, screen.c, p?.id];
+    draft = null;
+  });
+  const focus = (el: HTMLElement) => el.focus({ preventScroll: true });
+
+  const marks = (client: string) => (scene: Scene, was: boolean): Mark[] => {
+    const at = { ...screen, client };
+    const all = p ? [...marksFor(p, at, scene, was, standOf(p, at, problems))] : was ? [] : here.slice(0, 20).flatMap((q) => marksFor(q, at, scene, false, standOf(q, at, problems)));
+    // Broken elsewhere by the same fixes: shown too, where it is.
+    const other = p && !was ? alsoChanged(p, at, problems) : undefined;
+    if (other && !p?.change) all.push(...marksFor(other, at, scene, false, 'changed'));
+    if (draft && draft.client === client && !was && draft.item) all.unshift({ box: draft.item.box, tone: 'plan' });
+    return all;
+  };
+
+  let room = $state(900);
+  const boxes = $derived(every ? rv.inboxes : [inbox]);
+  const zoom = $derived.by(() => {
+    if (prefs.zoom !== 'fit') return Number(prefs.zoom) / 100;
+    const inner = room - 32;
+    if (every) {
+      // As large as it can be with all of them in two rows.
+      for (let z = 0.62; z > 0.28; z -= 0.01) {
+        let [rows, x] = [1, 0];
+        for (const b of boxes) {
+          const w = Math.ceil(b.width * z);
+          if (x && x + 16 + w > inner) [rows, x] = [rows + 1, w];
+          else x += (x && 16) + w;
+        }
+        if (rows <= 2 && x <= inner) return z;
+      }
+      return 0.28;
+    }
+    const two = how === 'side' ? 2 : 1;
+    return Math.max(0.2, Math.min(1, (inner - 16 * (two - 1)) / (inbox.width * two)));
+  });
+  /** The sidebar has the deciding too, unless that is wanted below (or there is no sidebar). */
+  const beside = $derived(prefs.side && prefs.decide === 'beside');
+  const others = $derived(here.filter((q) => q !== p && ['is', 'not', 'changed', 'queued', 'agent'].includes(standOf(q, screen))));
+  const tone = (client: string) => {
+    const s = STAND[stand(client)];
+    return { text: `${s.sign} ${s.text}`.trim(), class: TONE[s.tone] };
+  };
+</script>
+
+{#snippet composer(d: NonNullable<typeof draft>)}
+  <form class={['flex-none text-xs', !beside && 'border-t border-line bg-chrome px-3 py-2']} onsubmit={(e) => (e.preventDefault(), comment())}>
+    <h2 class="font-semibold text-fg">Comment</h2>
+    <p class="mt-0.5 text-2xs text-fg-3">On {about(d)}, {inboxName(rv, d.client)}{d.item?.line ? `, line ${d.item.line}` : ''}</p>
+    <div class={['mt-2 flex gap-2', beside ? 'flex-col' : 'flex-wrap items-center']}>
+      <textarea data-slot="input" rows={beside ? 3 : 1} bind:value={said} {@attach focus} class={['field-sizing-content max-h-40 min-h-(--ds-ctl) resize-none px-2 py-1 text-xs', beside ? 'w-full' : 'min-w-48 flex-1']} placeholder="What should change?" aria-label="What should change?" onkeydown={(e) => (e.key === 'Enter' && !e.shiftKey && !e.isComposing ? (e.preventDefault(), comment()) : e.key === 'Escape' && (e.stopPropagation(), (draft = null)))}></textarea>
+      <Select label="Where" class={beside ? 'w-full' : 'w-52'} value={scope} onchange={(v) => (scope = v)} options={[{ value: 'template', label: `Every case of ${rv.templates[screen.t].name}` }, { value: 'all', label: `In all ${plural(rv.templates.length, 'template')}` }, { value: 'case', label: 'Only in this case' }]} />
+      <label class="flex items-center gap-2 text-2xs whitespace-nowrap text-fg-2" title="Your agent makes the same change in templates that aren’t in this review"><input type="checkbox" class="accent-primary" bind:checked={sync} />Also sync to other templates</label>
+      <div class={['flex gap-1.5', beside ? 'mt-0.5' : 'ml-auto']}><Button class={beside ? 'flex-1' : ''} onclick={() => (draft = null)}>Cancel</Button><Button class={beside ? 'flex-1' : ''} variant="primary" type="submit" disabled={!said.trim()}>Add</Button></div>
+    </div>
+  </form>
+{/snippet}
+
+{#snippet templates(cls: string)}<Select label="Template" class={cls} value={String(screen.t)} options={rv.templates.map((t, i) => ({ value: String(i), label: mark(mine.some((a) => a[T] === i), t.name) }))} onchange={(v) => onscreen({ ...screen, t: Number(v), c: Math.min(screen.c, rv.templates[Number(v)].cases.length - 1) })} />{/snippet}
+{#snippet inboxes(cls: string)}<Select label="Inbox" class={cls} value={every ? '' : screen.client} options={[{ value: '', label: `All ${rv.inboxes.length} inboxes` }, ...rv.inboxes.map((b) => ({ value: b.id, label: mark(mine.some((a) => a[B] === b.id), b.name) }))]} onchange={(v) => (v ? (onscreen({ ...screen, client: v }), onevery(false)) : onevery(true))} />{/snippet}
+{#snippet versions(cls: string)}
+  {#if every}<Segmented size="sm" label="Version" value={old ? 'old' : 'new'} options={[{ value: 'old', label: 'Before' }, { value: 'new', label: 'After' }]} onchange={(v) => onold(v === 'old')} />
+  {:else}<Select label="Before and after" class={cls} value={prefs.compare} options={[{ value: 'side', label: 'Side by side' }, { value: 'slider', label: 'Slider' }, { value: 'flick', label: 'Flick (B)' }, { value: 'after', label: 'Only after' }]} onchange={(v) => set({ compare: v })} />{/if}
+{/snippet}
+{#snippet zooms(cls: string)}<Select label="Size" class={cls} value={prefs.zoom} options={[{ value: 'fit', label: 'Fit' }, { value: '50', label: '50%' }, { value: '75', label: '75%' }, { value: '100', label: '100%' }]} onchange={(v) => set({ zoom: v })} />{/snippet}
+
+<div class="flex min-h-0 flex-1 max-[820px]:flex-col">
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
+    <div class="flex flex-none flex-wrap items-center gap-1.5 px-3 pt-2">
+      <IconButton size="sm" icon="arrowLeft" label="Case before (←)" disabled={caseList.length < 2} onclick={() => step(-1)} />
+      <Select label="Test case" class="max-w-48" value={String(screen.c)} options={rv.templates[screen.t].cases.map((c, i) => ({ value: String(i), label: mark(caseList.includes(i), c) }))} onchange={(v) => onscreen({ ...screen, c: Number(v) })} />
+      <IconButton size="sm" icon="arrowRight" label="Next case (→)" disabled={caseList.length < 2} onclick={() => step(1)} />
+      {#if prefs.side}
+        <span class="ml-1 truncate-1 text-2xs text-fg-3">{caseList.length > 1 && caseList.includes(screen.c) ? `${caseList.indexOf(screen.c) + 1} of ${caseList.length} in ` : ''}{rv.templates[screen.t].name}</span>
+      {:else}
+        {#if rv.templates.length > 1}{@render templates('max-w-44')}{/if}
+        {#if rv.inboxes.length > 1}{@render inboxes('max-w-44')}{/if}
+        {#if again}{@render versions('')}{/if}
+        <span class="flex-1"></span>
+        <IconButton size="sm" icon="ruler" label="X-ray (X)" aria-pressed={prefs.xray} onclick={() => set({ xray: !prefs.xray })} />
+        <IconButton size="sm" icon={prefs.dark ? 'moon' : 'sun'} label="Dark mode (D)" aria-pressed={prefs.dark} onclick={() => set({ dark: !prefs.dark })} />
+        {@render zooms('w-18')}
+      {/if}
+    </div>
+    <div class="min-h-0 min-w-0 flex-1 overflow-auto" data-scroll bind:clientWidth={room}>
+      <div class={['flex w-max min-w-full items-start gap-4 px-4 py-3', every ? 'max-w-full flex-wrap' : 'justify-center']}>
+        {#if every}
+          {#each boxes as b, i (b.id)}
+            {const cell = $derived(clipOf(b.id))}
+            <figure>
+              <figcaption class="mb-1.5 max-w-full text-2xs" style="width:{b.width * zoom}px">
+                <button type="button" class="block max-w-full truncate-1 text-fg-2 hover:text-fg hover:underline" title="Only {b.name}{b.dark || !prefs.dark ? '' : '. It has no dark mode.'}" onclick={() => (onscreen({ ...screen, client: b.id }), onevery(false))}>{b.name}</button>
+                <span class={['block truncate-1', p ? tone(b.id).class : 'text-fg-3']}>{p ? tone(b.id).text : cell?.[2] ? `${Math.round(cell[2] / 1024)} of 102 KB` : `${b.width} px`}</span>
+              </figcaption>
+              <Screen id={rv.id} round={old && again ? before : rv.round} screen={{ ...screen, client: b.id }} inbox={b} height={cell?.[1]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={(s) => marks(b.id)(s, old && again)} reveal={i === 0} onpick={old && again ? undefined : pick(b.id)} onmark={p ? undefined : onselect} />
+            </figure>
+          {/each}
+        {:else}
+          {#key screen.client}
+            <Compare id={rv.id} {before} after={rv.round} {how} {screen} {inbox} heights={[clipOf(inbox.id)?.[1], clipOf(inbox.id)?.[1]]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={marks(inbox.id)} {old} {onold} status={p && again ? tone(inbox.id) : undefined} reveal onpick={pick(inbox.id)} onmark={p ? undefined : onselect} />
+          {/key}
+        {/if}
+      </div>
+    </div>
+    {#if !beside && draft}{@render composer(draft)}
+    {:else if !beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} />{/key}{/if}
+  </div>
+
+  {#if prefs.side}
+    <Side>
+      {#if beside && draft}{@render composer(draft)}
+      {:else if beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} />{/key}{/if}
+      <section aria-label="Shown">
+        {#if rv.templates.length > 1}<Row label="Template">{@render templates('w-full')}</Row>{/if}
+        {#if rv.inboxes.length > 1}<Row label="Inbox">{@render inboxes('w-full')}</Row>{/if}
+        {#if again}<Row label={every ? 'Version' : 'Compare'}>{@render versions('w-full')}</Row>{/if}
+        {#if rv.round > 2}<Row label="Before is"><Select label="Before is" class="w-full" value={String(before)} options={rv.rounds.slice(0, -1).map((_, i) => ({ value: String(i + 1), label: i ? `Round ${i + 1}` : 'The first version' }))} onchange={(v) => (chosen = Number(v))} /></Row>{/if}
+        <Row label="Size">{@render zooms('w-full')}</Row>
+        <Row label="X-ray" title="Distances, outlines and properties (X)"><Switch label="X-ray" checked={prefs.xray} onchange={(on) => set({ xray: on })} /></Row>
+        <Row label="Dark mode" title="D"><Switch label="Dark mode" checked={prefs.dark} onchange={(on) => set({ dark: on })} /></Row>
+      </section>
+      <section aria-label="Also on this screen">
+        {#if others.length}
+          <h3 class="mb-1 text-2xs text-fg-3">{p ? 'Also here' : 'Found here'}</h3>
+          <ul class="m-0 -mx-2 list-none p-0">{#each others as q (q.id)}<li><button type="button" data-ds="row" class="block h-auto w-full px-2 py-1 text-left" onclick={() => onselect(q.id)}><span class="block truncate-1 text-fg-2" title={q.title}>{q.title}</span></button></li>{/each}</ul>
+        {/if}
+        <p class={['text-2xs text-fg-3', others.length && 'mt-2']}>Click in the email to comment.</p>
+      </section>
+    </Side>
+  {/if}
+</div>

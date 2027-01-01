@@ -29,6 +29,8 @@ export interface EmailInput {
   derived?: string;
   /** Which record of an XML file: its number from 1, or its label. */
   case?: string;
+  /** Values that win over the data's, or over the made-up ones. */
+  values?: Record<string, unknown>;
 }
 
 /** Something the agent can put right itself. */
@@ -181,7 +183,9 @@ function fill(html: string, code: string, input: EmailInput, notes: string[]): s
       values = scaffoldData(velocity.variables(code));
       notes.push('No data was given: the Velocity values are made up. Pass "data" (.json or .xml) for real ones.');
     }
-    return renderCase(html, { label: '', title: '', values }, input.derived ?? '');
+    // null: there is no such value in this case.
+    const own = Object.fromEntries(Object.entries({ ...values, ...input.values }).filter(([k, v]) => v !== null || input.values?.[k] !== null));
+    return renderCase(html, { label: '', title: '', values: own }, input.derived ?? '');
   } catch (err) {
     if (err instanceof AskError) throw err;
     throw new AskError(`The Velocity code or its data doesn't run: ${String(err instanceof Error ? err.message : err).split('\n')[0].slice(0, 300)}`);
@@ -221,6 +225,7 @@ async function drawNow(email: Email, client: string, dark: boolean): Promise<Dra
   let frame: HTMLIFrameElement;
   let label: string;
   let width: number;
+  let clip: View['clip'];
   if (client.startsWith(PLAIN)) {
     width = Number(client.slice(PLAIN.length));
     label = `As written, ${width}px`;
@@ -245,6 +250,7 @@ async function drawNow(email: Email, client: string, dark: boolean): Promise<Dra
       throw new Error(`${variant.name} didn't draw: ${drawn.findings.error}`);
     }
     frame = drawn.frame;
+    clip = drawn.findings.clip;
     drawn.findings.diagnostics.filter((d) => d.severity !== 'info' || d.code === 'email/size').slice(0, 6).forEach((d) => notes.push(d.message));
     if (drawn.findings.removed.length) notes.push(`Removed or changed by the client: ${drawn.findings.removed.map((x) => `${x.what} ×${x.count}`).join(', ')}`);
     drawn.findings.missing.filter((m) => m.kind === 'image' || m.kind === 'author-font').slice(0, 5).forEach((m) => notes.push(missingLabel(m).slice(0, 160)));
@@ -256,7 +262,7 @@ async function drawNow(email: Email, client: string, dark: boolean): Promise<Dra
   const rd = reader(doc, (el) => recordFor(email.index, el.getAttribute(EL_PATH_ATTR))?.line ?? null);
   const { items, page, height } = readItems(rd);
   const small = Math.round(rd.scale * 1000) / 1000;
-  return { client, label, width, height: Math.round(height), scale: small, page, items, doc, frame, notes, reader: rd };
+  return { client, label, width, height: Math.round(height), scale: small, page, items, doc, frame, notes, clip, reader: rd };
 }
 
 /**

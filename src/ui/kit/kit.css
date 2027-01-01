@@ -33,6 +33,7 @@
 
 @source '../../**/*.svelte';
 @source '../../../install/**/*.svelte';
+@source '../../../review/**/*.svelte';
 @source '../../lib/**/*.svelte';
 
 @theme {

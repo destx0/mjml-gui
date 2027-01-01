@@ -7,6 +7,23 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.3.0',
+      date: '2027-01-01',
+      title: 'Review: you and your agent go through emails together',
+      summary: 'Your agent opens a page with every template, test case and inbox. You say what to fix and what is fine, it edits the files, and you see before and after on every screen.',
+      features: [
+        'A problem is listed once, however many screens have it. The list works like a mailbox: Pending, To send, Working and Settled. Settle a problem with one click, and take that back just as easily.',
+        'Choose Fix, with a note if you like, or Fine. Fine is remembered: the same thing isn’t brought up again. Click anywhere in an email to comment on that spot.',
+        'When your agent answers, every screen is drawn and measured again. You see which fixes work everywhere, where a problem is still there, and what changed that nobody asked for.',
+        'Before and after stand side by side, under a slider, or take turns (B). Badges such as 56 → 24 px show what moved.',
+        'The overview has a square for every template and test case, so up to 20 templates with 60 cases each stay easy to follow.',
+        'The sidebar holds the decision, the conversation, and how the email is shown: inbox, size, X-ray and dark mode. S hides it.',
+        'Six layouts and over thirty settings: where the list is, how full its rows are, what the page opens with, how a problem is marked, and more.',
+        'Gmail’s limit of 102 KB is drawn as a line in the email, with what it cuts off greyed below.',
+      ],
+      improvements: ['Find it in the app menu as Review with an agent, and press Try an example to see the whole round without an agent.'],
+    },
+    {
       version: '2.2.0',
       date: '2027-01-01',
       title: 'AI agents work on many emails at once',

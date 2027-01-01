@@ -236,24 +236,18 @@ function createRenderGateway({ dataDir, worker = null, wine = () => null, openFo
     },
   };
 
-  async function render(req, res, session) {
-    const gone = new Promise((resolve) => res.on('close', resolve));
-    const r = await parse(session, await readJson(req, MAX_BODY));
+  /** The picture of a parsed request: `{ png, headers, kept }`; null when nobody waits for it any more. */
+  async function picture(r, gone = new Promise(() => undefined), left = () => false) {
     // Nobody named: the PC's own Office first, else the farm, else what the worker says about itself.
     r.backend ||= (await findWorker(r.port)) || !wine()?.status().online ? 'worker' : 'wine';
     const key = keyOf(r);
-    const answer = ({ png, headers }, kept) => {
-      if (res.destroyed) return;
-      res.writeHead(200, { ...headers, ...(kept ? { 'x-outlook-cache': 'hit', 'x-outlook-ms': '0' } : {}), 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-      res.end(png);
-    };
     if (!r.fresh) {
       const hit = await cache.get(key);
       const old = hit && ((hit.info.until && Date.now() > hit.info.until) || (version && hit.info.version && hit.info.version !== version));
-      if (hit && !old) return answer({ png: hit.png, headers: hit.info.headers }, true);
+      if (hit && !old) return { png: hit.png, headers: hit.info.headers, kept: true };
     }
-    if (res.destroyed) return;
-    const done = await queue.add(
+    if (left()) return null;
+    return queue.add(
       r.fresh ? `${key} again` : key,
       r.backend,
       async () => {
@@ -269,8 +263,20 @@ function createRenderGateway({ dataDir, worker = null, wine = () => null, openFo
       },
       gone,
     );
-    answer(done, false);
   }
+
+  async function render(req, res, session) {
+    const gone = new Promise((resolve) => res.on('close', resolve));
+    const r = await parse(session, await readJson(req, MAX_BODY));
+    const out = await picture(r, gone, () => res.destroyed);
+    if (!out || res.destroyed) return;
+    res.writeHead(200, { ...out.headers, ...(out.kept ? { 'x-outlook-cache': 'hit', 'x-outlook-ms': '0' } : {}), 'Content-Type': 'image/png', 'Content-Length': out.png.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(out.png);
+  }
+
+  /** For the server itself (tools/review-api.js): `{ html, inline }` as Classic Outlook draws it. */
+  const forReview = async ({ html, inline }) => (await picture(await parse(null, { html, inline: inline.filter((p) => p.data), mode: 'word', width: 820 }))).png;
+  const canDraw = async () => !!(await findWorker(0)) || !!wine()?.status().online;
 
   const portOf = (url) => Math.round(Number(url.searchParams.get('port'))) || 0;
   /** What each takes: everyone sees whether renders are there, drawing keeps this PC busy. */
@@ -294,6 +300,8 @@ function createRenderGateway({ dataDir, worker = null, wine = () => null, openFo
   return {
     route: (method, rest) => (Object.hasOwn(routes, `${method} ${rest}`) ? routes[`${method} ${rest}`] : null),
     cache,
+    forReview,
+    canDraw,
   };
 }
 

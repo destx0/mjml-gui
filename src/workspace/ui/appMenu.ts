@@ -14,6 +14,7 @@
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen } from '../../compat/guideState';
 import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdForensics, cmdPngFixer, cmdPreview, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { daemon } from '../../core/daemon';
 import { isCodeMode, setCodeMode } from '../../codeEditor/codeMode';
 import { keyHint } from '../../core/dom';
 import { warmPages } from '../../core/warm';
@@ -92,6 +93,8 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     { label: 'Studio', icon: 'studio', run: page({ kind: 'studio' }, cmdStudio) },
     { label: 'PNG fixer', icon: 'tImage', run: page({ kind: 'png' }, cmdPngFixer) },
     { label: 'Email forensics', icon: 'inspect', run: page({ kind: 'forensics' }, cmdForensics) },
+    // Emails gone through with an agent: a page of its own, on this computer only (tools/reviews/).
+    ...(daemon() ? [{ label: 'Review with an agent', icon: 'check' as const, run: () => void window.open('/review', '_blank', 'noopener') }] : []),
     { label: 'Compatibility guide', icon: 'guide', run: page({ kind: 'compat', tab: 'features' }, cmdCompatGuide) },
   ];
   hasPalette() &&

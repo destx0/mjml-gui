@@ -109,7 +109,7 @@ try {
 // Emails measured for agents, over MCP (/mcp) and plain JSON (/api/xray), this computer only: tools/xray-api.js.
 let xrayApi = null;
 try {
-  xrayApi = require('./xray-api.js').createXrayApi();
+  xrayApi = require('./xray-api.js').createXrayApi({ classic: () => daemon && { can: daemon.renders.canDraw, draw: daemon.renders.forReview } });
 } catch (err) {
   console.warn(`mahMail: no X-ray for agents (${err.message})`);
 }
@@ -344,7 +344,8 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const resolved = resolveFilePath(req.url || '/');
+  // Every /review/<id> is the one page (review/index.html).
+  const resolved = resolveFilePath(/^\/review\/\w+\/?(?:\?|$)/.test(req.url || '') ? '/review/' : req.url || '/');
   if (resolved.error) {
     res.writeHead(resolved.error, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(resolved.error === 403 ? 'Forbidden' : 'Bad Request');

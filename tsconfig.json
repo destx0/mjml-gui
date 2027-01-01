@@ -1,6 +1,6 @@
 {
-  "include": ["src", "tests", "dev", "install", "xray", "libs/grapesjs-core/src"],
-  "exclude": ["tests/tmp", "src/lib", "src/**/*.svelte.ts"],
+  "include": ["src", "tests", "dev", "install", "review", "xray", "libs/grapesjs-core/src"],
+  "exclude": ["tests/tmp", "src/lib", "src/**/*.svelte.ts", "review/**/*.svelte.ts"],
   "compilerOptions": {
     "target": "es2022",
     // Vite reads this too: GrapesJS's fields must be assigned, not defined (libs/grapesjs-core/FORK.md).

@@ -35,6 +35,8 @@ export interface Findings {
   fonts: Array<{ family: string; verified: 'present' | 'widths' }>;
   diagnostics: DrawnFinding[];
   error: string | null;
+  /** Gmail: the email's bytes, and where it is cut (null: whole). */
+  clip?: { size: number; cut: number | null };
 }
 
 export interface Drawn {
@@ -277,6 +279,7 @@ export async function drawEmail(models: Models, host: HTMLElement, html: string,
     ];
     findings.fonts = system.fonts;
     findings.diagnostics.push(...browser.findings(model, { shown: docs[0], baseline: docs[1], report, types: new Map(), dark: useDark }));
+    if (/^gmail/.test(variant.client)) findings.clip = { size: processed.size ?? 0, cut: processed.cut };
     if (processed.cut !== null && (variant.client === 'gmail' || variant.client === 'gmail-app' || variant.client === 'gmail-app-other')) {
       const size = processed.size ?? 0;
       findings.diagnostics.push({

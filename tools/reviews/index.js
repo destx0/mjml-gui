@@ -1,0 +1,710 @@
+'use strict';
+
+/**
+ * A person and an agent going through emails together. The agent starts a
+ * review (`email_review_create`), the person decides on the page at
+ * `/review/<id>`, the agent reads that (`email_review_read`), edits its files
+ * and says so (`email_review_update`); every screen is then drawn and measured
+ * again, and the person sees what changed.
+ *
+ *   GET  /review/<id>                       the page (dist-app/review/)
+ *   GET  /api/review                        all reviews, and the settings they share
+ *   GET  /api/review/<id>?since=<rev>       one; with `since`, once it is newer (or after 25 s)
+ *   GET  /api/review/<id>/shot/<round>/<template>/<case>/<inbox>/<light|dark>.<png|json>
+ *   POST /api/review/<id>/<action>          what the person does (ACTIONS below)
+ *   POST /api/review/example                the built-in example; /<id>/answer plays its agent
+ *
+ * This computer only, as the rest of tools/xray-api.js, which has the browser.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const { createStore } = require('./store.js');
+const { createQueue } = require('./queue.js');
+const example = require('./example.js');
+const { addProblem, fineKey, firstRound, inScope, nextRound, plural, screenOf, settle, tell } = require('./problems.js');
+
+const MOST = { templates: 20, cases: 60, clients: 10, screens: 3000, findings: 100 };
+const DEFAULT_CLIENTS = ['gmail', 'gmail-app.iphone', 'apple-mail.iphone', 'outlook-com'];
+const CLASSIC = 'outlook';
+const EMAIL = /\.(html?|vm|mah)$/i;
+const text = (v, most = 2000) => (typeof v === 'string' ? v.trim().slice(0, most) : '');
+const list = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+
+/**
+ * @param o.dir       where reviews are kept
+ * @param o.ask       (tool, { id?, input, before?, args }, base) → { data, image? }: the hidden page
+ * @param o.readEmail, o.readText, o.Refused   from tools/xray-api.js
+ * @param o.pages     how many hidden pages there are
+ * @param o.classic   { can(), draw({ html, inline }) }: real Classic Outlook, or null
+ */
+function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic = () => null }) {
+  const store = createStore(dir);
+  const queue = createQueue(Math.max(1, pages - 1));
+  const open = new Map();
+  const rounds = new Map();
+  const watchers = new Map();
+  const drawing = new Map();
+
+  const get = (id) => {
+    let rv = open.get(id);
+    if (!rv) {
+      rv = store.load(String(id));
+      if (!rv) throw new Refused(`There is no review "${id}".`);
+      open.set(id, rv);
+      for (const old of [...open.keys()].slice(0, -20)) if (!drawing.has(old)) open.delete(old);
+    }
+    return rv;
+  };
+  const roundOf = (rv, n) => {
+    const key = `${rv.id}/${n}`;
+    let r = rounds.get(key);
+    if (!r) {
+      r = store.round(rv.id, n);
+      if (!r) return null;
+      rounds.set(key, r);
+      for (const old of [...rounds.keys()].slice(0, -6)) rounds.delete(old);
+    }
+    return r;
+  };
+  const changed = (rv, keep = true) => {
+    rv.rev++;
+    rv.updated = Date.now();
+    if (keep) store.save(rv);
+    const all = watchers.get(rv.id);
+    watchers.delete(rv.id);
+    all?.forEach((f) => f());
+  };
+  /** Until `ready`, or the time is over, or nobody waits any more. */
+  const until = async (rv, ready, ms, gone = () => false) => {
+    const end = Date.now() + ms;
+    while (!ready() && !gone() && Date.now() < end) {
+      await new Promise((ok) => {
+        const set = watchers.get(rv.id) ?? watchers.set(rv.id, new Set()).get(rv.id);
+        const done = () => (clearTimeout(timer), set.delete(done), ok());
+        const timer = setTimeout(done, Math.min(2000, Math.max(1, end - Date.now())));
+        set.add(done);
+      });
+    }
+  };
+
+  /* ---------- reading the emails ---------- */
+
+  const caseInput = (c) => ({ ...(c.data ? { data: { name: path.basename(c.data), text: readText(c.data, /\.(json|xml)$/i, 'data') } } : {}), ...(c.derived ? { derived: readText(c.derived, /\.vm$/i, 'derived') } : {}), ...(c.case ? { case: String(c.case) } : {}), ...(c.values ? { values: c.values } : {}) });
+
+  /** Every email of the review as it is on disk now: `{ "t,c": { base, data } }`, by their hash. */
+  function readAll(rv) {
+    const units = {};
+    rv.templates.forEach((t, i) => {
+      const base = store.put(rv.id, readEmail({ path: t.path }));
+      const texts = new Map();
+      t.cases.forEach((c, k) => {
+        const from = JSON.stringify([c.data, c.derived]);
+        if (!texts.has(from)) texts.set(from, caseInput({ data: c.data, derived: c.derived }));
+        const { data, derived } = texts.get(from);
+        units[`${i},${k}`] = { base, extra: store.put(rv.id, { ...(data ? { data } : {}), ...(derived ? { derived } : {}) }), ...(c.case ? { case: String(c.case) } : {}), ...(c.values ? { values: c.values } : {}) };
+      });
+    });
+    return units;
+  }
+  const inputOf = (rv, u) => ({ ...store.get(rv.id, u.base), ...store.get(rv.id, u.extra), ...(u.case ? { case: u.case } : {}), ...(u.values ? { values: u.values } : {}) });
+  const sameEmail = (a, b) => a && b && a.base === b.base && a.extra === b.extra && a.case === b.case && JSON.stringify(a.values) === JSON.stringify(b.values);
+
+  async function casesOf(t, shared, base) {
+    const own = { data: t.data ?? shared.data, derived: t.derived ?? shared.derived };
+    const asked = t.cases ?? shared.cases;
+    const records = async (c) => {
+      const input = caseInput({ data: c.data });
+      return (await queue.add(() => ask('cases', { input: { kind: 'html', name: '', source: '', ...input }, args: {} }, base))).data ?? [];
+    };
+    const isXml = /\.xml$/i.test(own.data || '');
+    if (asked === undefined || asked === 'all') {
+      if (isXml) return (await records(own)).slice(0, MOST.cases).map((label, i) => ({ label, ...own, case: String(i + 1) }));
+      return [{ label: own.data ? path.basename(own.data).replace(/\.\w+$/, '') : 'Made-up values', ...own }];
+    }
+    const out = [];
+    for (const c of list(asked)) {
+      if (typeof c === 'string' || typeof c === 'number') out.push({ label: String(c), ...own, case: String(c) });
+      else if (c && typeof c === 'object') {
+        const one = { data: c.data ?? own.data, derived: c.derived ?? own.derived, ...(c.case !== undefined ? { case: String(c.case) } : {}), ...(c.values && typeof c.values === 'object' ? { values: c.values } : {}) };
+        out.push({ label: text(c.name ?? c.label, 80) || (c.case !== undefined ? String(c.case) : c.data ? path.basename(c.data).replace(/\.\w+$/, '') : `Case ${out.length + 1}`), ...one });
+      }
+    }
+    if (!out.length) throw new Refused('"cases" has to name at least one test case, or be "all".');
+    if (out.length > MOST.cases) throw new Refused(`At most ${MOST.cases} test cases per template.`);
+    return out;
+  }
+
+  /* ---------- measuring a round ---------- */
+
+  const askedOf = (rv, t, c) =>
+    rv.findings.flatMap((f, i) => ((f.path && f.path !== rv.templates[t].path) || (f.case && f.case !== rv.templates[t].cases[c].label) ? [] : [{ i, element: f.element, check: f.check, clients: f.clients }]));
+
+  /** Draws and measures every screen behind the page; `done`: what the agent says it did, per problem. */
+  function draw(rv, base, done) {
+    const n = rv.round;
+    const units = readAll(rv);
+    const before = n > 1 ? roundOf(rv, n - 1)?.units ?? {} : {};
+    const result = { at: Date.now(), units: {} };
+    const keys = Object.keys(units);
+    const clients = rv.clients.filter((c) => c !== CLASSIC);
+    rv.progress = { done: 0, total: keys.length };
+    rv.drawing = true;
+    rounds.set(`${rv.id}/${n}`, result);
+    for (const k of keys) result.units[k] = { ...units[k], pending: true };
+    changed(rv);
+    let told = 0;
+    const one = async (key) => {
+      const u = units[key];
+      const [t, c] = key.split(',').map(Number);
+      const old = before[key];
+      const asked = askedOf(rv, t, c);
+      let got;
+      if (sameEmail(u, old) && old.screens && !old.pending && JSON.stringify(old.asked) === JSON.stringify(asked)) got = { ...old, same: true, screens: old.screens.map(({ changes: _c, gone: _g, fresh: _f, ...s }) => s) };
+      else {
+        try {
+          const { data } = await queue.add(() => ask('screens', { input: inputOf(rv, u), before: old && !old.error && !sameEmail(u, old) ? inputOf(rv, old) : undefined, args: { clients, asked } }, base));
+          got = { ...u, asked, screens: data.screens, notes: data.notes, linesOf: data.lines_of };
+        } catch (err) {
+          got = { ...u, asked, error: err.message, screens: [] };
+        }
+      }
+      result.units[key] = got;
+      rv.progress.done++;
+      if (Date.now() - told > 700) {
+        told = Date.now();
+        if (n === 1) firstRound(rv, finished(result.units), store.fine());
+        changed(rv, false);
+      }
+    };
+    const job = Promise.all(keys.map(one))
+      .then(() => {
+        if (n === 1) firstRound(rv, result.units, store.fine());
+        else nextRound(rv, result.units, store.fine(), done, store.options());
+      })
+      .catch((err) => {
+        rv.error = err.message;
+        console.warn(`mahMail review: ${err.stack}`);
+      })
+      .then(() => {
+        store.saveRound(rv.id, n, result);
+        rv.drawing = false;
+        rv.progress = null;
+        drawing.delete(rv.id);
+        changed(rv);
+      });
+    drawing.set(rv.id, job);
+    return job;
+  }
+  const finished = (units) => Object.fromEntries(Object.entries(units).filter(([, u]) => !u.pending));
+
+  /** A server that stopped while drawing: done again when somebody looks. */
+  const wake = (rv, base) => {
+    if (!rv.drawing || drawing.has(rv.id)) return;
+    try {
+      void draw(rv, base, rv.done ? new Map(rv.done) : null);
+    } catch (err) {
+      Object.assign(rv, { drawing: false, progress: null, error: err.message });
+      changed(rv);
+    }
+  };
+
+  /* ---------- what an agent calls ---------- */
+
+  function findingsOf(asked, rv) {
+    const all = list(asked).filter((f) => f && typeof f === 'object');
+    if (all.length > MOST.findings) throw new Refused(`At most ${MOST.findings} findings: put the same problem in one, it is looked for on every screen.`);
+    return all.map((f) => {
+      if (!text(f.title)) throw new Refused('Every finding needs a "title", such as "Gap above the button is 56 px".');
+      const file = f.path ? path.resolve(f.path) : undefined;
+      if (file && !rv.templates.some((t) => t.path === file)) throw new Refused(`The finding "${f.title}" names ${f.path}, which isn't in this review.`);
+      return {
+        title: text(f.title, 200),
+        detail: text(f.detail, 2000),
+        rule: text(f.rule, 80),
+        severity: ['high', 'medium', 'low'].includes(f.severity) ? f.severity : 'medium',
+        ...(f.element !== undefined && f.element !== '' ? { element: f.element } : {}),
+        ...(file ? { path: file } : {}),
+        ...(f.case ? { case: String(f.case) } : {}),
+        ...(f.clients ? { clients: list(f.clients).map(String) } : {}),
+        ...(f.check && typeof f.check === 'object' ? { check: { ...f.check, ...(f.check.item === undefined && !f.check.gap && f.element !== undefined ? { item: f.element } : {}) } } : {}),
+      };
+    });
+  }
+
+  const linkOf = (rv, base) => `${base}/review/${rv.id}`;
+  const waitFor = (args, most = 300) => Math.max(0, Math.min(most, Number(args.wait) || 0)) * 1000;
+
+  async function create(args, base) {
+    const was = args.before_id ? String(args.before_id) : '';
+    if (was && store.load(was)) return update({ ...args, review: was, done: args.done }, base);
+    const given = args.templates ?? args.paths ?? (args.path ? [args.path] : null);
+    const templates = [];
+    for (const t of list(given)) {
+      const one = typeof t === 'string' ? { path: t } : t && typeof t === 'object' ? t : {};
+      readText(one.path, EMAIL, 'path');
+      const file = path.resolve(one.path);
+      if (templates.some((q) => q.path === file)) continue;
+      templates.push({ path: file, name: path.basename(file), cases: await casesOf(one, args, base) });
+    }
+    if (!templates.length) throw new Refused('Say which email: "path", or "templates": [{ "path": "/emails/a.vm", "data": "/data/a.xml" }, …].');
+    if (templates.length > MOST.templates) throw new Refused(`At most ${MOST.templates} templates in one review.`);
+    const clients = list(args.clients).length ? [...new Set(list(args.clients).map(String))] : DEFAULT_CLIENTS;
+    const known = (await queue.add(() => ask('clients', { args: { clients: clients.filter((c) => c !== CLASSIC) } }, base))).data;
+    if (!known.length) throw new Refused('Name at least one inbox besides "outlook": real Outlook gives a picture, nothing to measure.');
+    const all = [...known, ...(clients.includes(CLASSIC) ? [{ id: CLASSIC, name: 'Classic Outlook', width: 820, device: 'desktop', dark: false }] : [])];
+    if (all.length > MOST.clients) throw new Refused(`At most ${MOST.clients} inboxes in one review.`);
+    const screens = templates.reduce((n, t) => n + t.cases.length, 0) * all.length;
+    if (screens > MOST.screens) throw new Refused(`That is ${screens} screens; ${MOST.screens} is the most. Use fewer cases or inboxes.`);
+    const rv = { v: 1, id: store.newId(), rev: 0, title: text(args.title, 120) || (templates.length === 1 ? templates[0].name : plural(templates.length, 'template')), status: 'reviewing', round: 1, rounds: [{ at: Date.now() }], created: Date.now(), updated: Date.now(), clients: all.map((c) => c.id), inboxes: all, templates, findings: [], problems: [], count: 0, auto: args.auto !== false, message: '', approved: [], ...(args.example ? { example: true } : {}) };
+    rv.findings = findingsOf(args.findings, rv);
+    open.set(rv.id, rv);
+    draw(rv, base);
+    store.tidy();
+    await until(rv, () => !rv.drawing, 20000);
+    return { rv, screens };
+  }
+
+  async function update(args, base) {
+    const rv = get(String(args.review ?? ''));
+    if (rv.drawing) throw new Refused('The screens of this review are still being drawn: try again in a moment.');
+    const byId = (id) => rv.problems.find((p) => p.id === String(id).toUpperCase());
+    const working = list(args.working);
+    for (const id of working) {
+      const p = byId(id);
+      if (!p) throw new Refused(`No problem "${id}" in this review.`);
+      if (['sent', 'queued'].includes(p.state)) p.state = 'working';
+    }
+    if (working.length && args.done === undefined) {
+      changed(rv);
+      return { rv, only: 'working' };
+    }
+    const sent = rv.problems.filter((p) => ['sent', 'working'].includes(p.state));
+    let done = null;
+    if (args.done !== undefined) {
+      done = new Map();
+      for (const d of list(args.done)) {
+        const one = d && typeof d === 'object' ? d : { id: d };
+        const p = byId(one.id);
+        if (!p) throw new Refused(`No problem "${one.id}" in this review. Waiting for you: ${sent.map((q) => q.id).join(', ') || 'none'}.`);
+        // Done without having been asked: then it is asked now.
+        if (!['sent', 'working'].includes(p.state)) Object.assign(p, { state: 'working', decision: 'fix', before: p.at });
+        if (one.check && typeof one.check === 'object') {
+          const check = { ...one.check, ...(one.check.item === undefined && !one.check.gap && p.names[0] ? { item: `${p.kind} "${p.names[0].replace(/"/g, '')}"` } : {}) };
+          if (p.finding === undefined) p.finding = rv.findings.push({ title: p.title, detail: '', rule: '', severity: 'medium', check, element: check.item }) - 1;
+          else rv.findings[p.finding].check = check;
+          if (p.who === 'you' || p.change) p.key = `agent|${p.finding}`;
+        }
+        done.set(p.id, { reply: text(one.reply ?? one.note, 2000) });
+      }
+    }
+    const fresh = findingsOf(args.findings, rv);
+    rv.findings.push(...fresh);
+    rv.round++;
+    rv.rounds.push({ at: Date.now(), summary: text(args.summary, 2000) });
+    rv.status = 'reviewing';
+    rv.approved = [];
+    rv.done = done && [...done];
+    try {
+      draw(rv, base, done);
+    } catch (err) {
+      // A file that can't be read: nothing has happened yet.
+      rv.round--;
+      rv.rounds.pop();
+      rv.drawing = false;
+      throw err;
+    }
+    await until(rv, () => !rv.drawing, 45000);
+    return { rv };
+  }
+
+  const clientName = (rv, id) => rv.inboxes.find((b) => b.id === id)?.id ?? id;
+  /** Where a problem is, short enough to read: per template, its cases, inboxes and lines. */
+  function whereOf(rv, p) {
+    const places = (p.left?.length ? p.left : p.at).filter((a) => inScope(p, a));
+    return rv.templates.flatMap((t, i) => {
+      const here = places.filter((a) => a[0] === i);
+      if (!here.length) return [];
+      const cases = [...new Set(here.map((a) => a[1]))];
+      return [{ path: t.path, cases: cases.length === t.cases.length ? 'all' : cases.map((c) => t.cases[c].label), clients: [...new Set(here.map((a) => clientName(rv, a[2])))], lines: [...new Set(here.map((a) => a[4]).filter((l) => l !== null))].slice(0, 20), elements: [...new Set(here.map((a) => a[3]).filter((x) => x !== null))].slice(0, 20).map((x) => `#${x}`) }];
+    });
+  }
+  const forAgent = (rv, p) => ({
+    id: p.id,
+    title: p.title,
+    ...(p.detail ? { detail: p.detail } : {}),
+    found_by: p.who === 'you' ? 'the user' : p.who,
+    ...(p.kind ? { element: { kind: p.kind, names: p.names.slice(0, 5), ...(p.html_id ? { id: p.html_id } : {}) } } : {}),
+    instruction: p.note || null,
+    conversation: p.thread.slice(-6).map(({ who, text: said }) => `${who === 'you' ? 'user' : who}: ${said}`),
+    where: whereOf(rv, p),
+    screens: new Set((p.left?.length ? p.left : p.at).filter((a) => inScope(p, a)).map(screenOf)).size,
+    applies_to: p.scope === 'case' ? 'only this test case' : p.scope === 'template' ? 'this template, every case' : 'every template in "where"',
+    sync_other_templates: !!p.sync,
+    ...(p.verdict ? { last_check: p.verdict } : {}),
+  });
+
+  async function read(args) {
+    const rv = get(String(args.review ?? args.id ?? ''));
+    await until(rv, () => !rv.drawing && rv.status !== 'reviewing', waitFor(args), args.gone);
+    const mine = rv.problems.filter((p) => ['sent', 'working'].includes(p.state));
+    if (rv.status === 'sent') {
+      mine.forEach((p) => p.state === 'sent' && ((p.state = 'working'), (p.updated = Date.now())));
+      if (mine.length) changed(rv);
+    }
+    const settled = rv.problems.filter((p) => p.state === 'settled');
+    const undecided = rv.problems.filter((p) => ['new', 'check', 'queued'].includes(p.state) && !p.change);
+    const next = rv.drawing
+      ? 'The screens are still being drawn. Read again in a moment.'
+      : rv.status === 'approved'
+        ? 'Approved: this email is done. Nothing more to change.'
+        : rv.status === 'sent'
+          ? 'Fix each one in its file (the same edit in every template it names). For a big one, say so first with email_review_update and "working". Then call email_review_update once with "done": [{ id, reply, check }], so the user sees before and after.'
+          : 'The user hasn’t sent anything yet. Ask them to, or read again with "wait": 120.';
+    return {
+      review: rv.id,
+      status: rv.drawing ? 'drawing' : rv.status,
+      round: rv.round,
+      ...(rv.message ? { message: rv.message } : {}),
+      fixes: rv.status === 'sent' ? mine.filter((p) => p.who !== 'you').map((p) => forAgent(rv, p)) : [],
+      pins: rv.status === 'sent' ? mine.filter((p) => p.who === 'you').map((p) => ({ ...forAgent(rv, p), at: p.pin })) : [],
+      ignored: settled.filter((p) => p.decision === 'fine').map((p) => ({ id: p.id, title: p.title, rule: p.rule, elements: p.names.slice(0, 5) })),
+      settled: settled.filter((p) => p.decision !== 'fine' && p.how !== 'old').map((p) => ({ id: p.id, title: p.title })),
+      undecided: undecided.slice(0, 40).map((p) => ({ id: p.id, title: p.title, state: p.state })),
+      approved_templates: rv.approved.map((t) => rv.templates[t].path),
+      next,
+    };
+  }
+
+  const summaryOf = (rv, url, screens) => {
+    const lost = rv.findings.filter((f) => f.found === false && !rv.problems.some((p) => p.finding !== undefined && rv.findings[p.finding] === f));
+    return {
+      review: rv.id,
+      url,
+      round: rv.round,
+      status: rv.drawing ? 'drawing' : rv.status,
+      ...(screens ? { screens } : {}),
+      ...(rv.progress ? { progress: `${rv.progress.done} of ${rv.progress.total} emails drawn` } : {}),
+      problems: rv.problems.filter((p) => p.state !== 'settled' && !p.change).slice(0, 60).map((p) => ({ id: p.id, title: p.title, found_by: p.who === 'you' ? 'the user' : p.who, screens: new Set(p.at.map(screenOf)).size, state: p.state, ...(p.verdict ? { check: p.verdict } : {}) })),
+      ...(rv.round > 1 ? { also_changed: rv.problems.filter((p) => p.change && p.round === rv.round).slice(0, 20).map((p) => ({ id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size })) } : {}),
+      ...(lost.length && !rv.drawing ? { not_found: lost.map((f) => `${f.title}: ${f.problem ?? (f.check ? 'the check holds everywhere, or the element isn’t there' : 'no such element in these inboxes')}`) } : {}),
+      next: `Give the user this link: ${url} . Then call email_review_read with "review": "${rv.id}" and "wait": 120 until they have sent their decisions.`,
+    };
+  };
+
+  /** The MCP tools; what they answer is JSON. */
+  const tools = {
+    async email_review_create(args, base) {
+      const { rv, screens } = await create(args, base);
+      return summaryOf(rv, linkOf(rv, base), screens);
+    },
+    email_review_read: (args) => read(args),
+    async email_review_update(args, base) {
+      const { rv, only } = await update(args, base);
+      if (only) return { review: rv.id, status: rv.status, working: rv.problems.filter((p) => p.state === 'working').map((p) => p.id) };
+      return summaryOf(rv, linkOf(rv, base));
+    },
+  };
+
+  /* ---------- what the person does ---------- */
+
+  const problemOf = (rv, b) => {
+    const p = rv.problems.find((q) => q.id === b.id);
+    if (!p) throw new Refused('That problem isn’t there any more.');
+    return p;
+  };
+  const remember = (rv, p, on) => {
+    if (p.change || p.who === 'you' || p.rule === 'error') return;
+    const all = store.fine();
+    for (const t of new Set(p.at.filter((a) => inScope(p, a)).map((a) => a[0]))) {
+      const mine = (all[rv.templates[t].path] ??= {});
+      for (const name of p.names.length ? p.names : ['']) {
+        const key = fineKey(p.who === 'agent' ? p.rule || p.title : p.key, name);
+        if (on) mine[key] = Date.now();
+        else delete mine[key];
+      }
+    }
+    store.saveFine(all);
+  };
+  const scopes = ['all', 'template', 'case'];
+  const ACTIONS = {
+    /** fix (with how, and where) or fine; null takes it back. */
+    decide(rv, b) {
+      const p = problemOf(rv, b);
+      if (['sent', 'working'].includes(p.state)) throw new Refused('Your agent has this one already.');
+      if (p.decision === 'fine' && b.decision !== 'fine') remember(rv, p, false);
+      if (scopes.includes(b.scope)) p.scope = b.scope;
+      if (b.from) p.from = { t: Number(b.from.t) || 0, c: Number(b.from.c) || 0 };
+      p.sync = !!b.sync;
+      p.decision = ['fix', 'fine'].includes(b.decision) ? b.decision : null;
+      p.unread = false;
+      if (p.decision === 'fix') {
+        p.note = text(b.note);
+        p.state = 'queued';
+        p.before = p.left?.length ? p.left : p.at;
+      } else if (p.decision === 'fine') {
+        settle(p, 'fine');
+        remember(rv, p, true);
+      } else p.state = p.verdict ? 'check' : 'new';
+      p.updated = Date.now();
+    },
+    settle(rv, b) {
+      const p = problemOf(rv, b);
+      if (p.state !== 'settled') settle(p, 'good');
+    },
+    unsettle(rv, b) {
+      const p = problemOf(rv, b);
+      if (p.state !== 'settled') return;
+      if (p.decision === 'fine') {
+        remember(rv, p, false);
+        p.decision = null;
+      }
+      p.state = p.was && p.was !== 'settled' && p.was !== 'queued' ? p.was : p.verdict ? 'check' : 'new';
+      // What the agent had when it was settled is done with once the next round came.
+      if (['sent', 'working'].includes(p.state) && rv.status !== 'sent') p.state = p.verdict ? 'check' : 'new';
+      p.how = undefined;
+      p.updated = Date.now();
+    },
+    seen(rv, b) {
+      problemOf(rv, b).unread = !!b.unread;
+    },
+    /** A comment on a place in an email. */
+    pin(rv, b) {
+      const said = text(b.text);
+      if (!said) throw new Refused('Write what should change.');
+      const [t, c] = [Number(b.t), Number(b.c)];
+      if (!rv.templates[t]?.cases[c] || !rv.clients.includes(b.client)) throw new Refused('That screen isn’t in this review.');
+      const n = Number.isInteger(b.n) ? b.n : null;
+      const p = addProblem(rv, { key: `pin|${rv.count + 1}`, rule: 'comment', title: said.split('\n')[0].slice(0, 160), who: 'you', severity: 'medium', kind: text(b.kind, 20), names: b.name ? [text(b.name, 80)] : [], ...(b.html_id ? { html_id: text(b.html_id, 80) } : {}), at: [[t, c, b.client, n, Number.isInteger(b.line) ? b.line : null, 0]], details: [text(b.about, 300)], scope: scopes.includes(b.scope) ? b.scope : 'template', from: { t, c }, sync: !!b.sync, note: said, pin: { client: b.client, dark: !!b.dark, x: Math.round(Number(b.x) || 0), y: Math.round(Number(b.y) || 0), ...(b.about ? { about: text(b.about, 300) } : {}) } }, 'queued');
+      Object.assign(p, { decision: 'fix', unread: false, before: p.at });
+    },
+    drop(rv, b) {
+      const p = problemOf(rv, b);
+      if (p.who !== 'you' || p.state !== 'queued' || p.thread.length) throw new Refused('Only a comment you haven’t sent can be taken away.');
+      rv.problems.splice(rv.problems.indexOf(p), 1);
+    },
+    message(rv, b) {
+      rv.message = text(b.text, 4000);
+    },
+    send(rv) {
+      const all = rv.problems.filter((p) => p.state === 'queued');
+      if (!all.length && !rv.message) throw new Refused('Nothing to send yet: choose Fix on a problem, or comment on an email.');
+      for (const p of all) {
+        p.state = 'sent';
+        tell(p, 'you', p.note || 'Please fix this.', rv.round);
+      }
+      rv.status = 'sent';
+      rv.sentAt = Date.now();
+      writeReviewFile(rv);
+    },
+    approve(rv, b) {
+      const t = b.t === undefined || b.t === null ? null : Number(b.t);
+      if (b.undo) rv.approved = t === null ? [] : rv.approved.filter((q) => q !== t);
+      else rv.approved = t === null ? rv.templates.map((_, i) => i) : [...new Set([...rv.approved, t])];
+      rv.status = rv.approved.length === rv.templates.length ? 'approved' : rv.problems.some((p) => ['sent', 'working'].includes(p.state)) ? 'sent' : 'reviewing';
+      writeReviewFile(rv);
+    },
+  };
+
+  /** The same review as a file of src/review's kind: its comments open in the editor too. */
+  function writeReviewFile(rv) {
+    const comments = rv.problems
+      .filter((p) => p.decision === 'fix' && p.state !== 'settled')
+      .map((p) => {
+        const [t, c, client] = p.at[0] ?? [0, 0, ''];
+        const box = rv.inboxes.find((i) => i.id === client);
+        return { id: p.id, text: [p.title, p.note !== p.title && p.note].filter(Boolean).join('\n'), at: p.updated, view: { case: rv.templates[t]?.cases[c]?.label ?? '', name: box?.name ?? '', id: client, width: box?.device === 'phone' ? 'mobile' : 'desktop', dark: !!p.pin?.dark }, path: '', tag: '', quote: p.names[0] ?? '', x: 0, y: 0 };
+      });
+    const file = { mahmail: 'review', v: 1, deck: rv.id, title: rv.title, by: 'You', at: Date.now(), verdict: rv.status === 'approved' ? 'approve' : 'changes', comments };
+    fs.writeFileSync(path.join(dir, rv.id, `${rv.title.replace(/[^\w.-]+/g, '-').slice(0, 60)}.review.json`), JSON.stringify(file, null, 1), { mode: 0o600 });
+  }
+
+  /* ---------- the page's side ---------- */
+
+  /** Everything the page shows; each screen of the round as `[look, height, clip size, cut]`. */
+  function forPage(rv) {
+    const r = roundOf(rv, rv.round);
+    const cells = {};
+    for (const [key, u] of Object.entries(r?.units ?? {})) cells[key] = u.pending ? { pending: true } : u.error ? { error: u.error } : { same: u.same, notes: u.notes, s: Object.fromEntries(u.screens.map((s) => [s.client, [s.look, s.height, s.clip?.size ?? 0, s.clip?.cut ?? 0]])) };
+    const { findings, done: _done, templates, ...rest } = rv;
+    const about = (p) => {
+      const check = findings[p.finding]?.check;
+      return check ? { prop: check.gap ? 'gap-below' : String(check.property) } : {};
+    };
+    return { ...rest, problems: rv.problems.map((p) => ({ ...p, ...about(p) })), templates: templates.map((t) => ({ name: t.name, path: t.path, cases: t.cases.map((c) => c.label) })), cells, findings: findings.filter((f) => f.found === false).map((f) => ({ title: f.title, problem: f.problem })), options: store.options() };
+  }
+
+  const shots = new Map();
+  async function shot(rv, n, t, c, client, dark, ext, base, left) {
+    const u = roundOf(rv, n)?.units[`${t},${c}`];
+    // `width:390`: the email as written, as wide as one of the inboxes: what Gmail cuts off is shown from it.
+    if (!u || !(rv.clients.includes(client) || rv.inboxes.some((b) => client === `width:${b.width}`))) throw new Refused('No such screen.');
+    const key = JSON.stringify([u.base, u.extra, u.case, u.values, client, dark]);
+    const [png, json] = ['png', 'json'].map((e) => store.pictureFile(rv.id, key, e));
+    // Once more when the one who asked first has left, and the job with them.
+    while (!fs.existsSync(png) || !fs.existsSync(json)) {
+      if (left()) return null;
+      let job = shots.get(png);
+      if (!job) {
+        const waiting = [left];
+        job = Object.assign(
+          queue.add(
+            async () => {
+              const input = inputOf(rv, u);
+              if (client === CLASSIC) {
+                const o = classic();
+                if (!o || !(await o.can())) throw new Refused('No Classic Outlook here. It needs Outlook on a Windows PC, with mahMail’s worker running (Settings → Emulators).');
+                const { data } = await ask('parcel', { input, args: {} }, base);
+                const image = await o.draw(data);
+                // Where things are in Word's drawing nobody knows: about as high as in the email as written.
+                const plain = (await ask('scene', { input, args: { clients: ['width:820'] } }, base)).data;
+                const size = { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
+                store.savePicture(png, image);
+                return store.savePicture(json, JSON.stringify({ ...plain, client, label: 'Classic Outlook', about: true, ...size, notes: [], clip: undefined, items: plain.items.map((i) => ({ ...i, box: [i.box[0], i.box[1] * (size.height / plain.height), i.box[2], i.box[3] * (size.height / plain.height)] })), gaps: [] }));
+              }
+              const { data, image } = await ask('scene', { input, args: { clients: [client], dark } }, base);
+              store.savePicture(json, JSON.stringify(data));
+              return store.savePicture(png, image);
+            },
+            { soon: true, left: () => waiting.every((gone) => gone()) },
+          ),
+          { waiting },
+        );
+        shots.set(png, job);
+        job.then(() => shots.delete(png), () => shots.delete(png));
+      }
+      if (!job.waiting.includes(left)) job.waiting.push(left);
+      await job;
+    }
+    return fs.promises.readFile(ext === 'png' ? png : json);
+  }
+
+  const brief = (id) => {
+    const rv = open.get(id) ?? store.load(id);
+    return rv && { id, title: rv.title, status: rv.drawing ? 'drawing' : rv.status, round: rv.round, updated: rv.updated, templates: rv.templates.length, waiting: rv.problems.filter((p) => ['new', 'check'].includes(p.state) && !p.change).length };
+  };
+
+  /** Requests of the page. `send(status, json)`, `body()`. */
+  async function handle(req, res, { url, base, sendJson, readJson }) {
+    const parts = url.pathname.split('/').slice(3).map(decodeURIComponent);
+    const post = req.method === 'POST';
+    if (!parts[0]) return sendJson(res, 200, { reviews: store.ids().map(brief).filter(Boolean).sort((a, b) => b.updated - a.updated), options: store.options() });
+    if (parts[0] === 'options' && post) {
+      const b = await readJson(req);
+      const options = { ...store.options(), ...(typeof b.autoSettle === 'boolean' ? { autoSettle: b.autoSettle } : {}) };
+      store.saveOptions(options);
+      open.forEach((rv) => changed(rv, false));
+      return sendJson(res, 200, options);
+    }
+    if (parts[0] === 'example' && post) {
+      const { rv } = await create({ ...example.write(path.join(dir, 'example')), example: true }, base);
+      return sendJson(res, 200, { id: rv.id });
+    }
+    const rv = get(parts[0]);
+    wake(rv, base);
+    if (parts[1] === 'shot') {
+      const m = /^(light|dark)\.(png|json)$/.exec(parts[6] || '');
+      if (!m) throw new Refused('No such screen.');
+      const bytes = await shot(rv, Number(parts[2]), Number(parts[3]), Number(parts[4]), parts[5], m[1] === 'dark', m[2], base, () => res.destroyed);
+      if (!bytes || res.destroyed) return undefined;
+      res.writeHead(200, { 'Content-Type': m[2] === 'png' ? 'image/png' : 'application/json; charset=utf-8', 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(bytes);
+    }
+    if (!post) {
+      const since = url.searchParams.get('since');
+      if (since !== null) await until(rv, () => rv.rev !== Number(since), 25000, () => res.destroyed);
+      if (res.destroyed) return undefined;
+      return sendJson(res, 200, since !== null && rv.rev === Number(since) ? { rev: rv.rev, same: true } : forPage(rv));
+    }
+    const b = await readJson(req);
+    if (parts[1] === 'answer') {
+      if (!rv.example) throw new Refused('Only the example has an agent that answers by itself.');
+      if (rv.status !== 'sent') throw new Refused('Send something to the agent first.');
+      const given = await read({ review: rv.id });
+      const all = [...given.fixes, ...given.pins];
+      await new Promise((ok) => setTimeout(ok, 1500));
+      await update({ review: rv.id, ...example.answer(path.join(dir, 'example'), all, rv.round) }, base);
+      return sendJson(res, 200, {});
+    }
+    if (parts[1] === 'remove') {
+      if (rv.drawing) throw new Refused('It is still being drawn.');
+      open.delete(rv.id);
+      store.remove(rv.id);
+      return sendJson(res, 200, {});
+    }
+    const act = Object.hasOwn(ACTIONS, parts[1]) ? ACTIONS[parts[1]] : null;
+    if (!act) throw new Refused(`No "${parts[1]}" here.`);
+    act(rv, b && typeof b === 'object' ? b : {});
+    if (!['seen', 'message'].includes(parts[1]) && rv.status === 'approved' && parts[1] !== 'approve') rv.status = 'reviewing';
+    changed(rv);
+    return sendJson(res, 200, { rev: rv.rev });
+  }
+
+  return { tools, handle, idle: () => Promise.all(drawing.values()), stats: queue.stats };
+}
+
+/* ---------- what an agent is told ---------- */
+
+const CHECK = { type: 'object', description: 'How mahMail can tell it is right: a rule of email_check, such as { "gap": ["Your plan is ready", "button"], "equals": 24 } or { "item": "button", "property": "corners", "equals": 8 }. With it the page says "fixed on 238 of 240 screens"; without it, only whether it changed.' };
+const FINDINGS = {
+  type: 'array',
+  description: 'What you found yourself. One per problem: it is looked for on every screen. mahMail adds its own (clipped by Gmail, missing alt text, tiny text, corners that don’t show, leftover Velocity, odd ones out).',
+  items: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'Short and concrete: "Gap above the button is 56 px".' },
+      element: { type: ['string', 'number'], description: 'What it is about: button "Review plan", "Some words", css:.cta. Names work for every case; numbers don’t.' },
+      detail: { type: 'string' },
+      check: CHECK,
+      severity: { type: 'string', enum: ['high', 'medium', 'low'] },
+      path: { type: 'string', description: 'Only in this template.' },
+      case: { type: 'string', description: 'Only in this test case.' },
+      clients: { type: 'array', items: { type: 'string' }, description: 'Only in these inboxes.' },
+      rule: { type: 'string', description: 'A short name that stays the same, so that "Fine" is remembered.' },
+    },
+    required: ['title'],
+  },
+};
+const SPECS = (clients) => [
+  {
+    name: 'email_review_create',
+    title: 'Review emails with the user',
+    description: 'Opens a review of one or many emails for the user: every template × test case × inbox is drawn, the same problem is listed once, and the user says what to fix, what is fine, and comments on the emails. Give them the "url" it answers, then email_review_read.',
+    props: {
+      path: { type: 'string', description: 'Absolute path of one email (.html, .vm, .mah).' },
+      templates: { type: 'array', description: 'Or several: [{ "path": "/emails/a.vm", "data": "/data/a.xml", "derived": "/data/derived.vm", "cases": "all" }, …]. What they share can stand beside it.', items: { type: 'object', properties: { path: { type: 'string' }, data: { type: 'string' }, derived: { type: 'string' }, cases: { type: ['array', 'string'] } }, required: ['path'] } },
+      data: { type: 'string', description: 'Absolute path of the .json or .xml values.' },
+      derived: { type: 'string', description: 'Absolute path of a .vm file of #set lines to run first.' },
+      cases: { type: ['array', 'string'], items: { type: ['object', 'string'] }, description: 'Test cases: "all" (every record of an .xml; the default), record names, or [{ "name": "No savings", "values": { "savings": 0 } }, { "name": "Gold", "data": "/data/gold.json" }]. "values" win over the data; null means there is no such value.' },
+      clients,
+      findings: FINDINGS,
+      title: { type: 'string' },
+      auto: { type: 'boolean', description: 'false: only your findings, not mahMail’s own. Default true.' },
+      before_id: { type: 'string', description: 'An earlier review: goes on with it, as email_review_update does.' },
+    },
+    writes: false,
+  },
+  {
+    name: 'email_review_read',
+    title: 'What the user decided',
+    description: 'What to do: "fixes" and "pins" (the user’s own comments), each with its files, lines, elements, cases, inboxes and instruction; "ignored" is fine as it is, leave it. With "sync_other_templates" the same belongs in templates outside this review too. Reading it shows the user that you are working on it.',
+    props: { review: { type: 'string', description: 'The id from email_review_create.' }, wait: { type: 'number', description: 'Seconds to wait for the user to send (at most 300). Default 0.' } },
+    required: ['review'],
+    writes: false,
+  },
+  {
+    name: 'email_review_update',
+    title: 'Say what you fixed',
+    description: 'After editing the files: draws every screen again, checks each fix, finds what else changed, and shows the user before and after. Answers with what is fixed, what is still there and what changed besides: put that right before you tell the user it is done.',
+    props: {
+      review: { type: 'string' },
+      done: { type: 'array', description: 'Each with the id from email_review_read and a reply for the user: [{ "id": "P1", "reply": "24 px on phones, 40 on desktop", "check": {…} }]. Left out: everything you were sent.', items: { type: 'object', properties: { id: { type: 'string' }, reply: { type: 'string' }, check: CHECK }, required: ['id'] } },
+      working: { type: 'array', items: { type: 'string' }, description: 'Ids you have begun with. Alone (without "done") nothing is drawn: the user only sees that you are on them.' },
+      findings: FINDINGS,
+      summary: { type: 'string', description: 'One or two sentences about this round.' },
+    },
+    required: ['review'],
+    writes: false,
+  },
+];
+
+module.exports = { createReviews, REVIEW_SPECS: SPECS };

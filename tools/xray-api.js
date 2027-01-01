@@ -7,6 +7,7 @@
  *   POST /mcp                MCP over Streamable HTTP, stateless (2026-07-28 and older clients)
  *   GET  /api/xray           what there is to ask
  *   POST /api/xray/<tool>    the same tools as plain JSON: { text, data, image? }
+ *   /api/review…             reviews of a person and an agent together (tools/reviews/)
  *
  * The first call opens a hidden browser on this server's own /xray/ page. Calls
  * that come together each get a page of their own there, up to `PAGES`; it all
@@ -21,6 +22,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { isLocalRequest } = require('./mail-api.js');
 const { openHidden } = require('./xray-browser.js');
+const { createReviews, REVIEW_SPECS } = require('./reviews/index.js');
 
 const VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 /** The first without a handshake: every request says its version. */
@@ -199,6 +201,7 @@ const TOOLS = [
     props: { ...FILES, ...SAVING },
     writes: true,
   },
+  ...REVIEW_SPECS({ ...CLIENTS.clients, description: `${CLIENTS.clients.description} Default: gmail, gmail-app.iphone, apple-mail.iphone, outlook-com. Here "outlook" is real Classic Outlook: a picture, where this computer has one.` }),
 ];
 const SPECS = TOOLS.map(({ name, title, description, props, required = [], writes = false }) => ({
   name,
@@ -214,6 +217,7 @@ const INSTRUCTIONS = [
   'Numbers (#12) and sections (S4) mean the same thing in every client, for one version of the email. After an edit they can shift: names such as button "Review plan" are safer.',
   'Lengths are px of the email. Where a phone shrinks the email the answer says by how much. A text is measured with its line height; "letters N apart" is what the eye sees.',
   'More than one thing to ask? Send them together with email_batch, or as calls side by side: they run at the same time.',
+  'To go through emails with the user: email_review_create (give them its link) → email_review_read with "wait" → edit the files → email_review_update, until they approve. Use it when they want to look and decide themselves, or for many templates and test cases at once.',
   'email_minify makes an email ready to send and email_format makes its code readable. They write a file only with "save_to" or "overwrite"; every other tool only reads. Classic Outlook (Word) is not measured. The inboxes are close models, not the real apps.',
 ].join('\n');
 
@@ -395,7 +399,7 @@ function allowed(req, isLocal) {
   }
 }
 
-function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDLE, pages = PAGES, version = appVersion() } = {}) {
+function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDLE, pages = PAGES, version = appVersion(), dataDir = process.env.MAHMAIL_DATA || path.join(__dirname, '..', 'data'), classic } = {}) {
   /** Every version of an email that was asked about, by its id. */
   const inputs = new Map();
   const newest = new Map();
@@ -492,6 +496,37 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
     return answer.error;
   };
 
+  /** One question to a hidden page about one email: what it answers, and its picture. */
+  async function work(ask, input, beforeInput, base) {
+    const { id } = ask;
+    return onPage(id, base, async (page, known) => {
+      let answer;
+      for (let tries = 0; tries < 3; tries++) {
+        answer = await page.run(script({ ...ask, ...(known.has(id) ? {} : { input }), ...(ask.before && !known.has(ask.before) ? { beforeInput } : {}) }));
+        if (!answer.need) break;
+        known.delete(answer.need);
+      }
+      if (answer.error) return { answer };
+      if (input) known.add(id);
+      if (ask.before) known.add(ask.before);
+      return { answer, image: answer.picture ? await page.shot(answer.picture.width, answer.picture.height) : undefined };
+    });
+  }
+  const idOf = (input) => `e${crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex').slice(0, 15)}`;
+  const reviews = createReviews({
+    dir: path.join(path.resolve(dataDir), 'reviews'),
+    pages,
+    readEmail,
+    readText,
+    Refused,
+    classic: () => classic?.() ?? null,
+    async ask(tool, { input, before, args }, base) {
+      const { answer, image } = await work({ tool, id: input ? idOf(input) : '', args, ...(before ? { before: idOf(before) } : {}) }, input, before, base);
+      if (answer.error) throw new Refused(told(answer));
+      return { data: answer.data, image };
+    },
+  });
+
   /** One measuring call: `{ text, data?, image? }`, or `{ error }` the agent can act on. */
   async function measure(tool, args, base) {
     try {
@@ -499,19 +534,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
       const id = args.id ? String(args.id) : remember(input);
       const beforeInput = args.before ? inputOf(args.before) : undefined;
       const ask = { tool: tool.replace(/^email_/, ''), id, args, ...(args.before ? { before: String(args.before) } : {}) };
-      const { answer, image } = await onPage(id, base, async (page, known) => {
-        let answer;
-        for (let tries = 0; tries < 3; tries++) {
-          const full = { ...ask, ...(known.has(id) ? {} : { input }), ...(args.before && !known.has(ask.before) ? { beforeInput } : {}) };
-          answer = await page.run(script(full));
-          if (!answer.need) break;
-          known.delete(answer.need);
-        }
-        if (answer.error) return { answer };
-        known.add(id);
-        if (ask.before) known.add(ask.before);
-        return { answer, image: answer.picture ? await page.shot(answer.picture.width, answer.picture.height) : undefined };
-      });
+      const { answer, image } = await work(ask, input, beforeInput, base);
       if (answer.error) return { error: told(answer) };
       let text = answer.text;
       if (args.path) {
@@ -608,7 +631,15 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
   }
 
   /** Any tool: MCP's `content`, and the same as plain JSON. */
-  async function call(tool, args, base) {
+  async function call(tool, args, base, gone) {
+    if (Object.hasOwn(reviews.tools, tool)) {
+      try {
+        const json = await reviews.tools[tool]({ ...args, example: undefined, gone }, base);
+        return { content: [{ type: 'text', text: JSON.stringify(json, null, 1) }], json };
+      } catch (err) {
+        return failed(err);
+      }
+    }
     if (tool === 'email_batch') {
       const { results, error } = await batch(args, base);
       if (error) return { error };
@@ -632,7 +663,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
   };
   const info = { name: 'mahmail', title: 'mahMail email X-ray', version };
 
-  async function rpc(m, req) {
+  async function rpc(m, req, gone) {
     const id = m.id;
     const fail = (status, code, message, data) => ({ status, body: { jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data ? { data } : {}) } } });
     if (!m || typeof m !== 'object' || Array.isArray(m) || m.jsonrpc !== '2.0') return fail(400, -32600, 'Invalid Request');
@@ -666,7 +697,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
         const tool = TOOLS.find((t) => t.name === params.name);
         if (!tool) return fail(modern ? 400 : 200, -32602, `Unknown tool: ${params.name}`);
         const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
-        const a = await call(tool.name, args, baseOf(req));
+        const a = await call(tool.name, args, baseOf(req), gone);
         if (a.error) return result({ content: [{ type: 'text', text: a.error }], isError: true });
         return result({ content: a.content, ...(a.isError ? { isError: true } : {}) });
       }
@@ -678,9 +709,18 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
   function handle(req, res) {
     const at = (req.url || '').split(/[?#]/)[0].replace(/\/$/, '');
     const mcp = at === '/mcp';
-    if (!mcp && at !== '/api/xray' && !at.startsWith('/api/xray/')) return false;
+    const review = at === '/api/review' || at.startsWith('/api/review/');
+    if (!mcp && !review && at !== '/api/xray' && !at.startsWith('/api/xray/')) return false;
     if (!allowed(req, isLocal)) {
       sendJson(res, 403, { error: 'Only for this computer: use http://localhost, not the public address.' });
+      return true;
+    }
+    const isJson = /^application\/json\b/i.test(String(req.headers['content-type'] || ''));
+    if (review && (req.method === 'GET' || (req.method === 'POST' && isJson))) {
+      reviews.handle(req, res, { url: new URL(req.url, 'http://localhost'), base: baseOf(req), sendJson, readJson }).catch((err) => {
+        if (!(err instanceof Refused)) console.warn(`mahMail review: ${err.stack}`);
+        if (!res.headersSent && !res.destroyed) sendJson(res, err instanceof Refused ? 422 : 500, { error: err.message });
+      });
       return true;
     }
     if (!mcp && at === '/api/xray' && req.method === 'GET') {
@@ -692,7 +732,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
       return true;
     }
     // A form of another site can't send this type without asking first, which is never allowed.
-    if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) {
+    if (!isJson) {
       sendJson(res, 415, { error: 'Send JSON (Content-Type: application/json).' });
       return true;
     }
@@ -700,12 +740,12 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
     readJson(req)
       .then(async (body) => {
         if (mcp) {
-          const { status, body: answer } = await rpc(body, req);
+          const { status, body: answer } = await rpc(body, req, () => res.destroyed);
           return sendJson(res, status, answer);
         }
         const tool = TOOLS.find((t) => t.name === name || t.name === `email_${name}`);
         if (!tool) return sendJson(res, 404, { error: `No tool "${name}". Tools: ${TOOLS.map((t) => t.name).join(', ')}.` });
-        const a = await call(tool.name, body && typeof body === 'object' ? body : {}, baseOf(req));
+        const a = await call(tool.name, body && typeof body === 'object' ? body : {}, baseOf(req), () => res.destroyed);
         if (a.error) return sendJson(res, 422, { error: a.error });
         return sendJson(res, 200, a.json);
       })
@@ -715,7 +755,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
       });
     return true;
   }
-  return Object.assign(handle, { shutdown: close });
+  return Object.assign(handle, { shutdown: close, reviews });
 }
 
 function appVersion() {

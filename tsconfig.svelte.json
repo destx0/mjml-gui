@@ -1,9 +1,9 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src", "tests", "dev", "install"],
+  "include": ["src", "tests", "dev", "install", "review"],
   "exclude": ["tests/tmp"],
   // svelte-check turns Svelte files into TypeScript with this.
-  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "extensions": [".svelte"], "include": ["src/**/*", "install/**/*"] }],
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "extensions": [".svelte"], "include": ["src/**/*", "install/**/*", "review/**/*"] }],
   "compilerOptions": {
     "verbatimModuleSyntax": true
   }

@@ -2,11 +2,12 @@
  * The page behind `/mcp` and `/api/xray`: tools/xray-api.js opens it in a
  * hidden browser and calls `xray(…)`. It keeps the last emails drawn.
  */
-import { AskError, type Email, type EmailInput, dispose, prepare } from '../src/xray/engine';
+import { AskError, CLIENTS, clientIds, type Email, type EmailInput, dispose, prepare } from '../src/xray/engine';
 import { format, minify } from '../src/xray/rewrite';
+import { casesIn, parcel, scene, screens } from '../src/xray/scene';
 import { type Answer, type Args, check, compare, find, gap, inspect, map, xray } from '../src/xray/tools';
 
-const TOOLS: Record<string, (email: Email, args: Args, before?: Email) => Promise<Answer>> = { map, xray, inspect, gap, find, compare, check };
+const TOOLS: Record<string, (email: Email, args: Args, before?: Email) => Promise<Answer>> = { map, xray, inspect, gap, find, compare, check, scene, screens, parcel };
 const KEEP = 6;
 const emails = new Map<string, Promise<Email>>();
 
@@ -56,6 +57,8 @@ async function ask({ tool, id, input, before, beforeInput, args }: Ask) {
     // Only its code: nothing is drawn, and nothing kept.
     if (tool === 'minify') return await minify(input!, args.steps ?? []);
     if (tool === 'format') return await format(input!);
+    if (tool === 'clients') return { data: clientIds(args.clients).map((id) => ({ id, name: id, width: Number(id.split(':')[1]) || 0, device: 'desktop', dark: false, ...CLIENTS.find((c) => c.id === id) })) };
+    if (tool === 'cases') return { data: casesIn(input!.data!) };
     const old = before ? emailOf(before, beforeInput) : null;
     if (before && !old) return { need: before };
     const email = emailOf(id, input);

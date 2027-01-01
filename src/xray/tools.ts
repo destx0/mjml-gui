@@ -312,7 +312,7 @@ export async function find(email: Email, args: Args): Promise<Answer> {
 }
 
 /** Where most agree and one or two don't. */
-function oddOnes(v: Drawn, items: Item[]): string[] {
+export function oddOnes(v: Drawn, items: Item[]): string[] {
   const out: string[] = [];
   const props = new Map(items.map((i) => [i, propsOf(v.reader, v, i)]));
   const vote = (group: Item[], what: string, name: string, value: (i: Item) => string | number | null | undefined, near = 0) => {
@@ -368,7 +368,7 @@ function oddOnes(v: Drawn, items: Item[]): string[] {
 
 const COMPARED = ['font-size', 'line-height', 'font-weight', 'color', 'background', 'corners', 'padding', 'border', 'gap-below', 'gap-right'];
 
-function changes(a: Drawn, b: Drawn, pairs: [Item, Item][], sizes: boolean): { n: number; line: string; what: Props }[] {
+export function changes(a: Drawn, b: Drawn, pairs: [Item, Item][], sizes: boolean): { n: number; line: string; what: Props }[] {
   const names = sizes ? [...COMPARED, 'height', 'width', 'left'] : COMPARED;
   return pairs.flatMap(([x, y]) => {
     const [p, q] = [propsOf(a.reader, a, x), propsOf(b.reader, b, y)];

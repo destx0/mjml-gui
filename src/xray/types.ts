@@ -80,6 +80,8 @@ export interface View {
   frame: HTMLIFrameElement;
   /** Clipped, missing images, removed styles… */
   notes: string[];
+  /** Gmail: the email's bytes, and where it is cut (null: whole). */
+  clip?: { size: number; cut: number | null };
 }
 
 export type PartKind = 'margin' | 'padding' | 'border' | 'spacer' | 'space' | 'item' | 'unknown';

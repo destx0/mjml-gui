@@ -121,7 +121,7 @@
     {/snippet}
   </AppHeader>
 
-  <div class="flex min-h-0">
+  <div class="flex min-h-0 max-[640px]:flex-col">
     <PageRail as="nav" label="Settings categories" class="mj-kinds flex flex-col gap-0.5">
       {#each pages as p (p.title)}
         <NavRow icon={p.sections[0].icon} current={!search.active && p === page && 'page'} data-section={p.sections[0].id} onclick={() => select(p.sections[0].id)}>{p.title}</NavRow>

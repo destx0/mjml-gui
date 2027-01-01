@@ -20,6 +20,7 @@ const CSS = `
 /* With a window open it stands under it, on the status bar: never on the window's last row. */
 #${ID}[data-low] { bottom: 8px; }
 #${ID} .mj-hint-keys { display: flex; gap: 3px; }
+@media (max-width: 640px) { #${ID} { white-space: normal; } #${ID} .mj-hint-keys { flex: none; } }
 /* A message there moves up for it. */
 .mjws-toasts { transition: translate var(--mj-mid, .18s) var(--mj-ease, ease-out); }
 body.${ID}-on .mjws-toasts:not([data-place="top"]) { translate: 0 -42px; }

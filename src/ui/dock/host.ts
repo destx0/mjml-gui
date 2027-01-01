@@ -69,6 +69,9 @@ interface SlotDom {
   panelsEl: HTMLElement;
 }
 
+/** Narrower than this, a dock lies over the canvas (`.mjf-left`, `.mjf-right` in inspector/css/shell.ts). */
+export const PHONE = 600;
+
 export function createDockHost(opts: DockHostOptions): DockHost {
   ensureDockStyles();
   const { editor, containers } = opts;
@@ -80,6 +83,9 @@ export function createDockHost(opts: DockHostOptions): DockHost {
   const panels = new Map<string, RegisteredPanel>();
   const listeners = new Set<(display: DockState, saved: DockState) => void>();
   const transientOpen: Partial<Record<DockSide, boolean>> = {};
+  /** A phone has no room beside the canvas: the dock asked for lies over it, one at a time. */
+  let over: DockSide | null = null;
+  const phone = () => viewportWidth() < PHONE;
   const railActions: Array<{ btn: HTMLElement; panelId: string }> = [];
   let visibleNow = new Set<string>();
   const visibility = createVisibility();
@@ -167,9 +173,10 @@ export function createDockHost(opts: DockHostOptions): DockHost {
       right: { ...savedState.right, open: transientOpen.right ?? savedState.right.open },
       bottom: { ...savedState.bottom, open: transientOpen.bottom ?? savedState.bottom.open },
     };
+    if (phone()) DOCK_SIDES.forEach((s) => (working[s] = { ...working[s], open: s === over }));
     if (!validIds.length) return working;
     // Normalize for registered panels + viewport width (>= CENTER_MIN = 320px).
-    const vw = viewportWidth();
+    const vw = phone() ? 1600 : viewportWidth();
     const hadAnyOpen = DOCK_SIDES.some((s) => working[s].open && working[s].groups.some((g) => g.tabs.some((t) => validIds.includes(t))));
     working = normalizeDock(working, validIds, vw);
     // Keep intentionally closed docks closed even if all registered panels were on closed docks.
@@ -509,6 +516,7 @@ export function createDockHost(opts: DockHostOptions): DockHost {
       visibility.reveal(id);
       savedState = activateTab(savedState, id);
       delete transientOpen[at.side];
+      if (phone()) over = at.side;
       // If the viewport is narrow and both left & right would overflow, transiently close the opposite side.
       if (at.side === 'left' || at.side === 'right') {
         const other: DockSide = at.side === 'left' ? 'right' : 'left';
@@ -541,6 +549,13 @@ export function createDockHost(opts: DockHostOptions): DockHost {
     },
 
     setSideOpen(side, open, transient = false) {
+      if (phone()) {
+        // Nothing to keep: in a wider window the docks are as they were.
+        over = open ? side : over === side ? null : over;
+        render();
+        getLayout(editor).refresh();
+        return;
+      }
       if (transient) {
         transientOpen[side] = open;
         render();

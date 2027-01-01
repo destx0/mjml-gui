@@ -70,6 +70,9 @@ export function createTopbar(editor: Editor, session: Session, versions: Project
   const room = (): BarRoom => {
     const before = center.getBoundingClientRect();
     const after = optionsEl && Array.from(optionsEl.children).map((c) => c.getBoundingClientRect()).find((r) => r.width);
+    // In two rows (a narrow window) only Search stands beside it.
+    const search = innerWidth <= 800 ? optionsEl?.querySelector('.mah-search')?.getBoundingClientRect() : null;
+    if (before.width && innerWidth <= 800) return { left: before.right + 8, right: (search?.width ? search.left : innerWidth) - 12 };
     return before.width && after ? { left: before.right + 8, right: after.left - 12 } : null;
   };
   /** The open file (and `+` beside it) in the bar's middle, as wide as there is room for. */

@@ -5,6 +5,8 @@
 import type { Editor } from 'grapesjs';
 import { cmdSettings, evSettings } from '../core/contracts';
 import { lazy } from '../core/lazy';
+import { canWarm } from '../core/warm';
+import { coverPage } from '../ui/pageCover';
 import { toast } from '../workspace/ui/kit';
 import { SettingsSectionId, isSettingsSection } from './sectionMeta';
 import type { SettingsHandle, SettingsOptions } from './page';
@@ -12,6 +14,7 @@ import type { SettingsHandle, SettingsOptions } from './page';
 export { cmdSettings, evSettings };
 
 const loadPage = lazy(() => import('./page'));
+canWarm('settings', loadPage);
 
 export default function registerSettingsCommand(editor: Editor) {
   let active: { close: () => void; apply: (opts?: SettingsOptions) => void } | null = null;
@@ -27,10 +30,7 @@ export default function registerSettingsCommand(editor: Editor) {
       let pending: SettingsOptions = { ...(opts || {}) };
       const initialSection: SettingsSectionId = opts?.section && isSettingsSection(opts.section) ? opts.section : 'general';
 
-      const blank = document.createElement('div');
-      blank.className = 'ui page-overlay';
-      blank.setAttribute('aria-busy', 'true');
-      document.body.append(blank);
+      const blank = coverPage('settings', { onClose: () => close() });
 
       const close = () => {
         if (closed) return;

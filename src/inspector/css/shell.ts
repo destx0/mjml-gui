@@ -43,6 +43,18 @@ export const SHELL_CSS = `
 .mjf-status-views { flex: none; display: flex; align-items: center; height: 100%; }
 .mjf-status-views:has(.mjml-dock-activity:not([hidden]))::after { content: ''; flex: none; width: 1px; height: 14px; margin: 0 2px 0 4px; background: var(--mj-line-2, var(--mj-line)); }
 .mjf-status-spacer { flex: 1; min-width: 6px; }
+/* A phone: over the canvas, not beside it (dock/host.ts). */
+@media (max-width: 599px) {
+  .mjf-left.mjf-left, .mjf-right.mjf-right { width: 100%; border: 0; z-index: 6; }
+  .mjml-left-resize, .mjf-right > .mjml-views-resize, .mjml-views-resize { display: none; }
+}
+/* No room for it all: every part as wide as it is, and the bar swipes sideways. */
+@media (max-width: 800px) {
+  .mjf-status { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .mjf-status > .mjf-status-pane.mjf-status-pane { flex: none; width: auto; max-width: none; border: 0; }
+  .mjf-status > .mjf-status-canvas.mjf-status-canvas { flex: 1 0 auto; }
+  .mjf-status-slot, .mjf-status-left { flex: none; }
+}
 /* Code full screen: the left pane's status takes the whole bar. */
 .mjf-status-full > .mjf-status-pane-l { flex: 1; width: auto; border: 0; }
 .mjf-status-full > .mjf-status-canvas { display: none; }

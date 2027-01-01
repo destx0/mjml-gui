@@ -101,8 +101,20 @@ ${kindCss}
 @keyframes mj-drain { to { transform: scaleX(0); } }
 /* A tick that says "done" is drawn, not switched on. */
 .mj-done svg[data-i="check"] path { stroke-dasharray: 1; animation: mj-draw .32s var(--mj-ease) both; }
-/* A full-screen page: its header is the one that was there, the rest fades in. */
-html[data-mjml-theme] .page-overlay:not([hidden]) > :not(header) { animation: mj-fade var(--mj-mid) ease-out; }
+/* A full-screen page: its header is the one that was there, the rest settles in under it. */
+@keyframes mj-page { from { opacity: 0; translate: 0 6px; } 60% { opacity: 1; } }
+html[data-mjml-theme] .page-overlay:not([hidden], .mj-cover) > :not(header) { animation: mj-page var(--mj-slow) var(--mj-ease); }
+/* Its outline while it loads: nothing for a moment (most pages are here by then), then breathing slowly. */
+.mj-bones { animation: mj-fade .2s ease-out .12s both; }
+.mj-bone { display: block; flex: none; border-radius: var(--ds-r-in); background: color-mix(in srgb, var(--mj-fg) 9%, transparent); animation: mj-breathe 1.6s ease-in-out .3s infinite; }
+@keyframes mj-breathe { 50% { opacity: .45; } }
+/* An email or a file's code that was just drawn, where there was nothing yet. */
+.mj-drawn { animation: mj-fade var(--mj-slow) ease-out; }
+/* Unfolded by hand: it opens as tall as what is in it. */
+.mj-unfold { interpolate-size: allow-keywords; animation: mj-unfold var(--mj-slow) var(--mj-ease); }
+@keyframes mj-unfold { from { height: 0; opacity: 0; overflow: clip; } to { overflow: clip; } }
+/* One more in a row: a tab. */
+@keyframes mj-grow { from { opacity: 0; min-width: 0; max-width: 0; padding-inline: 0; } }
 /* Another tab of a side panel. */
 .mjf-tabpanel:not([hidden]), .mjf-design-host:not([hidden]) { animation: mj-fade var(--mj-mid) ease-out; }
 
@@ -131,6 +143,10 @@ ${parts.map(([i, to]) => `  ${HOVER} svg[data-i="${i}"] .mj-m { ${to}; }`).join(
 @media (prefers-reduced-motion: reduce) {
   html[data-mjml-theme] { --mj-slow: .01s; }
   @keyframes mj-pop { from { opacity: 0; } }
+  @keyframes mj-page { from { opacity: 0; } }
+  @keyframes mj-unfold { from { opacity: 0; } }
+  @keyframes mj-grow { from { opacity: 0; } }
+  .mj-bone { animation: none; }
   @keyframes mj-rise { from { opacity: 0; } }
   .mj-done svg[data-i="check"] path { animation: none; }
 }

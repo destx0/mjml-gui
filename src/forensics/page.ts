@@ -9,7 +9,9 @@ import { cmdForensics, cmdSendPanel, cmdStudio, evForensics } from '../core/cont
 import { lazy } from '../core/lazy';
 import type { Studio } from '../htmlTools/studio';
 import { getLibraryActions } from '../library/context';
+import { canWarm } from '../core/warm';
 import { mountComponent } from '../ui/kit/mount';
+import { coverPage } from '../ui/pageCover';
 import { appHeaderLinks, hasOpenProject } from '../workspace/ui/appMenu';
 import { toast } from '../workspace/ui/kit';
 import type { Report } from './analyze';
@@ -20,6 +22,7 @@ const loadPage = lazy(async () => {
   const [page, clone] = await Promise.all([import('./view/ForensicsPage.svelte'), import('./clone')]);
   return { Page: page.default, ...clone };
 });
+canWarm('forensics', loadPage);
 type Loaded = Awaited<ReturnType<typeof loadPage>>;
 
 export interface Forensics {
@@ -41,10 +44,7 @@ function openForensics(editor: Editor, onClose: () => void): Forensics {
     page?.destroy();
     onClose();
   };
-  const blank = document.createElement('div');
-  blank.className = 'ui page-overlay';
-  blank.setAttribute('aria-busy', 'true');
-  document.body.append(blank);
+  const blank = coverPage('forensics', { onClose: close });
 
   const mount = ({ Page, cloneOf, cloneNote, mahOf }: Loaded) => {
     const links = appHeaderLinks(editor, close);

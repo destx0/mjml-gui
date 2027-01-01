@@ -163,7 +163,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
           if (!opts.mode && (p.mode === 'input' || p.mode === 'output' || p.mode === 'split')) prefs.mode = p.mode;
           if (typeof p.drawer === 'boolean') prefs.drawer = p.drawer;
           if (typeof p.drawerSplit === 'boolean') prefs.drawerSplit = p.drawerSplit;
-          if (typeof p.left === 'boolean') prefs.left = p.left;
+          if (typeof p.left === 'boolean') (ui.wide ?? prefs).left = p.left;
           if (!prefs.left) prefs.codeFull = false;
           if (typeof p.right === 'boolean') prefs.right = p.right;
           if (typeof p.leftW === 'number') prefs.leftW = Math.min(1400, Math.max(320, p.leftW));

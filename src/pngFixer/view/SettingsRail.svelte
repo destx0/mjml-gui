@@ -77,7 +77,7 @@
   <h3 class="mb-2.5" data-ds="label">{title}</h3>
 {/snippet}
 
-<PageRail label="Settings" side="right" width="tools" size={widthPx} class="p-0" data-settings>
+<PageRail label="Settings" side="right" width="tools" size={widthPx} class={widthPx ? 'p-0' : 'w-full overflow-visible border-l-0 border-t-(length:--ds-line-w) p-0'} data-settings>
   <!-- Canvas: every image -->
   <section class="px-4 pb-4 pt-3.5" data-section="Canvas">
     {@render heading('Canvas')}

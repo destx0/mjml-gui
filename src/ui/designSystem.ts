@@ -356,12 +356,14 @@ ${TOKENS_CSS}
 /* Buttons. */
 ${at(BTN)} {
   border: 0; border-radius: var(--ds-r-ctl); background: var(--ds-sheen), var(--ds-btn); color: var(--mj-fg); box-shadow: var(--ds-btn-shadow);
-  font-family: var(--mj-font-ui); transition: background-color var(--ds-fast), box-shadow var(--ds-fast), color var(--ds-fast);
+  font-family: var(--mj-font-ui); transition: background-color var(--ds-fast), box-shadow var(--ds-fast), color var(--ds-fast), scale var(--ds-fast);
 }
 ${at(BTN)}:where(:hover:not(:disabled, [aria-disabled="true"])) { background: var(--ds-sheen), var(--ds-btn-hover); }
 ${at(MAIN)} { background: var(--ds-sheen), var(--ds-main); color: var(--mj-accent-fg); box-shadow: var(--ds-main-shadow); }
 ${at(MAIN)}:where(:hover:not(:disabled, [aria-disabled="true"])) { background: var(--ds-sheen), var(--ds-main-hover); }
 ${at(BTN)}:where(:active:not(:disabled, [aria-disabled="true"])) { box-shadow: var(--ds-btn-press); }
+/* Under the finger it gives way at once, and comes back softly. Not one that opens something: that is put in place by its edges. */
+@media (prefers-reduced-motion: no-preference) { ${at(BTN)}:where(:active:not(:disabled, [aria-disabled="true"], [aria-haspopup], [data-slot="select-trigger"])) { scale: .97; transition-duration: 40ms; } }
 ${at('.mjws-btn-danger')} { background: var(--ds-sheen), var(--mj-danger); color: var(--mj-accent-fg); }
 
 /* Fields. A field with parts is its wrapper: what is in it is bare, so there is never a box in a box. */

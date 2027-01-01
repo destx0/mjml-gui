@@ -16,6 +16,7 @@ import { isCompatGuideOpen } from '../../compat/guideState';
 import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdForensics, cmdPngFixer, cmdPreview, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { isCodeMode, setCodeMode } from '../../codeEditor/codeMode';
 import { keyHint } from '../../core/dom';
+import { warmPages } from '../../core/warm';
 import { hasPalette, openPalette } from '../../core/palette';
 import { commandInfo } from '../../palette/catalog';
 import { chordText, keysFor } from '../../palette/keys';
@@ -70,6 +71,8 @@ const keyOf = (id: string) => chordText(keysFor(id, commandInfo(id)?.keys)[0] ||
 
 /** The menu's items for the current state. */
 export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
+  // One of them is opened next.
+  void warmPages();
   const ctx = contexts.get(editor);
   const home = ctx?.isHome() ?? false;
   const project = ctx?.session.state.project;

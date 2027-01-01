@@ -17,11 +17,13 @@
     aside?: Snippet;
     children: Snippet;
   };
+  /** Only then it opens before one's eyes. */
+  let byHand = $state(false);
   let { name, open, onfold, on, label, title = label, onswitch, aside, children }: Props = $props();
 </script>
 
 <div class="flex h-8 flex-none items-center gap-2 pr-3 text-fg-2">
-  <button type="button" class="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 pr-1 font-medium hover:text-fg" title={open ? `Fold ${name}` : `Show what is in ${name}`} aria-expanded={open} data-fold onclick={onfold}>
+  <button type="button" class="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 pr-1 font-medium hover:text-fg" title={open ? `Fold ${name}` : `Show what is in ${name}`} aria-expanded={open} data-fold onclick={() => ((byHand = true), onfold())}>
     <Icon name="chevron" size={11} class={['transition-transform', !open && '-rotate-90'].filter(Boolean).join(' ')} />
     {name}
     {@render aside?.()}
@@ -29,5 +31,5 @@
   <MiniSwitch {on} {label} {title} onclick={onswitch} />
 </div>
 {#if open}
-  <div class="flex flex-col gap-0.5 border-t border-line px-3 py-1.5">{@render children()}</div>
+  <div class={['flex flex-none flex-col gap-0.5 border-t border-line px-3 py-1.5', byHand && 'mj-unfold']}>{@render children()}</div>
 {/if}

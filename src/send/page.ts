@@ -7,7 +7,9 @@ import type { Editor } from 'grapesjs';
 import { warnUnapplied } from '../codeEditor/unapplied';
 import { cmdSendPanel, evSendPanel } from '../core/contracts';
 import { lazy } from '../core/lazy';
+import { canWarm } from '../core/warm';
 import { mountComponent } from '../ui/kit/mount';
+import { coverPage } from '../ui/pageCover';
 import { appHeaderLinks } from '../workspace/ui/appMenu';
 import { toast } from '../workspace/ui/kit';
 import type { SendMemory } from './sender.svelte';
@@ -15,13 +17,11 @@ import type { SendMemory } from './sender.svelte';
 export { cmdSendPanel, evSendPanel };
 
 const load = lazy(() => Promise.all([import('./view/SendPage.svelte'), import('./sender.svelte')]));
+canWarm('send', load);
 
 async function openSend(editor: Editor, memory: SendMemory, closed: () => boolean, close: () => void) {
   // Covers what's behind it while the page loads.
-  const blank = document.createElement('div');
-  blank.className = 'ui page-overlay';
-  blank.setAttribute('aria-busy', 'true');
-  document.body.append(blank);
+  const blank = coverPage('send', { onClose: close });
   try {
     const [{ default: SendPage }, { Sender }] = await load();
     if (closed()) return null;

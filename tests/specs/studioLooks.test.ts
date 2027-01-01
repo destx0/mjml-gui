@@ -1,4 +1,5 @@
 /** Studio's file icons in every icon pack, and its stylesheet in every Look. */
+import { HEADER_CSS } from '../../src/ui/headerCss';
 import { flushSync } from 'svelte';
 import { ensureStudioCss } from '../../src/htmlTools/studioCss';
 import { type FolderKind, studioIcons } from '../../src/htmlTools/studioIcons';
@@ -77,7 +78,9 @@ describe('Studio’s stylesheet in every Look', () => {
 
   test('corners, fonts and the header’s height come from the Look, and are what they were in Classic', () => {
     const [shared, own] = css().split('/* ---------- Looks');
-    expect(shared).toContain('--mj-topbar-h');
+    // The header is as tall as it says itself (ui/headerCss.ts): on a phone two rows.
+    expect(shared).toContain('grid-template-rows: auto');
+    expect(HEADER_CSS).toContain('height: var(--mj-topbar-h, 44px)');
     expect(shared).toContain('--mj-font-ui');
     // Circles and the grips' pills aside.
     expect(shared.match(/border-radius: (?!50%|999px|var\(|min\(|0)[^;]+;/g)).toBeNull();

@@ -17,7 +17,7 @@ const CSS = `
   --mhw-r: var(--ds-r-in); /* small keys: status bar, Inspector */
   --mhw-r-mark: min(2px, var(--ds-r-in)); /* marks in code and on the email */
   position: fixed; inset: 0; z-index: 900;
-  display: grid; grid-template-rows: var(--mj-topbar-h, 44px) minmax(0, 1fr) calc(26px + var(--mah-ctl, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) calc(26px + var(--mah-ctl, 0px));
   background: var(--mj-bg); color: var(--mj-fg);
   font: 12px/1.35 var(--mj-font-ui);
   -webkit-font-smoothing: antialiased;
@@ -62,6 +62,8 @@ const CSS = `
   font: 12px/1.6 var(--mj-mono, ui-monospace, monospace);
   overflow: auto;
 }
+/* Only for an editor that takes long, or never comes: the code doesn't show twice. */
+.mhw-fallback-input, .mhw-fallback-output { animation: mj-fade .2s ease-out .35s both; }
 .mhw-fallback-output {
   background: var(--mj-canvas); color: var(--mj-fg-2);
   white-space: pre-wrap; word-break: break-all;
@@ -138,14 +140,15 @@ const CSS = `
   display: inline-flex; align-items: center; gap: 8px;
   padding: 10px 14px;
   color: var(--mj-fg-2); font-size: 12px; white-space: nowrap;
-  animation: mhw-card-in .14s ease-out;
 }
-/* Nothing drawn yet: no blank white sheet, just the pill in the middle of the preview. */
-.mhw-slot:not([hidden]):has(> .mjcp-sheet > .mhw-busy-card) { flex: 1; justify-content: center; }
+/* Nothing drawn yet: where the email will be, as wide as it will be, in the desk's own tone: no white that blinks. */
 .mhw .mjcp-sheet:has(> .mhw-busy-card) {
-  display: flex; align-items: center; justify-content: center;
-  background: transparent; box-shadow: none;
+  display: flex; justify-content: center; align-items: flex-start; padding-top: 22vh; min-height: 78vh; box-sizing: border-box;
+  background: color-mix(in srgb, var(--mj-fg) 7%, transparent); box-shadow: none;
 }
+.mhw-busy-card { position: sticky; top: 30vh; animation: mj-fade .18s ease-out .2s both; }
+/* The first drawing of it comes in softly. */
+.mhw-slot.mj-drawn { animation: mj-fade var(--mj-slow) ease-out; }
 /* All Clients Grid */
 .mhw-grid {
   display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px;
@@ -173,8 +176,6 @@ const CSS = `
 }
 .mhw-card-well .mjcp-layer { pointer-events: none; }
 .mhw-card-well img { display: block; width: 100%; height: auto; }
-@keyframes mhw-card-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
-@media (prefers-reduced-motion: reduce) { .mhw-busy-card { animation: none; } }
 .mhw-cicon { width: 12px; height: 12px; flex: none; display: block; object-fit: contain; }
 html[data-mjml-theme="light"] .mhw { --mj-brand-yahoo: #6001d2; }
 

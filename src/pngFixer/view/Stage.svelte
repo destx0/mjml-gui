@@ -232,7 +232,7 @@
   const checker = 'conic-gradient(#e4e4e4 25%, #fff 0 50%, #e4e4e4 0 75%, #fff 0) 0 0 / 16px 16px';
 </script>
 
-<section class="stage relative min-w-0 flex-1 overflow-hidden" data-png-stage aria-label="Preview">
+<section class="stage relative min-w-0 flex-1 overflow-hidden max-[759px]:h-[56vh] max-[759px]:flex-none" data-png-stage aria-label="Preview">
   {#if fixer.cur && p}
     <!-- Under the canvas: the checkerboard (transparency), and the frame's shadow. -->
     <div class="pointer-events-none absolute shadow-frame" style:left="{frame.x}px" style:top="{frame.y}px" style:width="{frame.w}px" style:height="{frame.h}px" style:background={checker}></div>

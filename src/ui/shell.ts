@@ -35,7 +35,7 @@ import { VIEWS_WIDTH_KEY, readStoredViewsWidth } from '../panelsResize';
 import { ensureUiStyles } from './styles';
 import { pref } from '../settings/preferences';
 import { CANVAS_THEME_CSS, syncFrameAccent } from './theme';
-import { createDockHost } from './dock/host';
+import { createDockHost, PHONE } from './dock/host';
 import { onLayoutStored } from './dock/store';
 import { type DockSide, SIZE_LIMITS } from './dock/model';
 import { barLabel, keepBarLabelsFit } from './barLabels';
@@ -268,7 +268,10 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
 
     if (covered) return;
 
-    const targetLeftW = codeOpen
+    const over = innerWidth < PHONE;
+    const targetLeftW = over
+      ? 0
+      : codeOpen
       ? storedCodeWidth() ?? codeDefaultWidth()
       : leftDockOpen
         ? dockHost.getSideSize('left')
@@ -278,7 +281,7 @@ export function mountShell(editor: Editor, _opts: RequiredPluginOptions): Shell 
       layout.setLeftWidth(targetLeftW);
     }
 
-    const targetRightW = rightOpen ? dockHost.getSideSize('right') + labelsRoom() : 0;
+    const targetRightW = rightOpen && !over ? dockHost.getSideSize('right') + labelsRoom() : 0;
     // Room that comes free first, so the left one isn't held to what is left beside the old width.
     if (targetRightW < layout.getViewsWidth()) lastRightW = layout.setViewsWidth(targetRightW);
     if (targetRightW !== lastRightW) {

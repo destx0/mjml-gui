@@ -10,6 +10,7 @@ import { titled } from '../../../core/contextMenu';
 import { cmdSettings } from '../../../core/contracts';
 import { lazy } from '../../../core/lazy';
 import { mountComponent } from '../../../ui/kit';
+import { type Cover, coverPage } from '../../../ui/pageCover';
 import { pref } from '../../../settings/preferences';
 import { kvDel, kvGet, kvSet } from '../../idb';
 import { recentFiles, rememberFile } from '../../recent';
@@ -376,17 +377,48 @@ export function createHome(editor: Editor, session: Session) {
     });
   }
 
-  async function openProject(id: string, file?: OpenFile) {
-    const slow = setTimeout(() => (home.opening = home.projects?.find((p) => p.id === id)?.name || 'project'), 250);
+  /** Only the last project asked for takes the list away. */
+  let leaves = 0;
+  /** From the list: it stays until the email is there, then clears the view. */
+  async function leaveFor<T>(id: string, run: () => Promise<T>): Promise<T> {
+    const turn = ++leaves;
+    home.leaving = id;
     show(false);
     try {
-      await session.openProject(id, file);
+      const done = await run();
+      // The canvas has drawn it.
+      await new Promise((r) => setTimeout(r, 30));
+      const list = document.querySelector<HTMLElement>('.mjws-home');
+      if (turn === leaves && !home.shown && list && typeof list.animate === 'function' && document.visibilityState === 'visible')
+        await Promise.race([list.animate([{}, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => undefined), new Promise((r) => setTimeout(r, 300))]);
+      return done;
+    } finally {
+      if (turn === leaves) home.leaving = '';
+      document.querySelector('.mjws-home')?.getAnimations?.().forEach((a) => a instanceof CSSAnimation || a.cancel());
+    }
+  }
+  /** From anywhere else: an outline of the editor over it, at once where there is no email to look at meanwhile. */
+  async function standFor<T>(name: string, run: () => Promise<T>): Promise<T> {
+    let cover: Cover | null = null;
+    const put = () => (cover = coverPage('editor', { label: name }));
+    const slow = session.state.file && !session.isWaiting() ? setTimeout(put, 250) : void put();
+    try {
+      return await run();
+    } finally {
+      clearTimeout(slow);
+      (cover as Cover | null)?.remove();
+    }
+  }
+
+  async function openProject(id: string, file?: OpenFile) {
+    const open = () => session.openProject(id, file);
+    const name = home.projects?.find((p) => p.id === id)?.name || (id === LIBRARY_ID ? 'Shared library' : id);
+    try {
+      if (home.shown) await leaveFor(id, open);
+      else await standFor(name, open);
     } catch (err: any) {
       show(true);
       toast(`Couldn't open the project: ${err?.message || err}`, { kind: 'error' });
-    } finally {
-      clearTimeout(slow);
-      home.opening = '';
     }
   }
 
@@ -422,7 +454,7 @@ export function createHome(editor: Editor, session: Session) {
       const open = session.state.file;
       if (target && (open?.kind !== target.kind || open?.name !== target.name)) await session.openFile(target);
       else {
-        await session.showCanvas();
+        if (session.isWaiting()) await standFor(session.state.projectName || id, () => session.showCanvas());
         session.emit();
       }
       return;
@@ -455,7 +487,10 @@ export function createHome(editor: Editor, session: Session) {
         if (last && (await session.state.workspace!.hasProject(last))) {
           try {
             show(false);
-            await session.openProject(last, undefined, { later: target.kind === 'resume' && target.later });
+            const later = target.kind === 'resume' && target.later;
+            const open = () => session.openProject(last, undefined, { later });
+            // Another page lies over it: that one is what loads.
+            await (later ? open() : standFor(last, open));
             return;
           } catch {
             // project gone: show the list

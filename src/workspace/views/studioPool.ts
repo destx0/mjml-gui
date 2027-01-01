@@ -8,10 +8,13 @@
  */
 import type { Editor } from 'grapesjs';
 import { lazy } from '../../core/lazy';
+import { canWarm } from '../../core/warm';
+import { type Cover, coverPage } from '../../ui/pageCover';
 import { toast } from '../ui/kit';
 import type { Studio, StudioOptions } from '../../htmlTools/studio';
 
 const loadStudio = lazy(() => import('../../htmlTools/studio'));
+canWarm('studio', loadStudio);
 
 const LOW_POWER = (() => {
   const nav = (typeof navigator !== 'undefined' ? navigator : {}) as Navigator & { deviceMemory?: number };
@@ -26,7 +29,7 @@ interface PoolEntry {
   loading: boolean;
   closed: boolean;
   pendingMode?: StudioOptions['mode'];
-  blank?: HTMLElement;
+  blank?: Cover;
   /** It loads: whoever asks for it meanwhile waits here. */
   opening?: Promise<Studio | null>;
   usedAt: number;
@@ -35,6 +38,8 @@ interface PoolEntry {
 export interface StudioPool {
   /** Open or reveal a Studio instance by `id` (defaults to `'default'`). */
   open(id?: string, opts?: StudioOptions): Promise<Studio | null>;
+  /** The one on screen was opened without a tab (by its address, by a command): this tab is its own now. */
+  adopt(viewId: string): void;
   /** Hide the currently visible Studio instance without destroying it (for switching to email/other tab). */
   parkAll(): void;
   /** Permanently close one Studio instance (when its tab is closed). */
@@ -59,6 +64,22 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
 
   const entries = new Map<string, PoolEntry>();
   let visibleId: string | null = null;
+  /** The name a Studio was opened by → the tab it belongs to since. */
+  const adopted = new Map<string, string>();
+  const named = (id: string) => adopted.get(id) ?? id;
+
+  const adopt = (viewId: string) => {
+    const from = visibleId;
+    const entry = from && from !== viewId && !entries.has(viewId) ? entries.get(from) : null;
+    if (!from || !entry) return;
+    entries.delete(from);
+    entry.id = viewId;
+    entries.set(viewId, entry);
+    adopted.set(from, viewId);
+    visibleId = viewId;
+  };
+
+  const forget = (id: string) => adopted.forEach((to, from) => to === id && adopted.delete(from));
 
   const evictIfNeeded = (keepId: string) => {
     while (entries.size >= MAX_LIVE_STUDIOS) {
@@ -76,7 +97,7 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
     entries.forEach((entry) => {
       if (entry.id !== keepId) {
         entry.studio?.setVisible?.(false);
-        if (entry.blank) entry.blank.hidden = true;
+        if (entry.blank) entry.blank.el.hidden = true;
       }
     });
   };
@@ -84,7 +105,9 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
   /** What was typed last is on its way before the Studio goes. */
   const flushOf = (entry: PoolEntry) => entry.studio?.flushSaves?.().catch(() => undefined);
 
-  const closeInstance = (id: string) => {
+  const closeInstance = (name: string) => {
+    const id = named(name);
+    forget(id);
     const entry = entries.get(id);
     if (!entry) return;
     entry.closed = true;
@@ -103,6 +126,7 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
 
   const closeAll = () => {
     visibleId = null;
+    adopted.clear();
     Array.from(entries.keys()).forEach((id) => {
       const entry = entries.get(id);
       if (!entry) return;
@@ -114,7 +138,8 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
     });
   };
 
-  const open = (id = 'default', opts: StudioOptions = {}): Promise<Studio | null> => {
+  const open = (name = 'default', opts: StudioOptions = {}): Promise<Studio | null> => {
+    const id = named(name);
     const loading = entries.get(id)?.opening;
     const got = show(id, opts);
     if (loading) return got.then(() => loading);
@@ -123,7 +148,7 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
     return got;
   };
 
-  const show = async (id = 'default', opts: StudioOptions = {}): Promise<Studio | null> => {
+  const show = async (id: string, opts: StudioOptions): Promise<Studio | null> => {
     const existingEntry = entries.get(id);
     if (existingEntry && !existingEntry.closed) {
       existingEntry.usedAt = Date.now();
@@ -135,7 +160,7 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
         return existingEntry.studio;
       }
       if (opts.mode) existingEntry.pendingMode = opts.mode;
-      if (existingEntry.blank) existingEntry.blank.hidden = false;
+      if (existingEntry.blank) existingEntry.blank.el.hidden = false;
       return null;
     }
 
@@ -143,10 +168,7 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
     visibleId = id;
     hideAllExcept(id);
 
-    const blank = document.createElement('div');
-    blank.className = 'ui page-overlay';
-    blank.setAttribute('aria-busy', 'true');
-    document.body.append(blank);
+    const blank = coverPage('studio', { onClose: () => closeInstance(entry.id) });
 
     const entry: PoolEntry = {
       id,
@@ -173,13 +195,14 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
         {
           mode: entry.pendingMode,
           viewId: id,
-          isActive: () => visibleId === id,
+          isActive: () => visibleId === entry.id,
         },
         () => {
           if (!entry.closed) {
             entry.closed = true;
-            entries.delete(id);
-            if (visibleId === id) {
+            entries.delete(entry.id);
+            forget(entry.id);
+            if (visibleId === entry.id) {
               visibleId = null;
               onCloseAll?.();
             }
@@ -187,13 +210,14 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
         },
       );
       entry.studio = studio;
-      studio.setVisible?.(visibleId === id);
+      studio.setVisible?.(visibleId === entry.id);
       return studio;
     } catch {
       blank.remove();
       entry.closed = true;
-      entries.delete(id);
-      if (visibleId === id) {
+      entries.delete(entry.id);
+      forget(entry.id);
+      if (visibleId === entry.id) {
         visibleId = null;
         onCloseAll?.();
       }
@@ -204,12 +228,13 @@ export function getStudioPool(editor: Editor, onCloseAll?: () => void): StudioPo
 
   const pool: StudioPool = {
     open,
+    adopt,
     parkAll,
     closeInstance,
     closeAll,
     activeId: () => visibleId,
     size: () => entries.size,
-    getViewState: (id) => entries.get(id)?.studio?.getViewState?.() ?? null,
+    getViewState: (id) => entries.get(named(id))?.studio?.getViewState?.() ?? null,
     flushAll: async () => {
       await Promise.all(
         Array.from(entries.values()).map(flushOf),

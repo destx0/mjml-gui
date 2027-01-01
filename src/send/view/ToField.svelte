@@ -125,7 +125,7 @@
       aria-expanded={matches.length > 0}
       aria-activedescendant={matches.length && active >= 0 ? `send-opt-${active}` : undefined}
       placeholder={r.to.length ? '' : 'Add addresses'}
-      class="h-6 min-w-36 flex-1 px-1"
+      class="h-6 min-w-36 flex-1 max-[640px]:min-w-24 px-1"
       {onkeydown}
       {oninput}
       onpaste={() => setTimeout(commit)}

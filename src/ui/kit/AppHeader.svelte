@@ -42,8 +42,10 @@
     /** Never one of the tabs: with several views open it still says its name. */
     tabless?: boolean;
     actions?: Snippet;
+    /** More actions than a phone has room for beside the tabs: there they take a row of their own. */
+    actionsRow?: boolean;
   };
-  let { title, icon, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, centerFit = false, centerYields = false, tabless = false, actions }: Props = $props();
+  let { title, icon, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, centerFit = false, centerYields = false, tabless = false, actions, actionsRow = false }: Props = $props();
 
   let menuBtn = $state<HTMLButtonElement>();
   // Known from the start: the page's search keeps the focus it is given.
@@ -79,17 +81,19 @@
 </script>
 
 {#snippet name()}
-  <span class="mx-2 flex-none text-fg-3 opacity-60 select-none" aria-hidden="true">/</span>
-  {#if icon}<span class="mj-kinds mr-1.5 flex-none text-fg-2"><Icon name={icon} size={15} /></span>{/if}
+  <span class="mx-2 flex-none text-fg-3 opacity-60 select-none max-[640px]:hidden" aria-hidden="true">/</span>
+  {#if icon}<span class="mj-kinds mr-1.5 flex-none text-fg-2 max-[640px]:ml-2 max-[420px]:hidden"><Icon name={icon} size={15} /></span>{/if}
   <h1 class="truncate-1 font-sans! text-xs font-semibold tracking-tight text-fg">{title}</h1>
 {/snippet}
 
 <header
   class={[
     'mah-header relative z-10 flex shrink-0 items-center pr-2 pl-2.5',
-    // Phones: a page's search takes a row of its own.
-    center && !centerFit && 'max-[640px]:h-auto! max-[640px]:flex-wrap max-[640px]:py-2',
+    // Phones: one row that never gets wider than the screen, and a row each for a page's search and its many actions.
+    'max-[640px]:grid max-[640px]:grid-cols-[minmax(0,1fr)_auto_auto_auto] max-[640px]:content-center max-[640px]:gap-y-2',
+    ((center && !centerFit) || (actions && actionsRow)) && 'max-[640px]:h-auto! max-[640px]:py-2',
   ]}>
+  <div class="contents max-[640px]:flex max-[640px]:min-w-0 max-[640px]:items-center">
   <!-- With tabs open it is as wide as the editor's (viewsCss.ts puts them 120px from the left): a switch of tabs doesn't move them. -->
   <div class={['flex flex-none items-center', hasMultiViews && 'w-27.25']}>
     {#if homeHref}
@@ -121,24 +125,25 @@
     {@render name()}
   {/if}
   <!-- The room at its end keeps the strip from counting itself too narrow for its own tabs. -->
-  <div class={['flex min-w-0 items-center', hasMultiViews ? 'pr-3' : 'ml-1.5 flex-none']} {@attach viewStripHost}></div>
+  <div class={['flex min-w-0 items-center', hasMultiViews ? ['pr-3 max-[640px]:pr-0', tabless ? 'max-[640px]:flex-none' : 'max-[640px]:flex-1'] : 'ml-1.5 flex-none']} {@attach viewStripHost}></div>
   {#if hasMultiViews && tabless}{@render name()}{/if}
   {#if crumb}<div class="ml-2 flex min-w-0 shrink-[9] items-center gap-2 overflow-hidden">{@render crumb()}</div>{/if}
   {#if center && centerFit && !(centerYields && hasMultiViews)}<div class="ml-2 flex min-w-0 shrink-[9] items-center" data-center>{@render center()}</div>{/if}
 
-  <span class="min-w-2 flex-1" aria-hidden="true"></span>
+  <span class={['min-w-2 flex-1', hasMultiViews && !tabless && 'max-[640px]:hidden']} aria-hidden="true"></span>
+  </div>
 
   <!-- One search box a page: its own, or the button to the command palette (Ctrl+P works on every page). -->
   {#if center && !centerFit}
-    <div class="flex w-55 flex-none max-[900px]:w-40 max-[640px]:order-last max-[640px]:mt-2 max-[640px]:w-full" data-center>{@render center()}</div>
+    <div class="flex w-55 flex-none max-[900px]:w-40 max-[640px]:order-last max-[640px]:col-span-full max-[640px]:w-full" data-center>{@render center()}</div>
   {:else}
     <span class="palette-slot flex w-55 flex-none max-[900px]:w-auto" {@attach search}></span>
   {/if}
   {#if actions || onClose}
-    <div class="ml-2 flex flex-none items-center gap-1">
-      {#if actions}{@render actions()}{/if}
+    <div class="ml-2 flex flex-none items-center gap-1 max-[640px]:contents">
+      {#if actions}<div class={['contents max-[640px]:flex max-[640px]:items-center max-[640px]:gap-1', actionsRow ? 'max-[640px]:order-last max-[640px]:col-span-full max-[640px]:*:flex-1' : 'max-[640px]:ml-1.5']}>{@render actions()}</div>{/if}
       {#if onClose}
-        {#if actions}<span class="mx-1 h-4 w-px bg-line-2" aria-hidden="true"></span>{/if}
+        {#if actions}<span class="mx-1 h-4 w-px bg-line-2 max-[640px]:hidden" aria-hidden="true"></span>{/if}
         <IconButton icon="close" label={closeLabel} onclick={() => onClose?.()} />
       {/if}
     </div>

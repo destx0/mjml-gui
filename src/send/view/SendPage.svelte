@@ -122,7 +122,7 @@
     <EmailList {sender} dropping={depth > 0} onAdd={() => fileInput?.click()} onFolder={pickFolder} />
     <section class="flex min-h-0 min-w-0 flex-1 flex-col bg-ground">
       <Message bind:this={message} {sender} />
-      <footer class="grid flex-none gap-2 border-t border-line py-3 pl-4 pr-3 text-xs">
+      <footer class="grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t border-line py-3 pl-4 pr-3 text-xs">
         <ToField bind:this={toField} recipients={r} item={sender.selected}>
           <Button
             variant="primary"

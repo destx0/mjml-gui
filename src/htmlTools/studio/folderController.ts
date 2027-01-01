@@ -198,7 +198,7 @@ export function createFolderController(deps: FolderControllerDeps) {
         wrap: prefs.wrap,
         drawer: prefs.drawer,
         drawerSplit: prefs.drawerSplit,
-        left: prefs.left,
+        left: ui.kept.left,
         right: prefs.right,
         leftW: prefs.leftW,
         drawerW: prefs.drawerW,
@@ -232,7 +232,7 @@ export function createFolderController(deps: FolderControllerDeps) {
 
   const persistPrefs = () => {
     if (state.folder) scheduleFolderConfig();
-    else savePrefs(prefs);
+    else savePrefs(ui.kept);
   };
 
   const persistEmailFiles = (d: Doc, persistOpts: { xml?: boolean; derived?: boolean; prevXmlName?: string } = {}) => {

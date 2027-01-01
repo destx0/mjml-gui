@@ -42,9 +42,10 @@ import { appPreferences } from '../settings/preferences';
 import { SettingsSectionId, isSettingsSection } from '../settings/sectionMeta';
 import { Session, evRenamed, evState, OpenFile } from './session';
 import { setCovered } from '../ui/cover';
+import { coverPage } from '../ui/pageCover';
 import { getActiveViewController } from '../ui/views/bridge';
 import type { Home } from './ui/home';
-import { openToast, toast } from './ui/kit';
+import { toast } from './ui/kit';
 import { LIBRARY_ID } from './workspace';
 
 export type Route =
@@ -167,14 +168,10 @@ export function createRouter(editor: Editor, session: Session, home: Home) {
   /** Uncovered, the open email has to be there: the editor may not have loaded yet. */
   const showEmail = () => {
     if (isApplying() || !session.isWaiting() || home.isShown()) return;
-    let busy: ReturnType<typeof openToast> | undefined;
-    const slow = setTimeout(() => (busy = openToast('Opening your email…', { ms: 60e3, kind: 'busy' })), 300);
+    const cover = coverPage('editor', { label: session.state.file?.name.replace(/\.mah$/, '') || 'your email' });
     session
       .showCanvas()
-      .finally(() => {
-        clearTimeout(slow);
-        busy?.();
-      })
+      .finally(cover.remove)
       .catch((err: unknown) => toast(`The email editor didn’t load: ${err instanceof Error ? err.message : err}. Reload the page and try again.`, { kind: 'error' }));
   };
 

@@ -32,6 +32,7 @@ import { createViewController } from './views/activate';
 import { setActiveViewController } from '../ui/views/bridge';
 // The tabs in every page's header (through the bridge).
 import '../ui/views/ViewStrip';
+import { firstPaintDone } from '../ui/firstPaint';
 import { pref } from '../settings/preferences';
 
 export interface WorkspaceOptions {
@@ -62,7 +63,11 @@ export function startWorkspace(editor: Editor, opts: WorkspaceOptions = {}): Wor
   // empty canvas or half-built UI flashes on reload.
   const booting = opts.autoStart !== false;
   booting && document.documentElement.classList.add(BOOT_CLASS);
-  const unveil = () => document.documentElement.classList.remove(BOOT_CLASS);
+  const unveil = () => {
+    if (!document.documentElement.classList.contains(BOOT_CLASS)) return;
+    document.documentElement.classList.remove(BOOT_CLASS);
+    firstPaintDone();
+  };
   const session = createSession(editor, { loadEditor: opts.loadEditor });
   (editor as any).workspace = session;
 

@@ -54,7 +54,7 @@ export function createLayoutController({ ui, code, persistPrefs, fitVisible, say
     paintLayout();
   };
 
-  const view = (): StudioView => (!prefs.left ? 'canvas' : prefs.codeFull ? 'code' : 'both');
+  const view = (): StudioView => (!prefs.left ? 'canvas' : ui.codeFull ? 'code' : 'both');
   const setView = (next: StudioView) => {
     if (next === view()) return;
     flip(() => {
@@ -63,7 +63,7 @@ export function createLayoutController({ ui, code, persistPrefs, fitVisible, say
     })();
   };
   /** Something in the preview is asked for: the code makes room. */
-  const showPreview = () => view() === 'code' && setView('both');
+  const showPreview = () => view() === 'code' && setView(ui.narrow ? 'canvas' : 'both');
 
   /** The keys go where the eyes are: out of what is hidden now. */
   const switchTo = async (next: StudioView) => {
@@ -83,7 +83,7 @@ export function createLayoutController({ ui, code, persistPrefs, fitVisible, say
     const full = { id: 'code', label: 'Code', icon: 'code' as const };
     const canvas = { id: 'canvas', label: 'Canvas', icon: 'mail' as const };
     // A quick press flips between code and canvas; side by side is one Tab further.
-    const items = now === 'both' ? [both, full, canvas] : now === 'code' ? [full, canvas, both] : [canvas, full, both];
+    const items = ui.narrow ? (now === 'code' ? [full, canvas] : [canvas, full]) : now === 'both' ? [both, full, canvas] : now === 'code' ? [full, canvas, both] : [canvas, full, both];
     openSwitcher(items, (id) => void switchTo(id as StudioView), buildWorkspaceSwitcherOptions());
   };
 
@@ -93,14 +93,22 @@ export function createLayoutController({ ui, code, persistPrefs, fitVisible, say
     switchView,
     isSplit,
     drawerOn,
+    rightOn: () => ui.rightOn && view() !== 'code',
     paintLayout,
     resize,
     resized,
-    toggleLeft: () => setView(prefs.left ? 'canvas' : 'both'),
+    toggleLeft: () => {
+      // The files lie over it all on a phone: they go first.
+      if (ui.phone && ui.drawerOn) ui.drawerOn = false;
+      setView(prefs.left ? 'canvas' : 'both');
+    },
     /** Hidden with the preview, it comes back with it. */
     toggleRight: flip(() => {
-      prefs.right = prefs.codeFull || !prefs.right;
+      const files = ui.phone && ui.drawerOn;
+      if (files) ui.drawerOn = false;
+      ui.rightOn = files || view() === 'code' || !ui.rightOn;
       prefs.codeFull = false;
+      if (ui.narrow) prefs.left = false;
     }),
     toggleDrawer: flip(() => (ui.drawerOn = !ui.drawerOn)),
     /** The inboxes from the card to a panel at the right, and back; shown, wherever they were asked from. */
@@ -108,7 +116,7 @@ export function createLayoutController({ ui, code, persistPrefs, fitVisible, say
       const byButton = !!document.activeElement?.closest('[data-clients-place]');
       flip(() => {
         prefs.clientsPlace = prefs.clientsPlace === 'right' ? 'float' : 'right';
-        prefs.right = true;
+        ui.rightOn = true;
         prefs.codeFull = false;
       })();
       if (prefs.clientsPlace === 'right' && !ui.empty && ui.clientsDock === null) say('No room to dock the inboxes in this window: they will in a wider one');

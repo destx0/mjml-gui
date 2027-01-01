@@ -7,6 +7,8 @@ import { cmdCompatGuide } from '../core/contracts';
 import { whenIdle } from '../core/idle';
 import { lazy } from '../core/lazy';
 import { evMahState, isMahActive } from '../mah/editor/state';
+import { canWarm } from '../core/warm';
+import { coverPage } from '../ui/pageCover';
 import { toast } from '../workspace/ui/kit';
 import { loadCompat } from './data';
 import { GuideOptions, openGuide } from './guideState';
@@ -14,6 +16,7 @@ import { GuideOptions, openGuide } from './guideState';
 export { cmdCompatGuide };
 
 const loadGuide = lazy(() => import('./guide'));
+canWarm('compat', loadGuide);
 const isTest = () => typeof process !== 'undefined' && !!process.env?.VITEST;
 
 export default (editor: Editor) => {
@@ -23,10 +26,7 @@ export default (editor: Editor) => {
       current.go(opts || {});
       return current.close;
     }
-    const blank = document.createElement('div');
-    blank.className = 'ui page-overlay';
-    blank.setAttribute('aria-busy', 'true');
-    document.body.append(blank);
+    const blank = coverPage('compat');
     try {
       const { openCompatGuide } = await loadGuide();
       blank.remove();

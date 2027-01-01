@@ -15,6 +15,7 @@
  */
 import { SEP, type MenuItem, pointOf, titled } from '../../core/contextMenu';
 import { el } from '../../core/dom';
+import { type WarmId, warm } from '../../core/warm';
 import { uiIcon } from '../../icons';
 import { headerHeightItem } from '../headerHeight';
 import { spacingItem } from '../spacing';
@@ -33,6 +34,11 @@ import {
 import { openWorkspaceSwitcher } from './SwitcherPanel';
 import { type BarRoom, type MountedViewStrip, type ViewStripOptions, provideViewStrip } from './bridge';
 import { ensureViewsCss } from './viewsCss';
+
+/** The tabs seen so far, on any page. */
+const known = new Set<string>();
+/** What a tab's page is fetched as, where that isn't its own name. */
+const WARM: Partial<Record<View['target']['kind'], WarmId>> = { email: 'editor', library: 'editor', checker: 'studio' };
 
 const colorSwatch = (id: string | undefined) => WORKSPACE_COLORS.find((c) => c.id === id)?.swatch || 'var(--mj-accent)';
 
@@ -54,6 +60,9 @@ export function placeInBar(node: HTMLElement, room: BarRoom | undefined, wanted:
   node.style.transform = inMiddle ? 'translate(-50%, -50%)' : 'translateY(-50%)';
   node.style.maxWidth = `${Math.floor(inMiddle ? centred : width)}px`;
 }
+
+/** As in the header's own rules (AppHeader.svelte). */
+const PHONE = 640;
 
 /** Settings and the projects are no tab: there, none is the one on screen. */
 const elsewhere = (strip: HTMLElement, active?: View) =>
@@ -299,7 +308,10 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
     const available = Math.max(80, budgetW - wsW - addW);
     const widths = tabEls.map((t) => t.offsetWidth || (t.classList.contains('mah-vtab-pinned') ? 28 : 112));
     const activeIndex = set.views.findIndex((v) => v.id === set.active);
-    const { visible, overflow } = partitionOverflow(widths, available, activeIndex, 64, 2);
+    // A phone: the open one, as wide as there is room for (none on a page that is no tab), and the others behind a button.
+    const phone = innerWidth <= PHONE;
+    const here = phone && !elsewhere(root, set.views[activeIndex]) ? [activeIndex] : [];
+    const { visible, overflow } = phone ? { visible: here, overflow: set.views.map((_, i) => i).filter((i) => !here.includes(i)) } : partitionOverflow(widths, available, activeIndex, 64, 2);
 
     const visibleSet = new Set(visible);
     tabEls.forEach((t, i) => {
@@ -308,7 +320,7 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
     overflowViews = overflow.map((i) => set.views[i]).filter(Boolean);
     if (overflowViews.length > 0) {
       moreBtn.hidden = false;
-      moreBtn.textContent = `${overflowViews.length} more`;
+      moreBtn.textContent = `${overflowViews.length} ${visible.length ? 'more' : 'open'}`;
       moreBtn.title = `${overflowViews.length} more open tab${overflowViews.length === 1 ? '' : 's'}`;
     } else {
       moreBtn.hidden = true;
@@ -382,6 +394,8 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
         ...(dirty.dirty ? { 'data-dirty': 'true' } : {}),
         title: tooltip,
       });
+      // One more: it makes room for itself. The others, and those of another page's header, are just there.
+      if (known.size && !known.has(v.id)) tab.classList.add('mah-vtab-new');
 
       tab.append(el('span', { class: 'mah-vtab-ico', html: uiIcon(viewIcon(v)) }));
       if (!v.pinned) {
@@ -402,7 +416,12 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
         tab.append(closeBtn);
       }
 
-      tab.addEventListener('click', () => void ctrl.activate(v.id));
+      tab.addEventListener('click', () => {
+        // Lit from the click on; what it leads to may take a moment.
+        listEl.querySelectorAll('.mah-vtab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+        void ctrl.activate(v.id).finally(paint);
+      });
+      tab.addEventListener('pointerenter', () => void warm(WARM[v.target.kind] ?? v.target.kind));
       tab.addEventListener('auxclick', (e) => {
         if (e.button === 1) {
           e.preventDefault();
@@ -426,6 +445,7 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
       listEl.append(tab);
     });
 
+    set.views.forEach((v) => known.add(v.id));
     applyOverflow();
   };
 

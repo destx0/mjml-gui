@@ -158,8 +158,8 @@
     {/snippet}
     {#snippet actions()}
       {#if r?.mail.html}
-        <Button variant="ghost" icon="code" disabled={cloning || !hasProject()} title={hasProject() ? 'A new email in the open project, without the trackers' : 'Open a project first: the .mah file goes there'} data-clone="mah" onclick={() => clone(toMah)}>Clone as .mah</Button>
-        <Button variant="primary" icon="studio" disabled={cloning} title="Its HTML and images in Studio, without the trackers" data-clone="studio" onclick={() => clone(toStudio)}>Clone into Studio</Button>
+        <Button variant="ghost" icon="code" disabled={cloning || !hasProject()} title={hasProject() ? 'A new email in the open project, without the trackers' : 'Open a project first: the .mah file goes there'} data-clone="mah" onclick={() => clone(toMah)}><span class="max-[900px]:sr-only">Clone as .mah</span></Button>
+        <Button variant="primary" icon="studio" disabled={cloning} title="Its HTML and images in Studio, without the trackers" data-clone="studio" onclick={() => clone(toStudio)}><span class="max-[640px]:sr-only">Clone into Studio</span></Button>
       {/if}
     {/snippet}
   </AppHeader>

@@ -90,6 +90,7 @@ const CSS = `
   flex: 0 1 auto;
   transition: background var(--ds-fast), color var(--ds-fast), border-color var(--ds-fast);
 }
+.mah-vtab-new { animation: mj-grow var(--mj-slow) var(--mj-ease); }
 .mah-vtab:hover { background: var(--ds-row-hover); color: var(--mj-fg); }
 .mah-vtab[data-dragged] { opacity: 0.65; }
 .mah-vtab[hidden] { display: none; }
@@ -182,6 +183,10 @@ const CSS = `
 }
 .mah-vstrip-btn svg { width: 14px; height: 14px; }
 .mah-vstrip-more { padding: 0 7px; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .mah-vtab:not(.mah-vtab-pinned) { min-width: 46px; }
+  .mah-vstrip { gap: 0; }
+}
 .mah-vstrip-more[hidden], .mah-vstrip-ws[hidden] { display: none !important; }
 
 /* ---------------- Minimal Vertical Space+Tab Switcher ---------------- */

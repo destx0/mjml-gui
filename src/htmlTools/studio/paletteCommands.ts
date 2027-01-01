@@ -287,7 +287,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.download': !!d && (() => s.edit.downloadOutput()),
       'code.full': !!d && (() => layout.switchView()),
       'studio.left': flip(prefs.left, () => layout.toggleLeft()),
-      'studio.right': flip(prefs.right && !prefs.codeFull, () => layout.toggleRight()),
+      'studio.right': flip(layout.rightOn(), () => layout.toggleRight()),
       'studio.clientsPlace': {
         title: prefs.clientsPlace === 'right' ? 'Float inboxes card' : 'Dock inboxes panel',
         icon: prefs.clientsPlace === 'right' ? 'external' : 'panelRight',

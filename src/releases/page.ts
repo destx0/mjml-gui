@@ -1,16 +1,19 @@
 /**
  * Release log (/releases): what each version brought, newest first. The page
  * and its text load when it is first opened; the command answers at once
- * (address bar, app menu) with a blank page until they are here.
+ * (address bar, app menu) with the page's outline until they are here.
  */
 import type { Editor } from 'grapesjs';
 import { cmdReleases, evReleases } from '../core/contracts';
 import { lazy } from '../core/lazy';
+import { canWarm } from '../core/warm';
 import { mountComponent } from '../ui/kit/mount';
+import { coverPage } from '../ui/pageCover';
 import { appHeaderLinks } from '../workspace/ui/appMenu';
 import { toast } from '../workspace/ui/kit';
 
 const loadPage = lazy(() => import('./view/ReleasesPage.svelte'));
+canWarm('releases', loadPage);
 
 export interface ReleasesHandle {
   close: () => void;
@@ -22,10 +25,7 @@ function openReleases(editor: Editor, onClose: () => void): ReleasesHandle {
   let closed = false;
   let page: { destroy: () => void } | null = null;
   // Covers what's behind it while the page loads.
-  const blank = document.createElement('div');
-  blank.className = 'ui page-overlay';
-  blank.setAttribute('aria-busy', 'true');
-  document.body.append(blank);
+  const blank = coverPage('releases', { onClose: () => close() });
   const close = () => {
     if (closed) return;
     closed = true;

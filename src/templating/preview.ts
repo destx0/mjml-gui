@@ -44,6 +44,9 @@ const P = 'mjtplp';
 const CSS = `
 .${P} { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--mj-canvas); font: 12px/16px var(--mj-font-ui); color: var(--mj-fg); }
 .${P}[hidden] { display: none; }
+/* Opened, and nothing in it yet: the canvas stays in sight until the email is drawn, then gives way to it. */
+.${P}[data-waiting] { visibility: hidden; }
+.${P}:not([data-waiting]) { animation: mj-fade var(--mj-fast) ease-out; }
 .${P}-status { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 14px; color: var(--mj-fg-2); border-bottom: 1px solid var(--mj-line); }
 .${P}-status-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .${P}-status[data-kind="error"] .${P}-status-text { color: var(--mj-danger); }
@@ -211,6 +214,12 @@ export default function mountDataPreview(editor: Editor) {
   let selected: any[] = [];
   // The canvas gets its new width little by little: the preview follows to the end.
   const follow = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => !overlay.hidden && fitFrame());
+  let late: ReturnType<typeof setTimeout> | undefined;
+  /** What it has to show is there (or too slow to wait for). */
+  const reveal = () => {
+    clearTimeout(late);
+    delete overlay.dataset.waiting;
+  };
   const syncOverlay = () => {
     const on = isPreviewVisible();
     if (overlay.hidden === !on) return;
@@ -219,7 +228,10 @@ export default function mountDataPreview(editor: Editor) {
     follow?.disconnect();
     const under = on && canvasFrame();
     under && follow?.observe(under);
+    reveal();
     if (on) {
+      overlay.dataset.waiting = '';
+      late = setTimeout(reveal, 700);
       // Nothing under the preview is selected: its outline would show through, and Delete would remove it.
       selected = editor.getSelectedAll();
       editor.select();
@@ -252,6 +264,7 @@ export default function mountDataPreview(editor: Editor) {
     return note;
   };
   const setStatus = (error = '') => {
+    error && reveal();
     const several = scenarios.list.length > 1;
     const stale = staleNote();
     statusBar.dataset.kind = error ? 'error' : stale ? 'stale' : 'ok';
@@ -298,6 +311,7 @@ export default function mountDataPreview(editor: Editor) {
       const out = standInImages(resolveAssets(lang!.render(resolveAssets(html, editor), withDerived(scenarios, testData.fill(ownData(scenarios)))), editor));
       const y = frame.contentWindow?.scrollY || 0;
       frame.onload = () => {
+        reveal();
         frame.contentWindow?.scrollTo(0, y);
         paintFrameDark();
         // Clicked into: its keys don't reach the page.

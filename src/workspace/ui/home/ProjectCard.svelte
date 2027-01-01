@@ -2,6 +2,7 @@
 <script lang="ts">
   import Icon from '../../../ui/kit/Icon.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
+  import { warm } from '../../../core/warm';
   import { sameMenu } from '../../../core/contextMenu';
   import { onPref, pref } from '../../../settings/preferences';
   import { fromStore } from '../../../ui/kit/store';
@@ -15,8 +16,10 @@
     onMenu: (anchor: MenuAnchor) => void;
     /** Shown under the name; by default how many emails, and when edited. */
     detail?: string;
+    /** Picked: it is on its way. */
+    opening?: boolean;
   };
-  let { info, thumbnail, onOpen, onMenu, detail }: Props = $props();
+  let { info, thumbnail, onOpen, onMenu, detail, opening = false }: Props = $props();
 
   /** The email is laid out this wide, then scaled into the card. */
   const EMAIL_WIDTH = 640;
@@ -64,11 +67,11 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions (the same menu as its ⋯ button) -->
-<div class="group relative" oncontextmenu={sameMenu(onMenu)}>
+<div class="group relative" oncontextmenu={sameMenu(onMenu)} onpointerenter={() => void warm('editor')} onfocusin={() => void warm('editor')}>
   <button type="button" data-card data-project={info.id} class="block w-full rounded-lg text-left" aria-label="Open {info.name}" onclick={onOpen}>
     {#if info.emails.length > 1}<span class="sheet" aria-hidden="true"></span>{/if}
     <span
-      class="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-lg bg-raised ds-frame transition-shadow duration-(--ds-fast) group-hover:[box-shadow:0_0_0_2px_var(--mj-accent)]"
+      class={['relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-lg bg-raised ds-frame transition-shadow duration-(--ds-fast) group-hover:[box-shadow:0_0_0_2px_var(--mj-accent)]', opening && '[box-shadow:0_0_0_2px_var(--mj-accent)]']}
       bind:clientWidth={width}
       bind:clientHeight={boxHeight}>
       <Icon name={info.library ? 'component' : 'mail'} size={30} class="opacity-60 {info.library ? 'text-(--mj-k-component)' : 'text-(--mj-k-email)'}" />
@@ -89,6 +92,9 @@
           scrolling="no"
           srcdoc={html}></iframe>
       {/if}
+      {#if opening}
+        <span class="wait absolute inset-0 grid place-items-center bg-[color-mix(in_srgb,var(--mj-bg)_62%,transparent)] text-fg" role="status" aria-label="Opening {info.name}"><Icon name="spinner" size={26} /></span>
+      {/if}
     </span>
     <span class="mt-2.5 block truncate-1 pr-8 font-semibold" title={info.name}>{info.name}</span>
     <span class="block text-2xs text-fg-2">{detail ?? `${count}${info.updatedAt ? ` · edited ${ago(info.updatedAt)}` : ''}`}</span>
@@ -103,6 +109,8 @@
 </div>
 
 <style>
+  /* Only when it takes longer than a blink. */
+  .wait { animation: mj-fade 0.16s ease-out 0.12s both; }
   .picture {
     transform: translateY(0) scale(var(--scale));
     /* Back to the top at once when left; the way down waits for someone who stays. */

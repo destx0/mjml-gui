@@ -68,10 +68,10 @@
   data-setting={label}
   data-setting-id={anchor || undefined}
   {@attach context((at) => menu?.(at))}
-  class="border-t border-line first:border-t-0 {dense ? 'py-1.5' : 'py-3'} {bare && stack ? 'first:pt-1' : ''} {stack ? 'flex flex-col gap-2.5' : lead ? 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2' : 'grid grid-cols-[minmax(180px,1fr)_minmax(0,auto)] items-center gap-x-8'}">
+  class="border-t border-line first:border-t-0 {dense ? 'py-1.5' : 'py-3'} {bare && stack ? 'first:pt-1' : ''} {stack ? 'flex flex-col gap-2.5' : lead ? 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2' : 'flex flex-wrap items-center gap-x-8 gap-y-2 max-[760px]:gap-x-4'}">
   {@render lead?.()}
   {#if !bare}
-    <div class="min-w-0" title={tip}>
+    <div class={['min-w-0', !stack && !lead && 'flex-[1_1_180px]']} title={tip}>
       <div class="text-xs {dim ? 'text-fg-3' : 'text-fg'} {dense ? '' : 'font-medium'}">{label}</div>
       {#if hint}<div class="mt-0.5 text-xs text-fg-3">{hint}</div>{/if}
     </div>

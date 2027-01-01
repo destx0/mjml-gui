@@ -129,12 +129,14 @@ export class StudioUi {
   canSend = $state(false);
 
   /* ---------- the drawer ---------- */
-  /** Split has little room: it remembers its own. */
+  /** Split has little room: it remembers its own. On a phone it is asked for each time. */
   get drawerOn() {
+    if (this.phone) return this.small.drawer;
     return this.mode === 'split' ? this.prefs.drawerSplit : this.prefs.drawer;
   }
   set drawerOn(on: boolean) {
-    this.mode === 'split' ? (this.prefs.drawerSplit = on) : (this.prefs.drawer = on);
+    if (this.phone) this.small.drawer = on;
+    else this.mode === 'split' ? (this.prefs.drawerSplit = on) : (this.prefs.drawer = on);
   }
   files = $state.raw({ total: 0, inFolder: 0, unsaved: 0 });
   /** A folder to allow access to again. */
@@ -155,15 +157,41 @@ export class StudioUi {
   canFormat = $state(false);
 
   /* ---------- the preview ---------- */
+  /** The file of last time is on its way: its places are laid out already. */
+  opening = $state(false);
   /** Nothing is open. */
   empty = $state(true);
   dragging = $state(false);
   clients = $state.raw<ClientRow[]>([]);
   /** The window's width. */
   room = $state(globalThis.innerWidth || 1280);
+  /** The code or the preview, one at a time: no room for both. */
+  get narrow() {
+    return this.room < 900;
+  }
+  /** One thing on the screen: what covers the preview is there only once asked for, and isn't kept. */
+  get phone() {
+    return this.room < 600;
+  }
+  /** In a narrow window: how the code is in a wide one. That is what is kept, and what comes back. */
+  wide: { left: boolean; codeFull: boolean } | null = null;
+  get kept(): Prefs {
+    return { ...$state.snapshot(this.prefs), ...this.wide } as Prefs;
+  }
+  private small = $state({ drawer: false, right: false });
+  get rightOn() {
+    return this.phone ? this.small.right : this.prefs.right;
+  }
+  set rightOn(on: boolean) {
+    if (this.phone) this.small.right = on;
+    else this.prefs.right = on;
+  }
+  get codeFull() {
+    return this.prefs.codeFull || this.narrow;
+  }
   /** How wide the inboxes are at the right; null: they aren't there (`panes.ts`). */
   get clientsDock() {
-    return this.prefs.codeFull ? null : clientsDock(this, this.room);
+    return this.codeFull ? null : clientsDock(this, this.room);
   }
   /** Where one was in the inboxes, the same in the card and the panel: a brand looked at, what is unfolded, how far down. */
   clientsAt = $state<{ browsed: { group: string; from: string } | null; chars: boolean; top: number }>({ browsed: null, chars: false, top: 0 });

@@ -19,7 +19,8 @@ import { spacingCss } from './tools/vite-spacing.mjs';
 import { copyDevtools, slimDeps } from './tools/vite-slim.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.resolve(ROOT, 'dist-app');
+/** `MAHMAIL_OUT`: a build to look at, beside the one that is served. */
+const OUT = path.resolve(ROOT, process.env.MAHMAIL_OUT || 'dist-app');
 const require = createRequire(import.meta.url);
 const sass = require('sass');
 

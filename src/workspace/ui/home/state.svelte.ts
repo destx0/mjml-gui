@@ -17,6 +17,6 @@ export class HomeState {
   error = $state('');
   /** The project being made, by name: its files and first version take a moment, longer in a synced folder. */
   creating = $state('');
-  /** The project being opened, by name, once that takes longer than a blink. */
-  opening = $state('');
+  /** The project being opened from here, by id: the list stays on screen, its card says so, until the email is there. */
+  leaving = $state('');
 }

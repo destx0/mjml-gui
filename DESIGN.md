@@ -151,6 +151,31 @@ An outline and nothing else: `--ds-focus`, 2 px of the accent, on `:focus-visibl
 
 150 ms for hover and state (`--ds-fast`), 180 for what opens (`--ds-mid`), 240 for what moves (`--ds-slow`). Ease out, no bounce. Nothing moves that didn't change. With `prefers-reduced-motion` all three are 0.
 
+- **A button** goes down a little while it is pressed (`designSystem.ts`), in 40 ms. Not one that opens a menu: the menu hangs on it.
+- **What opens by hand** unfolds (`mj-unfold`); what opens because something else was chosen is just there.
+- **What is drawn for the first time** (a preview, an email) fades in with `mj-drawn`. Drawn again, it changes in place.
+
+## Loading
+
+Nothing blinks: what was on screen stays until the next thing is there, or its outline is.
+
+- **A page** is opened through `coverPage(kind)` (`ui/pageCover.ts`): its real header at once, its outline if it takes longer. It is fetched before the click where one can tell (`canWarm`, `warm` in `core/warm.ts`): when the menu opens, or the pointer is on its tab or card.
+- **The app itself** has its header in `index.html` (`ui/firstPaint.ts` keeps its colours and height for the next start).
+- **An outline** is `.mj-bone` in `.mj-bones`: nothing for the first moment, then breathing slowly. As large as what comes. A spinner only inside the control that was pressed.
+- **An empty screen** is for when it is known to be empty, never for while it is being looked up.
+
+## Narrow windows
+
+| Width | What changes |
+| --- | --- |
+| under 900 | Studio shows the code or the preview, not both |
+| to 800 | The editor's bar is two rows; the status bars swipe sideways |
+| under 760 | The PNG fixer's panes stand under each other |
+| to 640 | In a header: the open tab and a button for the others; a page's search, and its actions if there are many (`actionsRow`), take a row each. A rail of places (`PageRail as="nav"`) is a row to swipe |
+| under 600 | The editor's docks and Studio's files lie over the work, one at a time, and only once asked for |
+
+What is opened there isn't kept: in a wider window everything is as it was left.
+
 ## Icons
 
 Ten packs (`src/icons/packs.ts`). Each one draws every `UiIconName`, on a 24 grid, from the build.

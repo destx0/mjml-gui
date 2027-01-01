@@ -166,6 +166,8 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     xrayFold: () => clientsCtrl.toggleFold('xrayOpen'),
     xrayLayer: (layer) => xray.toggleLayer(layer),
   });
+  // Until the last folder has been looked at: an outline, never the empty screen first.
+  ui.opening = true;
   const { prefs, settings } = ui;
   const send = new StudioSend({
     ui,
@@ -839,7 +841,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     imgLib.setLoadedAdded(list);
     if (!folderCtrl.getFolder()) imgLib.libChanged();
   });
-  void folderCtrl.bootstrap();
+  void folderCtrl.bootstrap().finally(() => {
+    // Nothing to open after all, or a folder that asks first.
+    if (!folderCtrl.getCurrent()) ui.opening = false;
+    previewRen.paintEmpty();
+  });
 
   return {
     close,

@@ -80,6 +80,25 @@ describe('DockHost: 3-dock workbench, 4-edge Blender rails & persistence', () =>
     applyIconPack(DEFAULT_ICON_PACK, false);
   });
 
+  test('on a phone a dock lies over the canvas: only once asked for, one at a time, and nothing of it is kept', () => {
+    const stub = makeStubEditor(360, 740);
+    const host = createDockHost({ editor: stub.editor, containers: makeContainers(stub.editorEl), workspaceKey: 'ws-phone' });
+    host.registerPanel({ id: 'design', label: 'Design', icon: 'settings', el: makePanelEl('Design'), home: 'right' });
+    host.registerPanel({ id: 'files', label: 'Files', icon: 'folder', el: makePanelEl('Files'), home: 'left' });
+    const before = JSON.stringify(host.captureState());
+    const open = () => (['left', 'right', 'bottom'] as DockSide[]).filter((s) => host.isSideOpen(s));
+    expect(open()).toEqual([]);
+    host.setSideOpen('right', true);
+    expect(open()).toEqual(['right']);
+    host.setSideOpen('left', true);
+    expect(open()).toEqual(['left']);
+    host.setSideOpen('left', false);
+    expect(open()).toEqual([]);
+    expect(JSON.stringify(host.captureState())).toBe(before);
+    host.destroy();
+    stub.editor.destroy();
+  });
+
   test('moves History, Classes, Files, and Changes across Left, Right, and Bottom with DOM reparenting and persistence across reload', () => {
     const first = makeStubEditor(1600, 900);
     const containers = makeContainers(first.editorEl);

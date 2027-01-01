@@ -68,8 +68,12 @@ export function collapsible({ el }: { el: HTMLElement }, { key = '', open = true
   head.prepend(h('span', { class: `${CLS}-chev ${CLS}-sec-chev`, 'aria-hidden': 'true' }, uiIcon('chevron')));
   setFold(el, (key ? folds.get().open[key] : undefined) ?? open, false);
   head.addEventListener('click', (ev) => {
-    if (ev.ctrlKey || ev.metaKey) soloFold(el);
-    else setFold(el, !el.hasAttribute('data-open'));
+    if (ev.ctrlKey || ev.metaKey) return soloFold(el);
+    setFold(el, !el.hasAttribute('data-open'));
+    // Seen to open: only by hand, never while the panel is filled for another block.
+    const body = head.nextElementSibling;
+    body?.classList.add('mj-unfold');
+    body?.addEventListener('animationend', (e) => e.target === body && body.classList.remove('mj-unfold'), { once: true });
   });
   head.addEventListener('keydown', (ev) => {
     if (ev.target !== head || (ev.key !== 'Enter' && ev.key !== ' ')) return;

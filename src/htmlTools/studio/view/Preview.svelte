@@ -29,10 +29,10 @@
   inert={hidden}
   {@attach ui.el('center')}>
   <!-- With the inboxes' card open the preview keeps clear of it: the card, its inset and a gap. Docked, they are beside it. -->
-  <div class="mhw-stage" style:padding-right={floats && ui.prefs.right && !ui.empty ? 'calc(var(--mhw-card-w) + 36px)' : '20px'} {@attach ui.el('stage')}>
+  <div class="mhw-stage" style:padding-right={floats && !ui.phone && ui.rightOn && !ui.empty ? 'calc(var(--mhw-card-w) + 36px)' : '20px'} {@attach ui.el('stage')}>
     <!-- Shown by the renderer itself, so what it draws can be measured at once. -->
     <div class="mhw-stage-slots" hidden {@attach ui.el('slots')}></div>
-    {#if ui.empty}<EmptyState {ui} />{/if}
+    {#if ui.empty}<EmptyState {ui} />{:else if ui.opening}<div class="ui mj-bones mx-auto h-[78vh] w-[min(600px,92%)]" role="status" aria-label="Opening the last email"><i class="mj-bone h-full rounded-none"></i></div>{/if}
   </div>
   <div class="contents" {@attach holds(ui.parts.grips)}></div>
 

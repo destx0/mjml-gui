@@ -334,7 +334,9 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     const stale = () => isClosed() || latest.get(base) !== key || !slot.isConnected;
     const job = drawInto(sheet, previewAssets(html), v, dark, stale, ip ? inspectDrawOpts : undefined)
       .then((drawn) => {
-        sheet.querySelector(`.${CLS}-busy-card`)?.remove();
+        const busy = sheet.querySelector(`.${CLS}-busy-card`);
+        busy?.remove();
+        slot.classList.toggle('mj-drawn', !!busy && !!drawn);
         if (!drawn) {
           slot.remove();
           return null;
@@ -601,8 +603,9 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
   };
 
   const paintEmpty = () => {
-    ui.empty = !getCurrent();
-    slotsHost.hidden = ui.empty;
+    if (getCurrent() && getRun()) ui.opening = false;
+    ui.empty = !getCurrent() && !ui.opening;
+    slotsHost.hidden = !getCurrent() || ui.opening;
   };
 
   const renderPreview = (fresh = false) => {

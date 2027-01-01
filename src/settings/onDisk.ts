@@ -13,7 +13,7 @@ import { reloadSettings } from './reload';
 import { isPreference } from './settingsFile';
 
 /** Where this browser was, not how someone likes it. */
-const HERE = ['mahmail.views', 'mahmail.palette', 'mahmail.studio.tree', 'mjml-recent-files'];
+const HERE = ['mahmail.views', 'mahmail.palette', 'mahmail.studio.tree', 'mjml-recent-files', 'mahmail.firstPaint'];
 const isShared = (k: string) => isPreference(k) && !HERE.includes(k) && !k.startsWith('mahmail.tabs.');
 
 /** Shown at once in other tabs. The rest (a panel's width, what was folded) is there the next time: nothing moves under someone's hands. */

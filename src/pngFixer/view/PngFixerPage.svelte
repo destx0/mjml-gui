@@ -46,6 +46,8 @@
   const s = $derived(fixer.cur);
   const p = $derived(s ? fixer.placeOf(s) : null);
   const n = $derived(fixer.sources.length);
+  /** No room for three panes beside each other: the sources, the image and its settings, one under the other. */
+  const stacked = $derived(room < 760);
   const effRails = $derived(clampPngRails(rails, room));
   const leftRange = $derived(pngRailRange('left', effRails.right, room));
   const rightRange = $derived(pngRailRange('right', effRails.left, room));
@@ -193,7 +195,7 @@
   aria-label="PNG fixer"
   tabindex="-1"
   onkeydown={(e) => e.stopPropagation()}>
-  <AppHeader title="PNG fixer" icon="tImage" {onHome} {onMenu} {onClose}>
+  <AppHeader title="PNG fixer" icon="tImage" {onHome} {onMenu} {onClose} actionsRow>
     {#snippet crumb()}
       {#if s}
         <span class="truncate-1 max-w-[240px] text-fg-2" title={s.name}>{s.name}</span>
@@ -213,21 +215,21 @@
     {/snippet}
   </AppHeader>
 
-  <div class="flex min-h-0" data-png-workspace>
-    <SourcesRail {fixer} onPick={pick} widthPx={effRails.left} />
-    <PaneSplitter label="Resize sources panel" value={effRails.left} range={leftRange} onmove={(from, by) => resizeRail('left', from, by)} ondone={(reset) => finishRail('left', reset)} />
+  <div class={stacked ? 'flex min-h-0 flex-col overflow-y-auto' : 'flex min-h-0'} data-png-workspace>
+    <SourcesRail {fixer} onPick={pick} widthPx={stacked ? undefined : effRails.left} />
+    {#if !stacked}<PaneSplitter label="Resize sources panel" value={effRails.left} range={leftRange} onmove={(from, by) => resizeRail('left', from, by)} ondone={(reset) => finishRail('left', reset)} />{/if}
     {#if n}
       <Stage {fixer} />
     {:else}
-      <section class="grid min-w-0 flex-1 place-items-center bg-ground" data-png-stage aria-label="Preview">
+      <section class={['grid min-w-0 place-items-center bg-ground', stacked ? 'flex-none py-10' : 'flex-1']} data-png-stage aria-label="Preview">
         <EmptyState scene="image" title="Drop PNGs to fix them" text="Set one output size, then resize, turn and line up each image on its canvas.">
           <Button variant="primary" icon="plus" onclick={pick}>Choose files</Button>
           <span class="text-2xs text-fg-2">or paste with <Kbd>{mod}</Kbd> <Kbd>V</Kbd></span>
         </EmptyState>
       </section>
     {/if}
-    <PaneSplitter right label="Resize settings panel" value={effRails.right} range={rightRange} onmove={(from, by) => resizeRail('right', from, by)} ondone={(reset) => finishRail('right', reset)} />
-    <SettingsRail {fixer} widthPx={effRails.right} />
+    {#if !stacked}<PaneSplitter right label="Resize settings panel" value={effRails.right} range={rightRange} onmove={(from, by) => resizeRail('right', from, by)} ondone={(reset) => finishRail('right', reset)} />{/if}
+    <SettingsRail {fixer} widthPx={stacked ? undefined : effRails.right} />
   </div>
 
   <footer class="grid h-7 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-t border-line-2 bg-chrome px-3 text-2xs text-fg-3">

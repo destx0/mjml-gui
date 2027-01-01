@@ -6,6 +6,29 @@ export const folders: Era = {
   title: 'In your folders',
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
+    {
+      version: '2.1.0',
+      date: '2027-01-01',
+      title: 'Smoother, and at home in any window',
+      summary: 'Pages change without blank moments, small things move when you touch them, and every page works from a phone to a wide screen.',
+      features: [
+        'Pages open without a flash: the header stays, and what was on screen waits for what comes next. A page that takes longer shows its outline.',
+        'Every page fits a narrow window or a phone. The header keeps the open tab and puts the others behind a button, the editor’s bar becomes two rows, and side panels lie over the work.',
+        'In a narrow window Studio shows the code or the preview on the whole page. Made wider, it is as you left it.',
+      ],
+      improvements: [
+        'Opening a project shows it on the project’s own card, then moves over to the email.',
+        'Pages are fetched when you open the menu or point at a tab or a card, so they are often there by the click.',
+        'Buttons go down a little when pressed, new tabs grow in, sections unfold, and project cards glide to their new places. With reduced motion set on your computer, they don’t.',
+        'Preview, Code and Canvas follow each other without a white page between them.',
+        'The header is there from the first moment of a reload, in your theme’s colors.',
+      ],
+      fixes: [
+        'Studio opened by its address no longer starts a second time when you come back to its tab.',
+        'Studio no longer says “Open some email HTML” for a moment while it opens your last file.',
+        'In Settings the choices no longer lie over their own text in a narrow window.',
+      ],
+    },
     twoPointZero,
     {
       version: '1.104.0',

@@ -177,6 +177,22 @@ ${at()} .mjws-mode { padding: var(--mj-bar-track-pad); border-radius: var(--mj-b
 ${at()} .mjws-mode > button { height: calc(var(--mj-bar-h) - 2 * var(--mj-bar-track-pad)); border-radius: var(--mj-bar-r); }
 ${at()} ${MODE_MARK} { border-radius: var(--mj-bar-r); background: var(--mj-bar-on); box-shadow: var(--mj-bar-on-shadow); }
 
+/* A narrow window: the editor's bar in two rows. The tabs and Search above, what is done with the email under them. */
+html[data-mjml-theme] { --mj-bar-row: var(--mj-topbar-h, 44px); }
+@media (max-width: 800px) {
+  html[data-mjml-theme] .gjs-editor-cont { --mj-topbar-h: calc(2 * var(--mj-bar-row)); }
+  html[data-mjml-theme] .gjs-editor-cont .gjs-pn-panel.gjs-pn-commands { align-items: flex-start; }
+  html[data-mjml-theme] .gjs-editor-cont .gjs-pn-panel.gjs-pn-commands > .mjws-topleft { height: var(--mj-bar-row); align-items: center; }
+  html[data-mjml-theme] .gjs-editor-cont .gjs-pn-panel.gjs-pn-commands > :is(.mah-vstrip-in-topbar, .mjws-crumb-center) { top: calc(var(--mj-bar-row) / 2); }
+  html[data-mjml-theme] .gjs-editor-cont .gjs-pn-panel.gjs-pn-options { top: var(--mj-bar-row); left: 0; right: 0; width: auto; height: var(--mj-bar-row); }
+  html[data-mjml-theme] .gjs-editor-cont .gjs-pn-panel.gjs-pn-options > .mjws-mode { margin-right: auto; }
+  html[data-mjml-theme] .gjs-editor-cont .gjs-pn-panel.gjs-pn-options > .mah-search { position: absolute; right: 8px; bottom: calc(100% + (var(--mj-bar-row) - var(--mj-bar-h)) / 2); margin: 0; }
+}
+@media (max-width: 440px) {
+  html[data-mjml-theme] .gjs-editor-cont .gjs-pn-panel.gjs-pn-options .mjml-export-btn > span { display: none; }
+  html[data-mjml-theme] .gjs-editor-cont .gjs-pn-panel.gjs-pn-options .mjml-export-btn { padding: 0 7px; }
+}
+
 /* Search. */
 ${at()} ${FIELD} { border-color: transparent; background: var(--mj-bar-field); color: var(--mj-fg-2); }
 ${at()} ${FIELD} { box-shadow: var(--mj-bar-field-shadow); }
@@ -190,7 +206,7 @@ html[data-mah-look="tactile"][data-mjml-theme] ${BAR} ${TOOL}${TOOL_ON}:not(${MA
 html[data-mah-look="tactile"][data-mjml-theme] ${BAR} .mah-search:active { box-shadow: var(--mj-tactile-press); }
 
 /* Swiss: a tab is as tall as the bar, so the line under the open one lies on the bar's own. */
-${at('swiss')} :is(.mah-vstrip, .mah-vstrip-list, .mah-vtab, .mjws-mode, .mjws-mode > button) { height: calc(var(--mj-topbar-h, 44px) - var(--mj-bar-w)); }
+${at('swiss')} :is(.mah-vstrip, .mah-vstrip-list, .mah-vtab, .mjws-mode, .mjws-mode > button) { height: calc(var(--mj-bar-row) - var(--mj-bar-w)); }
 ${at('swiss')} ${TAB_ON} { font-weight: 700; }
 ${at('swiss')} .mjws-mode > button[aria-checked="true"] { box-shadow: var(--mj-bar-on-shadow); }
 ${at('swiss')} .mjws-mode::before { display: none; }

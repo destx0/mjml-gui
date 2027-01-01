@@ -4,6 +4,8 @@
   same way). Before a folder is chosen, the welcome screen.
 -->
 <script lang="ts">
+  import { flip } from 'svelte/animate';
+  import { cubicOut } from 'svelte/easing';
   import { best, wordsOf } from '../../../core/fuzzy';
   import { nameWords } from '../../../mah/editor/blockWords';
   import AppHeader from '../../../ui/kit/AppHeader.svelte';
@@ -45,6 +47,8 @@
   };
   let { home, onPickFolder, onReopen, onBrowserStorage, onFolderMenu, onNew, onOpen, onOpenLibrary, onProjectMenu, thumbnail, onMenu, library }: Props = $props();
 
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   let query = $state('');
   let searchEl = $state<HTMLInputElement>();
   let folderEl = $state<HTMLElement>();
@@ -56,11 +60,14 @@
   const components = $derived(best(home.library?.components ?? [], query, (c) => ({ title: nameOf(c), keywords: nameWords(nameOf(c)) })));
   const nameOf = (file: string) => file.replace(/\.mah$/, '');
 
+  /** On screen: also while the project picked in it opens. */
+  const on = $derived(home.shown || !!home.leaving);
+
   // A search is for one visit, to one of the two.
   const inLibrary = $derived(!!home.library);
   $effect(() => {
     void inLibrary;
-    void home.shown;
+    void on;
     query = '';
   });
 
@@ -102,8 +109,8 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="ui mjws-home page-overlay" role="dialog" aria-label={home.library ? 'Shared library' : 'Projects'} hidden={!home.shown}>
-  {#if home.shown}
+<div class="ui mjws-home page-overlay" role="dialog" aria-label={home.library ? 'Shared library' : 'Projects'} hidden={!on} inert={!!home.leaving}>
+  {#if on}
     <AppHeader
       title={home.library ? 'Shared library' : 'Projects'}
       icon={home.library ? 'component' : 'folder'}
@@ -177,7 +184,7 @@
                 {@render first('New project', 'No projects yet', onNew, 'folder')}
               {/if}
               {#each shown as info (info.id)}
-                <ProjectCard {info} {thumbnail} onOpen={() => onOpen(info.id)} onMenu={(anchor) => onProjectMenu(info, anchor)} />
+                <div animate:flip={{ duration: still ? 0 : 220, easing: cubicOut }}><ProjectCard {info} {thumbnail} opening={home.leaving === info.id} onOpen={() => onOpen(info.id)} onMenu={(anchor) => onProjectMenu(info, anchor)} /></div>
               {/each}
             </div>
             {#if !words.length}
@@ -192,23 +199,20 @@
               </button>
             {/if}
           {:else}
-            <div role="status" aria-label="Reading the folder" class="grid place-items-center py-24 text-fg-3">
-              <Icon name="spinner" size={26} class="animate-spin" />
+            <div role="status" aria-label="Reading the folder" class="mj-bones grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-6 gap-y-8">
+              {#each [56, 72, 48, 64] as w (w)}
+                <div>
+                  <i class="mj-bone aspect-[4/3] w-full rounded-lg"></i>
+                  <i class="mj-bone mt-3.5 h-2.5" style:width="{w}%"></i>
+                  <i class="mj-bone mt-2.5 h-2 w-2/5 opacity-60"></i>
+                </div>
+              {/each}
             </div>
           {/if}
       </PageBody>
     {/if}
   {/if}
 </div>
-
-{#if home.opening}
-  <div class="ui page-overlay grid place-items-center bg-ground text-fg-2" role="status" data-opening>
-    <span class="flex max-w-[80vw] items-center gap-3">
-      <Icon name="spinner" size={20} class="animate-spin text-fg-3" />
-      <span class="truncate-1">Opening {home.opening}…</span>
-    </span>
-  </div>
-{/if}
 
 {#snippet search()}
   <SearchField bind:value={query} bind:el={searchEl} hint="/" placeholder={home.library ? 'Search components' : 'Search projects'} aria-label={home.library ? 'Search components' : 'Search projects and emails'} />
@@ -235,8 +239,8 @@
 {/snippet}
 
 {#snippet actions()}
-  <Button bind:el={folderEl} variant="ghost" icon="folder" title="Workspace folder" aria-haspopup="menu" class="max-w-56" onclick={() => folderEl && onFolderMenu(folderEl)}>
-    <span class="truncate-1">{home.folder}</span>
+  <Button bind:el={folderEl} variant="ghost" icon="folder" title="Workspace folder" aria-haspopup="menu" class="max-w-56 max-[900px]:max-w-32 max-[640px]:max-w-24" onclick={() => folderEl && onFolderMenu(folderEl)}>
+    <span class="truncate-1 max-[640px]:sr-only">{home.folder}</span>
   </Button>
-  <Button variant="primary" icon="plus" disabled={!!home.creating} aria-busy={!!home.creating || undefined} onclick={onNew}>New project</Button>
+  <Button variant="primary" icon="plus" disabled={!!home.creating} aria-busy={!!home.creating || undefined} onclick={onNew}><span class="max-[640px]:sr-only">New project</span></Button>
 {/snippet}

@@ -4,6 +4,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { lazy } from '../core/lazy';
+import { canWarm } from '../core/warm';
 import type { PluginOptions } from '../types';
 import { type WorkspaceApp, startWorkspace } from '../workspace/start';
 import { createAppEditor, isAppOnly } from './appEditor';
@@ -26,6 +27,7 @@ export function startApp({ container, loadEditor, ...options }: StartOptions): E
   applyAppearance(options.theme);
   loadPages(editor);
   const open = lazy(async () => (await loadEditor()).openEditor(editor, app, options));
+  canWarm('editor', loadEditor);
   const app = startWorkspace(editor, { loadEditor: open });
   return editor;
 }

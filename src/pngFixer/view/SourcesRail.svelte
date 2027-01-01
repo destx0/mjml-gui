@@ -36,7 +36,7 @@
   }
 </script>
 
-<PageRail label="Sources" size={widthPx} class="flex flex-col overflow-hidden p-0">
+<PageRail label="Sources" size={widthPx} class={['flex flex-col overflow-hidden p-0', !widthPx && 'max-h-56 w-full border-r-0 border-b-(length:--ds-line-w)'].join(' ')}>
   <div class="flex h-10 shrink-0 items-center justify-between pl-4 pr-2">
     <h2 data-ds="label">
       Sources {#if fixer.sources.length}<span class="ml-1 font-normal text-fg-3 tabular">{fixer.sources.length}</span>{/if}

@@ -240,6 +240,8 @@
   inset: 0;
   z-index: 900;
   display: grid;
+  /* Never wider than the window, whatever its header would like. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   background: var(--mj-bg);
 }

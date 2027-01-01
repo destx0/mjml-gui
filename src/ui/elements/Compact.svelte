@@ -12,7 +12,7 @@
 
 {#snippet shapes(g: ShownGroup)}
   {#if g.shapes.length}
-    <div class="grid grid-cols-[repeat(auto-fill,minmax(46px,1fr))] px-2">
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(46px,1fr))] px-2 in-data-[mah-look=terminal]:grid-cols-[repeat(auto-fill,minmax(56px,1fr))]">
       {#each g.shapes as item (item.id)}<Element {item} {previews} {drawn} look="shape" first={item.id === first} />{/each}
     </div>
   {/if}

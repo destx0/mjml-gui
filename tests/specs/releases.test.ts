@@ -118,7 +118,7 @@ describe('finding a release', () => {
     expect(chaptersOf(two).flatMap((c) => KINDS.flatMap((k) => c[k.id] || [])).sort()).toEqual(lines(two).sort());
     const [hit] = found('Git LFS').filter((r) => r.version === '2.0.0');
     expect(chaptersOf(hit).map((c) => [c.title, KINDS.flatMap((k) => c[k.id] || [])])).toEqual([['Versions', ['Line endings and Git LFS follow this computer’s own Git settings.']]]);
-    expect(chaptersOf(found('', 'fixes')[0]).map((c) => c.title)).toEqual(['Folders']);
+    expect(chaptersOf(found('', 'fixes').find((r) => r.version === '2.0.0')!).map((c) => c.title)).toEqual(['Folders']);
     const text = releaseText(two);
     [...lines(two), ...two.story!.moving, two.story!.changes[0].now].forEach((t) => expect(text).toContain(t.replace(/`/g, '')));
   });

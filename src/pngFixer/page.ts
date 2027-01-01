@@ -6,18 +6,21 @@
  * whole-pixel render (render.ts).
  *
  * The page and Konva load when it is first opened; the command answers at once
- * (address bar, app menu) with a blank page until they are here.
+ * (address bar, app menu) with the page's outline until they are here.
  */
 import type { Editor } from 'grapesjs';
 import { cmdPngFixer, evPngFixer } from '../core/contracts';
 import { lazy } from '../core/lazy';
+import { canWarm } from '../core/warm';
 import { mountComponent } from '../ui/kit/mount';
+import { coverPage } from '../ui/pageCover';
 import { appHeaderLinks } from '../workspace/ui/appMenu';
 import { toast } from '../workspace/ui/kit';
 
 export { cmdPngFixer, evPngFixer };
 
 const loadPage = lazy(() => import('./view/PngFixerPage.svelte'));
+canWarm('png', loadPage);
 
 export interface PngFixer {
   close: () => void;
@@ -36,10 +39,7 @@ export function openPngFixer(editor: Editor, onClose: () => void = () => undefin
     onClose();
   };
   // Covers what's behind it while the page loads.
-  const blank = document.createElement('div');
-  blank.className = 'ui page-overlay';
-  blank.setAttribute('aria-busy', 'true');
-  document.body.append(blank);
+  const blank = coverPage('png', { onClose: close });
   const mountPage = (PngFixerPage: Awaited<ReturnType<typeof loadPage>>['default']) => {
     const links = appHeaderLinks(editor, close);
     return mountComponent(PngFixerPage, { onClose: close, onMenu: links.onMenu, onHome: links.onHome });

@@ -262,6 +262,9 @@ html.mjml-dragging .gjs-frame-wrapper, html.mjml-dragging .gjs-frame { transitio
 .mjml-dock-body { flex: 1; position: relative; min-height: 0; }
 .mjml-dock-body > div, .mjml-dock-body > textarea { position: absolute; inset: 0; display: none; }
 .mjml-dock-body > .is-on { display: block; }
+/* Arriving, not blinking. The plain text stands in only for an editor that takes long, or never comes. */
+.mjml-dock-body > div.is-on { animation: mj-fade var(--mj-mid, .18s) ease-out; }
+.mjml-dock-body > textarea.is-on { animation: mj-fade .2s ease-out .35s both; }
 .mjml-dock-body > textarea {
   width: 100%; height: 100%; box-sizing: border-box; padding: 8px; border: 0; resize: none;
   background: var(--mj-code-bg, var(--mj-canvas)); color: var(--mj-fg); font-family: var(--mj-mono, monospace); font-size: 12px;

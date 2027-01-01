@@ -712,6 +712,9 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
       return;
     }
     syncExternalTarget({ kind: 'studio' });
+    // Without this the tab would build a second Studio the first time it is picked.
+    const tab = activeView(store.get());
+    if (tab?.target.kind === 'studio') studioPool.adopt(tab.id);
   };
   const onGuideEv = (place: GuidePlace | null) => {
     if (!place) return onPageClosed();

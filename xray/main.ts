@@ -3,6 +3,7 @@
  * hidden browser and calls `xray(…)`. It keeps the last emails drawn.
  */
 import { AskError, type Email, type EmailInput, dispose, prepare } from '../src/xray/engine';
+import { format, minify } from '../src/xray/rewrite';
 import { type Answer, type Args, check, compare, find, gap, inspect, map, xray } from '../src/xray/tools';
 
 const TOOLS: Record<string, (email: Email, args: Args, before?: Email) => Promise<Answer>> = { map, xray, inspect, gap, find, compare, check };
@@ -16,7 +17,7 @@ interface Ask {
   input?: EmailInput;
   before?: string;
   beforeInput?: EmailInput;
-  args: Args;
+  args: Args & { steps?: string[] };
 }
 
 function emailOf(id: string, input?: EmailInput): Promise<Email> | null {
@@ -52,6 +53,9 @@ async function show(picture: NonNullable<Answer['picture']>) {
 
 async function ask({ tool, id, input, before, beforeInput, args }: Ask) {
   try {
+    // Only its code: nothing is drawn, and nothing kept.
+    if (tool === 'minify') return await minify(input!, args.steps ?? []);
+    if (tool === 'format') return await format(input!);
     const old = before ? emailOf(before, beforeInput) : null;
     if (before && !old) return { need: before };
     const email = emailOf(id, input);

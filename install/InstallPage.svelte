@@ -43,11 +43,11 @@
    - Cursor, in ~/.cursor/mcp.json: {"mcpServers":{"mahmail":{"url":"${MCP}"}}}
    - Anything else: add it the way its documentation says for an HTTP server.
    Keep the servers that are already there.
-3. Reload your MCP servers, or tell me to restart you. The tools are email_map, email_xray, email_gap, email_inspect, email_find, email_compare and email_check.
+3. Reload your MCP servers, or tell me to restart you. The tools are email_map, email_xray, email_gap, email_inspect, email_find, email_compare and email_check, email_batch for several of them at once, and email_minify and email_format for the code itself.
 4. No MCP support? The same tools answer plain requests: POST ${local}/api/xray/map with {"path":"/absolute/path/email.html"}. The GET address from step 1 describes them all.
 5. Then try email_map on an email file of mine (ask me for one) and tell me what you see.
 
-From then on, whenever you make or change an email: email_map first, email_xray for one section at a time, email_gap for a distance, and email_check before you say it is done.`;
+From then on, whenever you make or change an email: email_map first, email_xray for one section at a time, email_gap for a distance, and email_check before you say it is done. Ask for several things together with email_batch: they run side by side.`;
 
   const themes = listThemes().map((t) => ({ value: t.id, label: t.name }));
   let theme = $state(currentThemeId());
@@ -149,7 +149,7 @@ From then on, whenever you make or change an email: email_map first, email_xray 
       <CopyCommand command={`claude mcp add --transport http --scope user mahmail ${MCP}`} />
       <p class="mt-3 max-w-[66ch] text-sm">
         Any other agent: an HTTP server at <code>{MCP}</code>. mahMail has to be running, with Chrome, Edge or Chromium on the PC. Only this PC can use it,
-        and it never changes your files.
+        and it writes a file only when your agent asks it to minify or format one.
       </p>
     </section>
 

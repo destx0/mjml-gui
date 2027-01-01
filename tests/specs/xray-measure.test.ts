@@ -21,6 +21,7 @@ const card = (over = '') => `<!doctype html><html><head><style>
 ${over}</td></tr></table></td></tr></table></body></html>`;
 
 describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', () => {
+  let browser: any;
   let page: any;
   let server: http.Server;
   beforeAll(async () => {
@@ -34,10 +35,11 @@ describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', 
       res.end(js ? output[0].code : '<!doctype html><style>.xray-host{position:absolute;left:0;top:0;visibility:hidden}</style><div id="picture"></div><script type="module" src="/main.js"></script>');
     });
     await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-    page = await openHidden(`http://127.0.0.1:${(server.address() as any).port}/`);
+    browser = await openHidden(`http://127.0.0.1:${(server.address() as any).port}/`);
+    page = await browser.page();
   }, 40000);
   afterAll(async () => {
-    await page?.close();
+    await browser?.close();
     server?.close();
   });
   let n = 0;
@@ -141,6 +143,27 @@ describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', 
   test('a box and what is in it: the distance to each side', async () => {
     const { text } = await ask('gap', card(), { from: 1, to: 2 });
     expect(text).toContain('top 24');
+  });
+
+  test('pictures of several pages at once', async () => {
+    const pages = await Promise.all([1, 2, 3].map(() => browser.page()));
+    const shots: Buffer[] = await Promise.all(Array.from({ length: 5 }, () => pages).flat().map((p: any) => p.shot(200, 100)));
+    expect(shots.every((png) => png.readUInt32BE(16) === 200)).toBe(true);
+    await Promise.all(pages.map((p: any) => p.close()));
+  });
+
+  test('minify and format: Velocity as written, mistakes repaired', async () => {
+    const code = '<style>.a{color:red}.b{color:blue}</style>\n<table>\n    <tr>\n        <td class="a">\n#if($x == 1)\n<a href="#">Go</a>\n#end\n        <b>Hi</b>></td>\n    </tr>\n</table>\n';
+    const small = await ask('minify', code, { steps: ['brackets', 'unused', 'minify'] });
+    expect(small.html).toContain('#if($x == 1)\n<a href="#">Go</a>\n#end');
+    expect(small.html).not.toContain('>>');
+    expect(small.html).not.toContain('.b');
+    expect(small.html).not.toContain('    ');
+    expect(small.after).toBeLessThan(small.before);
+    expect(small.steps.map((s: any) => s.id)).toEqual(['brackets', 'unused', 'minify']);
+    const laid = await ask('format', small.html);
+    expect(laid.html).toMatch(/\n\s+<tr>/);
+    expect(laid.html).toContain('#if($x == 1)');
   });
 
   test('a picture of it', async () => {

@@ -83,20 +83,22 @@ export function clientIds(asked: unknown, fallback: string[] = DEFAULT_CLIENTS):
 
 /* ---------- preparing ---------- */
 
+/** The email's HTML, Velocity and all: a .mah file is compiled. */
+export async function htmlOf(input: EmailInput, notes: string[]): Promise<string> {
+  if (input.kind !== 'mah') return input.source;
+  const files = input.files ?? {};
+  const { compileMah } = await import('../mah/compile');
+  const res = compileMah(input.name, { readFile: (p) => files[p.replace(/^\.?\/+/, '')] });
+  const errors = res.diagnostics.filter((d) => d.level === 'error');
+  if (!res.html) throw new AskError(`${input.name} doesn't compile: ${errors.map((d) => `${d.line ? `line ${d.line}: ` : ''}${d.message}`).join('; ')}`);
+  errors.slice(0, 5).forEach((d) => notes.push(`${d.file || input.name}${d.line ? `:${d.line}` : ''}: ${d.message}`));
+  return darkMetaTags(res.html, parseDarkCss(input.source));
+}
+
 export async function prepare(id: string, input: EmailInput): Promise<Email> {
   const notes: string[] = [];
-  let code = input.source;
-  let linesOf = input.name || 'the HTML';
-  if (input.kind === 'mah') {
-    const files = input.files ?? {};
-    const { compileMah } = await import('../mah/compile');
-    const res = compileMah(input.name, { readFile: (p) => files[p.replace(/^\.?\/+/, '')] });
-    const errors = res.diagnostics.filter((d) => d.level === 'error');
-    if (!res.html) throw new AskError(`${input.name} doesn't compile: ${errors.map((d) => `${d.line ? `line ${d.line}: ` : ''}${d.message}`).join('; ')}`);
-    errors.slice(0, 5).forEach((d) => notes.push(`${d.file || input.name}${d.line ? `:${d.line}` : ''}: ${d.message}`));
-    code = darkMetaTags(res.html, parseDarkCss(input.source));
-    linesOf = 'the HTML compiled from it';
-  }
+  const code = await htmlOf(input, notes);
+  const linesOf = input.kind === 'mah' ? 'the HTML compiled from it' : input.name || 'the HTML';
   const { taggedHtml, index } = tagSourceForPreview(code);
   let html = taggedHtml;
   if (VELOCITY_SYNTAX_RE.test(code)) html = fill(html, code, input, notes);

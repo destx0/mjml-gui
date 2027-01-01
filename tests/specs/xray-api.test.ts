@@ -11,24 +11,34 @@ const { createXrayApi, readEmail, TOOLS } = require('../../tools/xray-api.js');
 
 const asked: any[] = [];
 let forget = false;
-const open = async () => ({
+let busy = 0;
+let most = 0;
+let slow = 0;
+let hang = '';
+let opened = 0;
+const newPage = async () => (opened++, {
   run: async (js: string) => {
     if (js.startsWith('typeof')) return true;
     const ask = JSON.parse(js.slice(5, -1));
     asked.push(ask);
     if (forget && !ask.input) return { need: ask.id };
+    if (hang && ask.input?.source.includes(hang)) throw new Error("The hidden browser didn't answer in 45 seconds.");
+    most = Math.max(most, ++busy);
+    if (slow) await new Promise((ok) => setTimeout(ok, slow));
+    busy--;
+    if (ask.tool === 'minify' || ask.tool === 'format') return { html: ask.input.source.trim(), before: 20, after: 10, steps: [], notes: [] };
     if (ask.args.item === 'nothing') return { error: 'No such thing.' };
     return { text: `${ask.id} · head\n\nbody`, data: { ok: 1 }, ...(ask.tool === 'xray' ? { picture: { width: 10, height: 10 } } : {}) };
   },
   shot: async () => Buffer.from('png'),
   close: async () => undefined,
-  isGone: () => false,
 });
+const open = async () => ({ page: newPage, close: async () => undefined, isGone: () => false });
 
 let dir: string;
 let server: http.Server;
 let port: number;
-const api = createXrayApi({ open, version: '9.9.9' });
+const api = createXrayApi({ open, pages: 3, version: '9.9.9' });
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mahmail-xray-test-'));
   fs.writeFileSync(path.join(dir, 'a.html'), '<p>Hi</p><img src="logo.png"><img src="cid:mark@x"><img src="../../etc/passwd">');
@@ -48,6 +58,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   asked.length = 0;
+  [busy, most, slow, hang] = [0, 0, 0, ''];
   forget = false;
 });
 
@@ -88,7 +99,7 @@ describe('MCP', () => {
     expect((await rpc('initialize', { protocolVersion: '1999-01-01' })).body.result.protocolVersion).toBe('2025-11-25');
     expect(await send('/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' })).toEqual({ status: 202, body: null });
     const { tools } = (await rpc('tools/list', {}, { 'MCP-Protocol-Version': '2025-06-18' })).body.result;
-    expect(tools.map((t: any) => t.name)).toEqual(['email_map', 'email_xray', 'email_gap', 'email_inspect', 'email_find', 'email_compare', 'email_check']);
+    expect(tools.map((t: any) => t.name)).toEqual(['email_map', 'email_xray', 'email_gap', 'email_inspect', 'email_find', 'email_compare', 'email_check', 'email_batch', 'email_minify', 'email_format']);
     expect((await rpc('nope')).body.error.code).toBe(-32601);
     expect((await rpc('tools/call', { name: 'nope' })).body.error.code).toBe(-32602);
   });
@@ -117,9 +128,95 @@ describe('MCP', () => {
   test('every tool says what it needs, in JSON Schema', () => {
     for (const t of TOOLS) {
       expect(t.inputSchema.type).toBe('object');
-      expect(t.annotations.readOnlyHint).toBe(true);
+      expect(t.annotations.readOnlyHint, t.name).toBe(!/minify|format/.test(t.name));
       for (const r of t.inputSchema.required ?? []) expect(t.inputSchema.properties).toHaveProperty(r);
     }
+  });
+});
+
+describe('side by side', () => {
+  const html = (n: number) => ({ html: `<p>${n}</p>` });
+
+  test('calls that come together run together, on no more pages than there may be', async () => {
+    slow = 30;
+    const all = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((n) => send('/api/xray/map', html(n))));
+    expect(all.map((a) => a.status)).toEqual(Array(7).fill(200));
+    expect(new Set(all.map((a) => a.body.id)).size).toBe(7);
+    expect(most).toBe(3);
+    expect(opened).toBeLessThanOrEqual(3);
+  });
+
+  test('a page that hangs takes only its own call with it', async () => {
+    slow = 10;
+    hang = 'stuck';
+    const all = await Promise.all([send('/api/xray/map', { html: 'stuck' }), ...[11, 12, 13, 14].map((n) => send('/api/xray/map', html(n)))]);
+    expect(all.map((a) => a.status)).toEqual([422, 200, 200, 200, 200]);
+    hang = '';
+    expect((await send('/api/xray/map', { html: 'stuck' })).status).toBe(200);
+  });
+
+  test('a batch: shared and own values, answers in order, one failure left alone', async () => {
+    const file = path.join(dir, 'a.html');
+    const calls = [{ tool: 'email_xray', section: 'S1' }, { tool: 'email_inspect', item: 'nothing' }, { tool: 'map', html: '<p>own' }, { tool: 'email_minify' }];
+    const { result } = (await rpc('tools/call', { name: 'email_batch', arguments: { path: file, case: '2', dark: true, calls } })).body;
+    expect(result.isError).toBeUndefined();
+    expect(result.content.map((c: any) => c.type)).toEqual(['text', 'image', 'text', 'text', 'text']);
+    expect(result.content[0].text).toContain('1 of 4: email_xray (section S1)');
+    expect(result.content[2].text).toContain('NOT DONE: No such thing.');
+    expect(result.content[4].text).toContain('No tool "email_minify" in a batch');
+    const own = asked.find((a) => a.tool === 'map');
+    expect(own.input).toMatchObject({ source: '<p>own' });
+    expect(own.args).toEqual({ dark: true, html: '<p>own' });
+    expect(asked.find((a) => a.tool === 'xray').args).toMatchObject({ path: file, case: '2', section: 'S1' });
+    expect((await send('/api/xray/batch', { calls: Array(17).fill({ tool: 'map' }) })).status).toBe(422);
+  });
+});
+
+describe('minify and format', () => {
+  const at = (name: string) => path.join(dir, name);
+  const post = (tool: string, body: any) => send(`/api/xray/${tool}`, body);
+
+  test('the steps of the user’s own settings, unless others are named', async () => {
+    expect((await post('minify', { html: ' <p>x</p> ' })).body).toMatchObject({ code: '<p>x</p>' });
+    expect(asked[0].args.steps).toEqual(['mso', 'brackets', 'velocity', 'chars', 'unused', 'markers', 'minify']);
+    await post('minify', { html: '<p>x', steps: ['minify'] });
+    expect(asked[1].args.steps).toEqual(['minify']);
+    expect((await post('minify', { html: '<p>x', steps: ['nope'] })).body.error).toContain('nope');
+  });
+
+  test('writes only where it is told, and replaces only when it is told', async () => {
+    fs.writeFileSync(at('m.vm'), '  <p>m</p>  ');
+    await post('minify', { path: at('m.vm') });
+    expect(fs.readFileSync(at('m.vm'), 'utf8')).toBe('  <p>m</p>  ');
+    expect((await post('minify', { path: at('m.vm'), save_to: at('m.min.vm') })).body.text).toContain('saved as');
+    expect(fs.readFileSync(at('m.min.vm'), 'utf8')).toBe('<p>m</p>');
+    expect((await post('minify', { path: at('m.vm'), save_to: at('m.min.vm') })).body.error).toContain('there already');
+    expect((await post('format', { path: at('m.vm'), overwrite: true })).status).toBe(200);
+    expect(fs.readFileSync(at('m.vm'), 'utf8')).toBe('<p>m</p>');
+    for (const save_to of [at('x.js'), at('.env'), 'x.html', at('none/x.html')]) expect((await post('minify', { path: at('m.vm'), save_to, overwrite: true })).status, save_to).toBe(422);
+    expect((await post('minify', { path: at('m.vm'), save_to: at('link.html'), overwrite: true })).status).toBe(422);
+    expect(fs.readFileSync(at('.env'), 'utf8')).toBe('SECRET=1');
+    expect(fs.readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+  });
+
+  test('a .mah email is formatted as .mah and minified as .html', async () => {
+    fs.writeFileSync(at('n.mah'), ' <p>n</p> ');
+    expect((await post('minify', { path: at('n.mah'), overwrite: true })).status).toBe(422);
+    expect((await post('format', { path: at('n.mah'), save_to: at('n.html') })).status).toBe(422);
+    expect((await post('format', { path: at('n.mah'), overwrite: true })).status).toBe(200);
+    expect(fs.readFileSync(at('n.mah'), 'utf8')).toBe('<p>n</p>');
+  });
+
+  test('many files into a folder; one that fails is said', async () => {
+    fs.mkdirSync(at('out'));
+    fs.mkdirSync(at('sub'));
+    for (const f of ['p.html', 'q.html', 'sub/p.html']) fs.writeFileSync(at(f), ` ${f} `);
+    fs.writeFileSync(at('latin.html'), Buffer.from([0x3c, 0x70, 0x3e, 0xe9]));
+    const r = (await post('minify', { paths: ['p.html', 'q.html', 'sub/p.html', 'none.html', 'latin.html'].map(at), save_to: at('out') })).body;
+    expect(r.data.map((d: any) => !!d.error)).toEqual([false, false, true, true, true]);
+    expect(r.text).toContain('2 of 5 done');
+    expect(fs.readdirSync(at('out')).sort()).toEqual(['p.html', 'q.html']);
+    expect((await post('minify', { paths: [at('p.html')], save_to: at('out/z.html') })).body.text).toContain('has to be a folder');
   });
 });
 

@@ -21,9 +21,12 @@ function browsers() {
   return ['chromium', 'google-chrome-stable', 'google-chrome', 'chromium-browser', 'microsoft-edge'].map((b) => `/usr/bin/${b}`).concat('/snap/bin/chromium');
 }
 
-const FLAGS = ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', '--disable-extensions', '--disable-background-networking', '--disable-sync', '--force-device-scale-factor=1', 'about:blank'];
+const FLAGS = ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', '--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--force-device-scale-factor=1', 'about:blank'];
 
-/** Opens it on `url`; `run(expression)` evaluates there, `shot(w, h)` is a PNG of its top left. */
+/**
+ * Opens it. `page()` is one more page on `url`, which works beside the others:
+ * `run(expression)` evaluates there, `shot(w, h)` is a PNG of its top left.
+ */
 async function openHidden(url, { timeout = 45000 } = {}) {
   const bin = browsers().find((b) => fs.existsSync(b));
   if (!bin) throw new Error('No Chrome, Edge or Chromium was found on this computer. Install one, or set CHROME to its path and start mahMail again.');
@@ -90,26 +93,41 @@ async function openHidden(url, { timeout = 45000 } = {}) {
     await Promise.race([exited, new Promise((r) => setTimeout(r, 2000))]);
     if (!gone) kill();
   };
-  try {
-    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-    const page = (method, params) => send(method, params, sessionId);
-    await Promise.all([page('Page.enable'), page('Runtime.enable'), page('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1600, deviceScaleFactor: 1, mobile: false })]);
-    const loaded = new Promise((r) => events.push((m) => m.method === 'Page.loadEventFired' && r()));
-    const nav = await page('Page.navigate', { url });
-    if (nav.errorText) throw new Error(`The X-ray page didn't open (${nav.errorText}).`);
-    await loaded;
-    const run = async (expression) => {
-      const r = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-      return r.result.value;
-    };
-    const shot = async (width, height) => Buffer.from((await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 } })).data, 'base64');
-    return { run, shot, close, isGone: () => gone, bin };
-  } catch (err) {
-    await close();
-    throw err;
-  }
+  const openPage = async () => {
+    // A window of its own: in a tab behind another one a screenshot may never come.
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank', newWindow: true });
+    const closePage = () => send('Target.closeTarget', { targetId }).then(() => undefined, () => undefined);
+    try {
+      const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+      const page = (method, params) => send(method, params, sessionId);
+      // Focused, or only the newest page would draw its frames in time.
+      await Promise.all([page('Page.enable'), page('Runtime.enable'), page('Emulation.setFocusEmulationEnabled', { enabled: true }), page('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1600, deviceScaleFactor: 1, mobile: false })]);
+      const loaded = new Promise((ok, no) => {
+        const done = (fn, v) => {
+          clearTimeout(timer);
+          events.splice(events.indexOf(hear), 1);
+          fn(v);
+        };
+        const hear = (m) => m.sessionId === sessionId && m.method === 'Page.loadEventFired' && done(ok);
+        const timer = setTimeout(() => done(no, new Error(`The X-ray page didn't answer in ${timeout / 1000} seconds.`)), timeout);
+        events.push(hear);
+      });
+      await Promise.all([page('Page.navigate', { url }).then((n) => {
+        if (n.errorText) throw new Error(`The X-ray page didn't open (${n.errorText}).`);
+      }), loaded]);
+      const run = async (expression) => {
+        const r = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+        if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+        return r.result.value;
+      };
+      const shot = async (width, height) => Buffer.from((await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 } })).data, 'base64');
+      return { run, shot, close: closePage };
+    } catch (err) {
+      await closePage();
+      throw err;
+    }
+  };
+  return { page: openPage, close, isGone: () => gone, bin };
 }
 
 module.exports = { openHidden, browsers };

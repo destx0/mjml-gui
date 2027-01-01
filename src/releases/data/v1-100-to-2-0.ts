@@ -7,6 +7,19 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.2.0',
+      date: '2027-01-01',
+      title: 'AI agents work on many emails at once',
+      summary: 'An agent connected to mahMail can measure several sections or emails side by side, and can minify and format them too.',
+      features: [
+        'X-rays asked for together are drawn together, up to four at a time: twelve long emails take about a second instead of three.',
+        '`email_batch` holds up to 16 questions in one request: several sections, several emails, or one email with several test cases.',
+        '`email_minify` makes one email or up to 60 ready to send: Outlook tags, extra >, Velocity and characters repaired, unused CSS and section markers out, then minified. It says what each step saved.',
+        '`email_format` lays the code of `.html`, `.vm` and `.mah` emails out to read.',
+      ],
+      improvements: ['Minify and format write a file only where the agent is told to save it, and replace one only when it says so.'],
+    },
+    {
       version: '2.1.0',
       date: '2027-01-01',
       title: 'Smoother, and at home in any window',

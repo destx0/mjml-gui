@@ -112,7 +112,8 @@ const linesText = (r: Partial<Record<Kind, string[]>>) => KINDS.filter((k) => r[
 export function releaseText(r: Release): string {
   const parts = r.story
     ? [
-        `Before and now\n${listText(r.story.changes.map((c) => `${c.what}: ${c.before} Now: ${c.now}`))}`,
+        ...r.story.diagrams.map((d) => `${d.title.toUpperCase()}\n${d.text}`),
+        `WHAT YOU GAIN\n${listText(r.story.changes.map((c) => `${c.what}: ${c.before} Now: ${c.now}`))}`,
         ...chaptersOf(r).flatMap((c) => [`${c.title.toUpperCase()}\n${c.text}`, ...linesText(c)]),
         `COMING FROM 1.X\n${listText(r.story.moving)}`,
       ]

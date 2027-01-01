@@ -27,9 +27,17 @@ export interface Chapter extends Partial<Record<Kind, string[]>> {
   text: string;
 }
 
+/** A drawing of how the app is put together (view/Architecture.svelte), and what it says in words. */
+export interface Diagram {
+  id: 'parts' | 'saves' | 'ways';
+  title: string;
+  text: string;
+}
+
 export interface Story {
   /** The drawing beside the headline. */
   scene: SceneName;
+  diagrams: Diagram[];
   /** What the day looks like now, against how it was. */
   changes: { what: string; before: string; now: string }[];
   chapters: Chapter[];

@@ -60,7 +60,7 @@ describe('what the release log says', () => {
 
   test('text knows `code` only: other marks would show as they are', () => {
     RELEASES.forEach((r) => {
-      const story = r.story ? [...r.story.moving, ...r.story.changes.flatMap((c) => [c.what, c.before, c.now]), ...r.story.chapters.flatMap((c) => [c.title, c.text])] : [];
+      const story = r.story ? [...r.story.moving, ...r.story.diagrams.flatMap((d) => [d.title, d.text]), ...r.story.changes.flatMap((c) => [c.what, c.before, c.now]), ...r.story.chapters.flatMap((c) => [c.title, c.text])] : [];
       [r.title, r.summary, ...lines(r), ...story].forEach((t) => {
         expect(t).not.toMatch(/\*\*|<\/?b>/);
         expect(t.split('`').length % 2, t).toBe(1);
@@ -214,6 +214,7 @@ describe('the page', () => {
 
   test('search and filter narrow it; Esc clears, then closes', async () => {
     await open();
+    expect([...root().querySelectorAll<HTMLElement>('[data-diagram]')].map((d) => d.dataset.diagram)).toEqual(['parts', 'saves', 'ways']);
     await search('command palette');
     const articles = () => root().querySelectorAll('article');
     expect(articles().length).toBeLessThan(RELEASES.length);
@@ -221,7 +222,7 @@ describe('the page', () => {
     root().querySelectorAll<HTMLElement>('[role="radio"]')[3].click();
     flushSync();
     expect(root().querySelectorAll('[data-kind]:not([data-kind="fixes"])').length).toBe(0);
-    expect(root().querySelectorAll('[data-changes], [data-moving]').length).toBe(0);
+    expect(root().querySelectorAll('[data-changes], [data-moving], [data-diagram]').length).toBe(0);
     await search('zzzqqq');
     expect(root().querySelector('[data-empty]')!.textContent).toContain('No release mentions “zzzqqq” in its fixes.');
     press('Escape');

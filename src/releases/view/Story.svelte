@@ -1,5 +1,5 @@
 <!--
-  What a major version says under its headline: the day before and now, its
+  What a major version says under its headline: how it is put together, what that gains, its
   chapters, and what to know when coming from the version before. While
   something is searched for, only the chapters that have it.
 -->
@@ -7,6 +7,7 @@
   import Icon from '../../ui/kit/Icon.svelte';
   import { chaptersOf } from '../search';
   import type { Release, Story } from '../types';
+  import Architecture from './Architecture.svelte';
   import Line from './Line.svelte';
   import Lines from './Lines.svelte';
 
@@ -18,7 +19,15 @@
 </script>
 
 {#if !narrowed}
-  <div role="table" aria-label="Before and now" class="mb-10" data-changes>
+  {#each story.diagrams as d (d.id)}
+    <section class="border-t border-line-2 pb-10 pt-7">
+      <h4 class="text-2xl font-semibold tracking-tighter text-balance text-fg">{d.title}</h4>
+      <p class="mb-5 mt-1.5 max-w-[68ch] text-md text-pretty text-fg-2">{d.text}</p>
+      <Architecture id={d.id} label={d.title} />
+    </section>
+  {/each}
+  <h4 class="mb-4 border-t border-line-2 pt-7 text-2xl font-semibold tracking-tighter text-fg">What you gain</h4>
+  <div role="table" aria-label="What you gain" class="mb-10" data-changes>
     <div role="row" class="{row} pb-2 text-xs text-fg-2 max-[760px]:sr-only">
       <span role="columnheader"><span class="sr-only">What</span></span><span role="columnheader">Before</span><span role="columnheader" class="font-medium text-primary">Now</span>
     </div>

@@ -6,12 +6,29 @@ export const twoPointZero: Release = majorRelease(
   {
     version: '2.0.0',
     date: '2027-01-01',
-    title: 'At home in your own folders',
+    title: 'A new architecture, built around your folders',
     summary:
-      'The small server that starts mahMail on your computer now does real work. It has your folders, versions, Outlook renders and settings; the browser has everything you see and touch. This is the whole story, from 1.100 to here.',
+      'In 1.x the browser did everything, and had to ask Chrome for every folder. In 2.0 a small server on your own computer does the work with files, and the browser only shows it. Everything from 1.100 to here led to this.',
   },
   {
     scene: 'folder',
+    diagrams: [
+      {
+        id: 'parts',
+        title: 'Who does what',
+        text: 'Five jobs moved from the browser tab to the server that already ran on your computer. It sits next to your files, so it needs no permission from Chrome, and every tab and browser shares what it knows.',
+      },
+      {
+        id: 'saves',
+        title: 'How a save travels',
+        text: 'The folder is the one truth. The server hears of every change and passes it on, usually in under a second, and it checks each save before it writes.',
+      },
+      {
+        id: 'ways',
+        title: 'Two ways in, one app',
+        text: 'The same screens work with either. The public copy can’t reach your server, so there Chrome opens the folder, as in 1.x.',
+      },
+    ],
     changes: [
       { what: 'Opening a folder', before: 'Chrome could ask for permission again after a reload.', now: 'Open it once. It is there after a restart, in any browser.' },
       { what: 'Saving in VS Code', before: 'mahMail had to look through the folder to notice.', now: 'Every open tab shows it, usually in under a second.' },
@@ -19,6 +36,8 @@ export const twoPointZero: Release = majorRelease(
       { what: 'Versions', before: 'Sometimes in `.mahmail-history`, which no other app knows.', now: 'In a real `.git`, shared with VS Code and every Git app.' },
       { what: 'Styles', before: 'Sass, compiled in the browser.', now: 'Plain CSS with variables. Nothing to compile.' },
       { what: 'Outlook renders', before: 'Gone after a restart.', now: 'Kept on disk and shown at once.' },
+      { what: 'Blocked office PCs', before: 'Renders needed a second port, which some security tools block.', now: 'The browser talks to `localhost` only.' },
+      { what: 'Laptops', before: 'Word and PowerShell started with mahMail.', now: 'They start when you first need them.' },
       { what: 'Settings', before: 'Each browser had its own.', now: 'One set for this computer, safe when a browser is cleared.' },
     ],
     chapters: [

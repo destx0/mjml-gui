@@ -1,5 +1,5 @@
 <!--
-  How to install the Windows copy: one line (PowerShell), three other ways,
+  How to install the Windows copy: one line (Node), three other ways,
   then opening, first run, updating and the rest. The commands point at this
   mahMail server; inside the offline copy, at the hosted one.
 -->
@@ -25,8 +25,8 @@
     npx: `npx -y ${origin}/mahmail.tgz`,
   };
   const OTHER = [
-    { title: 'Command Prompt', when: 'If the PowerShell line is blocked', cmd: CMD.cmd, note: 'cmd' },
-    { title: 'Node.js', when: 'Any terminal, also Mac and Linux', cmd: CMD.node, note: 'node' },
+    { title: 'PowerShell', when: 'If the Node line is blocked', cmd: CMD.ps, note: 'ps' },
+    { title: 'Command Prompt', when: 'If PowerShell is blocked too', cmd: CMD.cmd, note: 'cmd' },
     { title: 'npx', when: 'When npm works on the PC', cmd: CMD.npx, note: 'npx' },
   ] as const;
 
@@ -74,15 +74,16 @@ From then on, whenever you make or change an email: email_map first, email_xray 
       again to update.
     </p>
 
-    <section class="mt-8" aria-labelledby="ps">
+    <section class="mt-8" aria-labelledby="node">
       <div class="mb-2 flex items-baseline gap-3">
-        <h2 id="ps" class="text-md font-semibold text-fg">PowerShell</h2>
+        <h2 id="node" class="text-md font-semibold text-fg">Node.js</h2>
         <span class="text-xs font-medium text-primary">Recommended</span>
       </div>
-      <CopyCommand command={CMD.ps} large />
+      <CopyCommand command={CMD.node} large />
       <p class="mt-3 max-w-[66ch] text-sm">
-        Start → type <b class="font-medium text-fg">PowerShell</b> → paste → <Kbd>Enter</Kbd>. Uses the PC’s own network settings, puts mahMail in
-        <code>%LOCALAPPDATA%\mahMail</code>, adds it to the Start menu and the desktop, and opens it.
+        Open any terminal (Start → type <b class="font-medium text-fg">cmd</b> or <b class="font-medium text-fg">PowerShell</b>) → paste →
+        <Kbd>Enter</Kbd>. Puts mahMail in <code>%LOCALAPPDATA%\mahMail</code>, adds it to the Start menu and the desktop, and opens it. Works on Mac and
+        Linux too.
       </p>
     </section>
 
@@ -97,11 +98,11 @@ From then on, whenever you make or change an email: email_map first, email_xray 
           </div>
           <CopyCommand command={way.cmd} />
           <p class="mt-2 max-w-[66ch] text-sm">
-            {#if way.note === 'cmd'}
+            {#if way.note === 'ps'}
+              Same install, over the PC’s own network settings. Paste it in a PowerShell window.
+            {:else if way.note === 'cmd'}
               Uses the <code>curl</code> and <code>tar</code> built into Windows 10 and 11. Installs into a <code>mahmail</code> folder where you run it; no
               shortcuts, so start it with <code>mahmail\mahMail.cmd</code>.
-            {:else if way.note === 'node'}
-              Same install as PowerShell. On Windows it uses PowerShell’s connection when Node has none.
             {:else}
               Same install, through npm.
             {/if}
@@ -156,7 +157,7 @@ From then on, whenever you make or change an email: email_map first, email_xray 
     <div class="border-b border-border">
       <details class="more">
         <summary>Install somewhere else, or don’t start it yet</summary>
-        <p class="mb-2">Set these in PowerShell before the line (the Node and npx lines read them too):</p>
+        <p class="mb-2">Set these in PowerShell before the line (every line but the Command Prompt one reads them):</p>
         <CopyCommand command={"$env:MAHMAIL_DIR = 'D:\\mahMail'\n$env:MAHMAIL_NO_START = '1'"} />
       </details>
       <details class="more">
@@ -178,7 +179,7 @@ From then on, whenever you make or change an email: email_map first, email_xray 
             <b class="font-medium text-fg">Antivirus or a security policy</b> may block or warn about a line that downloads and runs a script (PowerShell’s
             <code>iex</code> most often). Try another line, or allow it if your policy permits.
           </li>
-          <li><b class="font-medium text-fg">The PowerShell line is blocked</b>: use the Command Prompt line.</li>
+          <li><b class="font-medium text-fg">The Node line can’t connect</b>: it already tries PowerShell’s connection on Windows. Still nothing? Use the PowerShell or the Command Prompt line.</li>
           <li><b class="font-medium text-fg">fetch failed / ECONNREFUSED</b> with npx: the network needs its proxy; use the Node.js or PowerShell line.</li>
           <li><b class="font-medium text-fg">Word and Outlook previews</b> start with mahMail on PCs with Microsoft Office; nothing else to run.</li>
         </ul>

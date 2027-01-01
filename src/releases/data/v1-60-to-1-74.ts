@@ -6,6 +6,15 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.98.1',
+      date: '2027-01-01',
+      title: 'The Node line first on the install page',
+      summary: 'The install page now starts with the Node.js line, which works in any terminal. PowerShell, Command Prompt and npx are under Other ways.',
+      improvements: [
+        'The install page recommends the Node.js line: it works the same in Command Prompt, PowerShell and on Mac and Linux. The PowerShell line moved to Other ways.',
+      ],
+    },
+    {
       version: '1.98.0',
       date: '2027-01-01',
       title: 'The file tree is ours',

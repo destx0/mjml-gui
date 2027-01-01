@@ -35,7 +35,7 @@ behaviour (emulated clients, real Classic Outlook renders) next to the code.
   Dark theme by default; light themes and a theme picker exist.
 - Hosted at mahmail.pugg.in through a Cloudflare Tunnel; a portable offline
   copy runs with `node serve.js` on Windows and installs from the `/install`
-  page with a single PowerShell line.
+  page with a single Node line.
 - Routes: `/studio`, `/projects/…`, `/library`, `/compatibility/<feature>`,
   `/settings`, `/png`, `/forensics`, `/releases`, `/check`, `/install`.
 

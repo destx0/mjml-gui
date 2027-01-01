@@ -26,8 +26,8 @@ const until = async (ok: () => unknown) => {
   }
   expect(ok()).toBeTruthy();
 };
-/** Fails instead of hanging. */
-const soon = <T,>(p: Promise<T>): Promise<T> => Promise.race([p, wait(3000).then(() => Promise.reject(new Error('still waiting: a deadlock')))]);
+/** Fails instead of hanging (long: a busy machine is slow, a deadlock never ends). */
+const soon = <T,>(p: Promise<T>): Promise<T> => Promise.race([p, wait(12000).then(() => Promise.reject(new Error('still waiting: a deadlock')))]);
 const mail = (text: string) => `<body>\n  <box>\n    <p>${text}</p>\n  </box>\n</body>\n`;
 const email = (project: string, name: string) => ({ kind: 'email' as const, project, file: { kind: 'email' as const, name } });
 

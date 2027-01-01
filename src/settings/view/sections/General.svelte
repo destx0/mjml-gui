@@ -77,7 +77,7 @@
       <span class="text-xs text-fg-3">Up to date</span>
     {/if}
   </Row>
-  <Row label="Install on a PC" hint="One line in PowerShell, no administrator." keywords="install windows portable offline">
+  <Row label="Install on a PC" hint="One line in a terminal, no administrator." keywords="install windows portable offline">
     <Button icon="desktop" onclick={() => void window.open('/install', '_blank', 'noopener')}>Install guide</Button>
   </Row>
 </Group>

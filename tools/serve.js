@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 
+// File calls at once (Node's own threads), set before the first of them.
+process.env.UV_THREADPOOL_SIZE ||= '8';
+
 /**
  * mahMail's server: the built app (dist-app/) plus its small APIs (test send,
  * placeholder images, real Outlook renders). Node built-ins only — no npm
@@ -9,8 +12,9 @@
  *
  *   node tools/serve.js [--port 24817] [--host 127.0.0.1] [--no-worker]
  *
- * Env: PORT, HOST, ROOT (the built app; default ../dist-app). The APIs read
- * ../.env (Resend key etc.).
+ * Env: PORT, HOST, ROOT (the built app; default ../dist-app), MAHMAIL_DATA
+ * (what the local daemon keeps; default ../data). The APIs read ../.env
+ * (Resend key etc.).
  */
 
 const fs = require('node:fs');
@@ -108,6 +112,17 @@ try {
   xrayApi = require('./xray-api.js').createXrayApi();
 } catch (err) {
   console.warn(`mahMail: no X-ray for agents (${err.message})`);
+}
+
+// Folders on this computer, for its own pages (/api/daemon, /api/ws, /api/events): tools/daemon/.
+let daemon = null;
+try {
+  daemon = require('./daemon/index.js').createDaemon({
+    dataDir: path.resolve(process.env.MAHMAIL_DATA || path.join(__dirname, '..', 'data')),
+    version: require('../package.json').version,
+  });
+} catch (err) {
+  console.warn(`mahMail: folders are opened by the browser (${err.message})`);
 }
 
 // Updates for the portable copy (`node update.js` on the office PC): the newest package
@@ -296,6 +311,7 @@ function isAppRoute(urlPath) {
 }
 
 const server = http.createServer((req, res) => {
+  if (daemon && daemon(req, res)) return;
   if (mailApi && mailApi(req, res)) return;
   if (outlookApi && outlookApi(req, res)) return;
   if (urlCheckApi && urlCheckApi(req, res)) return;
@@ -532,6 +548,8 @@ function shutdown() {
   // The Windows worker closes its Word copies on the way out: wait for it.
   const pc = workerHost.shutdown();
   const xray = xrayApi ? xrayApi.shutdown().catch(() => undefined) : Promise.resolve();
+  // Its event streams stay open for good: ended, or the server never closes.
+  void daemon?.shutdown();
   server6?.close();
   server.close(() => Promise.all([farm, pc, xray]).finally(() => process.exit(0)));
   setTimeout(() => process.exit(0), 8000).unref();

@@ -22,6 +22,7 @@
  * sitting beside a template are auto-discovered even without `studio.json`.
  */
 import { Pin, parsePins } from '../codeEditor/pins';
+import { daemonDir } from '../workspace/daemonFs';
 import * as fsa from '../workspace/fsa';
 import { CodePaneMode } from '../codeEditor/codePaneMode';
 import { FolderFileEntry, folderFileId } from './folderSync';
@@ -123,6 +124,13 @@ export function normalizeEmailFilename(raw: string, defaultExt = '.vm'): string 
 
 /** Stat + read a single text file inside `root` without throwing on ENOENT. */
 export async function readDiskText(root: FileSystemDirectoryHandle, relPath: string): Promise<DiskFileMeta> {
+  const own = daemonDir(root);
+  if (own) {
+    const [f] = await own.disk.readTexts([relPath]);
+    if (f.text !== undefined) return { exists: true, mtime: f.mtime, size: f.size, text: f.text };
+    if (f.code === 'ENOENT') return { exists: false, mtime: 0, size: 0, text: '' };
+    throw Object.assign(new Error(`${relPath} can’t be read`), { code: f.code });
+  }
   try {
     const fh = await fsa.getFile(root, relPath, false);
     const file = await fh.getFile();
@@ -136,6 +144,11 @@ export async function readDiskText(root: FileSystemDirectoryHandle, relPath: str
 
 /** Stat metadata only (without reading content). */
 export async function statDiskFile(root: FileSystemDirectoryHandle, relPath: string): Promise<{ exists: boolean; mtime: number; size: number }> {
+  const own = daemonDir(root);
+  if (own) {
+    const [f] = await own.disk.stat([relPath]);
+    return f?.kind === 'file' ? { exists: true, mtime: f.mtime, size: f.size } : { exists: false, mtime: 0, size: 0 };
+  }
   try {
     const fh = await fsa.getFile(root, relPath, false);
     const file = await fh.getFile();
@@ -146,8 +159,20 @@ export async function statDiskFile(root: FileSystemDirectoryHandle, relPath: str
   }
 }
 
+/** The times of several files at once (0: not there): one call, where the server has them. */
+export async function diskTimes(root: FileSystemDirectoryHandle, paths: string[]): Promise<Map<string, number>> {
+  const own = daemonDir(root);
+  const found = own ? (await own.disk.stat(paths)).map((f) => (f?.kind === 'file' ? f.mtime : 0)) : await Promise.all(paths.map(async (p) => (await statDiskFile(root, p)).mtime));
+  return new Map(paths.map((p, i) => [p, found[i]]));
+}
+
 /** Write text to `relPath` (creating parent directories) and return updated mtime/size. */
-export async function writeDiskText(root: FileSystemDirectoryHandle, relPath: string, content: string): Promise<{ mtime: number; size: number; handle: FileSystemFileHandle }> {
+export async function writeDiskText(root: FileSystemDirectoryHandle, relPath: string, content: string): Promise<{ mtime: number; size: number; rev?: string; handle: FileSystemFileHandle }> {
+  const own = daemonDir(root);
+  if (own) {
+    const done = await own.disk.write(relPath, content);
+    return { mtime: done.mtime, size: done.size, rev: done.rev, handle: own.file(relPath) };
+  }
   const fh = await fsa.getFile(root, relPath, true);
   const writable = await (fh as any).createWritable();
   try {
@@ -293,6 +318,7 @@ export async function createEmailInFolder(
     handle: written.handle,
     lastModified: written.mtime,
     size: written.size,
+    rev: written.rev,
   };
 }
 
@@ -327,6 +353,7 @@ export async function importEmailToFolder(
       handle: written.handle,
       lastModified: written.mtime,
       size: written.size,
+      rev: written.rev,
     },
   };
 }

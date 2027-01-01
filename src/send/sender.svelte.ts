@@ -15,6 +15,7 @@ import { openSendingSettings } from '../sendSettings';
 import { isEmail, postSend, sendPause, sendPayload, sendStatus, type SendRequest, type SendStatus } from '../sendTest';
 import { pref } from '../settings/preferences';
 import { confirm } from '../workspace/ui/kit';
+import { revive } from '../workspace/daemonFs';
 import { MAX_FOLDER_FILES, canRead, isEmlName, scanFolder, uploadedFolder, type FolderFile } from './folder';
 import { DESIGN_ID, SendItem } from './item.svelte';
 import { kvGet, kvSet, loadLibrary, removeEml, saveEml } from './library';
@@ -122,6 +123,7 @@ export class Sender {
     // Listed again if the browser still allows it, else one click to reconnect.
     const saved = await kvGet<SavedFolder>(FOLDER_KEY);
     if (this.#closed) return;
+    if (saved) saved.handle = revive(saved.handle) ?? (undefined as never);
     if (saved?.handle && !this.folder) await this.#reopen(saved, wanted);
     await compiled;
   }

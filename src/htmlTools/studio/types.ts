@@ -120,6 +120,8 @@ export interface Doc {
   disk: string | null;
   /** Folder files: the disk's lastModified when `disk` was read or written. */
   mtime: number;
+  /** …and its rev then, where the app's server has the folder. */
+  rev?: string;
 }
 export const isDirty = (d: Doc) => d.kind === 'folder' && d.text !== null && d.text !== d.disk;
 

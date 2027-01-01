@@ -17,6 +17,7 @@ import {
   IMAGES_FOLDER,
   ImageIndex,
   LibImage,
+  imageStamp,
   addImages,
   clearAddedImages,
   indexImages,
@@ -82,6 +83,7 @@ export function createImageLibraryController(deps: ImageLibraryDeps) {
 
   const libUrls = new Map<Blob, string>();
   const libUrl = (img: LibImage) => {
+    if (!img.blob) return img.onDisk?.url ?? '';
     let u = libUrls.get(img.blob);
     if (!u) {
       try {
@@ -107,7 +109,7 @@ export function createImageLibraryController(deps: ImageLibraryDeps) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, v]) => `${k}=${v}`)
       .join(',');
-    libSig = `${lib.images.map((i) => `${i.name}:${i.blob.size}:${(i.blob as File).lastModified || 0}:${i.source}`).join('|')}#${mapSig}#${pref('placeholderStyle')}`;
+    libSig = `${lib.images.map((i) => `${i.name}:${imageStamp(i)}:${i.source}`).join('|')}#${mapSig}#${pref('placeholderStyle')}`;
     onLibraryChanged();
   };
 
@@ -264,8 +266,8 @@ export function createImageLibraryController(deps: ImageLibraryDeps) {
       try {
         next = (await scanFolderImages(handle)).map((f) => ({
           name: f.name,
-          type: mimeOf(f.name, f.file.type),
-          blob: f.file,
+          type: mimeOf(f.name, f.file?.type),
+          ...(f.file ? { blob: f.file } : { onDisk: f.onDisk }),
           source: 'folder' as const,
           path: f.path,
         }));
@@ -274,7 +276,7 @@ export function createImageLibraryController(deps: ImageLibraryDeps) {
       }
     }
     if (isClosed()) return;
-    const sig = (list: LibImage[]) => list.map((i) => `${i.path}:${i.blob.size}:${(i.blob as File).lastModified || 0}`).join('|');
+    const sig = (list: LibImage[]) => list.map((i) => `${i.path}:${imageStamp(i)}`).join('|');
     if (sig(next) === sig(libFolder)) return;
     libFolder = next;
     libChanged();

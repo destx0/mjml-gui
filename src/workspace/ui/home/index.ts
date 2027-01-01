@@ -18,6 +18,8 @@ import { LIBRARY_ID, Project, ProjectInfo, ProjectStart } from '../../workspace'
 import { appHeaderLinks, setAppMenuContext } from '../appMenu';
 import { type MenuAnchor, confirm, dialog, el, menu, prompt, toast, undoToast } from '../kit';
 import { setCovered } from '../../../ui/cover';
+import { canPickFolder, pickFolder as askForFolder } from '../folderPicker';
+import { revive } from '../../daemonFs';
 import { openStylesheetEditor } from '../stylesheets';
 import { openInVsCode, rememberFolderPath } from '../vscode';
 import HomePage from './HomePage.svelte';
@@ -30,8 +32,6 @@ type RootRecord = { kind: 'folder' | 'opfs'; handle?: FileSystemDirectoryHandle 
 
 /** Where to land once the workspace folder is open (from the address). `later`: a page covers the project, so its email loads when that closes. */
 export type StartTarget = { kind: 'resume'; later?: boolean } | { kind: 'home' } | { kind: 'project'; id: string; file?: OpenFile };
-
-const hasPicker = () => typeof (window as any).showDirectoryPicker === 'function';
 
 /** The browser's own storage: a folder no one named. */
 const BROWSER_FOLDER = 'mjml-workspace';
@@ -83,10 +83,10 @@ export function createHome(editor: Editor, session: Session) {
 
   async function pickFolder() {
     try {
-      const handle = await (window as any).showDirectoryPicker({ id: 'mjml-workspace', mode: 'readwrite', startIn: 'documents' });
-      await useRoot(handle, 'folder');
+      const handle = await askForFolder({ id: 'mjml-workspace', title: 'Where your projects are' });
+      if (handle) await useRoot(handle, 'folder');
     } catch (err: any) {
-      if (err?.name !== 'AbortError') toast(`Couldn't open that folder: ${err?.message || err}`, { kind: 'error' });
+      toast(`Couldn't open that folder: ${err?.message || err}`, { kind: 'error' });
     }
   }
 
@@ -431,6 +431,7 @@ export function createHome(editor: Editor, session: Session) {
   async function start(target: StartTarget = { kind: 'resume' }) {
     pending = target.kind === 'project' ? target : { kind: 'home' };
     const rec = await kvGet<RootRecord>(ROOT_KEY);
+    if (rec) rec.handle = revive(rec.handle) ?? undefined;
     if (rec?.handle) {
       let granted = false;
       try {
@@ -462,7 +463,7 @@ export function createHome(editor: Editor, session: Session) {
   // Outside the editor: the editor is hidden while Projects shows.
   const page = mountComponent(HomePage, {
     home,
-    onPickFolder: hasPicker() ? () => void pickFolder() : null,
+    onPickFolder: canPickFolder() ? () => void pickFolder() : null,
     onReopen: () => void reopenFolder(),
     onBrowserStorage: () => void useBrowserStorage(),
     onFolderMenu: (anchor: HTMLElement) => void folderMenu(anchor),
@@ -488,7 +489,7 @@ export function createHome(editor: Editor, session: Session) {
     isLibrary: () => home.shown && !!home.library,
     settings,
     newProject: () => newProject(),
-    pickFolder: hasPicker() ? pickFolder : null,
+    pickFolder: canPickFolder() ? pickFolder : null,
     renameProject,
     duplicateProject,
     deleteProject,

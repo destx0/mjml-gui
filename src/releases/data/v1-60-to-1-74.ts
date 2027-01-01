@@ -6,6 +6,23 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.100.0',
+      date: '2027-01-01',
+      title: 'Folders open through the app’s own server',
+      summary: 'On this computer (`localhost`), the small server that starts mahMail now reads and writes your folders itself. The public copy works as before, through Chrome.',
+      features: [
+        '**No more permission questions**: a folder is opened once in the app’s own folder window. After a reload or a restart it is simply there, in any browser.',
+        '**Changes made elsewhere appear by themselves**: save a file in VS Code, switch a branch or drop a picture in the folder, and every open tab shows it in a moment. Nothing is looked through again and again.',
+        '**Nobody’s work is overwritten**: a save that would replace a newer file is stopped, and asks which one to keep.',
+      ],
+      improvements: [
+        'Studio loads pictures from the folder when they are shown, and keeps none of them in memory.',
+        'Versions are kept in a real `.git` folder, also where Chrome doesn’t allow it.',
+        '“Open in VS Code” knows where the files are, without asking.',
+      ],
+      fixes: ['Text typed while a file was being read again is never lost.'],
+    },
+    {
       version: '1.99.2',
       date: '2027-01-01',
       title: 'Emails compile off the main thread',

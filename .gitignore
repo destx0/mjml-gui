@@ -30,3 +30,6 @@ _index.html
 # The Windows Outlook worker, as set up on this PC (tools/outlook-worker-host.js)
 /outlook-worker.json
 /outlook-worker.cmd
+
+# What the local daemon keeps (tools/daemon)
+/data/

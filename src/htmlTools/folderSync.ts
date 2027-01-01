@@ -10,9 +10,16 @@
  *  - Supports two-way manual sync: Save (`⌘S`) writes back to disk; Sync
  *    rescans the folder for external (e.g. VS Code) edits and flags conflicts
  *    whenever a file has both disk edits and unsaved local buffer edits.
+ *
+ * Where the app's own server opens folders (`daemonFs.ts`) the same handles
+ * come from it: a scan is one call, a file has a rev, and nothing asks for
+ * permission.
  */
+import { DaemonError, daemon } from '../core/daemon';
+import { daemonDir, fileOnDisk, revive } from '../workspace/daemonFs';
+import { canPickFolder, pickFolder } from '../workspace/ui/folderPicker';
 import { isHtmlFile } from './store';
-import { isImageFile } from './imageLibrary';
+import { IMAGE_ENDINGS, type LibImage, isImageFile } from './imageLibrary';
 import { DERIVED_NAME } from './studioTree';
 import { pref } from '../settings/preferences';
 
@@ -28,6 +35,8 @@ export interface FolderFileEntry {
   handle: FileSystemFileHandle;
   lastModified: number;
   size: number;
+  /** What the server says it is now; the browser's own files have none. */
+  rev?: string;
 }
 
 export interface FolderSyncDiff {
@@ -41,10 +50,10 @@ export interface FolderSyncDiff {
 
 const SKIP_DIRS = ['node_modules', 'dist', 'dist-app', 'build', 'coverage', 'cases'];
 
+const skippedNames = () => [...SKIP_DIRS, ...pref('studioSkipFolders').split(',').map((x) => x.trim()).filter(Boolean)];
 /** Folders never listed: hidden ones, the ones above, and Settings' own (comma separated). */
 export const skippedDirs = () => {
-  const own = pref('studioSkipFolders').split(',').map((x) => x.trim()).filter(Boolean);
-  return new RegExp(`^(?:\\..*|${[...SKIP_DIRS, ...own].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`, 'i');
+  return new RegExp(`^(?:\\..*|${skippedNames().map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`, 'i');
 };
 export const isSkippedDir = (name: string) => skippedDirs().test(name);
 
@@ -74,8 +83,7 @@ function openFsDb(): Promise<IDBDatabase | null> {
   return idbPromise;
 }
 
-export const supportsFolderPicker = () =>
-  typeof window !== 'undefined' && typeof (window as any).showDirectoryPicker === 'function';
+export const supportsFolderPicker = canPickFolder;
 
 export async function saveFolderHandle(handle: FileSystemDirectoryHandle): Promise<void> {
   const db = await openFsDb();
@@ -99,7 +107,7 @@ export async function loadSavedFolderHandle(): Promise<FileSystemDirectoryHandle
     try {
       const tx = db.transaction(IDB_STORE, 'readonly');
       const req = tx.objectStore(IDB_STORE).get(FOLDER_KEY);
-      tx.oncomplete = () => resolve((req.result as FileSystemDirectoryHandle) || null);
+      tx.oncomplete = () => resolve(revive(req.result as FileSystemDirectoryHandle) || null);
       tx.onerror = tx.onabort = () => resolve(null);
     } catch {
       resolve(null);
@@ -158,27 +166,29 @@ export async function requestFolderPermission(
 }
 
 export async function pickLocalFolder(): Promise<FileSystemDirectoryHandle | null> {
-  if (!supportsFolderPicker()) return null;
-  const picker = (window as any).showDirectoryPicker as (opts?: any) => Promise<FileSystemDirectoryHandle>;
+  const ask = (mode: 'read' | 'readwrite') => pickFolder({ id: 'mahmail-html-workspace', mode, title: 'Open a folder of emails' });
+  let handle: FileSystemDirectoryHandle | null;
   try {
-    const handle = await picker({ id: 'mahmail-html-workspace', mode: 'readwrite' });
-    await saveFolderHandle(handle);
-    return handle;
-  } catch (err: any) {
-    if (err?.name === 'AbortError') return null;
+    handle = await ask('readwrite');
+  } catch (err) {
+    if (daemon()) throw err;
     // Some browsers/mounts reject readwrite; try read-only before giving up.
-    try {
-      const handle = await picker({ id: 'mahmail-html-workspace', mode: 'read' });
-      await saveFolderHandle(handle);
-      return handle;
-    } catch (err2: any) {
-      if (err2?.name === 'AbortError') return null;
-      throw err2;
-    }
+    handle = await ask('read');
   }
+  if (handle) await saveFolderHandle(handle);
+  return handle;
 }
 
 export const folderFileId = (path: string) => `fs:${path}`;
+
+/** A folder's files before its folders, each by name: the order `scanFolder` walks in. */
+function inTreeOrder(a: string, b: string): number {
+  const [x, y] = [a.split('/'), b.split('/')];
+  let i = 0;
+  while (i < x.length - 1 && i < y.length - 1 && x[i] === y[i]) i++;
+  const [fileA, fileB] = [i === x.length - 1, i === y.length - 1];
+  return fileA !== fileB ? (fileA ? -1 : 1) : x[i].localeCompare(y[i], undefined, { numeric: true, sensitivity: 'base' });
+}
 
 /**
  * Recursively collect `.html` / `.htm` / `.vm` files under `root`.
@@ -191,6 +201,15 @@ export async function scanFolder(
   const maxDepth = opts.maxDepth ?? pref('studioMaxDepth');
   const maxFiles = opts.maxFiles ?? pref('studioMaxFiles');
   const entries: FolderFileEntry[] = [];
+  const own = daemonDir(root);
+  if (own) {
+    const found = await own.disk.scan('', { ext: ['.html', '.htm', '.vm'], skip: skippedNames(), depth: maxDepth, max: maxFiles });
+    return found
+      .map((f) => ({ ...f, name: f.path.slice(f.path.lastIndexOf('/') + 1) }))
+      .filter((f) => f.name.toLowerCase() !== DERIVED_NAME.toLowerCase() && isHtmlFile({ name: f.name }))
+      .sort((a, b) => inTreeOrder(a.path, b.path))
+      .map((f) => ({ id: folderFileId(f.path), path: f.path, name: f.name, dir: f.path.slice(0, Math.max(0, f.path.lastIndexOf('/'))), handle: own.file(f.path), lastModified: f.mtime, size: f.size, rev: f.rev }));
+  }
 
   async function walk(dir: FileSystemDirectoryHandle, prefix: string, depth: number) {
     if (depth > maxDepth || entries.length >= maxFiles) return;
@@ -238,16 +257,54 @@ export async function scanFolder(
   return entries;
 }
 
-export async function readFolderFile(entry: FolderFileEntry): Promise<{ text: string; lastModified: number; size: number }> {
+/** What a file was when it was read. */
+export interface FileRead {
+  text: string;
+  lastModified: number;
+  size: number;
+  rev?: string;
+}
+
+export async function readFolderFile(entry: FolderFileEntry): Promise<FileRead> {
+  const own = fileOnDisk(entry.handle);
+  if (own) {
+    const { blob, mtime, rev } = await own.disk.read(own.path);
+    return { text: await blob.text(), lastModified: mtime, size: blob.size, rev };
+  }
   const file = await entry.handle.getFile();
   const text = await file.text();
   return { text, lastModified: file.lastModified || 0, size: file.size || text.length };
 }
 
-export async function writeFolderFile(
-  entry: FolderFileEntry,
-  content: string,
-): Promise<{ lastModified: number; size: number }> {
+/**
+ * Writes a file unless someone else changed it since it was read (`was`):
+ * then nothing is written, and the result is null. A file saved again with
+ * the same text isn't changed.
+ */
+export async function writeFolderFile(entry: FolderFileEntry, content: string, was?: { text: string | null; lastModified: number; rev?: string }): Promise<{ lastModified: number; size: number; rev?: string } | null> {
+  const own = fileOnDisk(entry.handle);
+  if (own) {
+    for (let expected = was?.rev; ; ) {
+      try {
+        const done = await own.disk.write(own.path, content, expected);
+        return { lastModified: done.mtime, size: done.size, rev: done.rev };
+      } catch (err) {
+        if (!(err instanceof DaemonError) || err.code !== 'ECONFLICT' || !was) throw err;
+        // Gone: writing it again is what saving means. Else it counts only when its text is another.
+        if (!err.current) {
+          expected = 'none';
+          continue;
+        }
+        const now = await readFolderFile(entry);
+        if (now.text !== was.text || now.rev === expected) return null;
+        expected = now.rev;
+      }
+    }
+  }
+  if (was) {
+    const onDisk = await entry.handle.getFile();
+    if (onDisk.lastModified !== was.lastModified && (await onDisk.text()) !== was.text) return null;
+  }
   const writable = await (entry.handle as any).createWritable();
   try {
     await writable.write(content);
@@ -298,6 +355,14 @@ export function diffFolderScan(
   return { added, removed, updated, conflicts };
 }
 
+/** An image of the folder: the browser's own file, or where the server has it. */
+export interface FolderImage {
+  name: string;
+  path: string;
+  file?: File;
+  onDisk?: LibImage['onDisk'];
+}
+
 /**
  * Image files under `root` (for the image library): name, path and the file.
  * The same walk as `scanFolder` (no hidden folders, no node_modules…).
@@ -305,10 +370,16 @@ export function diffFolderScan(
 export async function scanFolderImages(
   root: FileSystemDirectoryHandle,
   opts: { maxDepth?: number; maxFiles?: number } = {},
-): Promise<Array<{ name: string; path: string; file: File }>> {
+): Promise<FolderImage[]> {
   const maxDepth = opts.maxDepth ?? 6;
   const maxFiles = opts.maxFiles ?? 500;
-  const out: Array<{ name: string; path: string; file: File }> = [];
+  const own = daemonDir(root);
+  if (own) {
+    const { disk } = own;
+    const found = await disk.scan('', { ext: IMAGE_ENDINGS, skip: skippedNames(), depth: maxDepth, max: maxFiles });
+    return found.map((f) => ({ name: f.path.slice(f.path.lastIndexOf('/') + 1), path: f.path, onDisk: { url: disk.url(f.path, f.rev), size: f.size, rev: f.rev, load: async () => (await disk.read(f.path)).blob } }));
+  }
+  const out: FolderImage[] = [];
   async function walk(dir: FileSystemDirectoryHandle, prefix: string, depth: number) {
     if (depth > maxDepth || out.length >= maxFiles) return;
     for await (const handle of (dir as any).values()) {

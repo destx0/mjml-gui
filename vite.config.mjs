@@ -156,6 +156,10 @@ function devServerRoutes() {
       server.middlewares.use(outlookRenderMiddleware());
       const artwork = require('./tools/artwork-api').createArtworkApi();
       server.middlewares.use((req, res, next) => artwork(req, res) || next());
+      // The same daemon as tools/serve.js, with the same data.
+      const daemon = require('./tools/daemon/index.js').createDaemon({ dataDir: path.resolve(process.env.MAHMAIL_DATA || path.join(ROOT, 'data')), version: require('./package.json').version });
+      server.middlewares.use((req, res, next) => daemon(req, res) || next());
+      server.httpServer?.once('close', () => void daemon.shutdown());
       const agents = require('./tools/xray-api').createXrayApi();
       server.middlewares.use((req, res, next) => agents(req, res) || next());
       server.httpServer?.once('close', () => void agents.shutdown());

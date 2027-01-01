@@ -3,6 +3,7 @@
  * email editor, with our GrapesJS fork, is a chunk of its own (`editor.ts`).
  */
 import { startApp } from '../src/app/start';
+import { findDaemon } from '../src/core/daemon';
 import { loadIconPack, readIconPack } from '../src/icons';
 import { registerServiceWorker, reportMissingParts } from '../src/workspace/serviceWorker';
 
@@ -16,8 +17,9 @@ declare global {
 reportMissingParts();
 if (import.meta.env.PROD) registerServiceWorker();
 
-// The icons someone chose, when they aren't the default ones: no flash of those before.
-void loadIconPack(readIconPack()).then(() => {
+// The icons someone chose, when they aren't the default ones: no flash of those before. And the
+// server on this computer, if there is one: what opens first is in its folders.
+void Promise.all([loadIconPack(readIconPack()), findDaemon()]).then(() => {
   (window as any).editor = startApp({
     container: document.getElementById('gjs')!,
     loadEditor: () => import('./editor'),

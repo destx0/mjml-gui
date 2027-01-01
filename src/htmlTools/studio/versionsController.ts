@@ -13,6 +13,8 @@ import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
 import { createVersions } from '../../versions/controller';
 import { leaf } from '../../versions/types';
 import { Author, FileState, FileStatus, Repo, createRepo } from '../../workspace/git';
+import { pageId } from '../../core/daemon';
+import { daemonDir, onFolderChange } from '../../workspace/daemonFs';
 import { kvGet } from '../../workspace/idb';
 import type { MenuItem } from '../../workspace/ui/kit';
 import { toast } from '../../workspace/ui/kit';
@@ -76,6 +78,7 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
   let seq = 0;
   let timer = 0;
   let disposed = false;
+  let unfollow: () => void = () => undefined;
 
   const useFolder = () => {
     const next = getFolder();
@@ -85,6 +88,9 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
     changes = [];
     branch = '';
     started = next ? null : false;
+    unfollow();
+    // The server tells of a commit made elsewhere, and of a file changed there.
+    unfollow = onFolderChange(next, pageId, ({ git }) => (git ? void lookAtGit() : onDisk()));
     repo = next ? createRepo(next, '', () => ({ author, scope: { track: VERSIONED, skipDir: skippedDirs() } })) : null;
   };
 
@@ -117,9 +123,10 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
   };
 
   /** Back from another window: a commit, a pull or another branch may have been made there. */
-  const onFocus = async () => {
+  const onFocus = () => document.visibilityState !== 'hidden' && !daemonDir(folder) && void lookAtGit();
+  const lookAtGit = async () => {
     const r = repo;
-    if (disposed || !r || started === null || document.visibilityState === 'hidden') return;
+    if (disposed || !r || started === null) return;
     try {
       const [is, last, name] = await Promise.all([r.isRepo(), r.head(), r.currentBranch()]);
       if (disposed || r !== repo || (is === started && (!is || (last === head && name === branch)))) return;
@@ -284,6 +291,7 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
     shown: (view: DrawerView) => (view === 'graph' ? versions.showGraph() : view === 'changes' && versions.changed()),
     dispose: () => {
       disposed = true;
+      unfollow();
       clearTimeout(timer);
       window.removeEventListener('focus', onFocus);
       marks.dispose();

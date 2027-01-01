@@ -19,7 +19,10 @@ export interface LibImage {
   /** File name ("logo.png"). */
   name: string;
   type: string;
-  blob: Blob;
+  /** Its bytes, when this page has them. */
+  blob?: Blob;
+  /** Else where the app's server has them: fetched when needed, never kept here. */
+  onDisk?: { url: string; size: number; rev: string; load: () => Promise<Blob> };
   source: 'added' | 'folder';
   /** Where it is in the opened folder ("images/logo.png"). */
   path?: string;
@@ -87,6 +90,10 @@ export function saveCidMap(map: CidMap): void {
   }
 }
 
+/** Tells an image from the same one changed. */
+export const imageStamp = (img: LibImage) => (img.onDisk ? img.onDisk.rev : `${img.blob?.size ?? 0}:${(img.blob as File | undefined)?.lastModified || 0}`);
+
+export const IMAGE_ENDINGS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'];
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
 export const isImageFile = (f: { name: string; type?: string }) => IMAGE_EXT.test(f.name) || /^image\//.test(f.type || '');
 
@@ -294,15 +301,17 @@ export function markImages(html: string, index: ImageIndex): { html: string; use
 export const unmarkImages = (html: string) => html.split(MARK).join('cid:');
 
 const b64Cache = new WeakMap<Blob, Promise<string>>();
-async function base64Of(blob: Blob): Promise<string> {
+const encode = async (blob: Blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)));
+  return btoa(bin);
+};
+async function base64Of({ blob, onDisk }: LibImage): Promise<string> {
+  if (!blob) return onDisk ? encode(await onDisk.load()) : '';
   let p = b64Cache.get(blob);
   if (!p) {
-    p = blob.arrayBuffer().then((buf) => {
-      const bytes = new Uint8Array(buf);
-      let bin = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)));
-      return btoa(bin);
-    });
+    p = encode(blob);
     b64Cache.set(blob, p);
   }
   return p;
@@ -310,7 +319,7 @@ async function base64Of(blob: Blob): Promise<string> {
 
 /** The inline parts for `used` (Content-ID = the cid). */
 export async function inlineParts(used: Map<string, LibImage>): Promise<InlinePart[]> {
-  return Promise.all(Array.from(used, async ([cid, img]) => ({ cid, filename: img.name, contentType: mimeOf(img.name, img.type), data: await base64Of(img.blob) })));
+  return Promise.all(Array.from(used, async ([cid, img]) => ({ cid, filename: img.name, contentType: mimeOf(img.name, img.type), data: await base64Of(img) })));
 }
 
 /* ---------- kept in this browser ---------- */

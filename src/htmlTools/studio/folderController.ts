@@ -3,6 +3,7 @@
  * Delegates folder connect/sync/conflict-banner operations to `./folderSyncOps`.
  */
 import { plural } from '../../core/dom';
+import { daemonDir } from '../../workspace/daemonFs';
 import { keep } from '../../workspace/fsa';
 import { appPreferences } from '../../settings/preferences';
 import { confirm as confirmDialog, prompt as promptDialog, undoToast } from '../../workspace/ui/kit';
@@ -275,6 +276,7 @@ export function createFolderController(deps: FolderControllerDeps) {
       const r = await readFolderFile(d.entry);
       d.text = d.disk = r.text;
       d.mtime = r.lastModified;
+      d.rev = r.rev;
     } catch (err) {
       d.text = d.disk = '';
       say(`Couldn’t read ${d.name}: ${err instanceof Error ? err.message : String(err)}`, 'error');
@@ -299,7 +301,7 @@ export function createFolderController(deps: FolderControllerDeps) {
   const folderDoc = (e: FolderFileEntry, was?: Doc): Doc =>
     was
       ? { ...was, entry: e, name: e.name, path: e.path, dir: e.dir }
-      : { id: e.id, name: e.name, path: e.path, dir: e.dir, kind: 'folder', entry: e, text: null, disk: null, mtime: e.lastModified };
+      : { id: e.id, name: e.name, path: e.path, dir: e.dir, kind: 'folder', entry: e, text: null, disk: null, mtime: e.lastModified, rev: e.rev };
 
   const saveDoc = async (d: Doc, saveOpts: { silent?: boolean } = {}) => {
     const t = autoSaveTimers.get(d.id);
@@ -314,17 +316,18 @@ export function createFolderController(deps: FolderControllerDeps) {
       return;
     }
     try {
-      const onDisk = await d.entry.handle.getFile();
-      if (onDisk.lastModified !== d.mtime && (await onDisk.text()) !== d.disk) {
+      const text = d.text;
+      const r = await trackWrite(writeFolderFile(d.entry, text, { text: d.disk, lastModified: d.mtime, rev: d.rev }));
+      if (!r) {
         if (!state.conflicts.includes(d)) state.conflicts.unshift(d);
         syncOps.paintBanner();
         say(`${d.name} changed on disk: choose Use disk or Keep mine`, 'error');
         return;
       }
-      const text = d.text;
-      const r = await trackWrite(writeFolderFile(d.entry, text));
       d.disk = text;
       d.mtime = r.lastModified;
+      d.rev = r.rev;
+      d.entry.rev = r.rev;
       d.entry.lastModified = r.lastModified;
       d.entry.size = r.size;
       if (!saveOpts.silent) say(`Saved ${d.name}`, 'ok');
@@ -478,12 +481,13 @@ export function createFolderController(deps: FolderControllerDeps) {
           existing.entry = entry;
           existing.text = existing.disk = text;
           existing.mtime = entry.lastModified;
+          existing.rev = entry.rev;
           runs.delete(existing.id);
           cache.invalidateFile(existing.id);
           first = first || existing;
           if (existing === state.current && getPane() === 'doc') code.setFile(existing.id, text, '');
         } else {
-          const d: Doc = { id: entry.id, name: entry.name, path: entry.path, dir: entry.dir, kind: 'folder', entry, text, disk: text, mtime: entry.lastModified };
+          const d: Doc = { id: entry.id, name: entry.name, path: entry.path, dir: entry.dir, kind: 'folder', entry, text, disk: text, mtime: entry.lastModified, rev: entry.rev };
           state.docs = [...state.docs, d];
           first = first || d;
         }
@@ -533,7 +537,7 @@ export function createFolderController(deps: FolderControllerDeps) {
       const entry = await trackWrite(createEmailInFolder(rootHandle, rawName, content, '.vm'));
       if (isClosed() || state.folder !== rootHandle) return;
       state.folderEntries = [...state.folderEntries, entry];
-      const d: Doc = { id: entry.id, name: entry.name, path: entry.path, dir: entry.dir, kind: 'folder', entry, text: content, disk: content, mtime: entry.lastModified };
+      const d: Doc = { id: entry.id, name: entry.name, path: entry.path, dir: entry.dir, kind: 'folder', entry, text: content, disk: content, mtime: entry.lastModified, rev: entry.rev };
       state.docs = [...state.docs, d];
       select(d);
       if (!prefs.left) {
@@ -699,7 +703,8 @@ export function createFolderController(deps: FolderControllerDeps) {
 
   const onFocus = () => {
     if (document.visibilityState === 'hidden') void flushSaves();
-    else if (state.folder && document.visibilityState === 'visible' && appPreferences.get().studioAutoSyncOnFocus) void syncOps.syncFolder();
+    // The server tells of changes as they happen; the browser's own folder is looked at again.
+    else if (state.folder && !daemonDir(state.folder) && document.visibilityState === 'visible' && appPreferences.get().studioAutoSyncOnFocus) void syncOps.syncFolder();
   };
   window.addEventListener('focus', onFocus);
   document.addEventListener('visibilitychange', onFocus);
@@ -779,6 +784,7 @@ export function createFolderController(deps: FolderControllerDeps) {
     bootstrap,
     hasDirtyOrPending,
     dispose: () => {
+      syncOps.dispose();
       uploads.dispose();
       clearTimeout(configTimer);
       autoSaveTimers.forEach((t) => clearTimeout(t));

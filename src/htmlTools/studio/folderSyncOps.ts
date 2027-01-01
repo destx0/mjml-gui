@@ -16,8 +16,14 @@ import { pref } from '../../settings/preferences';
 import { hasSessionLayoutOverride } from '../../layouts/store';
 import { Pin } from '../../codeEditor/pins';
 import { SessionRenderCache } from '../renderCache';
+import { pageId } from '../../core/daemon';
+import { onFolderChange } from '../../workspace/daemonFs';
+import { eachFew } from '../../workspace/fsa';
 import {
+  DiskEmailData,
+  STUDIO_CONFIG_FILE,
   StudioFolderConfig,
+  diskTimes,
   joinRel,
   loadEmailDataFromFolder,
   readCidMapFromFolder,
@@ -205,6 +211,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
         const r = await readFolderFile(d.entry);
         d.text = d.disk = r.text;
         d.mtime = r.lastModified;
+        d.rev = r.rev;
         done();
         if (d === state.current && getPane() === 'doc') {
           getCode().setInputValue(r.text, { preserveCursor: true });
@@ -218,6 +225,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
           const r = await readFolderFile(d.entry);
           d.disk = r.text;
           d.mtime = r.lastModified;
+          d.rev = r.rev;
         }
         done();
         void saveDoc(d, { silent: false });
@@ -271,10 +279,12 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     }
     const legacyData = loadAllData('');
     let migrated = 0;
+    const found = new Map<FolderFileEntry, DiskEmailData | null>();
+    await eachFew(entries, async (e) => void found.set(e, await loadEmailDataFromFolder(handle, e, entries, config?.emails?.[e.path])), 6);
+    if (isClosed() || state.folder !== handle) return;
     for (const e of entries) {
       const configured = config?.emails?.[e.path];
-      const disk = await loadEmailDataFromFolder(handle, e, entries, configured);
-      if (isClosed() || state.folder !== handle) return;
+      const disk = found.get(e);
       if (disk) {
         allData[e.id] = {
           xmlName: disk.xmlName,
@@ -338,6 +348,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     }
 
     if (migrated) scheduleFolderConfig();
+    follow(handle);
     onDisk();
     say(
       entries.length
@@ -363,6 +374,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     state.docs = [...state.browserUploads];
     state.folder = null;
     state.folderEntries = [];
+    follow(null);
     onDisk();
     const imgLib = getImgLib();
     imgLib.resetToBrowserCidMap();
@@ -373,8 +385,23 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     select(state.docs[0] || null);
   };
 
+  /** News that came while the folder was read: read once more after. */
+  let missed = false;
+  let unfollow: () => void = () => undefined;
+  /** The server tells what changes in its folders; the browser's own are looked at on focus. */
+  const follow = (handle: FileSystemDirectoryHandle | null) => {
+    unfollow();
+    unfollow = onFolderChange(handle, pageId, ({ paths, git }) => {
+      // Only Studio's own settings, from another tab: each keeps its own view.
+      if (git || state.folder !== handle || !pref('studioAutoSyncOnFocus') || (paths.length && paths.every((p) => p === STUDIO_CONFIG_FILE))) return;
+      void syncFolder();
+    });
+  };
+
   const syncFolder = async (manual = false) => {
+    if (syncing) missed = true;
     if (!state.folder || syncing || isClosed()) return;
+    missed = false;
     const rootHandle = state.folder;
     syncing = true;
     ui.syncing = true;
@@ -403,10 +430,17 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
         d.entry = e;
         if (d.text === null) {
           d.mtime = e.lastModified;
+          d.rev = e.rev;
           continue;
         }
         const r = await readFolderFile(e);
+        // Typed in while it was read: that isn't thrown away.
+        if (isDirty(d) && r.text !== d.disk) {
+          if (!state.conflicts.includes(d)) state.conflicts.push(d);
+          continue;
+        }
         d.mtime = r.lastModified;
+        d.rev = r.rev;
         if (r.text === d.disk) continue;
         d.text = d.disk = r.text;
         reloaded++;
@@ -422,6 +456,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
         const r = await readFolderFile(e);
         if (r.text === d.disk) {
           d.mtime = r.lastModified;
+          d.rev = r.rev;
           continue;
         }
         if (!state.conflicts.includes(d)) state.conflicts.push(d);
@@ -441,6 +476,8 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
       state.docs = [...folderDocs, ...orphans];
 
       const pendingDataEdit = getPendingDataEdit();
+      const filesOf = (d: Doc, dd: DocData) => [joinRel(ensureDataDir(d, dd), dd.xmlName), joinRel(ensureDataDir(d, dd), DERIVED_NAME)];
+      const times = await diskTimes(rootHandle, folderDocs.flatMap((d) => (d.entry && allData[d.id] ? filesOf(d, allData[d.id]) : [])));
       for (const d of folderDocs) {
         if (!d.entry) continue;
         const dd = allData[d.id];
@@ -464,10 +501,9 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
           continue;
         }
         if (pendingDataEdit?.doc === d) continue;
-        const dir = ensureDataDir(d, dd);
-        const xmlStat = await statDiskFile(rootHandle, joinRel(dir, dd.xmlName));
-        if (xmlStat.exists && xmlStat.mtime !== dd.xmlMtime) {
-          const r = await readDiskText(rootHandle, joinRel(dir, dd.xmlName));
+        const [xmlPath, derivedPath] = filesOf(d, dd);
+        if (times.get(xmlPath) && times.get(xmlPath) !== dd.xmlMtime) {
+          const r = await readDiskText(rootHandle, xmlPath);
           dd.xmlMtime = r.mtime;
           if (r.text !== dd.xml) {
             dd.xml = r.text;
@@ -476,9 +512,8 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
             dataReloaded++;
           }
         }
-        const derStat = await statDiskFile(rootHandle, joinRel(dir, DERIVED_NAME));
-        if (derStat.exists && derStat.mtime !== dd.derivedMtime) {
-          const r = await readDiskText(rootHandle, joinRel(dir, DERIVED_NAME));
+        if (times.get(derivedPath) && times.get(derivedPath) !== dd.derivedMtime) {
+          const r = await readDiskText(rootHandle, derivedPath);
           dd.derivedMtime = r.mtime;
           if (r.text !== dd.prelude) {
             dd.prelude = r.text;
@@ -510,6 +545,7 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
       syncing = false;
       ui.syncing = false;
       onDisk();
+      if (missed) void syncFolder();
     }
   };
 
@@ -546,5 +582,6 @@ export function createFolderSyncOps(deps: FolderSyncOpsDeps) {
     syncFolder,
     rereadFolder,
     paintBanner,
+    dispose: () => unfollow(),
   };
 }

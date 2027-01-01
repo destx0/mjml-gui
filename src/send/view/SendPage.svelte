@@ -6,6 +6,7 @@
     right:   subject, source or preview; under it To, people, Send
 -->
 <script lang="ts">
+  import { canPickFolder, pickFolder as askForFolder } from '../../workspace/ui/folderPicker';
   import { onMount } from 'svelte';
   import AppHeader from '../../ui/kit/AppHeader.svelte';
   import Button from '../../ui/kit/Button.svelte';
@@ -39,12 +40,12 @@
   });
 
   async function pickFolder() {
-    const picker = (window as any).showDirectoryPicker;
-    if (typeof picker !== 'function') return dirInput?.click();
+    if (!canPickFolder()) return dirInput?.click();
     try {
-      await sender.openFolder(await picker.call(window, { id: 'mahmail-send', mode: 'read' }));
+      const handle = await askForFolder({ id: 'mahmail-send', mode: 'read', title: 'Open a folder of .eml files' });
+      if (handle) await sender.openFolder(handle);
     } catch (err: any) {
-      if (err?.name !== 'AbortError') sender.say(`Couldn’t open that folder: ${err?.message || err}`);
+      sender.say(`Couldn’t open that folder: ${err?.message || err}`);
     }
   }
   const taken = (input: HTMLInputElement) => {

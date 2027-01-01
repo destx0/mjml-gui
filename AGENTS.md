@@ -45,6 +45,19 @@
   download, never part of the app or its package: `tools/artwork-api.js` serves
   them at `/api/artwork/`, and a portable copy fetches them through its server.
 
+## Local daemon
+- On `localhost` the app's server (`tools/daemon/`, mounted by `tools/serve.js`
+  and Vite's dev server alike) opens, reads, writes and watches folders. The
+  public copy, and any page reached through the tunnel, gets 404 from it and
+  uses the browser's own file access instead: keep both ways working.
+- `src/core/daemon.ts` finds it; `src/workspace/daemonFs.ts` has its folders as
+  `FileSystemDirectoryHandle`s, so code that takes a handle works with both.
+  `diskOf(root)` is the quick way where a handle would need many calls.
+- Node built-ins only, nothing heavy on the server's own thread, no path that
+  isn't inside an opened folder, and a role (`viewer`, `editor`, `owner`) for
+  every endpoint. Saves say which version they replace (`expected`) and get 409
+  when that is gone. Its own files are in `data/` (git-ignored, `MAHMAIL_DATA`).
+
 ## Commits & pull requests
 - Every commit updates the app version, in the same commit:
   `npm version patch --no-git-tag-version` (it changes `package.json` and

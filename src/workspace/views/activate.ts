@@ -33,6 +33,7 @@ import { type OpenFile, type Session, evState } from '../session';
 import type { Home } from '../ui/home';
 import { confirm, prompt, toast, undoToast } from '../ui/kit';
 import { LIBRARY_ID } from '../workspace';
+import { canPickFolder, pickFolder } from '../ui/folderPicker';
 import { ensureFolderAccess, findFolderHandleId, getFolderHandle, registerFolderHandle } from './handles';
 import { routeToTarget, targetToRoute } from './routeMap';
 import type { ViewController, ViewDirtyInfo } from './types';
@@ -586,23 +587,20 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
   };
 
   const openProjectFolder = async () => {
-    if (typeof (window as any).showDirectoryPicker !== 'function') {
+    if (!canPickFolder()) {
       await home.show();
       return;
     }
     try {
-      const handle: FileSystemDirectoryHandle = await (window as any).showDirectoryPicker({
-        id: 'mjml-workspace',
-        mode: 'readwrite',
-        startIn: 'documents',
-      });
+      const handle = await pickFolder({ id: 'mjml-workspace', title: 'Where your projects are' });
+      if (!handle) return;
       const rec = await registerFolderHandle(handle, 'folder');
       activeRootId = rec.id;
       session.useWorkspace(handle);
       await home.show();
       toast(`Opened folder “${rec.name}”`, { kind: 'done' });
     } catch (err: any) {
-      if (err?.name !== 'AbortError') toast(`Couldn't open folder: ${err?.message || err}`, { kind: 'error' });
+      toast(`Couldn't open folder: ${err?.message || err}`, { kind: 'error' });
     }
   };
 

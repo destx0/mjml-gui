@@ -5,7 +5,12 @@
  * storage, OPFS, which has the same API).
  *
  * Paths are POSIX, relative to the root handle (`/a/b.txt` or `a/b.txt`).
+ *
+ * A folder of the app's own server (`daemonFs.ts`) has a shorter way for most
+ * of it: one call each, and a rename that is one.
  */
+
+import { diskOf } from './daemonFs';
 
 export type DirHandle = FileSystemDirectoryHandle;
 export type FileHandle = FileSystemFileHandle;
@@ -49,6 +54,12 @@ export async function getFile(root: DirHandle, path: string, create = false): Pr
 }
 
 export async function readText(root: DirHandle, path: string): Promise<string> {
+  const disk = diskOf(root);
+  if (disk) {
+    const [file] = await disk.readTexts([path]);
+    if (file.text !== undefined) return file.text;
+    if (file.code !== 'ETOOBIG') throw fsError(file.code, path);
+  }
   const file = await (await getFile(root, path)).getFile();
   return file.text();
 }
@@ -63,6 +74,8 @@ export async function readTextOr(root: DirHandle, path: string, fallback: string
 }
 
 export async function writeFile(root: DirHandle, path: string, data: string | Uint8Array | Blob): Promise<void> {
+  const disk = diskOf(root);
+  if (disk) return void (await disk.write(path, data as BodyInit));
   const handle = await getFile(root, path, true);
   const writable = await (handle as any).createWritable();
   try {
@@ -76,6 +89,8 @@ export async function writeFile(root: DirHandle, path: string, data: string | Ui
 }
 
 export async function exists(root: DirHandle, path: string): Promise<'file' | 'directory' | null> {
+  const disk = diskOf(root);
+  if (disk) return (await disk.stat([path]))[0]?.kind ?? null;
   const parts = splitPath(path);
   const name = parts.pop();
   if (!name) return 'directory';
@@ -111,6 +126,8 @@ export interface Entry {
 }
 
 export async function list(root: DirHandle, path = ''): Promise<Entry[]> {
+  const disk = diskOf(root);
+  if (disk) return (await disk.list(path)).sort((a, b) => a.name.localeCompare(b.name));
   const dir = await getDir(root, path);
   const out: Entry[] = [];
   for await (const handle of (dir as any).values()) out.push({ name: handle.name, kind: handle.kind });
@@ -121,6 +138,8 @@ export async function remove(root: DirHandle, path: string, recursive = false): 
   const parts = splitPath(path);
   const name = parts.pop();
   if (!name) throw fsError('EPERM', path, 'refusing to remove the root');
+  const disk = diskOf(root);
+  if (disk) return void (await disk.remove(path, recursive));
   const dir = await getDir(root, parts.join('/'));
   try {
     await dir.removeEntry(name, { recursive });
@@ -133,6 +152,8 @@ export async function remove(root: DirHandle, path: string, recursive = false): 
 
 /** Copy a file or folder (recursively) inside the same root. */
 export async function copy(root: DirHandle, from: string, to: string): Promise<void> {
+  const disk = diskOf(root);
+  if (disk) return void (await disk.copy(from, to));
   const kind = await exists(root, from);
   if (!kind) throw fsError('ENOENT', from);
   if (kind === 'file') {
@@ -156,9 +177,11 @@ export async function keep(root: DirHandle, paths: string[]): Promise<() => Prom
   return () => eachFew(files, ([path, bytes]) => writeFile(root, path, bytes));
 }
 
-/** Rename = copy + remove (portable across Chromium versions). */
+/** Rename = copy + remove (portable across Chromium versions); in one step where the server does it. */
 export async function rename(root: DirHandle, from: string, to: string): Promise<void> {
   if (joinPath(from) === joinPath(to)) return;
+  const disk = diskOf(root);
+  if (disk) return void (await disk.rename(from, to));
   if (await exists(root, to)) throw fsError('EEXIST', to);
   await copy(root, from, to);
   await remove(root, from, true);

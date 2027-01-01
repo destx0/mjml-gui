@@ -6,6 +6,7 @@
  * and stored under `folder:<id>`. Post-restart permission checks surface a
  * clear "Allow access to <folder>" action instead of failing silently.
  */
+import { revive } from '../daemonFs';
 import { kvDel, kvGet, kvSet } from '../idb';
 import { dialog, el, toast } from '../ui/kit';
 
@@ -60,7 +61,8 @@ export async function listFolderHandles(): Promise<StoredFolderRecord[]> {
   for (const id of ids) {
     try {
       const rec = await kvGet<StoredFolderRecord>(`${FOLDER_KEY_PREFIX}${id}`);
-      if (rec && rec.handle && typeof rec.id === 'string') out.push(rec);
+      const handle = revive(rec?.handle);
+      if (rec && handle && typeof rec.id === 'string') out.push({ ...rec, handle });
     } catch {
       // skip unreadable record
     }
@@ -73,7 +75,8 @@ export async function getFolderHandle(id: string): Promise<StoredFolderRecord | 
   if (!id) return null;
   try {
     const rec = await kvGet<StoredFolderRecord>(`${FOLDER_KEY_PREFIX}${id}`);
-    return rec && rec.handle ? rec : null;
+    const handle = revive(rec?.handle);
+    return rec && handle ? { ...rec, handle } : null;
   } catch {
     return null;
   }

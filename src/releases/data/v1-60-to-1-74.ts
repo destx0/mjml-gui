@@ -6,6 +6,18 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.97.2',
+      date: '2027-01-01',
+      title: 'Two packages fewer',
+      summary: 'Merging branches and loading the code editor no longer lean on old outside packages.',
+      improvements: [
+        'Merging two branches uses mahMail’s own line comparison. It gives the same answers as Git, checked on hundreds of random merges.',
+      ],
+      fixes: [
+        'The code editor can only be loaded from the app itself. An unused path to an outside server is gone.',
+      ],
+    },
+    {
       version: '1.97.1',
       date: '2027-01-01',
       title: 'Lighter',

@@ -98,7 +98,7 @@ export default (editor: Editor, opts: RequiredPluginOptions) => {
           tagColorizer: opts.codeDock?.tagColorizer ?? true,
         },
         {
-          loadMonaco: () => loadMonaco(opts.codeDock?.cdnUrl),
+          loadMonaco: () => loadMonaco(),
           componentLinks: {
             resolve: (ref) => {
               const mah = getMahState(editor);

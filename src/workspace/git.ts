@@ -8,8 +8,8 @@
  * keeping one side.
  */
 import type Git from 'isomorphic-git';
-import diff3Merge from 'diff3';
 import { lazy } from '../core/lazy';
+import { mergeLines } from '../core/merge3';
 import { createGitFs, DirHandle, exists, getDir, joinPath, remove, splitPath, writeFile } from './fsa';
 
 const loadGit = lazy(() => import('./gitLib'));
@@ -131,18 +131,8 @@ const asText = (bytes: Uint8Array) => {
 
 /** Three-way merge of text; `conflict` when both sides changed the same lines. */
 export function mergeText(base: string, ours: string, theirs: string): { clean: boolean; text: string } {
-  const split = (s: string) => s.split('\n');
-  const chunks = diff3Merge(split(ours), split(base), split(theirs)) as any[];
-  let clean = true;
-  const lines: string[] = [];
-  chunks.forEach((chunk) => {
-    if (chunk.ok) lines.push(...chunk.ok);
-    else {
-      clean = false;
-      lines.push(...chunk.conflict.a);
-    }
-  });
-  return { clean, text: lines.join('\n') };
+  const parts = mergeLines(...([base, ours, theirs].map((s) => s.split('\n')) as [string[], string[], string[]]));
+  return { clean: parts.every((p) => 'ok' in p), text: parts.flatMap((p) => ('ok' in p ? p.ok : p.ours)).join('\n') };
 }
 
 /** What of a folder is versioned; without it, everything (a project). */

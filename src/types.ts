@@ -21,13 +21,6 @@ export type CodeDockOptions = {
   side?: 'left' | 'right';
 
   /**
-   * Custom `vs` base URL for the Monaco CDN loader
-   * (e.g. pinned version or self-hosted mirror).
-   * @default loader default CDN
-   */
-  cdnUrl?: string;
-
-  /**
    * Tag-pair colorizer in the source tab: same tag name always gets the
    * same color, so matching open/close pairs are easy to spot.
    * @default true

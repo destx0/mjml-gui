@@ -46,24 +46,11 @@ export function ignoreCanceled(e: PromiseRejectionEvent) {
   if (reason instanceof Error && reason.name === 'Canceled' && reason.message === 'Canceled') e.preventDefault();
 }
 
-/**
- * Lazy-load Monaco. Resolves with the `monaco` namespace. The bundled copy
- * by default; a `cdnUrl` (a `vs` base URL, e.g. a pinned CDN version or a
- * self-hosted mirror) loads that copy instead.
- */
-export function loadMonaco(cdnUrl?: string): Promise<any> {
+/** Lazy-load Monaco. Resolves with the `monaco` namespace. */
+export function loadMonaco(): Promise<any> {
   if (!monacoPromise) {
-    let load: Promise<any>;
-    if (cdnUrl) {
-      load = import('@monaco-editor/loader').then(({ default: loader }) => {
-        loader.config({ paths: { vs: cdnUrl } });
-        return loader.init() as Promise<any>;
-      });
-    } else {
-      load = loadBundledMonaco();
-    }
     // A failed load is retried next time, not cached.
-    monacoPromise = load.then((monaco) => {
+    monacoPromise = loadBundledMonaco().then((monaco) => {
       configureCssLint(monaco);
       loaded = monaco;
       globalThis.addEventListener?.('unhandledrejection', ignoreCanceled);

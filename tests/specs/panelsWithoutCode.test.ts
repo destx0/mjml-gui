@@ -88,7 +88,7 @@ describe('side views without the code', () => {
 
   test('Files are listed when the project comes after them', async () => {
     await load('files');
-    await until(() => dock.isViewShown('files') && views.tree.el.querySelector('file-tree-container'));
+    await until(() => dock.isViewShown('files') && views.tree.el.querySelector('[role="tree"]'));
   });
 
   test('Graph is History: one panel, its button beside the others; it has its versions, with another view open in another dock', async () => {

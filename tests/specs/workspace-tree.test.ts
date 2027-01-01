@@ -9,12 +9,12 @@ import {
   activeTreePath,
   buildWorkspaceTreeData,
   canRenameTreePath,
-  compareWorkspaceTreeEntries,
+  compareTreePaths,
   renameTargetName,
 } from '../../src/workspace/ui/treeModel';
 import { memRoot } from '../helpers/memoryFsa';
 
-describe('workspace treeModel (@pierre/trees path model)', () => {
+describe('workspace treeModel (paths of the tree)', () => {
   const emailPath = (n: string) => (n.endsWith('.mah') ? `emails/${n}` : `emails/${n}.mjml`);
   const componentPath = (n: string) => (n.endsWith('.mah') ? `components/${n}` : `components/${n}.mjml`);
 
@@ -53,9 +53,9 @@ describe('workspace treeModel (@pierre/trees path model)', () => {
     );
     expect(data.overriddenStylePaths.has('styles/global.scss')).toBe(true);
     expect(data.overriddenStylePaths.has('styles/system.scss')).toBe(false);
-    expect(data.gitStatus).toEqual([
-      { path: 'styles/system.scss', status: 'modified' },
-      { path: 'library/styles/global.scss', status: 'added' },
+    expect([...data.gitStatus]).toEqual([
+      ['styles/system.scss', 'modified'],
+      ['library/styles/global.scss', 'added'],
     ]);
     expect(data.entries.get('library/styles/global.scss')).toEqual({
       kind: 'stylesheet',
@@ -86,19 +86,11 @@ describe('workspace treeModel (@pierre/trees path model)', () => {
   });
 
   test('orders root folders emails → components → styles → library, and library styles before components', () => {
-    const mk = (path: string, depth: number, isDirectory = true) => {
-      const segs = path.replace(/\/$/, '').split('/');
-      return { basename: segs[segs.length - 1], depth, isDirectory, path, segments: segs };
-    };
-    const roots = [mk('styles/', 0), mk('library/', 0), mk('components/', 0), mk('emails/', 0)].sort(compareWorkspaceTreeEntries);
-    expect(roots.map((r) => r.basename)).toEqual(['emails', 'components', 'styles', 'library']);
-
-    // The tree compares whole paths.
-    const files = [mk('styles/a.scss', 2, false), mk('components/Z.mah', 2, false), mk('library/', 1), mk('emails/B.mah', 2, false), mk('emails/', 1)].sort(compareWorkspaceTreeEntries);
-    expect(files.map((r) => r.path)).toEqual(['emails/', 'emails/B.mah', 'components/Z.mah', 'styles/a.scss', 'library/']);
-
-    const libSubs = [mk('library/components/', 1), mk('library/styles/', 1)].sort(compareWorkspaceTreeEntries);
-    expect(libSubs.map((r) => r.basename)).toEqual(['styles', 'components']);
+    expect(['styles/', 'library/', 'components/', 'emails/'].sort(compareTreePaths)).toEqual(['emails/', 'components/', 'styles/', 'library/']);
+    // Whole paths, at any depth; folders before files, numbers as numbers.
+    expect(['styles/a.scss', 'components/Z.mah', 'library/', 'emails/B.mah', 'emails/'].sort(compareTreePaths)).toEqual(['emails/', 'emails/B.mah', 'components/Z.mah', 'styles/a.scss', 'library/']);
+    expect(['library/components/', 'library/styles/'].sort(compareTreePaths)).toEqual(['library/styles/', 'library/components/']);
+    expect(['styles/a10.scss', 'styles/a2.scss', 'styles/b/x.scss'].sort(compareTreePaths)).toEqual(['styles/b/x.scss', 'styles/a2.scss', 'styles/a10.scss']);
   });
 
   test('resolves activeTreePath for open email, project stylesheet, and shared library stylesheet', () => {
@@ -146,11 +138,11 @@ describe('workspace treeModel (@pierre/trees path model)', () => {
       componentPath,
     });
 
-    expect(canRenameTreePath('emails', true, data.entries, false)).toBe(false);
-    expect(canRenameTreePath('emails/Welcome.mah', false, data.entries, false)).toBe(true);
-    expect(canRenameTreePath('styles/system.scss', false, data.entries, false)).toBe(true);
-    expect(canRenameTreePath('library/styles/global.scss', false, data.entries, false)).toBe(true);
-    expect(canRenameTreePath('library/components/Shared.mah', false, data.entries, false)).toBe(false);
+    expect(canRenameTreePath('emails/', data.entries, false)).toBe(false);
+    expect(canRenameTreePath('emails/Welcome.mah', data.entries, false)).toBe(true);
+    expect(canRenameTreePath('styles/system.scss', data.entries, false)).toBe(true);
+    expect(canRenameTreePath('library/styles/global.scss', data.entries, false)).toBe(true);
+    expect(canRenameTreePath('library/components/Shared.mah', data.entries, false)).toBe(false);
 
     expect(renameTargetName(data.entries.get('library/styles/global.scss')!, 'library/styles/brand.scss')).toBe('styles/brand.scss');
     expect(renameTargetName(data.entries.get('emails/Welcome.mah')!, 'emails/Launch.mah')).toBe('Launch.mah');

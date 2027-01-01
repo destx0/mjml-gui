@@ -1,5 +1,5 @@
 /**
- * Studio's file tree as `@pierre/trees` paths. Every email is a row at its own
+ * Studio's file tree as paths (ui/tree). Every email is a row at its own
  * level, with test data or without; one with data opens to its XML,
  * derived.vm and cases.
  *
@@ -63,8 +63,6 @@ export interface StudioTree {
   imagesPath: string | null;
   cidMapPath: string | null;
   imagePaths: Map<string, string>;
-  /** Path → display rank, for the tree's sort. */
-  rank: Map<string, number>;
 }
 
 export const UPLOADS_DIR = 'Added here';
@@ -267,19 +265,8 @@ export function buildStudioTree(
       });
   }
 
-  // Display order: as built (uploads' folder, then the image library, last).
-  const rank = new Map<string, number>();
-  paths.forEach((p, i) => rank.set(p, i));
-  if (hasFolder && rank.has(`${UPLOADS_DIR}/`)) rank.set(`${UPLOADS_DIR}/`, paths.length);
-  if (imagesPath) rank.set(imagesPath, paths.length + 1);
-  return { paths, entries, docPath, xmlPath, derivedPath, casePaths, imagesPath, cidMapPath, imagePaths, rank };
+  return { paths, entries, docPath, xmlPath, derivedPath, casePaths, imagesPath, cidMapPath, imagePaths };
 }
 
-/** The tree's sort: the order `buildStudioTree` chose (folders may come without their "/"). */
-export function compareByRank(rank: Map<string, number>) {
-  const at = (p: string) => rank.get(p) ?? rank.get(`${p}/`) ?? rank.get(p.replace(/\/$/, '')) ?? Number.MAX_SAFE_INTEGER;
-  return (a: { path: string; basename: string }, b: { path: string; basename: string }) => at(a.path) - at(b.path) || natural(a.basename, b.basename);
-}
-
-/** Entry for a path as the tree hands it back (folders may lack the "/"). */
+/** What is at a path (a folder's may come without its "/"). */
 export const entryAt = (t: StudioTree, path: string) => t.entries.get(path) ?? t.entries.get(`${path}/`) ?? null;

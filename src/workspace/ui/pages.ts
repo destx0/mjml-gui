@@ -1,6 +1,6 @@
 /**
- * File switcher: a dropdown from the file name in the top bar backed by
- * `@pierre/trees`, showing the project's emails, components, styles and the
+ * File switcher: a dropdown from the file name in the top bar with
+ * the project's tree, showing the project's emails, components, styles and the
  * shared library (global styles + shared components) with live git status.
  */
 import type { Editor } from 'grapesjs';
@@ -25,9 +25,9 @@ export function createPages(editor: Editor, session: Session, onHome: () => void
   const onDown = (e: MouseEvent) => !pop.contains(e.target as Node) && !anchorEl?.contains(e.target as Node) && !inKit(e.target) && close();
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || document.querySelector(`.${W}-menu, .${W}-backdrop`)) return;
-    // Let `@pierre/trees` handle Escape when its inline search or rename input is active.
+    // In the filter Escape empties it first, in a new name it leaves the old one.
     const active = document.activeElement;
-    if (active && pop.contains(active) && active.shadowRoot?.activeElement?.matches('input')) return;
+    if (active instanceof HTMLInputElement && pop.contains(active) && (active.value || !active.closest('[data-tree-filter]'))) return;
     e.stopPropagation();
     close();
     anchorEl?.focus();

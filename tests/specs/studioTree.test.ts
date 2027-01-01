@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DERIVED_NAME, buildStudioTree, compareByRank, entryAt, seriesOf, stemOf } from '../../src/htmlTools/studioTree';
+import { DERIVED_NAME, buildStudioTree, entryAt, seriesOf, stemOf } from '../../src/htmlTools/studioTree';
 
 describe('Studio files tree', () => {
   const data = (cases: string[], xmlName = 'job.xml') => ({ xmlName, cases });
@@ -55,8 +55,7 @@ describe('Studio files tree', () => {
     expect(t.docPath.get('f2')).toBe('letters/b.vm');
     expect(t.docPath.get('u')).toBe('Added here/x.html');
     // Sorted as built, with "Added here" last.
-    const sorted = t.paths.filter((p) => !p.slice(0, -1).includes('/')).map((p) => ({ path: p, basename: p })).sort(compareByRank(t.rank));
-    expect(sorted.map((x) => x.path).pop()).toBe('Added here/');
+    expect(t.paths.filter((p) => !p.slice(0, -1).includes('/')).pop()).toBe('Added here/');
   });
 
   test('numbered files (a script’s test cases) group under their name; one alone stays put', () => {

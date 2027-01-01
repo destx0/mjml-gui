@@ -111,34 +111,8 @@ const CSS = `
 [aria-orientation="vertical"] > .mhw-rail-more { flex-direction: column; margin-top: auto; padding-top: 4px; }
 [aria-orientation="horizontal"] > .mhw-rail-more { margin-left: auto; padding-left: 4px; }
 
-/* ---------- The files: @pierre/trees (an email with test data is a folder: email, XML, derived.vm, cases/) ---------- */
-.mhw-tree {
-  --mhw-tree-tools: 62px; /* the buttons beside its filter */
-  flex: 1; min-height: 0; position: relative; overflow: hidden;
-  --trees-bg-override: var(--mj-bg);
-  --trees-bg-muted-override: var(--ds-row-hover);
-  --trees-fg-override: var(--mj-fg);
-  --trees-fg-muted-override: var(--mj-fg-3);
-  --trees-accent-override: var(--mj-accent);
-  --trees-border-color-override: var(--mj-line);
-  --trees-selected-bg-override: var(--ds-row-on);
-  --trees-selected-fg-override: var(--mj-fg);
-  --trees-selected-focused-border-color-override: transparent;
-  --trees-focus-ring-color-override: var(--mj-accent);
-  --trees-input-bg-override: var(--ds-field);
-  --trees-search-bg-override: var(--ds-field);
-  --trees-search-fg-override: var(--mj-fg);
-  --trees-scrollbar-thumb-override: var(--mj-scroll, rgba(211, 198, 170, .18));
-  --trees-indent-guide-bg-override: var(--mj-line);
-  --trees-font-family-override: var(--mj-font-ui);
-  --trees-border-radius-override: var(--ds-r-ctl);
-  --trees-font-size-override: 12px;
-  --trees-git-modified-color-override: var(--mj-warn);
-  --trees-git-added-color-override: var(--mj-success);
-  --trees-status-added-override: var(--mj-success);
-  --trees-status-modified-override: var(--mj-warn);
-}
-.mhw-tree > file-tree-container { display: block; width: 100%; height: 100%; }
+/* ---------- The files: ui/tree (an email with test data is a folder: email, XML, derived.vm, cases/) ---------- */
+.mhw-tree { --tree-tools: 62px; /* the buttons beside its filter */ flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; }
 
 /* The artwork where the panel's list ends (ui/footArt): as tall as what is free. */
 .mhw-foot { position: absolute; inset: auto 0 0; z-index: 1; height: 0; pointer-events: none; }
@@ -395,7 +369,7 @@ html.mhw-wg-dragging iframe { pointer-events: none; }
 html[data-mah-look="glass"] .mhw-drawer { box-shadow: var(--mj-glass-spec); }
 
 /* Tactile: keys stand up and stay down while on; the previews lie in a well. */
-html[data-mah-look="tactile"] .mhw { --mhw-tree-field: var(--mj-tactile-well); }
+html[data-mah-look="tactile"] .mhw { --tree-field: var(--mj-tactile-well); }
 html[data-mah-look="tactile"] .mhw-rail-tabs { margin: -1px; padding: 1px; gap: 4px; }
 html[data-mah-look="tactile"] .mhw :is(.mhw-st-btn, .mhw-insp-btn)[aria-pressed="true"] { box-shadow: var(--mj-tactile-press); }
 html:is([data-mah-look="tactile"], [data-mah-look="blender"]) .mhw-center { box-shadow: inset 0 2px 5px color-mix(in srgb, black 18%, transparent); }

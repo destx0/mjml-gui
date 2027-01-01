@@ -40,8 +40,8 @@ export function spacingCss(id: SpacingId): string {
 /** The rows of the file trees: they are placed by script, so they need the number. */
 export const treeRowHeight = () => 24 + spacingLevel().ctl;
 
-/** Keeps a tree's rows at that height; gives back how to stop. */
-export const followSpacing = (tree: object) => onPref(['spacing'], () => (tree as { setItemHeight?: (px: number) => void }).setItemHeight?.(treeRowHeight()));
+/** Told when it is another one; gives back how to stop. */
+export const onTreeRowHeight = (fn: (px: number) => void) => onPref(['spacing'], () => fn(treeRowHeight()));
 
 export const spacingItem = (): MenuItem => ({
   label: 'Spacing',

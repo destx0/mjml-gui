@@ -1,8 +1,9 @@
 /** Studio's file icons in every icon pack, and its stylesheet in every Look. */
+import { flushSync } from 'svelte';
 import { ensureStudioCss } from '../../src/htmlTools/studioCss';
-import { folderIconVars, treeSprite } from '../../src/htmlTools/studioIcons';
+import { type FolderKind, studioIcons } from '../../src/htmlTools/studioIcons';
 import { openStudio } from '../../src/htmlTools/studio';
-import { ICON_COLOURS, PACK_TONES, TONED_PACKS, type TonedPack } from '../../src/icons/colors';
+import { TONED_PACKS, type TonedPack } from '../../src/icons/colors';
 import { DEFAULT_ICON_PACK, ICON_PACKS, _resetIconPackState, applyIconPack, loadIconPack, type IconPackId } from '../../src/icons/packs';
 import { LOOK_CSS, LOOK_IDS } from '../../src/ui/looks';
 import { applyTheme, listThemes } from '../../src/ui/theme';
@@ -13,11 +14,7 @@ beforeAll(() => Promise.all(ICON_PACKS.map((p) => loadIconPack(p.id))));
 
 const PACKS = ICON_PACKS.map((p) => p.id);
 const isToned = (pack: IconPackId): pack is TonedPack => (TONED_PACKS as string[]).includes(pack);
-/** What a plain folder is coloured with. */
-const amber = (pack: IconPackId, mode: 'dark' | 'light', theme: string) =>
-  isToned(pack) ? PACK_TONES[pack].amber[mode === 'dark' ? 0 : 1] : pack === 'colorful' ? ICON_COLOURS[mode].amber : theme;
-const doc = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml');
-const picture = (url: string) => decodeURIComponent(url.slice('url("data:image/svg+xml,'.length, -2));
+const doc = (body: string) => new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`, 'image/svg+xml');
 
 describe('Studio’s file icons', () => {
   test('nine packs, eight Looks', () => {
@@ -25,69 +22,42 @@ describe('Studio’s file icons', () => {
     expect(LOOK_IDS).toEqual(['classic', 'glass', 'tactile', 'swiss', 'terminal', 'blender', 'linear', 'paper']);
   });
 
-  test.each(PACKS)('%s: the same symbols, in the theme’s live colours', (pack) => {
-    const sprite = treeSprite(pack);
-    const ids = Array.from(doc(sprite).querySelectorAll('symbol'), (s) => s.getAttribute('id'));
-    expect(ids).toEqual(['mhw-ico-mail', 'mhw-ico-image', 'mhw-ico-map', 'mhw-ico-xml', 'mhw-ico-derived', 'mhw-ico-eye']);
+  test.each(PACKS)('%s: every kind told apart, in the theme’s live colours', (pack) => {
+    const { files, folders } = studioIcons(pack);
+    expect(Object.keys(files)).toEqual(['mail', 'image', 'map', 'xml', 'derived', 'eye']);
+    const all = [...Object.values(files), ...Object.values(folders).flatMap((f) => [f.open, f.shut])].join('');
     const colours = isToned(pack) ? [`ic-${pack}-blue`, `ic-${pack}-`] : pack === 'colorful' ? ['ic-blue', 'ic-orange', 'ic-pink', 'ic-amber', 'ic-purple'] : ['blue', 'orange', 'green', 'yellow', 'magenta'];
-    for (const c of colours) expect(sprite).toMatch(new RegExp(`var\\(--mj-${c}${c.endsWith('-') ? '' : '[-,)]'}`));
-    expect(sprite).not.toMatch(/(fill|stroke|color)="#/);
+    for (const c of colours) expect(all).toMatch(new RegExp(`var\\(--mj-${c}${c.endsWith('-') ? '' : '[-,)]'}`));
+    expect(all).not.toMatch(/(fill|stroke|color)="#|undefined/);
+    expect(doc(all).querySelector('parsererror')).toBeNull();
+    // Without colours of its own, a pack's folders differ by their mark, and the image library by its colour.
+    const kinds: FolderKind[] = ['plain', 'vm', 'html', 'mail', 'cases', 'series', 'images'];
+    expect(new Set(kinds.map((k) => folders[k].shut)).size).toBe(7);
+    // The previewed case is said in the row's colour.
+    expect(files.eye).not.toContain('--mj-ic-');
   });
 
-  test('every pack draws its own, and every theme colours its folders', () => {
-    expect(new Set(PACKS.map((p) => treeSprite(p))).size).toBe(PACKS.length);
-    for (const t of listThemes()) {
-      const plain = PACKS.map((p) => picture(folderIconVars(t, p)['--mhw-folder-plain']));
-      expect(new Set(plain).size).toBe(PACKS.length);
-      for (const [i, svg] of plain.entries()) {
-        expect(svg).toContain(`="${amber(PACKS[i], t.mode, t.vars['--mj-yellow'])}"`);
-        // A picture in CSS can't read the theme.
-        expect(svg).not.toContain('var(');
-        expect(doc(svg).querySelector('parsererror')).toBeNull();
-      }
-      for (const pack of PACKS) for (const url of Object.values(folderIconVars(t, pack))) expect(picture(url), pack).not.toMatch(/var\(|undefined/);
-    }
+  test('every pack draws its own', () => {
+    expect(new Set(PACKS.map((p) => studioIcons(p).files.mail)).size).toBe(PACKS.length);
+    expect(new Set(PACKS.map((p) => studioIcons(p).folders.plain.shut)).size).toBe(PACKS.length);
   });
 
-  test.each(['colorful', ...TONED_PACKS] as const)('%s: every kind of folder is told apart, and the previewed case is in the row’s colour', (pack) => {
-    for (const t of [listThemes().find((x) => x.mode === 'dark')!, listThemes().find((x) => x.mode === 'light')!]) {
-      const vars = folderIconVars(t, pack);
-      const kinds = ['plain', 'vm', 'html', 'mail', 'cases', 'series', 'images'].map((k) => picture(vars[`--mhw-folder-${k}`]));
-      expect(new Set(kinds).size).toBe(7);
-    }
-    expect(doc(treeSprite(pack)).querySelector('#mhw-ico-eye')!.innerHTML).not.toContain('--mj-ic-');
-  });
-
-  test('switching packs redraws the open tree, files and folders, and switching themes keeps the pack', async () => {
+  test('switching packs redraws the open tree, files and folders, each at once', async () => {
     localStorage.clear();
     (global as any).fetch = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
     const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms));
     const page = openStudio({ on: vi.fn(), off: vi.fn(), trigger: vi.fn(), runCommand: vi.fn(), stopCommand: vi.fn() } as any);
     try {
       await wait();
-      await page.addFiles([new File(['<p>1</p>'], 'a.html', { type: 'text/html' })]);
+      await page.addFiles(['a.html', 'promo-1.html', 'promo-2.html'].map((name) => new File(['<p>1</p>'], name, { type: 'text/html' })));
       await wait();
-      const tree = document.querySelector<HTMLElement>('.mhw-tree')!;
-      const symbol = () => tree.querySelector('file-tree-container')!.shadowRoot!.querySelector('#mhw-ico-mail')!.innerHTML;
-      const folder = () => picture(tree.style.getPropertyValue('--mhw-folder-plain'));
+      const icon = (path: string) => (flushSync(), document.querySelector(`.mhw-tree [data-item-path="${path}"] svg[viewBox="0 0 16 16"]`)!.innerHTML);
       const seen = new Set<string>();
       for (const pack of PACKS) {
         applyIconPack(pack);
-        seen.add(symbol()).add(folder());
+        seen.add(icon('a.html')).add(icon('promo/'));
       }
       expect(seen.size).toBe(PACKS.length * 2);
-      // A pack with colours of its own: the theme only decides whether they are the dark or the light ones.
-      for (const pack of ['colorful', ...TONED_PACKS] as const) {
-        applyTheme('everforest');
-        applyIconPack(pack);
-        expect(folder(), pack).toContain(amber(pack, 'dark', ''));
-        applyTheme('everforest-light');
-        expect(folder(), pack).toContain(amber(pack, 'light', ''));
-      }
-      applyIconPack('sharp');
-      applyTheme('nord');
-      const nord = listThemes().find((t) => t.id === 'nord')!;
-      expect(folder()).toBe(picture(folderIconVars(nord, 'sharp')['--mhw-folder-plain']));
     } finally {
       page.close();
       (global as any).fetch = undefined;

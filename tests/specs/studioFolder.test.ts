@@ -195,7 +195,7 @@ describe('Studio local folder persistence', () => {
     await fsa.writeFile(root, 'images/star.png', 'STAR');
     const wait = () => new Promise((r) => setTimeout(r, 40));
     const row = (dir: string) =>
-      document.querySelector('.mhw-tree file-tree-container')!.shadowRoot!.querySelector<HTMLElement>(`[data-item-path="${dir}"]`);
+      document.querySelector<HTMLElement>(`.mhw-tree [data-item-path="${dir}"]`);
     const states = () => ['promo.vm/', 'news/', 'news/june/', 'Image library/'].map((d) => row(d)?.getAttribute('aria-expanded'));
 
     const page = openStudio(mockEditor());
@@ -204,7 +204,7 @@ describe('Studio local folder persistence', () => {
     expect(states()).toEqual(['true', 'true', 'true', 'false']);
     page.openPath('promo.vm/derived.vm');
     await wait();
-    row('promo.vm/')!.querySelector<HTMLElement>('[data-item-section="icon"]')!.click();
+    row('promo.vm/')!.querySelector<HTMLElement>('[data-twist]')!.click();
     row('news/june/')!.click();
     row('Image library/')!.click();
     await wait();
@@ -212,7 +212,7 @@ describe('Studio local folder persistence', () => {
     page.openPath('promo.vm/');
     page.setCode('<p>Hello $firstName</p>');
     await wait();
-    expect(row('promo.vm/')!.dataset.itemGitStatus).toBe('modified');
+    expect(row('promo.vm/')!.dataset.status).toBe('modified');
     await page.flushSaves();
     page.close();
 

@@ -3,16 +3,17 @@
  * pack they are filled and flat, like the client brand icons beside the
  * preview, and in Colorful the same way in its own vivid colours; the other
  * packs draw them with their own icons (src/icons), those with colours of
- * their own with a rose folder for the image library. Files take them from a sprite (`byPath`); folders keep the tree's chevron, so you can see
- * what opens, and draw their folder after it (CSS, open and closed).
+ * their own with a rose folder for the image library. They are drawn in the
+ * page's own variables, so they follow the theme by themselves.
  */
 import { faceless } from '../icons/cute/pen';
-import { currentIconPack, iconBody, packSvgAttrs, type IconPackId, type UiIconName } from '../icons';
-import { ICON_COLOURS, TONED_PACKS, iconColour, toneOf, withLiteralColours, type IconColour, type IconHue, type TonedPack } from '../icons/colors';
-import { mixHex, type ResolvedThemeTokens } from '../ui/themeTokens';
+import { currentIconPack, drawnPack, iconBody, packSvgAttrs, type IconPackId, type UiIconName } from '../icons';
+import { TONED_PACKS, iconColour, toneOf, type IconColour, type IconHue, type TonedPack } from '../icons/colors';
 
-/** `mix`: some of another colour in it. */
-const colours = (of: (token: string) => string, mix: (a: string, b: string, t: number) => string) => {
+/** `a` with some of `b` in it. */
+const mix = (a: string, b: string, t: number) => `color-mix(in srgb, ${a}, ${b} ${t * 100}%)`;
+
+const colours = (of: (token: string) => string) => {
   const shades = (token: string) => ({ base: of(token), light: mix(of(token), '#ffffff', 0.4), deep: mix(of(token), '#000000', 0.2) });
   const [blue, orange, green, yellow, purple] = ['--mj-blue', '--mj-orange', '--mj-green', '--mj-yellow', '--mj-magenta'].map(shades);
   return {
@@ -33,10 +34,8 @@ const colours = (of: (token: string) => string, mix: (a: string, b: string, t: n
 };
 type Colours = ReturnType<typeof colours>;
 
-const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">${body}</svg>`;
 const glyph = (d: string, color: string, w = 1.35) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 
-/** Folder kinds, set on the row as data-folder (see `getRowAttributes`). */
 export type FolderKind = 'plain' | 'vm' | 'html' | 'mail' | 'cases' | 'series' | 'images';
 
 /** On the folders of Velocity and of HTML emails: $ and </>. */
@@ -45,8 +44,11 @@ const FOLDER_MARK = {
   html: 'M5.4 8.2 3.6 10l1.8 1.8M10.6 8.2l1.8 1.8-1.8 1.8M8.9 7.8l-1.8 4.4',
 };
 
+export type FileKind = 'mail' | 'image' | 'map' | 'xml' | 'derived' | 'eye';
+
+/** Each what goes in an SVG of 16 by 16. */
 interface Drawings {
-  files: Record<string, string>;
+  files: Record<FileKind, string>;
   folders: Record<FolderKind, { open: string; shut: string }>;
 }
 
@@ -83,13 +85,13 @@ function draw(C: Colours): Drawings {
   /** Image ID map (cid-map.json): linked braces. */
   const MAP = `<rect x="1.5" y="1.5" width="13" height="13" rx="3.2" fill="${C.yellow}"/>${glyph('M6.2 4.8c-.9 0-1.2.4-1.2 1.2v1.1c0 .5-.3.9-.8.9.5 0 .8.4.8.9V10c0 .8.3 1.2 1.2 1.2M9.8 4.8c.9 0 1.2.4 1.2 1.2v1.1c0 .5.3.9.8.9-.5 0-.8.4-.8.9V10c0 .8-.3 1.2-1.2 1.2', C.paper)}`;
 
-  const files: Record<string, string> = {
-    'mhw-ico-mail': MAIL,
-    'mhw-ico-image': IMAGE,
-    'mhw-ico-map': MAP,
-    'mhw-ico-xml': XML,
-    'mhw-ico-derived': DERIVED,
-    'mhw-ico-eye': EYE,
+  const files: Record<FileKind, string> = {
+    mail: MAIL,
+    image: IMAGE,
+    map: MAP,
+    xml: XML,
+    derived: DERIVED,
+    eye: EYE,
   };
 
   const folders: Record<FolderKind, { open: string; shut: string }> = {
@@ -124,12 +126,12 @@ function drawIn(pack: IconPackId, of: (token: string) => string): Drawings {
   const [blue, orange, green, yellow, magenta] = ['--mj-blue', '--mj-orange', '--mj-green', '--mj-yellow', '--mj-magenta'].map(of);
   return {
     files: {
-      'mhw-ico-mail': icon('mail', blue),
-      'mhw-ico-image': icon('tImage', green),
-      'mhw-ico-map': icon('link', yellow),
-      'mhw-ico-xml': icon('code', orange),
-      'mhw-ico-derived': icon('logic', magenta),
-      'mhw-ico-eye': icon('eye'),
+      mail: icon('mail', blue),
+      image: icon('tImage', green),
+      map: icon('link', yellow),
+      xml: icon('code', orange),
+      derived: icon('logic', magenta),
+      eye: icon('eye'),
     },
     folders: {
       plain: folder('folder', yellow),
@@ -143,10 +145,8 @@ function drawIn(pack: IconPackId, of: (token: string) => string): Drawings {
   };
 }
 
-type Mix = (a: string, b: string, t: number) => string;
-
 /** Colorful: amber folders, a rose image library, and a badge of its own colour for each kind of file. */
-function drawColorful(of: (c: IconColour) => string, mix: Mix): Drawings {
+function drawColorful(of: (c: IconColour) => string): Drawings {
   const C: Colours = {
     blue: of('blue'),
     blueLight: of('teal'),
@@ -167,8 +167,8 @@ function drawColorful(of: (c: IconColour) => string, mix: Mix): Drawings {
   const rose = draw({ ...C, green: of('pink'), greenDeep: mix(of('pink'), '#000000', 0.25) }).folders;
   const own = drawIn('colorful', () => 'currentColor').files;
   return {
-    files: { ...files, 'mhw-ico-mail': own['mhw-ico-mail'], 'mhw-ico-image': own['mhw-ico-image'], 'mhw-ico-map': dark['mhw-ico-map'], 'mhw-ico-xml': dark['mhw-ico-xml'] },
-    folders: { ...folders, mail: { shut: own['mhw-ico-mail'], open: own['mhw-ico-mail'] }, images: rose.images },
+    files: { ...files, mail: own.mail, image: own.image, map: dark.map, xml: dark.xml },
+    folders: { ...folders, mail: { shut: own.mail, open: own.mail }, images: rose.images },
   };
 }
 
@@ -177,7 +177,7 @@ const isToned = (pack: IconPackId): pack is TonedPack => (TONED_PACKS as string[
 /** What a mark on a folder is drawn with; in Pastel it is the folder's own line. */
 const MARK_TONE: Partial<Record<TonedPack, string>> = { warm: 'ink', jewel: 'glint', cute: 'paper' };
 
-/** Pastel, Warm, Squircle, Jewel and Cute: every icon brings its colours, in light and dark (`withLiteralColours`). */
+/** Pastel, Warm, Squircle, Jewel and Cute: every icon brings its colours. */
 function drawToned(pack: TonedPack): Drawings {
   const { files, folders } = drawIn(pack, () => 'currentColor');
   const inHue = (hue: IconHue) => (body: string) => body.replace(/--mj-ic-(\w+)-(?:amber|orange)/g, `--mj-ic-$1-${hue}`);
@@ -191,56 +191,21 @@ function drawToned(pack: TonedPack): Drawings {
   };
   return {
     // The previewed case is said in the row's colour, like in every other pack.
-    files: { ...files, 'mhw-ico-eye': drawIn('solid', () => 'currentColor').files['mhw-ico-eye'] },
+    files: { ...files, eye: drawIn('solid', () => 'currentColor').files.eye },
     folders: { ...folders, vm: marked('vm', 'purple'), html: marked('html', 'blue'), images: { shut: rose(folders.images.shut), open: rose(folders.images.open) } },
   };
 }
 
-const liveMix: Mix = (a, b, t) => `color-mix(in srgb, ${a}, ${b} ${t * 100}%)`;
+const drawn = new Map<IconPackId, Drawings>();
 
-/** A pack's drawings in colours the page keeps up to date. */
-function liveDrawings(pack: IconPackId): Drawings {
-  if (pack === 'colorful') return drawColorful(iconColour, liveMix);
-  if (isToned(pack)) return drawToned(pack);
+/** Studio's icons as `pack` has them. */
+export function studioIcons(pack: IconPackId = currentIconPack()): Drawings {
+  // One that isn't loaded yet is drawn in the default pack, and not kept as its own.
+  const had = drawn.get(drawnPack(pack));
+  if (had) return had;
+  const use = drawnPack(pack);
   const live = (token: string) => `var(${token})`;
-  return pack === 'duotone' ? draw(colours(live, liveMix)) : drawIn(pack, live);
+  const icons = use === 'colorful' ? drawColorful(iconColour) : isToned(use) ? drawToned(use) : use === 'duotone' ? draw(colours(live)) : drawIn(use, live);
+  drawn.set(use, icons);
+  return icons;
 }
-
-/** The same with the theme's colours written out. */
-function fixedDrawings(pack: IconPackId, theme: ResolvedThemeTokens): Drawings {
-  if (pack === 'colorful') return drawColorful((c) => ICON_COLOURS[theme.mode][c], mixHex);
-  if (isToned(pack)) return drawToned(pack);
-  const of = (token: string) => theme.vars[token];
-  return pack === 'duotone' ? draw(colours(of, mixHex)) : drawIn(pack, of);
-}
-
-/** Symbols for `@pierre/trees` (`icons.spriteSheet`): they follow the theme by themselves. */
-export function treeSprite(pack: IconPackId = currentIconPack()): string {
-  const { files } = liveDrawings(pack);
-  const symbols = Object.entries(files).map(([id, body]) => `<symbol id="${id}" viewBox="0 0 16 16">${body}</symbol>`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">${symbols.join('')}</svg>`;
-}
-
-const KINDS: FolderKind[] = ['plain', 'vm', 'html', 'mail', 'cases', 'series', 'images'];
-
-/** The folders are pictures in CSS, which can't read the theme: their drawings, to set on the tree for the theme and icon pack it has. */
-export function folderIconVars(theme: ResolvedThemeTokens, pack: IconPackId = currentIconPack()): Record<string, string> {
-  const { folders } = fixedDrawings(pack, theme);
-  const url = (body: string) => `url("data:image/svg+xml,${encodeURIComponent(svg(withLiteralColours(body, theme.mode)))}")`;
-  return Object.fromEntries(KINDS.flatMap((k) => [
-    [`--mhw-folder-${k}`, url(folders[k].shut)],
-    [`--mhw-folder-${k}-open`, url(folders[k].open)],
-  ]));
-}
-
-/** CSS for the tree's shadow DOM: each folder's icon after its chevron. */
-export const FOLDER_ICON_CSS = KINDS.map((k) => {
-  const row = (open: string) => `[data-type="item"][data-folder="${k}"]${open} [data-item-section="content"]::before`;
-  return `${row('')} { background-image: var(--mhw-folder-${k}); }\n${row('[aria-expanded="true"]')} { background-image: var(--mhw-folder-${k}-open); }`;
-})
-  .join('\n')
-  .concat(`
-[data-type="item"][data-folder] [data-item-section="content"]::before {
-  content: ''; flex: none; width: 16px; height: 16px;
-  background-size: 16px 16px; background-repeat: no-repeat; background-position: center;
-}`);

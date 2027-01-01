@@ -3,7 +3,6 @@
  * letters left out, and what people call a thing though its name says
  * otherwise. Those words are never shown.
  */
-import { FileTree } from '@pierre/trees';
 import grapesjs, { type Editor } from 'grapesjs';
 import { flushSync } from 'svelte';
 import mahmail from '../../src';
@@ -18,7 +17,7 @@ import { groupElements, listElements, searchElements } from '../../src/ui/elemen
 import { searchClasses } from '../../src/ui/classes/search';
 import { listThemes } from '../../src/ui/theme';
 import { themeWords } from '../../src/ui/themeWords';
-import { createTreeFilter, matchingPaths } from '../../src/ui/treeFilter';
+import { matchingPaths } from '../../src/ui/tree/model.svelte';
 
 const frame = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 
@@ -193,42 +192,5 @@ describe('file trees', () => {
   test('a file with the folders it is in', () => {
     expect(matchingPaths(PATHS, 'letter welcom')).toEqual(['emails/', 'emails/welcome/', 'emails/welcome/Welcome-letter.mah']);
     expect(matchingPaths(PATHS, 'ftrcard')).toEqual(['components/', 'components/FeatureCard.mah']);
-  });
-
-  test('the real tree: a slip narrows it, and clearing brings everything back as it was', () => {
-    let changed = 0;
-    let tree: FileTree;
-    const filter = createTreeFilter(() => tree, () => void changed++);
-    tree = new FileTree({ paths: [], search: true, flattenEmptyDirectories: false, fileTreeSearchMode: 'expand-matches', onSearchChange: () => filter.onSearchChange() } as never);
-    const shown = () => tree.getVisibleRows(0, tree.getVisibleCount() - 1).map((r) => r.path);
-    filter.resetPaths(PATHS, { initialExpandedPaths: ['styles/'] });
-    const all = ['components/', 'emails/', 'styles/', 'styles/main.css'];
-    expect(shown()).toEqual(all);
-
-    tree.setSearch('pension');
-    expect(shown()).toEqual(['emails/', 'emails/Pension.mah']);
-    tree.setSearch('pensoin');
-    expect(shown()).toEqual(['emails/', 'emails/Pension.mah']);
-    expect(tree.getFocusedPath()).toBe('emails/Pension.mah');
-    tree.setSearch('letter welcom');
-    expect(shown()).toEqual(['emails/', 'emails/welcome/', 'emails/welcome/Welcome-letter.mah']);
-    tree.setSearch('zzzz');
-    expect(shown()).toEqual([]);
-
-    // A file made meanwhile shows when it fits; the folders that were open are remembered.
-    tree.setSearch('pensoin');
-    filter.resetPaths([...PATHS, 'emails/Pensions.mah'], { initialExpandedPaths: filter.openPaths().slice() });
-    expect(shown()).toEqual(['emails/', 'emails/Pension.mah', 'emails/Pensions.mah']);
-
-    tree.setSearch(null);
-    expect(shown()).toEqual(all);
-    expect(changed).toBe(1);
-
-    // The one picked from the results stays in sight.
-    tree.setSearch('ftrcard');
-    tree.getItem('components/FeatureCard.mah')!.select();
-    tree.setSearch(null);
-    expect(shown()).toEqual(['components/', 'components/FeatureCard.mah', 'emails/', 'styles/', 'styles/main.css']);
-    tree.cleanUp();
   });
 });

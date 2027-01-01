@@ -14,7 +14,7 @@ import { getShell } from '../../ui/shell';
 import { backTo } from '../../workspace/trail';
 import type { Route } from '../../workspace/router';
 import { OpenFile, Session, evFiles, evState } from '../../workspace/session';
-import { createWorkspaceFileActions } from '../../workspace/ui/fileTree';
+import { createWorkspaceFileActions } from '../../workspace/ui/fileActions';
 import type { Home } from '../../workspace/ui/home';
 import type { Topbar } from '../../workspace/ui/topbar';
 import { openInVsCode } from '../../workspace/ui/vscode';

@@ -22,7 +22,8 @@ import { openThemePicker } from '../../src/ui/themePicker';
 // Loaded when it is first opened: here ahead, or the first test waits for it.
 import '../../src/ui/themePicker/ThemePicker.svelte';
 import { defineMahTheme, monacoThemeName } from '../../src/codeEditor/mahLanguage';
-import { folderIconVars, treeSprite } from '../../src/htmlTools/studioIcons';
+import { studioIcons } from '../../src/htmlTools/studioIcons';
+import { loadIconPack } from '../../src/icons';
 import { UI_CSS } from '../../src/ui/styles';
 import { applyDevToolsTheme } from '../../src/htmlTools/devtools/frontend';
 
@@ -86,15 +87,14 @@ describe('Omarchy theme system', () => {
     expect(low).toEqual([]);
   });
 
-  test('Studio’s file icons in Duotone are the theme’s colours, 4.5:1 on the files’ ground', () => {
-    // The sprite reads the tokens itself; the folders are drawn anew for a theme.
-    expect(treeSprite('duotone')).toContain('fill="var(--mj-blue)"');
-    expect(treeSprite('duotone')).not.toMatch(/fill="#|stroke="#/);
-    for (const t of listThemes()) {
-      for (const c of ['blue', 'orange', 'green', 'yellow', 'magenta']) expect(contrastRatio(t.vars[`--mj-${c}`], t.vars['--mj-canvas'])).toBeGreaterThanOrEqual(4.5);
-      const folder = decodeURIComponent(folderIconVars(t, 'duotone')['--mhw-folder-plain']);
-      expect(folder).toContain(`fill="${t.vars['--mj-yellow']}"`);
-    }
+  test('Studio’s file icons in Duotone are the theme’s colours, 4.5:1 on the files’ ground', async () => {
+    await loadIconPack('duotone');
+    const { files, folders } = studioIcons('duotone');
+    const all = [...Object.values(files), ...Object.values(folders).flatMap((f) => [f.open, f.shut])].join('');
+    expect(files.mail).toContain('fill="var(--mj-blue)"');
+    expect(folders.plain.shut).toContain('fill="var(--mj-yellow)"');
+    expect(all).not.toMatch(/fill="#|stroke="#/);
+    for (const t of listThemes()) for (const c of ['blue', 'orange', 'green', 'yellow', 'magenta']) expect(contrastRatio(t.vars[`--mj-${c}`], t.vars['--mj-canvas'])).toBeGreaterThanOrEqual(4.5);
   });
 
   test('banners and measuring labels have no colours of their own', () => {

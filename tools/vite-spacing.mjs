@@ -12,25 +12,3 @@ export const spacingCss = () => ({
     });
   },
 });
-
-/** `@pierre/trees` takes its row height only when a tree is made: this adds `setItemHeight`, for the trees already open. */
-export function treeRowHeights() {
-  const ANCHOR = '\tsetComposition(composition) {';
-  return {
-    name: 'mahmail:tree-row-heights',
-    enforce: 'pre',
-    transform(code, id) {
-      if (!/@pierre\/trees\/dist\/render\/FileTree\.js/.test(id)) return null;
-      if (!code.includes(ANCHOR) || !code.includes('#viewOptions') || !code.includes('#density')) throw new Error('@pierre/trees changed: see treeRowHeights (tools/vite-spacing.mjs)');
-      const method = `\tsetItemHeight(itemHeight) {
-		this.#density = { ...this.#density, itemHeight };
-		this.#viewOptions = { ...this.#viewOptions, itemHeight };
-		this.#fileTreeContainer?.style.setProperty("--trees-item-height", \`\${itemHeight}px\`);
-		const mountedTree = this.#getMountedTreeElements();
-		if (mountedTree != null) renderFileTreeRoot(mountedTree.wrapper, this.#getViewProps());
-	}
-`;
-      return { code: code.replace(ANCHOR, method + ANCHOR), map: null };
-    },
-  };
-}

@@ -179,7 +179,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-pages-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${W}-pages-title .${W}-ico { color: var(--mj-fg-3); }
 
-/* ---------- @pierre/trees workspace file explorer ---------- */
+/* ---------- the project's files (ui/tree) ---------- */
 .${W}-tree-wrap {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
   background: var(--mj-bg); color: var(--mj-fg);
@@ -228,36 +228,7 @@ html.${W}-booting .gjs-editor-cont, html.${W}-booting .${W}-home { visibility: h
 .${W}-code-view[hidden] { display: none; }
 .${W}-icon-btn:disabled { opacity: .35; cursor: default; }
 .${W}-tree-wrap[hidden] { display: none; }
-.${W}-tree-host {
-  flex: 1; min-height: 0; position: relative; overflow: hidden;
-  --trees-bg-override: var(--mj-bg);
-  --trees-bg-muted-override: var(--ds-row-hover);
-  --trees-fg-override: var(--mj-fg);
-  --trees-fg-muted-override: var(--mj-fg-2);
-  --trees-accent-override: var(--mj-accent);
-  --trees-border-color-override: var(--mj-line);
-  --trees-selected-bg-override: var(--ds-row-on);
-  --trees-selected-fg-override: var(--mj-fg);
-  --trees-selected-focused-border-color-override: var(--mj-accent);
-  --trees-focus-ring-color-override: var(--mj-accent);
-  --trees-input-bg-override: var(--ds-field);
-  --trees-search-bg-override: var(--ds-field);
-  --trees-border-radius-override: var(--ds-r-ctl);
-  --trees-search-fg-override: var(--mj-fg);
-  --trees-scrollbar-thumb-override: var(--mj-scroll);
-  --trees-indent-guide-bg-override: var(--mj-line);
-  --trees-font-family-override: var(--mj-font-ui);
-  --trees-font-size-override: 12px;
-  --trees-git-added-color-override: var(--mj-success);
-  --trees-git-modified-color-override: var(--mj-warn);
-  --trees-git-deleted-color-override: var(--mj-danger);
-  --trees-status-added-override: var(--mj-success);
-  --trees-status-modified-override: var(--mj-warn);
-  --trees-status-deleted-override: var(--mj-danger);
-}
-.${W}-tree-host > file-tree-container {
-  display: block; width: 100%; height: 100%;
-}
+.${W}-tree-host { --tree-tools: 38px; flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; }
 
 /* Import: drop files on the tree; pasted .mah */
 .${W}-pages-drop { box-shadow: inset 0 0 0 2px var(--mj-accent); background: var(--mj-accent-soft); }

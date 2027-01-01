@@ -188,13 +188,6 @@ export const iconColour = (name: IconColour): string => `var(--mj-ic-${name}, ${
 /** The same for a pack with tones of its own. */
 export const toneOf = (pack: TonedPack, tone: string): string => `var(--mj-ic-${pack}-${tone}, ${tone === 'paper' || tone === 'glint' ? '#ffffff' : 'currentColor'})`;
 
-const literal = (name: string, mode: 'dark' | 'light'): string => {
-  const pack = TONED_PACKS.find((p) => name.startsWith(`${p}-`));
-  return pack ? PACK_TONES[pack][name.slice(pack.length + 1)][mode === 'dark' ? 0 : 1] : ICON_COLOURS[mode][name as IconColour];
-};
-/** The same markup with the colours written out, for pictures that can't read the page's variables. */
-export const withLiteralColours = (markup: string, mode: 'dark' | 'light'): string => markup.replace(/var\(--mj-ic-([\w-]+), [^)]*\)/g, (_, name: string) => literal(name, mode));
-
 const declare = (of: (name: IconColour) => string) => NAMES.map((n) => `--mj-ic-${n}: ${of(n)};`).join(' ');
 /** One ink; what lies on a shape is the ground showing through it. */
 const mono = (ground: string) => declare((n) => (n in DETAILS ? ground : 'currentColor'));
@@ -218,24 +211,6 @@ const OFF = ':is(:disabled, [aria-disabled="true"], [data-disabled], .gjs-disabl
 const COLORFUL = 'svg[data-pack="colorful"]';
 const DANGER = ':is([data-level="error"], .mjws-toast-error)';
 
-/** The file trees' own icons (@pierre/trees) for the types we draw none for. */
-const TREE: Record<string, IconHue> = {
-  gray: 'slate',
-  red: 'red',
-  vermilion: 'orange',
-  orange: 'orange',
-  yellow: 'amber',
-  green: 'green',
-  teal: 'teal',
-  cyan: 'teal',
-  blue: 'blue',
-  indigo: 'indigo',
-  purple: 'purple',
-  pink: 'pink',
-};
-
-const treeColours = (hue: (name: IconHue) => string) => Object.entries(TREE).map(([theirs, ours]) => `--trees-icon-${theirs}: ${hue(ours)};`).join(' ');
-
 /** What Colorful has below, for a pack with tones. */
 const tonedCss = (pack: TonedPack) => {
   const icon = `svg[data-pack="${pack}"]`;
@@ -245,8 +220,7 @@ const tonedCss = (pack: TonedPack) => {
 ${OFF} ${icon} { ${one('var(--mj-bg)')} }
 ${ON_ACCENT} ${icon} { ${one('var(--mj-accent)')} }
 .mjws-btn-danger ${icon} { ${one('var(--mj-danger)')} }
-${DANGER} ${icon}, ${icon}.text-danger { ${alarm.map((t) => `--mj-ic-${pack}-${t}: var(--mj-ic-${pack}-${t.replace('orange', 'red')});`).join(' ')} }
-html[data-mah-icons="${pack}"] file-tree-container { ${treeColours((h) => `var(--mj-ic-${pack}-${h})`)} }`;
+${DANGER} ${icon}, ${icon}.text-danger { ${alarm.map((t) => `--mj-ic-${pack}-${t}: var(--mj-ic-${pack}-${t.replace('orange', 'red')});`).join(' ')} }`;
 };
 
 export const ICON_COLOUR_CSS = `
@@ -257,7 +231,6 @@ ${ON_ACCENT} ${COLORFUL} { ${mono('var(--mj-accent)')} }
 .mjws-btn-danger ${COLORFUL} { ${mono('var(--mj-danger)')} }
 /* An error is red, whatever the icon's own colour. */
 ${DANGER} ${COLORFUL}, ${COLORFUL}.text-danger { --mj-ic-orange: var(--mj-ic-red); --mj-ic-ink: var(--mj-ic-paper); }
-html[data-mah-icons="colorful"] file-tree-container { ${treeColours((h) => `var(--mj-ic-${h})`)} }
 html {
   ${allTones(0)}
 }

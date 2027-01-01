@@ -6,6 +6,25 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.98.0',
+      date: '2027-01-01',
+      title: 'The file tree is ours',
+      summary: 'The lists of files, in a project and in Studio, are drawn by mahMail itself: the same everywhere, lighter, and better with the keyboard.',
+      features: [
+        'Arrow keys, Home, End and Page Up and Down move through the files, → and ← open and close folders, Enter opens a file. Letters jump to the next file that starts with them.',
+        'F2 renames a file in a project right in its row.',
+        'A closed folder shows a dot when something in it changed.',
+      ],
+      improvements: [
+        'Files and components have the icons of your icon pack, in the project’s list too.',
+        'A long name is cut in the middle, so its end stays readable. Rest on it to read all of it.',
+        'Only the rows in view are drawn: folders with hundreds of emails scroll and filter at once.',
+      ],
+      fixes: [
+        'A menu opened from a file with the keyboard comes up beside that file, and the keys are back in the list after it.',
+      ],
+    },
+    {
       version: '1.97.2',
       date: '2027-01-01',
       title: 'Two packages fewer',

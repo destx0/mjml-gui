@@ -15,7 +15,8 @@ import {
   readIconPack,
   uiIcon,
 } from '../../src/icons';
-import { ICON_COLOURS, ICON_COLOUR_CSS, ICON_HUES, PACK_TONES, TONED_PACKS, type TonedPack, withLiteralColours } from '../../src/icons/colors';
+import { ICON_COLOURS, ICON_COLOUR_CSS, ICON_HUES, PACK_TONES, TONED_PACKS, type TonedPack } from '../../src/icons/colors';
+import { withLiteralColours } from '../helpers/literalColours';
 import { cuteIcon } from '../../src/icons/cute';
 import { faceless } from '../../src/icons/cute/pen';
 import { TILES } from '../../src/icons/squircle';
@@ -290,7 +291,6 @@ describe('Whole-app switchable icon packs', () => {
       }
       expect(line(pack, 'data-level="error"')).toContain(`--mj-ic-${pack}-orange: var(--mj-ic-${pack}-red);`);
       expect(iconBody('alert', pack)).toContain(`--mj-ic-${pack}-orange`);
-      expect(ICON_COLOUR_CSS).toContain(`html[data-mah-icons="${pack}"] file-tree-container`);
     }
   });
 

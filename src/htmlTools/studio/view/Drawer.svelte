@@ -114,7 +114,7 @@
 
     <div class="relative flex min-h-0 flex-1 flex-col" hidden={view !== 'files'}>
       <div class="mhw-tree" {@attach ui.el('tree')}></div>
-      <!-- Beside the tree's own filter, which leaves the room (--mhw-tree-tools). -->
+      <!-- Beside the tree's own filter, which leaves the room (--tree-tools). -->
       <div class="ui absolute right-1.5 top-2 z-1 flex gap-0.5" data-tree-tools>
         <IconButton size="sm" icon="plus" label="New email, add files, or add test data" aria-haspopup="menu" data-add onclick={(e) => act.addMenu(e.currentTarget as HTMLElement)} />
         {#if supportsFolderPicker()}

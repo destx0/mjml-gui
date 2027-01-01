@@ -477,7 +477,7 @@ describe('Studio', () => {
     await flush(10);
     expect(page.treePaths()).toEqual(['a.html', 'b.html']);
     expect(page.activePath()).toBe('a.html');
-    expect($('.mhw-tree file-tree-container')).toBeTruthy();
+    expect($('.mhw-tree [role="tree"]')).toBeTruthy();
     expect($('[data-file]').textContent).toContain('a.html');
     expect(page.output()).toContain('#if($vip)');
     expect(page.output()).not.toMatch(/\n\s+</);
@@ -680,7 +680,7 @@ describe('Studio', () => {
   const stored = () => Object.values(JSON.parse(localStorage.getItem('mahmail.studio.data')!).byDoc) as Array<{ xmlName: string; prelude: string; xml: string }>;
 
   test('the file tree’s open and closed folders come back after a reload, even around the open email', async () => {
-    const row = (dir: string) => $('.mhw-tree file-tree-container').shadowRoot!.querySelector<HTMLElement>(`[data-item-path="${dir}"]`);
+    const row = (dir: string) => document.querySelector<HTMLElement>(`.mhw-tree [data-item-path="${dir}"]`);
     const open = (dir: string) => row(dir)?.getAttribute('aria-expanded');
     page = openStudio(editor);
     await flush();
@@ -697,7 +697,7 @@ describe('Studio', () => {
     expect([open('letter.vm/'), open('letter.vm/cases/'), open('promo/')]).toEqual(['true', 'false', 'true']);
     // The folder of the email that reopens stays closed too…
     // Its name opens the email, its chevron what is under it.
-    row('letter.vm/')!.querySelector<HTMLElement>('[data-item-section="icon"]')!.click();
+    row('letter.vm/')!.querySelector<HTMLElement>('[data-twist]')!.click();
     await flush(30);
     page.close();
     page = openStudio(editor);

@@ -1,10 +1,11 @@
 /**
  * Pure path & metadata mapping between a mahMail workspace project (+ shared
- * library) and `@pierre/trees` canonical paths. Kept DOM-free so tests can
+ * library) and the paths of its tree (ui/tree). Kept DOM-free so tests can
  * verify every path, git status, override badge and sort order directly.
  */
 import type { FileStatus } from '../git';
 import type { OpenFile } from '../session';
+import type { TreeStatus } from '../../ui/tree/model.svelte';
 
 export type TreeScope = 'project' | 'library';
 
@@ -29,15 +30,10 @@ export interface WorkspaceTreeSnapshot {
   componentPath: (name: string) => string;
 }
 
-export interface WorkspaceTreeGitEntry {
-  path: string;
-  status: 'added' | 'modified' | 'deleted';
-}
-
 export interface WorkspaceTreeData {
   paths: string[];
   entries: Map<string, TreeEntry>;
-  gitStatus: WorkspaceTreeGitEntry[];
+  gitStatus: Map<string, TreeStatus>;
   /** Project `styles/…` paths that override a shared library stylesheet of the same relative path. */
   overriddenStylePaths: Set<string>;
   initialExpandedPaths: string[];
@@ -58,9 +54,8 @@ const LIBRARY_SUB_ORDER: Record<string, number> = {
 };
 
 const normalizeDir = (p: string) => (p.endsWith('/') ? p : `${p}/`);
-const stripSlash = (p: string) => (p.endsWith('/') ? p.slice(0, -1) : p);
 
-/** Build canonical paths, lookup entries, git statuses and override sets for `@pierre/trees`. */
+/** Build canonical paths, lookup entries, git statuses and override sets, in the order they show. */
 export function buildWorkspaceTreeData(snap: WorkspaceTreeSnapshot): WorkspaceTreeData {
   const paths = new Set<string>();
   const entries = new Map<string, TreeEntry>();
@@ -70,7 +65,6 @@ export function buildWorkspaceTreeData(snap: WorkspaceTreeSnapshot): WorkspaceTr
     const canon = normalizeDir(dirPath);
     paths.add(canon);
     entries.set(canon, { kind: 'folder', folder, path: canon, scope });
-    entries.set(stripSlash(canon), { kind: 'folder', folder, path: canon, scope });
   };
 
   const registerIntermediateDirs = (filePath: string, rootPrefix: string, scope: TreeScope) => {
@@ -132,23 +126,23 @@ export function buildWorkspaceTreeData(snap: WorkspaceTreeSnapshot): WorkspaceTr
     }
   }
 
-  const gitStatus: WorkspaceTreeGitEntry[] = [];
+  const gitStatus = new Map<string, TreeStatus>();
   for (const c of snap.changes) {
-    if (c.state !== 'unmodified' && entries.has(c.path)) gitStatus.push({ path: c.path, status: c.state });
+    if (c.state !== 'unmodified' && entries.has(c.path)) gitStatus.set(c.path, c.state);
   }
   if (!snap.isLibrary && snap.libraryChanges) {
     for (const c of snap.libraryChanges) {
       const p = `${LIBRARY_PREFIX}${c.path}`;
-      if (c.state !== 'unmodified' && entries.has(p)) gitStatus.push({ path: p, status: c.state });
+      if (c.state !== 'unmodified' && entries.has(p)) gitStatus.set(p, c.state);
     }
   }
 
   const initialExpandedPaths = snap.isLibrary
-    ? ['components', 'styles']
-    : ['emails', 'styles'];
+    ? ['components/', 'styles/']
+    : ['emails/', 'styles/'];
 
   return {
-    paths: Array.from(paths),
+    paths: Array.from(paths).sort(compareTreePaths),
     entries,
     gitStatus,
     overriddenStylePaths,
@@ -156,21 +150,17 @@ export function buildWorkspaceTreeData(snap: WorkspaceTreeSnapshot): WorkspaceTr
   };
 }
 
-/** Custom comparator: keeps emails → components → styles → library at root, natural order inside. */
-export function compareWorkspaceTreeEntries(
-  left: { basename: string; depth: number; isDirectory: boolean; path: string; segments: readonly string[] },
-  right: { basename: string; depth: number; isDirectory: boolean; path: string; segments: readonly string[] },
-): number {
-  // Whole paths are compared (`emails/Welcome.mah` with `styles/`): the first part that differs decides.
-  const [l, r] = [left.segments, right.segments];
+/** emails → components → styles → library at the root, natural order inside, folders before files. */
+export function compareTreePaths(left: string, right: string): number {
+  const [l, r] = [left, right].map((p) => p.replace(/\/$/, '').split('/'));
   let i = 0;
   while (i < l.length && i < r.length && l[i] === r[i]) i++;
   if (i === l.length || i === r.length) return l.length - r.length;
   const order = i === 0 ? ROOT_ORDER : i === 1 && l[0] === 'library' ? LIBRARY_SUB_ORDER : null;
   const placed = order ? (order[l[i]] ?? 99) - (order[r[i]] ?? 99) : 0;
   if (placed) return placed;
-  const isFolder = (e: typeof left) => e.isDirectory || i < e.segments.length - 1;
-  if (isFolder(left) !== isFolder(right)) return isFolder(left) ? -1 : 1;
+  const isFolder = (path: string, parts: string[]) => path.endsWith('/') || i < parts.length - 1;
+  if (isFolder(left, l) !== isFolder(right, r)) return isFolder(left, l) ? -1 : 1;
   return l[i].localeCompare(r[i], undefined, { numeric: true, sensitivity: 'base' });
 }
 
@@ -194,8 +184,7 @@ export function activeTreePath(opts: {
 }
 
 /** Whether a tree path may be renamed inline. */
-export function canRenameTreePath(path: string, isFolder: boolean, entries: Map<string, TreeEntry>, projectIsLibrary: boolean): boolean {
-  if (isFolder) return false;
+export function canRenameTreePath(path: string, entries: Map<string, TreeEntry>, projectIsLibrary: boolean): boolean {
   const entry = entries.get(path);
   if (!entry || entry.kind === 'folder') return false;
   // Don't rename shared library components directly from inside another project.
@@ -203,7 +192,7 @@ export function canRenameTreePath(path: string, isFolder: boolean, entries: Map<
   return true;
 }
 
-/** Extract the new filename/path fragment after an inline rename in `@pierre/trees`. */
+/** Extract the new filename/path fragment after an inline rename in the tree. */
 export function renameTargetName(entry: TreeEntry, destinationPath: string): string {
   const leaf = destinationPath.slice(destinationPath.lastIndexOf('/') + 1).trim();
   if (entry.kind === 'stylesheet') {

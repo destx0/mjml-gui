@@ -1,7 +1,7 @@
 /**
  * Studio (/studio): lazy command wrapper backed by the multi-instance Studio
  * pool (`studioPool.ts`) so multiple Studio views stay live (hidden + inert
- * when inactive) while keeping `@pierre/trees` and Studio controllers out of
+ * when inactive) while keeping Studio's controllers out of
  * the main bundle until first opened.
  */
 import type { Editor } from 'grapesjs';

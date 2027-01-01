@@ -96,7 +96,8 @@
   list), a review is a part of it. Agents join emails that are there already, add and
   take back tasks (`email_review_tasks`, `tools/reviews/session.js`), and get what nobody
   picked up from `email_review_read` without an id. `review/timeline.ts` puts it in order.
-- The page says each fact once and explains only in tooltips: no extra lines of text.
+- The page says each fact once and explains only in tooltips: no extra lines of text,
+  no icon beside words that say it already, no overview (removed on request).
 - A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).
 
 ## Commits & pull requests

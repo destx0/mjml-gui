@@ -12,7 +12,7 @@ import { labelsOf, linesFor, stylesOf } from '../../review/xray';
 import { diff, without } from '../../review/inspect/changes';
 import { studioDoc } from '../../src/inspect/studioHost';
 import { clock, entriesOf, timeline } from '../../review/timeline';
-import { badgeOf, between, folderOf, isSmall, marksFor, showFor, shownOn, squares, standOf, together } from '../../review/logic';
+import { badgeOf, between, folderOf, isSmall, marksFor, showFor, shownOn, standOf, together } from '../../review/logic';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createXrayApi } = require('../../tools/xray-api.js');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -141,8 +141,6 @@ describe('a round', () => {
     expect(standOf(p, { t: 0, c: 0, client: 'gmail' }, rv.problems)).toBe('fixed');
     expect(standOf(p, { t: 1, c: 0, client: 'gmail' }, rv.problems)).toBe('not');
     expect(standOf(other, { t: 0, c: 0, client: 'phone' })).toBe('changed');
-    const grid = squares(rv, rv.problems, (a) => String(a[0]));
-    expect([grid.get('0')!.tone, grid.get('1')!.tone]).toEqual(['other', 'not']);
   });
 
   it('settles, takes it back, and keeps comments until they are sent', async () => {

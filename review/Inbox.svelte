@@ -8,11 +8,11 @@
   import Icon from '../src/ui/kit/Icon.svelte';
   import IconButton from '../src/ui/kit/IconButton.svelte';
   import SearchField from '../src/ui/kit/SearchField.svelte';
-  import { type Folder, FOLDERS, folderOf, isSmall, screensOf, shown, sorted, whereText } from './logic';
+  import { type Folder, FOLDERS, folderOf, isSmall, plural, screensOf, shown, sorted, whereText } from './logic';
   import { change, home, inFolder, isLost, saysOf, stageOf, whoText } from './home.svelte';
   import type { Prefs } from './prefs';
   import type { Brief, Problem, Review } from './types';
-  import { TONE, aboutIcon, ago, hueOf, statusOf } from './words';
+  import { TONE, ago, hueOf, statusOf } from './words';
   import type { UiIconName } from '../src/icons';
 
   type Props = {
@@ -112,15 +112,14 @@
       { label: settled(p) ? 'Put back in Pending' : 'Settle', icon: settled(p) ? 'undo' : 'check', run: () => toggle(p, of) },
       { label: p.unread ? 'Mark as read' : 'Mark as unread', icon: 'mail', run: () => (of ? other(of, 'seen', { id: p.id, unread: !p.unread }) : act('seen', { id: p.id, unread: !p.unread })) },
     ])}>
-    <button type="button" class={['flex w-full min-w-0 items-start gap-2.5 rounded-md px-2 text-left', prefs.rows === 'one' ? 'py-1' : 'py-1.5']} aria-current={!of && selected === p.id ? 'true' : undefined} title={[p.title, from?.title, st.text === `${n}` ? '' : st.text, of ? '' : whereText(rv, p), ago(p.updated, home.now)].filter(Boolean).join('\n')} onclick={() => (of ? onreview(of, p.id) : onselect(p.id))}>
-      <span class="about" data-tone={settled(p) ? 'none' : p.who === 'you' ? 'plan' : p.severity}><Icon name={aboutIcon(p)} size={prefs.rows === 'one' ? 12 : 14} /></span>
+    <button type="button" class={['flex w-full min-w-0 items-start gap-2.5 rounded-md px-2 text-left', prefs.rows === 'one' ? 'py-1' : 'py-1.5']} aria-current={!of && selected === p.id ? 'true' : undefined} title={[p.title, from?.title, st.text, of ? plural(n, 'screen') : whereText(rv, p), ago(p.updated, home.now)].filter(Boolean).join('\n')} onclick={() => (of ? onreview(of, p.id) : onselect(p.id))}>
       <span class="min-w-0 flex-1 self-center">
-        <span class={['name block', prefs.rows === 'one' ? 'truncate-1' : prefs.rows === 'full' ? 'line-clamp-3' : 'line-clamp-2', settled(p) ? 'text-fg-3' : 'text-fg', bold && 'font-semibold']}>{p.title}</span>
+        <span class={['name block', prefs.rows === 'one' ? 'truncate-1' : prefs.rows === 'full' ? 'line-clamp-3' : 'line-clamp-2', settled(p) ? 'text-fg-3' : bold ? 'text-fg' : 'text-fg-2']}>{p.title}</span>
         <!-- Only what the title, the section and the number don't say. -->
         {#if prefs.rows !== 'one' && st.tone !== 'none' && folderOf(p) === 'you' && !/^\d+ screens?$/.test(st.text)}<span class="block truncate-1 text-2xs {TONE[st.tone]}">{st.text}</span>{/if}
         {#if prefs.rows === 'full' && !of}<span class="block truncate-1 text-2xs text-fg-3">{whereText(rv, p)}</span>{/if}
       </span>
-      <span class="flex h-6 flex-none items-center text-2xs text-fg-3 tabular-nums group-hover:opacity-0">{#if from}{@render tile(from.title)}{:else}{n}{/if}</span>
+      {#if from}<span class="flex h-6 flex-none items-center group-hover:opacity-0">{@render tile(from.title)}</span>{/if}
     </button>
     <button
       type="button"
@@ -153,8 +152,7 @@
           {const pending = $derived(stageOf(b) === 'you' ? inFolder(b, 'you', prefs).length : 0)}
           <section class={[i && 'mt-1.5']} aria-label={b.title}>
             <div class="flex items-center">
-              <button type="button" class="grid h-7 w-5 flex-none place-items-center text-fg-3 hover:text-fg" aria-expanded={!shut} aria-label="{shut ? 'Show' : 'Hide'} the problems of {b.title}" onclick={() => (!mine && prefs.group === 'names' ? onreview(b.id) : home.fold(b.id))}><span class={['turn', shut && 'shut']}><Icon name="chevron" size={12} /></span></button>
-              <button type="button" aria-current={mine ? 'true' : undefined} class={['flex h-7 min-w-0 flex-1 items-center gap-2 pr-2 text-left text-2xs', mine ? 'font-semibold text-fg' : 'text-fg-2 hover:text-fg']} title={[b.title, st.text, whoText(b), b.templates.join(', ')].filter(Boolean).join('\n')} onclick={() => (mine ? home.fold(b.id) : onreview(b.id))}>{@render tile(b.title)}<span class="truncate-1 flex-1">{b.title}</span>{#if b.news}<span class="flex flex-none items-center gap-1 font-normal text-override" title="New messages from its agent"><Icon name="mail" size={12} />{b.news}</span>{/if}<span class={['flex h-6 flex-none items-center font-normal tabular-nums', st.tone]}>{#if pending}{pending}{:else if b.drawing || stageOf(b) === 'agent'}<Icon name={isLost(b, home.now) ? 'alert' : 'spinner'} size={13} class={isLost(b, home.now) ? '' : 'animate-spin'} />{/if}</span></button>
+                            <button type="button" aria-current={mine ? 'true' : undefined} aria-expanded={!shut} class={['flex h-7 min-w-0 flex-1 items-center gap-2 px-2 text-left text-2xs', 'font-semibold', mine ? 'text-fg' : 'text-fg-2 hover:text-fg']} title={[b.title, st.text, whoText(b), b.templates.join(', ')].filter(Boolean).join('\n')} onclick={() => (mine ? home.fold(b.id) : onreview(b.id))}>{@render tile(b.title)}<span class="truncate-1 flex-1">{b.title}</span><span class={['flex h-6 flex-none items-center font-normal tabular-nums', st.tone]}>{#if pending}{pending}{:else if b.drawing || stageOf(b) === 'agent'}<Icon name={isLost(b, home.now) ? 'alert' : 'spinner'} size={13} class={isLost(b, home.now) ? '' : 'animate-spin'} />{/if}</span></button>
             </div>
             {#if !shut}
               {#if mine}{@render own()}
@@ -175,7 +173,7 @@
           <section class={['flex min-h-9 flex-col', open ? 'shrink' : 'flex-none']} aria-label={f.label}>
             <div class="flex flex-none items-center gap-1"><button type="button" class="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-xs text-fg-2 hover:bg-hover hover:text-fg" aria-expanded={open} title={f.title} onclick={() => home.toggle(id)}>
               <Icon name={id === 'agent' ? 'spinner' : icon} size={14} class="flex-none {id === 'agent' ? 'animate-spin text-override' : id === 'queued' ? 'text-override' : ''}" />
-              <span class="flex-1">{f.label}</span><span class="tabular-nums">{lines.length}</span><span class={['turn', !open && 'shut']}><Icon name="chevron" size={12} /></span>
+              <span class="flex-1">{f.label}</span><span class="tabular-nums">{lines.length}</span>
             </button></div>
             {#if open}
               <div class="min-h-0 overflow-y-auto pb-1">
@@ -209,29 +207,6 @@
     font-size: 13px;
     line-height: 18px;
   }
-  .about {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 7px;
-    --c: var(--mj-fg-3);
-    background: color-mix(in srgb, var(--c) 16%, transparent);
-    color: var(--c);
-  }
-  .about[data-tone='high'] {
-    --c: var(--mj-danger);
-  }
-  .about[data-tone='medium'] {
-    --c: var(--mj-warn);
-  }
-  .about[data-tone='low'] {
-    --c: var(--mj-accent);
-  }
-  .about[data-tone='plan'] {
-    --c: var(--mj-override);
-  }
   .tile {
     display: inline-grid;
     flex: none;
@@ -242,13 +217,5 @@
     background: oklch(0.52 0.1 var(--h));
     color: #fff;
     font: 700 9px/1 var(--font-sans, system-ui);
-  }
-  .turn {
-    display: inline-grid;
-    flex: none;
-    transition: rotate 150ms;
-  }
-  .turn.shut {
-    rotate: -90deg;
   }
 </style>

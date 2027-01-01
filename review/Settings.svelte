@@ -67,8 +67,7 @@
   }
   .pic[data-pic='One at a time'] i:nth-child(odd),
   .pic[data-pic='Mail'] i:last-child,
-  .pic[data-pic='Comments'] i:first-child,
-  .pic[data-pic='Board'] i:first-child {
+  .pic[data-pic='Comments'] i:first-child {
     display: none;
   }
   .pic[data-pic='One at a time'] i:nth-child(2),

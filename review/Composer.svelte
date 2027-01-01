@@ -7,6 +7,8 @@
   import { onDestroy, tick, type Snippet } from 'svelte';
   import Icon from '../src/ui/kit/Icon.svelte';
   import IconButton from '../src/ui/kit/IconButton.svelte';
+  import Menu from '../src/ui/kit/Menu.svelte';
+  import MenuRow from '../src/ui/kit/MenuRow.svelte';
   import { post, shownUrl } from './api';
   import { TAG_ICON, type Draft, desk, offers, sameTag, tagText, tagTitle } from './desk.svelte';
   import type { ElementTag, Review, Tag } from './types';
@@ -28,12 +30,14 @@
     onescape?: () => void;
     /** At the end of its buttons. */
     end?: Snippet;
-    /** More ways to say it, beside `@` and pictures. */
-    tools?: Snippet;
+    /** To show it with exact changes instead. */
+    oninspect?: () => void;
   };
-  let { rv, draft = $bindable(), placeholder, label, rows = 2, always = false, note = false, focused = false, onsend, onkeep, onescape, end, tools }: Props = $props();
+  let { rv, draft = $bindable(), placeholder, label, rows = 2, always = false, note = false, focused = false, onsend, onkeep, onescape, end, oninspect }: Props = $props();
 
   let area = $state<HTMLTextAreaElement>();
+  let adding = $state(false);
+  let more = $state<HTMLElement>();
   let file = $state<HTMLInputElement>();
   let error = $state('');
   let sending = $state(0);
@@ -151,6 +155,7 @@
       {#if sending}<li class="grid size-14 place-items-center rounded-md bg-raised-2 text-fg-3"><Icon name="spinner" size={16} class="animate-spin" /></li>{/if}
     </ul>
   {/if}
+  <div class="flex items-end">
   <textarea
     bind:this={area}
     bind:value={draft.text}
@@ -162,7 +167,7 @@
     aria-expanded={!!typed && flat.length > 0}
     aria-controls="{uid}-tags"
     aria-activedescendant={typed && flat.length ? `${uid}-${at}` : undefined}
-    class="field-sizing-content block max-h-40 w-full resize-none bg-transparent px-2 py-1.5 text-fg outline-none placeholder:text-fg-3"
+    class="field-sizing-content block max-h-40 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-fg outline-none placeholder:text-fg-3"
     {@attach (el: HTMLElement) => void (focused && el.focus({ preventScroll: true }))}
     oninput={look}
     onclick={look}
@@ -170,22 +175,24 @@
     onchange={() => onkeep?.()}
     {onpaste}
     {onkeydown}></textarea>
+    <div class="flex flex-none p-0.5" bind:this={more}><IconButton size="sm" icon="plus" label="Tag or picture" aria-haspopup="menu" aria-expanded={adding} onclick={() => (adding = !adding)} />{@render end?.()}</div>
+  </div>
   {#if draft.tags.length}
     <ul class="m-0 flex list-none flex-wrap gap-1 px-2 pb-1" aria-label="Tagged">
       {#each draft.tags as g (JSON.stringify(g))}<li class="tag" title={tagTitle(rv, g)}><Icon name={TAG_ICON[g.kind]} size={11} /><span class="truncate-1">{tagText(rv, g)}</span><button type="button" class="-mr-0.5 grid size-4 flex-none place-items-center rounded-sm text-fg-3 hover:text-fg" aria-label="Untag {tagText(rv, g)}" onclick={() => drop(g)}><Icon name="close" size={10} /></button></li>{/each}
     </ul>
   {/if}
   {#if error}<p class="px-2 pb-1 text-2xs text-danger" role="alert">{error}</p>{/if}
-  <div class="flex items-center gap-0.5 px-1 pb-1">
-    <button type="button" class="grid size-7 place-items-center rounded-md text-sm text-fg-2 hover:bg-hover hover:text-fg" title="Tag a test case, template, inbox or problem (@)" aria-label="Tag a test case, template, inbox or problem" onclick={ask}>@</button>
-    <IconButton size="sm" icon="target" label={picking ? 'Click the thing in the email' : 'Tag a thing in the email'} aria-pressed={picking} onclick={() => (desk.want = picking && !always ? null : take)} />
-    <IconButton size="sm" icon="tImage" label="Add a picture (or paste one)" onclick={() => file?.click()} />
-    {@render tools?.()}
-    <input bind:this={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onchange={(e) => (void attach(images(e.currentTarget.files)), (e.currentTarget.value = ''))} />
-    <span class="flex-1 truncate-1 px-1 text-2xs text-fg-3">{picking && !always ? 'Click it in the email' : ''}</span>
-    {@render end?.()}
-  </div>
+  {#if picking && !always}<p class="px-2 pb-1 text-2xs text-fg-3">Click it in the email</p>{/if}
+  <input bind:this={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onchange={(e) => (void attach(images(e.currentTarget.files)), (e.currentTarget.value = ''))} />
 </div>
+
+<Menu bind:open={adding} anchor={more} label="Tag or picture">
+  <MenuRow label="Tag" aside="@" onclick={() => ((adding = false), ask())} />
+  {#if !always}<MenuRow label="Pick in the email" onclick={() => ((adding = false), (desk.want = take))} />{/if}
+  <MenuRow label="Picture" aside="Ctrl+V" onclick={() => ((adding = false), file?.click())} />
+  {#if oninspect}<MenuRow label="Show in the Inspector" aside="Alt+I" onclick={() => ((adding = false), oninspect())} />{/if}
+</Menu>
 
 {#if typed && flat.length}
   <div {@attach place} id="{uid}-tags" role="listbox" aria-label="Tag" data-ds="pop" class="ui fixed z-[1000] overflow-y-auto p-1.5 text-2xs">

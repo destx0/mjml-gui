@@ -95,50 +95,6 @@ export function standOf(p: Problem, screen: At, others: Problem[] = []): Stand {
 /** Something else changed on it too, besides what was asked. */
 export const alsoChanged = (p: Problem, screen: At, others: Problem[]) => others.find((q) => q !== p && q.change && q.state !== 'settled' && at(q.at, keyOf(screen)));
 
-/* ---------- the overview ---------- */
-
-export type Tone = 'special' | 'every' | 'plan' | 'good' | 'not' | 'other' | 'none';
-export interface Square {
-  tone: Tone;
-  n: number;
-  /** What is there, for its tooltip. */
-  says: string[];
-}
-
-/** Per `t|c|client`, what stands there. Problems every case of a template has are quieter than those of a few. */
-export function squares(rv: Review, problems: Problem[], keyFor: (a: Place) => string): Map<string, Square> {
-  const out = new Map<string, { bad: Set<Problem>; every: boolean; plan: Set<Problem>; good: Set<Problem>; not: Set<Problem>; other: Set<Problem> }>();
-  const get = (k: string) => out.get(k) ?? out.set(k, { bad: new Set(), every: true, plan: new Set(), good: new Set(), not: new Set(), other: new Set() }).get(k)!;
-  for (const p of problems) {
-    const f = folderOf(p);
-    if (p.verdict && (p.state === 'check' || (p.state === 'settled' && p.how !== 'fine'))) {
-      const left = new Set((p.left ?? []).map(keyFor));
-      for (const k of new Set((p.before ?? p.at).map(keyFor))) if (!left.has(k)) get(k).good.add(p);
-      if (p.state === 'check') left.forEach((k) => get(k).not.add(p));
-      continue;
-    }
-    if (p.state === 'settled') continue;
-    const keys = new Set(p.at.map(keyFor));
-    if (p.change) keys.forEach((k) => get(k).other.add(p));
-    else if (f === 'queued' || f === 'agent') keys.forEach((k) => get(k).plan.add(p));
-    else {
-      const cases = new Map<number, Set<number>>();
-      p.at.forEach((a) => (cases.get(a[T]) ?? cases.set(a[T], new Set()).get(a[T])!).add(a[C]));
-      for (const a of p.at) {
-        const sq = get(keyFor(a));
-        sq.bad.add(p);
-        if (cases.get(a[T])!.size < rv.templates[a[T]].cases.length || rv.templates[a[T]].cases.length === 1) sq.every = false;
-      }
-    }
-  }
-  return new Map(
-    [...out].map(([k, s]) => {
-      const [tone, set]: [Tone, Set<Problem>] = s.not.size ? ['not', s.not] : s.other.size ? ['other', s.other] : s.bad.size ? [s.every ? 'every' : 'special', s.bad] : s.plan.size ? ['plan', s.plan] : s.good.size ? ['good', s.good] : ['none', s.good];
-      return [k, { tone, n: set.size, says: [...new Set([...set, ...s.not, ...s.other, ...s.bad])].map((p) => p.title) }];
-    }),
-  );
-}
-
 /** Cases whose screens look alike in this inbox, put together: the first stands for all. */
 export function alikeCases(rv: Review, t: number, client: string): number[][] {
   const groups = new Map<string, number[]>();

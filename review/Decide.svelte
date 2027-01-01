@@ -6,7 +6,6 @@
 <script lang="ts">
   import Button from '../src/ui/kit/Button.svelte';
   import Icon from '../src/ui/kit/Icon.svelte';
-  import IconButton from '../src/ui/kit/IconButton.svelte';
   import Select from '../src/ui/kit/Select.svelte';
   import Changes from './Changes.svelte';
   import Composer from './Composer.svelte';
@@ -87,7 +86,7 @@
 
   <div class={['mt-2.5 flex gap-2', beside ? 'flex-col' : 'flex-wrap items-center']}>
     {#if open}
-      <div class={beside ? 'w-full' : 'min-w-60 flex-1'}><Composer {rv} bind:draft={note} note rows={beside ? 2 : 1} placeholder={again && good ? 'Not good? Say why' : 'How to fix it'} label="What your agent should do" onsend={() => decide('fix')} onkeep={() => p.state === 'queued' && decide('fix', false)}>{#snippet tools()}{#if oninspect}<IconButton size="sm" icon="inspect" label="Show how in the Inspector (Alt+I)" onclick={oninspect} />{/if}{/snippet}</Composer></div>
+      <div class={beside ? 'w-full' : 'min-w-60 flex-1'}><Composer {rv} bind:draft={note} note rows={beside ? 2 : 1} placeholder={again && good ? 'Not good? Say why' : 'How to fix it'} label="What your agent should do" onsend={() => decide('fix')} onkeep={() => p.state === 'queued' && decide('fix', false)} {oninspect} /></div>
       {#if p.at.length > 1 || p.who === 'you'}<Select label="Where" class={beside ? 'w-full' : 'w-52'} value={scope} options={scopes} onchange={(v) => ((scope = v), p.state === 'queued' && decide('fix', false))} />{/if}
       <label class="flex items-center gap-2 text-2xs whitespace-nowrap text-fg-2" title="Your agent makes the same change in templates that aren’t in this review"><input type="checkbox" class="accent-primary" bind:checked={sync} onchange={() => p.state === 'queued' && decide('fix', false)} />Sync other templates</label>
     {/if}

@@ -1,10 +1,10 @@
 <!--
   The session as a chat: what was found and when, decided, answered, and what
   the person and the agents write to each other. A click in an email tags what
-  is clicked. In the sidebar's place, or below what the overview has there.
+  is clicked. In the sidebar's place.
 -->
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte';
+  import { untrack } from 'svelte';
   import Icon from '../src/ui/kit/Icon.svelte';
   import Button from '../src/ui/kit/Button.svelte';
   import IconButton from '../src/ui/kit/IconButton.svelte';
@@ -17,10 +17,10 @@
   import type { Prefs } from './prefs';
   import { DID, type Entry, clock, dayOf, timeline } from './timeline';
   import type { At, Review, Tag } from './types';
-  import { TONE, aboutIcon, ago, hueOf, initials, statusOf } from './words';
+  import { TONE, ago, hueOf, statusOf } from './words';
 
-  type Props = { rv: Review; /** What is looked at now: it is told along. */ from?: At; act: (action: string, body: object) => Promise<boolean>; ontag: (g: Tag) => void; onmark: (m: NumberedMark) => void; onclose: () => void; prefs: Prefs; set: (patch: Partial<Prefs>) => void; /** To a problem, maybe of another review. */ onopen: (review: string, problem?: string) => void; /** Above it. */ top?: Snippet; focused: boolean };
-  let { rv, from, act, ontag, onmark, onclose, prefs, set, onopen, top, focused }: Props = $props();
+  type Props = { rv: Review; /** What is looked at now: it is told along. */ from?: At; act: (action: string, body: object) => Promise<boolean>; ontag: (g: Tag) => void; onmark: (m: NumberedMark) => void; onclose: () => void; prefs: Prefs; /** To a problem, maybe of another review. */ onopen: (review: string, problem?: string) => void; };
+  let { rv, from, act, ontag, onmark, onclose, prefs, onopen }: Props = $props();
 
   // Another review is another instance (a {#key} around it).
   // svelte-ignore state_referenced_locally
@@ -74,11 +74,9 @@
 <!-- Whose it is, when it is of another review. -->
 {#snippet part(e: Entry)}{#if e.of.id !== rv.id}<button type="button" class="tile" style="--h:{hueOf(e.of.title)}" title={e.of.title} aria-label="Open {e.of.title}" onclick={() => onopen(e.of.id)}>{e.of.title[0]?.toUpperCase()}</button>{/if}{/snippet}
 
-<aside class={[top ? 'w-72' : 'w-84', 'flex flex-none flex-col border-l border-line bg-chrome text-xs max-[820px]:absolute max-[820px]:inset-x-0 max-[820px]:bottom-0 max-[820px]:z-10 max-[820px]:h-3/5 max-[820px]:w-auto max-[820px]:border-t max-[820px]:border-l-0', top && 'max-[820px]:hidden']} aria-label="Timeline">
-  {#if top}<div class="flex-none max-[820px]:hidden">{@render top()}</div>{/if}
+<aside class="flex w-84 flex-none flex-col border-l border-line bg-chrome text-xs max-[820px]:absolute max-[820px]:inset-x-0 max-[820px]:bottom-0 max-[820px]:z-10 max-[820px]:h-3/5 max-[820px]:w-auto max-[820px]:border-t max-[820px]:border-l-0" aria-label="Timeline">
   <header class="flex flex-none items-center gap-1 border-b border-line py-1 pr-2 pl-3.5">
     <h2 class="min-w-0 flex-1 truncate-1 font-semibold text-fg" title={there ? `${name} is here` : brief?.seen ? `${name}: last heard of ${ago(brief.seen, home.now)}` : undefined}>Timeline</h2>
-    {#if home.group(rv.id, prefs).length > 1}<IconButton size="sm" icon="layers" label={prefs.timeline === 'all' ? 'Only this review' : 'The whole session'} aria-pressed={prefs.timeline === 'all'} onclick={() => set({ timeline: prefs.timeline === 'all' ? 'this' : 'all' })} />{/if}
     <IconButton size="sm" icon="close" label="Close the timeline (M)" onclick={onclose} />
   </header>
   <div class="min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5" {@attach follow} onscroll={(e) => (near = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 60)} aria-live="polite">
@@ -88,7 +86,6 @@
         {#if i ? day !== dayOf(lines[i - 1].at, home.now) : day !== 'Today'}<li class="text-center text-2xs text-fg-3">{day}</li>{/if}
         <li class={['entry', e.who === 'you' && 'mine']}>
           <p class="mb-1 flex items-center gap-1.5 text-2xs text-fg-3">
-            {#if e.who !== 'you'}<span class="face" data-who={e.who} aria-hidden="true">{e.who === 'agent' ? initials(e.by) : 'm'}</span>{/if}
             <span class="truncate-1" title={e.by || undefined}><span class="text-fg-2">{e.who === 'you' ? 'You' : e.who === 'agent' ? e.by.split(' · ')[0] : 'mahMail'}</span> {DID[e.kind]}</span>{@render part(e)}<span class="flex-1"></span>
             {#if e.kind === 'talk' && e.who === 'you'}<span title={e.m?.read ? 'Read' : 'Not read yet'}><Icon name={e.m?.read ? 'check' : 'clock'} size={11} /></span>{/if}
             <time class="flex-none tabular-nums" title={new Date(e.at).toLocaleString()}>{clock(e.at)}</time>
@@ -103,7 +100,6 @@
                 {#each whole.includes(e.key) || e.lines.length <= FEW + 1 ? e.lines : e.lines.slice(0, FEW) as l (l.p.id)}
                   {const st = $derived(statusOf(l.p))}
                   <li><button type="button" class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover" title="{l.p.title}&#10;{st.text}" onclick={() => onopen(e.of.id, l.p.id)}>
-                    <Icon name={aboutIcon(l.p)} size={14} class="mt-0.5 flex-none" />
                     <span class="min-w-0 flex-1"><span class={['block truncate-1', l.p.state === 'settled' ? 'text-fg-3' : 'text-fg']}>{l.p.title}</span>{#if l.text && l.text !== l.p.title}<span class="line-clamp-3 block text-fg-2">{l.text}</span>{/if}</span>
                     {#if st.icon}<Icon name={st.icon} size={12} class="mt-0.5 flex-none {TONE[st.tone]} {st.icon === 'spinner' ? 'animate-spin' : ''}" />{/if}
                   </button></li>
@@ -119,7 +115,7 @@
       <div class="mt-2 flex justify-end"><Button size="sm" variant="ghost" icon={copied ? 'check' : 'copy'} title={`To wake ${name}, paste this to it:\n${wakeText(rv)}`} onclick={wake}>{copied ? 'Copied' : 'Not read yet'}</Button></div>
     {/if}
   </div>
-  <div class="flex-none p-2.5 pt-0"><Composer {rv} bind:draft rows={top ? 1 : 2} placeholder="Message {name}, @ to tag" label="Message to your agent" always {focused} onsend={send} onescape={onclose}>{#snippet end()}<IconButton size="sm" icon="send" label="Send (Enter)" onclick={send} />{/snippet}</Composer></div>
+  <div class="flex-none p-2.5 pt-0"><Composer {rv} bind:draft rows={2} placeholder="Message {name}, @ to tag" label="Message to your agent" always focused onsend={send} onescape={onclose}>{#snippet end()}<IconButton size="sm" icon="send" label="Send (Enter)" onclick={send} />{/snippet}</Composer></div>
 </aside>
 
 <style>
@@ -139,7 +135,6 @@
     border-radius: 8px;
     background: var(--mj-bg);
   }
-  .face,
   .tile {
     display: inline-grid;
     flex: none;
@@ -150,10 +145,6 @@
     background: var(--mj-bg-3);
     color: var(--mj-fg-2);
     font: 700 8px/1 var(--font-sans, system-ui);
-  }
-  .face[data-who='agent'] {
-    background: color-mix(in srgb, var(--mj-warn) 26%, transparent);
-    color: var(--mj-fg);
   }
   .tile {
     background: oklch(0.52 0.1 var(--h));

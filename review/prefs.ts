@@ -19,10 +19,7 @@ export interface Prefs {
   sort: 'severity' | 'screens' | 'newest' | 'template';
   decide: 'below' | 'beside';
   templates: 'row' | 'hidden';
-  start: 'overview' | 'problem' | 'screens';
-  grid: 'auto' | 'templates-cases' | 'templates-inboxes' | 'cases-inboxes';
-  square: 'fit' | 's' | 'm' | 'l';
-  numbers: boolean;
+  start: 'problem' | 'screens';
   check: 'all' | 'one';
   compare: 'side' | 'slider' | 'flick' | 'after';
   mark: 'outline' | 'fill' | 'spotlight' | 'none';
@@ -43,8 +40,6 @@ export interface Prefs {
   thread: 'last' | 'all';
   /** Of every review in the session, or of the one that is open. */
   timeline: 'all' | 'this';
-  /** Beside the overview. */
-  chat: boolean;
   mine: boolean;
   low: boolean;
   smallPx: '0' | '1' | '2' | '4' | '8';
@@ -65,10 +60,7 @@ export const DEFAULTS: Prefs = {
   sort: 'severity',
   decide: 'beside',
   templates: 'hidden',
-  start: 'overview',
-  grid: 'auto',
-  square: 'fit',
-  numbers: true,
+  start: 'problem',
   check: 'all',
   compare: 'side',
   mark: 'outline',
@@ -88,7 +80,6 @@ export const DEFAULTS: Prefs = {
   alike: true,
   thread: 'last',
   timeline: 'all',
-  chat: true,
   mine: true,
   low: true,
   smallPx: '2',
@@ -146,21 +137,12 @@ export const GROUPS: { title: string; options: Option[] }[] = [
   {
     title: 'Page',
     options: [
-      { key: 'start', label: 'Opens with', choices: [['overview', 'Overview'], ['problem', 'Problem'], ['screens', 'Screens']] },
+      { key: 'start', label: 'Opens with', choices: [['problem', 'Problems'], ['screens', 'Screens']] },
       { key: 'side', label: 'Sidebar' },
       { key: 'decide', label: 'Fix and Fine', choices: [['beside', 'Sidebar'], ['below', 'Below']], help: 'In the sidebar, or below the email' },
       { key: 'templates', label: 'Templates', choices: [['row', 'Row'], ['hidden', 'Hidden']], help: 'All of them in a row on top; they are in the sidebar anyway' },
-      { key: 'chat', label: 'Timeline beside the overview' },
       { key: 'timeline', label: 'Timeline of', choices: [['all', 'Everything'], ['this', 'This review']] },
       { key: 'thread', label: 'Conversation', choices: [['last', 'Last'], ['all', 'All']], help: 'The last message, or all of them' },
-    ],
-  },
-  {
-    title: 'Overview',
-    options: [
-      { key: 'grid', label: 'Rows and columns', choices: [['auto', 'Automatic'], ['templates-cases', 'Templates × cases'], ['templates-inboxes', 'Templates × inboxes'], ['cases-inboxes', 'Cases × inboxes']] },
-      { key: 'square', label: 'Squares', choices: [['fit', 'Fit the page'], ['s', 'Small'], ['m', 'Medium'], ['l', 'Large']] },
-      { key: 'numbers', label: 'Numbers' },
     ],
   },
   {
@@ -201,12 +183,11 @@ export const GROUPS: { title: string; options: Option[] }[] = [
 ];
 
 export const PRESETS: { name: string; about: string; set: Partial<Prefs> }[] = [
-  { name: 'Inbox', about: 'Problems on the left, the email, and the sidebar', set: { inbox: 'left', side: true, decide: 'beside', check: 'all', compare: 'side', start: 'overview', list: 'sections', rows: 'two' } },
+  { name: 'Inbox', about: 'Problems on the left, the email, and the sidebar', set: { inbox: 'left', side: true, decide: 'beside', check: 'all', compare: 'side', start: 'problem', list: 'sections', rows: 'two' } },
   { name: 'Mail', about: 'As in a mail program: full rows, and the answer below the email', set: { inbox: 'left', side: false, decide: 'below', check: 'all', compare: 'side', start: 'problem', list: 'list', rows: 'full' } },
   { name: 'One at a time', about: 'One problem fills the page; deciding brings the next', set: { inbox: 'hidden', side: false, decide: 'below', check: 'one', compare: 'side', start: 'problem', nextAuto: true } },
   { name: 'Comments', about: 'The email large, all that was said beside it', set: { inbox: 'hidden', side: true, decide: 'beside', check: 'one', compare: 'flick', start: 'problem', thread: 'all' } },
-  { name: 'Board', about: 'Every template and case in one grid first', set: { inbox: 'hidden', side: true, decide: 'beside', start: 'overview', square: 'fit', check: 'all' } },
-  { name: 'Compact', about: 'As many problems as fit', set: { inbox: 'left', side: true, list: 'tabs', rows: 'one', decide: 'beside', square: 's', thumbs: 's', check: 'all' } },
+  { name: 'Compact', about: 'As many problems as fit', set: { inbox: 'left', side: true, list: 'tabs', rows: 'one', decide: 'beside', thumbs: 's', check: 'all' } },
 ];
 export const isPreset = (p: Prefs, set: Partial<Prefs>) => Object.entries(set).every(([k, v]) => p[k as keyof Prefs] === v);
 

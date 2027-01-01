@@ -53,12 +53,11 @@
 </div>
 {#if prefs.side}
   <Side>
-    {@render top(false)}
+    {#if rv.drawing || rv.closed || rv.status !== 'reviewing' || rv.round > 1}{@render top(false)}{/if}
     <section aria-label="Shown">
       {#if rv.templates.length > 1}<Row label="Template">{@render templates('w-full')}</Row>{/if}
       <Row label="Show">{@render what()}</Row>
       <Row label={by === 'cases' ? 'Inbox' : 'Case'}>{@render one('w-full')}</Row>
-      {#if by === 'cases'}<Row label="Group" title="Cases that look the same are shown once"><Switch label="Cases that look the same are shown once" checked={prefs.alike} onchange={(on) => set({ alike: on })} /></Row>{/if}
       <Row label="Dark mode" title="D"><Switch label="Dark mode" checked={prefs.dark} onchange={(on) => set({ dark: on })} /></Row>
     </section>
   </Side>

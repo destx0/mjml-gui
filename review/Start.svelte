@@ -104,7 +104,7 @@
 {/snippet}
 
 <div class="ui flex h-screen flex-col bg-ground">
-  <AppHeader title="Review" icon="check" homeHref="/" homeLabel="Open mahMail" onClose={() => (location.href = '/')} closeLabel="Back to mahMail" />
+  <AppHeader title="Review" homeHref="/" homeLabel="Open mahMail" onClose={() => (location.href = '/')} closeLabel="Back to mahMail" />
   <main class="min-h-0 flex-1 overflow-y-auto">
     <div class="mx-auto max-w-230 px-6 py-5 text-xs">
       {#if error || home.error}<p class="mb-3 text-danger" role="alert">{error || home.error}</p>{/if}
@@ -112,7 +112,7 @@
         <div class="mb-4 flex flex-wrap items-center gap-2">
           <Segmented size="sm" label="Shown" value={q ? 'all' : stage} options={[...STAGES.map((s) => ({ value: s.id, label: `${s.label}${count(s.id) ? ` ${count(s.id)}` : ''}`, title: s.title })), { value: 'all' as const, label: 'All' }]} onchange={(v) => ((asked = v), (search = ''))} />
           <div class="ml-auto w-52"><SearchField bind:value={search} placeholder="Search" aria-label="Search the reviews" /></div>
-          <Button variant="ghost" icon="eye" title={`A new one starts with your agent: “${ASK}”`} disabled={busy} onclick={example}>{busy ? 'Drawing…' : 'Try an example'}</Button>
+          <Button variant="ghost" title={`A new one starts with your agent: “${ASK}”`} disabled={busy} onclick={example}>{busy ? 'Drawing…' : 'Try an example'}</Button>
         </div>
         {#if doomed.length}
           <div class="mb-4 flex items-center gap-2" role="alertdialog" aria-label="Delete"><p class="flex-1 text-fg">Delete {doomed.length === 1 ? `“${doomed[0].title}”` : plural(doomed.length, 'review')}? The emails stay; the decisions and pictures go.</p><Button onclick={() => (doomed = [])}>Keep</Button><Button variant="danger" onclick={remove}>Delete</Button></div>
@@ -138,7 +138,7 @@
                       <span class={['flex-none tabular-nums', st.tone]}>{st.text}</span>
                       <span class="w-14 flex-none text-right text-2xs text-fg-3 tabular-nums">{ago(b.updated, home.now)}</span>
                     </a>
-                    {#if isLost(b, home.now)}<Button size="sm" icon="copy" title={wakeText(b)} onclick={() => copy(b)}>Copy for the agent</Button>{/if}
+                    {#if isLost(b, home.now)}<Button size="sm" title={wakeText(b)} onclick={() => copy(b)}>Copy for the agent</Button>{/if}
                     <IconButton size="sm" icon="more" label="More" aria-haspopup="menu" class="mr-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100" onclick={(e: MouseEvent) => (menu = { of: b, at: e.currentTarget as HTMLElement })} />
                   {/if}
                 </li>

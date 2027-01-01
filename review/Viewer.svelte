@@ -370,7 +370,6 @@
         {#if rv.inboxes.length > 1}<Row label="Inbox">{@render inboxes('w-full')}</Row>{/if}
         {#if again}<Row label={every ? 'Version' : 'Compare'}>{@render versions('w-full')}</Row>{/if}
         {#if rv.round > 2}<Row label="Before is"><Select label="Before is" class="w-full" value={String(before)} options={rv.rounds.slice(0, -1).map((_, i) => ({ value: String(i + 1), label: i ? `Round ${i + 1}` : 'The first version' }))} onchange={(v) => (chosen = Number(v))} /></Row>{/if}
-        <Row label="Size">{@render zooms('w-full')}</Row>
         {#if !p && canInspect}<Row label="Inspector" title="Every element with its styles, to try changes on (Alt+I)"><Button size="sm" icon="inspect" onclick={() => inspect(true)}>{tried.length ? plural(tried.length, 'change') : 'Open'}</Button></Row>{/if}
         <Row label="X-ray" title="Distances, outlines and properties (X)"><Switch label="X-ray" checked={prefs.xray} onchange={(on) => set({ xray: on })} /></Row>
         {#if prefs.xray}
@@ -389,8 +388,8 @@
           {#if styles.length > 9}<button type="button" class="mt-1 text-2xs text-fg-3 hover:text-fg hover:underline" onclick={() => (allStyles = !allStyles)}>{allStyles ? 'Fewer' : `${styles.length - 8} more`}</button>{/if}
         </section>
       {/if}
-      {#if others.length}<section aria-label="Also on this screen">
-          <h3 class="mb-1 text-2xs text-fg-3">{p ? 'Also here' : 'Found here'}</h3>
+      {#if !p && others.length}<section aria-label="Also on this screen">
+          <h3 class="mb-1 text-2xs text-fg-3">Found here</h3>
           <ul class="m-0 -mx-2 list-none p-0">{#each others as q (q.id)}<li><button type="button" data-ds="row" class="block h-auto w-full px-2 py-1 text-left" onclick={() => onselect(q.id)}><span class="block truncate-1 text-fg-2" title={q.title}>{q.title}</span></button></li>{/each}</ul>
       </section>{/if}
     </Side>

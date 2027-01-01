@@ -7,6 +7,18 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.8.0',
+      date: '2027-01-01',
+      title: 'Review opens at the first problem',
+      summary: 'The overview with its grid of numbers is gone: a review opens at the first problem that waits for you.',
+      improvements: [
+        'Problems and Screens are the two views. When nothing waits, the page says so and offers the next review.',
+        'Fewer icons and words: problems in the list are only their titles, and tags, pictures and the Inspector are behind one + in the field.',
+        'The size of the emails, grouping of cases and the sidebar are switched in Settings (S for the sidebar).',
+        'Settings has the layouts and choices that are left. To go through or approve one email at a time, turn on the row of templates there.',
+      ],
+    },
+    {
       version: '2.7.0',
       date: '2027-01-01',
       title: 'One review session for every agent, with a timeline',

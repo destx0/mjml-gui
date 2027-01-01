@@ -1,6 +1,6 @@
 /**
- * Stylesheet editor: opens `styles/*.scss|css` (project or shared library)
- * directly in Monaco inside the Code tab, with live Dart Sass diagnostics,
+ * Stylesheet editor: opens `styles/*.css` (project or shared library)
+ * directly in Monaco inside the Code tab, with live checks,
  * live canvas updates on save, and explicit override notifications for the
  * shared library style system.
  */
@@ -8,41 +8,23 @@ import type { Editor } from 'grapesjs';
 import type { StylesheetDiagnostic } from '../../codeEditor/dock';
 import { cmdCodeDock, ensureCodeDock, getCodeDock } from '../../codeEditor/codeMode';
 import type { MahDiagnostic } from '../../mah/ast';
-import { prepareStyles } from '../../mah/compiler';
 import { compileStylesheet } from '../../mah/styles';
 import type { Session } from '../session';
 import { confirm, dialog, el, toast, W } from './kit';
 
 export type StylesheetScope = 'project' | 'library';
 
-/** Compile `text` as `path` against the project files; resolves with errors and warnings. */
-export async function checkStylesheet(files: Record<string, string>, path: string, text: string): Promise<MahDiagnostic[]> {
+/** What is wrong with `text` as `path` among the project's files. */
+export function checkStylesheet(files: Record<string, string>, path: string, text: string): MahDiagnostic[] {
   const all = { ...files, [path]: text };
-  await prepareStyles([path], all);
   const diagnostics: MahDiagnostic[] = [];
   compileStylesheet(path, { readFile: (p) => all[p] }, diagnostics);
   return diagnostics;
 }
 
-/** Extract line & column numbers from a Dart Sass diagnostic message when present. */
-export function toStylesheetDiagnostic(d: MahDiagnostic): StylesheetDiagnostic {
-  const msg = String(d.message || '');
-  const lines = msg.split('\n');
-  const loc = lines.find((l) => /\d+:\d+/.test(l) && /scss|sass|css/.test(l));
-  const m = loc ? /(\d+):(\d+)/.exec(loc) : null;
-  return {
-    level: d.level === 'error' ? 'error' : 'warning',
-    message: lines[0] || msg,
-    line: m ? Number(m[1]) : d.line,
-    col: m ? Number(m[2]) : d.column,
-  };
-}
+export const toStylesheetDiagnostic = (d: MahDiagnostic): StylesheetDiagnostic => ({ level: d.level === 'error' ? 'error' : 'warning', message: d.message, line: d.line, col: d.column });
 
-/** First line of a Sass message, with its line number when Sass gives one. */
-const short = (d: StylesheetDiagnostic | MahDiagnostic) => {
-  const norm = 'col' in d && typeof d.line === 'number' ? d : toStylesheetDiagnostic(d as MahDiagnostic);
-  return `${norm.line ? `Line ${norm.line}: ` : ''}${norm.message}`;
-};
+const short = (d: StylesheetDiagnostic) => `${d.line ? `Line ${d.line}: ` : ''}${d.message}`;
 
 export interface OpenStylesheetOptions {
   scope?: StylesheetScope;
@@ -92,7 +74,7 @@ export async function openStylesheetEditor(
 
   const validate = async (text: string): Promise<StylesheetDiagnostic[]> => {
     const files = await session.mahFiles();
-    const diags = await checkStylesheet(files, compilePath, text);
+    const diags = checkStylesheet(files, compilePath, text);
     return diags.map(toStylesheetDiagnostic);
   };
 
@@ -102,7 +84,7 @@ export async function openStylesheetEditor(
       errors.length &&
       !(await confirm(
         'Save with errors?',
-        `${short(errors[0])}. Emails linking ${path} lose its styles until it compiles.`,
+        `${short(errors[0])}. Emails linking ${path} lose some of its styles until it is fixed.`,
         'Save anyway',
         true,
       ))
@@ -218,7 +200,7 @@ async function openStylesheetModalFallback(
       ? short(errors[0])
       : warns.length
       ? `OK, ${warns.length} warning${warns.length === 1 ? '' : 's'}: ${short(warns[0])}`
-      : 'Compiles cleanly';
+      : 'No problems';
     status.toggleAttribute('data-error', errors.length > 0);
   };
   area.addEventListener('input', () => {

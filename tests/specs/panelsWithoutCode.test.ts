@@ -103,7 +103,7 @@ describe('side views without the code', () => {
     // Two at once: each still knows that it is on screen.
     shell.dockHost.movePanel('files', 'bottom');
     expect(dock.isViewShown('files') && dock.isViewShown('graph')).toBe(true);
-    await session.state.project!.writeStylesheet('styles/a.scss', '.a { color: red; }\n');
+    await session.state.project!.writeStylesheet('styles/a.css', '.a { color: red; }\n');
     await session.state.project!.repo.commitAll('Two');
     const had = versions();
     await session.reload();

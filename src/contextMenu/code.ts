@@ -44,7 +44,7 @@ const THING: Record<ThingKind, { icon: UiIconName; about: string }> = {
   directive: { icon: 'logic', about: '' },
   url: { icon: 'link', about: 'address' },
 };
-const LANGUAGE: Record<string, string> = { mah: 'Email code', html: 'HTML', css: 'Stylesheet', scss: 'Stylesheet', json: 'JSON', xml: 'XML', velocity: 'Velocity' };
+const LANGUAGE: Record<string, string> = { mah: 'Email code', html: 'HTML', css: 'Stylesheet', json: 'JSON', xml: 'XML', velocity: 'Velocity' };
 
 /** Tags of .mah itself: no inbox ever sees them. */
 const OWN = /^(btn|row|col|box|section|grid|menu|social|slot|raw|video|list|use|email|mah[\w-]*)$/i;

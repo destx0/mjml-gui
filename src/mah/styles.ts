@@ -1,241 +1,166 @@
 /**
- * Stylesheets: `.css` as is, `.scss`/`.sass` through Dart Sass. Every
- * `@use`/`@import`/`@forward` resolves through the project host, so the same
- * code works on disk (tests) and in the editor's in-memory project.
- *
- * Compiled Sass is cached by the contents of every file the compile read
- * (and every import candidate it found missing), what doesn't compile too. In
- * the browser a worker compiles it and keeps it in IndexedDB (`compiler.ts`):
- * an unchanged project never loads Dart Sass (`stylesheetCached`).
+ * Stylesheets: plain CSS. An email's CSS can't load another file or know a
+ * custom property (Outlook, Gmail), so both are written out here: a local
+ * `@import` is put where it stands, and `var(--name)` becomes the value
+ * `:root` gives it. Files are read through the project host, so the same code
+ * works on disk (the CLI) and in the editor's in-memory project.
  */
-import type * as SassApi from 'sass';
-import { MahDiagnostic } from './ast';
-import { MahHost, resolvePath } from './include';
+import type { MahDiagnostic } from './ast';
+import type { CssAtRule, CssItem, Decl } from './css';
+import { type MahHost, resolvePath } from './include';
 
-const toUrl = (path: string) => new URL('mah:' + encodeURI(path));
-const fromUrl = (url: URL) => decodeURI(url.pathname);
-const syntaxOf = (path: string): 'scss' | 'indented' | 'css' => (/\.sass$/i.test(path) ? 'indented' : /\.css$/i.test(path) ? 'css' : 'scss');
+/** A stylesheet of a project. Sass ones are from before v1.101 (`fromSass.ts` turns them into CSS). */
+export const isStylePath = (path: string) => /\.(s[ac]ss|css)$/i.test(path);
+export const isSassPath = (path: string) => /\.s[ac]ss$/i.test(path);
 
-/** Candidate files for a Sass import like `tokens` from `styles/system.scss`. */
-export function importCandidates(path: string): string[] {
-  if (/\.(s[ac]ss|css)$/i.test(path)) {
-    const slash = path.lastIndexOf('/');
-    return [path, `${path.slice(0, slash + 1)}_${path.slice(slash + 1)}`];
+/** The file a link means: one that still says `.scss` means the CSS it became. */
+export const styleFile = (path: string, has: (path: string) => boolean): string => {
+  const css = path.replace(/\.s[ac]ss$/i, '.css');
+  return !has(path) && has(css) ? css : path;
+};
+
+export interface CssImport {
+  /** The whole `@import …;`. */
+  start: number;
+  end: number;
+  /** A file of the project, as written. */
+  target: string;
+  /** `@import "x.css" (max-width: 600px)` */
+  media: string;
+}
+
+/** The `@import`s of project files in `css`; ones from the web stay what they are. */
+export function cssImports(css: string): CssImport[] {
+  const text = css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, (s) => s.replace(/[^\n]/g, ' '));
+  const out: CssImport[] = [];
+  for (const m of text.matchAll(/@import\s+(?:url\(\s*)?(?:"([^"\n]+)"|'([^'\n]+)'|([^\s"');]+))\s*\)?([^;{}]*)(?:;|$)/gi)) {
+    const target = (m[1] ?? m[2] ?? m[3]).trim();
+    if (!/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) out.push({ start: m.index, end: m.index + m[0].length, target, media: m[4].trim() });
   }
-  const slash = path.lastIndexOf('/');
-  const dir = path.slice(0, slash + 1);
-  const base = path.slice(slash + 1);
-  return [`${path}.scss`, `${dir}_${base}.scss`, `${path}.sass`, `${dir}_${base}.sass`, `${path}.css`, `${path}/_index.scss`, `${path}/index.scss`];
-}
-
-type Sass = Pick<typeof SassApi, 'compileString'>;
-let sassImpl: Sass | null = null;
-
-/**
- * Dart Sass is large (≈5 MB): it is passed in rather than imported, so the
- * browser can load it on demand. Node callers: `registerSass(require('sass'))`.
- */
-export function registerSass(impl: Sass): void {
-  sassImpl = impl;
-}
-
-export const hasSass = () => !!sassImpl;
-
-// ---------------------------------------------------------------- cache
-
-const MAX_ENTRIES = 80;
-
-/** One stylesheet as it was compiled. */
-export interface CacheEntry {
-  path: string;
-  /** Every file read, with its hash ('-': looked for, missing). */
-  deps: [string, string][];
-  css: string;
-  warnings: string[];
-  /** Why it doesn't compile. */
-  error?: string;
-}
-
-/** 64-bit-ish content hash (two 32-bit FNV-1a variants) and the length. */
-function hashOf(text: string | undefined): string {
-  if (text === undefined) return '-';
-  let a = 0x811c9dc5;
-  let b = 0x01000193;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01000193);
-    b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15);
-  }
-  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}.${text.length}`;
-}
-
-/** The one used last comes last. */
-let entries: CacheEntry[] = [];
-let onCompiled: ((entry: CacheEntry) => void) | null = null;
-
-/** Called with everything compiled here from now on. */
-export const watchStyles = (fn: typeof onCompiled) => void (onCompiled = fn);
-
-/** Puts in what was compiled elsewhere, or kept. */
-export function addStyles(list: CacheEntry[]): void {
-  const sameDeps = (a: CacheEntry, b: CacheEntry) => a.deps.length === b.deps.length && a.deps.every(([p, h], i) => b.deps[i][0] === p && b.deps[i][1] === h);
-  const fresh = list.filter((e) => !entries.some((had) => had.path === e.path && sameDeps(had, e)));
-  entries = [...entries, ...fresh].slice(-MAX_ENTRIES);
-}
-
-/** What is worth keeping for the next visit: each stylesheet as it last compiled. */
-export function stylesToKeep(): CacheEntry[] {
-  const kept = new Map<string, CacheEntry>();
-  entries.forEach((e) => {
-    if (e.error !== undefined) return;
-    const key = [e.path, ...e.deps.map(([p]) => p).sort()].join('\n');
-    kept.delete(key);
-    kept.set(key, e);
-  });
-  return [...kept.values()];
-}
-
-/** The entry of `path` for the files as they are. */
-export const styleOf = (path: string, host: MahHost) => entries.find((e) => e.path === path && e.deps.every(([p, h]) => hashOf(host.readFile(p)) === h));
-
-/** Whether `path` compiles without Sass now: plain CSS, missing, or cached for the current files. */
-export function stylesheetCached(path: string, host: MahHost): boolean {
-  return syntaxOf(path) === 'css' || host.readFile(path) === undefined || !!styleOf(path, host);
-}
-
-/** Forget cached CSS. */
-export function clearStylesheetCache(): void {
-  entries = [];
-}
-
-/** Every `@use`/`@import`/`@forward` from `path`, read through `read`. */
-const importersFor = (path: string, read: (p: string) => string | undefined): any[] =>
-  [
-    {
-      canonicalize(url: string, context: { containingUrl: URL | null }) {
-        const base = context.containingUrl ? fromUrl(context.containingUrl) : path;
-        const target = url.startsWith('mah:') ? fromUrl(new URL(url)) : resolvePath(base, url);
-        const found = importCandidates(target).find((p) => read(p) !== undefined);
-        return found ? toUrl(found) : null;
-      },
-      load(url: URL) {
-        const p = fromUrl(url);
-        const contents = read(p);
-        return contents === undefined ? null : { contents, syntax: syntaxOf(p) };
-      },
-    },
-  ];
-
-/** Where each part of a compiled stylesheet was written: generated line, column → file, line, column (all from 0). */
-export interface CssOrigins {
-  css: string;
-  /** Sorted by place in the CSS. */
-  marks: { line: number; col: number; path: string; srcLine: number; srcCol: number }[];
-}
-
-const VLQ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-function decodeMap(map: { sources: string[]; mappings: string }): CssOrigins['marks'] {
-  const out: CssOrigins['marks'] = [];
-  const paths = map.sources.map((s) => {
-    try {
-      return fromUrl(new URL(s));
-    } catch {
-      return s;
-    }
-  });
-  let [source, srcLine, srcCol] = [0, 0, 0];
-  map.mappings.split(';').forEach((segments, line) => {
-    let col = 0;
-    segments.split(',').forEach((segment) => {
-      if (!segment) return;
-      const nums: number[] = [];
-      let [value, shift] = [0, 0];
-      for (const ch of segment) {
-        const digit = VLQ.indexOf(ch);
-        value |= (digit & 31) << shift;
-        if (digit & 32) shift += 5;
-        else {
-          nums.push(value & 1 ? -(value >> 1) : value >> 1);
-          [value, shift] = [0, 0];
-        }
-      }
-      col += nums[0];
-      if (nums.length < 4) return;
-      source += nums[1];
-      srcLine += nums[2];
-      srcCol += nums[3];
-      out.push({ line, col, path: paths[source], srcLine, srcCol });
-    });
-  });
   return out;
 }
 
-/** `path` compiled with where everything in it was written; null: it doesn't compile, or Sass isn't loaded. Never cached: ask when the files changed. */
-export function compileWithOrigins(path: string, host: MahHost): CssOrigins | null {
-  const src = host.readFile(path);
-  if (src === undefined || !sassImpl) return null;
-  try {
-    const out = sassImpl.compileString(src, {
-      syntax: syntaxOf(path),
-      url: toUrl(path),
-      style: 'expanded',
-      sourceMap: true,
-      importers: importersFor(path, (p) => host.readFile(p)),
-      logger: { warn() {}, debug() {} },
-    } as any);
-    return { css: out.css, marks: decodeMap(out.sourceMap as any) };
-  } catch {
-    return null;
-  }
+/** A stretch of a stylesheet as it is written: `css` begins `at` into the file `path`. */
+export interface StylePiece {
+  path: string;
+  at: number;
+  css: string;
+  /** What the `@import`s that brought it ask for. */
+  media: string[];
 }
 
-/** A compiled stylesheet's CSS, with what Sass said about it. */
-function said({ path, css, warnings, error }: CacheEntry, diagnostics: MahDiagnostic[]): string {
-  warnings.forEach((message) => diagnostics.push({ level: 'warning', code: 'mah/sass', message, file: path }));
-  if (error !== undefined) diagnostics.push({ level: 'error', code: 'mah/sass', message: error, file: path });
-  return css;
+/** A stylesheet and what it imports, in the order they count. */
+export function stylePieces(path: string, host: MahHost, diagnostics: MahDiagnostic[] = [], from?: { file: string; line: number }, chain: string[] = [], media: string[] = []): StylePiece[] {
+  const file = styleFile(path, (p) => host.readFile(p) !== undefined);
+  const css = host.readFile(file);
+  const say = (message: string, code: string) => void diagnostics.push({ level: 'error', code, message, file: from?.file ?? path, ...(from ? { line: from.line } : {}) });
+  if (css === undefined) {
+    say(`Stylesheet not found: ${path}`, 'mah/style-missing');
+    return [];
+  }
+  if (isSassPath(file)) {
+    say(`${file} is Sass: mahMail reads plain CSS. Turn the project’s styles into CSS (Ctrl+P, “Turn Sass into CSS”)`, 'mah/sass');
+    return [];
+  }
+  if (chain.includes(file)) {
+    say(`${file} imports itself`, 'mah/style-loop');
+    return [];
+  }
+  const out: StylePiece[] = [];
+  let at = 0;
+  const own = (end: number) => css.slice(at, end).trim() && out.push({ path: file, at, css: css.slice(at, end), media });
+  for (const i of cssImports(css)) {
+    own(i.start);
+    out.push(...stylePieces(resolvePath(file, i.target), host, diagnostics, { file, line: css.slice(0, i.start).split('\n').length }, [...chain, file], i.media ? [...media, i.media] : media));
+    at = i.end;
+  }
+  own(css.length);
+  return out;
 }
 
-/** Compile one stylesheet file to CSS. Errors become diagnostics and yield ''. */
-export function compileStylesheet(path: string, host: MahHost, diagnostics: MahDiagnostic[]): string {
-  const src = host.readFile(path);
-  if (src === undefined) {
-    diagnostics.push({ level: 'error', code: 'mah/style-missing', message: `Stylesheet not found: ${path}`, file: path });
-    return '';
+/** One stylesheet with everything it imports. Problems become diagnostics. */
+export const compileStylesheet = (path: string, host: MahHost, diagnostics: MahDiagnostic[]): string =>
+  stylePieces(path, host, diagnostics)
+    .map((p) => p.media.reduceRight((css, m) => `@media ${m} {\n${css}\n}`, p.css))
+    .join('\n');
+
+/* ---------------- custom properties ---------------- */
+
+export type CssVars = ReadonlyMap<string, string>;
+
+const ROOT = /(?:^|,)\s*(?::root|html|body|\*)\s*(?=,|$)/i;
+const isVar = (d: Decl) => d.prop.startsWith('--');
+
+/** After the bracket that closes the one before `i`. */
+function closing(text: string, i: number): number {
+  for (let depth = 1; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && !--depth) return i;
   }
-  if (syntaxOf(path) === 'css') return src;
-  const hit = styleOf(path, host);
-  if (hit) {
-    entries.splice(entries.indexOf(hit), 1);
-    entries.push(hit);
-    return said(hit, diagnostics);
+  return -1;
+}
+
+/** `value` with every `var()` as what it stands for. One that nothing sets stays, and is told to `missing`. */
+export function resolveVars(value: string, vars: CssVars, missing: (name: string) => void = () => undefined, seen: readonly string[] = []): string {
+  let out = '';
+  let from = 0;
+  for (const m of value.matchAll(/\bvar\(\s*(--[\w-]+)\s*/gi)) {
+    if (m.index < from) continue;
+    const start = m.index + m[0].length;
+    const end = closing(value, start);
+    if (end < 0) break;
+    const rest = value.slice(start, end);
+    const fallback = rest.startsWith(',') ? rest.slice(1).trim() : undefined;
+    const set = seen.includes(m[1]) ? undefined : vars.get(m[1]);
+    out += value.slice(from, m.index);
+    if (set !== undefined) out += resolveVars(set, vars, missing, [...seen, m[1]]);
+    else if (fallback !== undefined) out += resolveVars(fallback, vars, missing, seen);
+    else {
+      missing(m[1]);
+      out += value.slice(m.index, end + 1);
+    }
+    from = end + 1;
   }
-  const sass = sassImpl;
-  if (!sass) {
-    diagnostics.push({ level: 'error', code: 'mah/sass-unavailable', message: `Sass is not loaded; cannot compile ${path}`, file: path });
-    return '';
-  }
-  const deps = new Map<string, string>([[path, hashOf(src)]]);
-  const read = (p: string) => {
-    const text = host.readFile(p);
-    deps.set(p, hashOf(text));
-    return text;
+  return out + value.slice(from);
+}
+
+/** What `:root` (or `html`, `body`, `*`) sets, whatever the device. */
+export function rootVars(items: CssItem[]): Map<string, string> {
+  const vars = new Map<string, string>();
+  for (const it of items) if (it.type === 'rule' && !it.conditional && ROOT.test(it.selector)) it.decls.filter(isVar).forEach((d) => vars.set(d.prop, d.value));
+  return vars;
+}
+
+/** `items` without custom properties: each `var()` is its value, and what only set them is gone. */
+export function writeOutVars(items: CssItem[], diagnostics: MahDiagnostic[] = [], file?: string): { items: CssItem[]; vars: CssVars } {
+  const vars = rootVars(items);
+  const told = new Set<string>();
+  const warn = (code: string, message: string) => void (!told.has(message) && told.add(message) && diagnostics.push({ level: 'warning', code, message, ...(file ? { file } : {}) }));
+  const missing = (where: string) => (name: string) => warn('mah/css-var', `Nothing sets ${name} (${where}): give it a value in :root { … }`);
+  const decls = (list: Decl[], where: string, media: boolean): Decl[] => {
+    const own = list.filter(isVar);
+    if (!own.length && !list.some((d) => d.value.includes('var('))) return list;
+    let known = vars as Map<string, string>;
+    if (own.length) {
+      known = new Map(vars);
+      own.forEach((d) => known.set(d.prop, d.value));
+      if (media || !ROOT.test(where)) warn('mah/css-var-scope', `${own[0].prop} in ${where}${media ? ' in @media' : ''} only counts there: inboxes don’t know custom properties, and the values :root gives are written out`);
+    }
+    return list.filter((d) => !isVar(d)).map((d) => (d.value.includes('var(') ? { ...d, value: resolveVars(d.value, known, missing(where)) } : d));
   };
-  const made: CacheEntry = { path, deps: [], css: '', warnings: [] };
-  try {
-    made.css = sass.compileString(src, {
-      syntax: syntaxOf(path),
-      url: toUrl(path),
-      style: 'expanded',
-      importers: importersFor(path, read),
-      logger: { warn: (message: string) => void made.warnings.push(message), debug() {} },
-    } as any).css;
-  } catch (err: any) {
-    made.error = String(err?.message || err);
-  }
-  made.deps = Array.from(deps.entries());
-  entries = [...entries, made].slice(-MAX_ENTRIES);
-  onCompiled?.(made);
-  return said(made, diagnostics);
+  const walk = (list: CssItem[], media: boolean): CssItem[] =>
+    list.flatMap((it): CssItem[] => {
+      if (it.type === 'rule') {
+        const now = decls(it.decls, it.selector, media);
+        return now === it.decls ? [it] : now.length ? [{ ...it, decls: now }] : [];
+      }
+      const next: CssAtRule = { ...it };
+      const where = `@${it.name}`;
+      if (it.prelude.includes('var(')) next.prelude = resolveVars(it.prelude, vars, missing(where));
+      if (it.rules) next.rules = walk(it.rules, true);
+      if (it.decls) next.decls = decls(it.decls, where, false);
+      if (it.raw?.includes('var(')) next.raw = resolveVars(it.raw, vars, missing(where));
+      return [next];
+    });
+  return { items: walk(items, false), vars };
 }

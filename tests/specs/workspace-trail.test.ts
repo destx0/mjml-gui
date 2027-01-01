@@ -3,16 +3,12 @@
  * remembers where it came from; going back re-selects the use you left.
  */
 import grapesjs, { Editor } from 'grapesjs';
-import * as sass from 'sass';
 import grapesJSMJML from '../../src';
-import { registerSass } from '../../src/mah';
 import { createSession, Session } from '../../src/workspace/session';
 import { backTo, indexPath, openFromHere, renameInTrail, trailTo } from '../../src/workspace/trail';
 import { memRoot } from '../helpers/memoryFsa';
 import { createProjectVersions } from '../../src/workspace/ui/projectVersions';
 import { createTopbar } from '../../src/workspace/ui/topbar';
-
-registerSass(sass);
 vi.mock('../../src/workspace/idb', () => ({ kvGet: async () => undefined, kvSet: async () => {}, kvDel: async () => {} }));
 
 describe('trailTo', () => {

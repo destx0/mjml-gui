@@ -9,7 +9,7 @@ const PREFIX = '\0mahmail-slim:';
 const posix = (p) => p.split(path.sep).join('/');
 
 /** Basic languages kept in Monaco (the other 70+ — ABAP, COBOL, Solidity… — are dropped). */
-const KEEP_MONACO_LANGS = new Set(['css', 'html', 'javascript', 'less', 'markdown', 'scss', 'typescript', 'xml', 'yaml']);
+const KEEP_MONACO_LANGS = new Set(['css', 'html', 'javascript', 'markdown', 'typescript', 'xml', 'yaml']);
 
 /**
  * Pure side-effect Monaco contribs and services that mahMail never registers

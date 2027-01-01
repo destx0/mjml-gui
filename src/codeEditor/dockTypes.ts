@@ -57,7 +57,7 @@ export interface OpenStylesheetInfo {
 }
 
 export interface StylesheetEditorTarget {
-  /** Project-relative path, e.g. `styles/system.scss`. */
+  /** Project-relative path, e.g. `styles/system.css`. */
   path: string;
   /** Project stylesheet vs. shared library global stylesheet. */
   scope: 'project' | 'library';
@@ -67,7 +67,7 @@ export interface StylesheetEditorTarget {
   content: string;
   /** Show and select this part of it. */
   at?: { start: number; end: number };
-  /** Live Sass/CSS validation. */
+  /** Live CSS validation. */
   validate: (text: string) => Promise<StylesheetDiagnostic[]>;
   /** Persist changes; returns true if saved, false if canceled. */
   save: (text: string, diagnostics: StylesheetDiagnostic[]) => Promise<boolean>;
@@ -123,7 +123,7 @@ export interface CodeDockHandle {
    * `reveal` scrolls it into view when it's off-screen.
    */
   highlightRange: (range: { start: number; end: number; openEnd?: number } | null, opts?: { reveal?: boolean }) => void;
-  /** Open a stylesheet (`.scss`/`.sass`/`.css`) directly in Monaco inside the code dock. */
+  /** Open a stylesheet  directly in Monaco inside the code dock. */
   openStylesheet: (target: StylesheetEditorTarget) => void;
   /** Close the open stylesheet tab and return to the email/component source. */
   closeStylesheet: () => void;

@@ -4,7 +4,7 @@
 export interface KnownNames {
   /** Classes the stylesheets have; undefined when there are none, or they aren't all known. */
   classes?: ReadonlySet<string>;
-  /** Starts of classes Sass writes in a loop (`.m-#{$i}`), or Velocity does (`.btn-$size`). */
+  /** Starts of classes Velocity writes (`.btn-$size`). */
   classStarts?: string[];
   /** The test data of each case; undefined when there is none. */
   data?: Record<string, unknown>[];

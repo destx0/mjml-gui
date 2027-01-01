@@ -81,9 +81,9 @@ describe('a project', () => {
   test('Changes lists the files and saves them as a version', async () => {
     dock.setView('changes');
     const { project } = session.state;
-    await project!.writeStylesheet('styles/extra.scss', '.a { color: red; }\n');
+    await project!.writeStylesheet('styles/extra.css', '.a { color: red; }\n');
     session.refreshStatus(0);
-    await until(() => listed().includes('styles/extra.scss'));
+    await until(() => listed().includes('styles/extra.css'));
     type(changes().querySelector('textarea')!, 'Red');
     button(changes(), 'Save version').click();
     await until(() => !versions.state.changes.length);
@@ -97,7 +97,7 @@ describe('a project', () => {
     await until(() => graph().querySelectorAll('[data-version]').length >= 3);
     const red = [...graph().querySelectorAll<HTMLElement>('[data-version]')].find((n) => n.textContent!.includes('Red'))!;
     red.querySelector('button')!.click();
-    await until(() => red.querySelector('[data-file="styles/extra.scss"]'));
+    await until(() => red.querySelector('[data-file="styles/extra.css"]'));
     type(graph().querySelector('input')!, 'red');
     expect(graph().querySelectorAll('[data-version]')).toHaveLength(1);
     type(graph().querySelector('input')!, 'nothing like it');

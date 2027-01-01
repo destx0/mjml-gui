@@ -107,7 +107,7 @@ export function attachClassLinks(monaco: any, ed: any, { files, open }: ClassLin
           range: range(hit.use),
           contents: [
             { value: `\`${hit.rule.path}:${hit.rule.line}\` · ${mac ? '⌘' : 'Ctrl'}+click to open` },
-            { value: `\`\`\`scss\n${ruleText(files()[hit.rule.path], hit.rule.line)}\n\`\`\`` },
+            { value: `\`\`\`css\n${ruleText(files()[hit.rule.path], hit.rule.line)}\n\`\`\`` },
           ],
         };
       },

@@ -4,7 +4,7 @@
 
 A local-first visual editor for HTML emails, with Velocity
 templating. Your emails are plain `.mah` files (HTML-like markup with a few
-layout tags, styled with SCSS) in a folder you pick, and each project is a
+layout tags, styled with plain CSS) in a folder you pick, and each project is a
 git repository. Nothing leaves your machine. The `.mah` format and its
 compiler are described in `docs/mah-plan.md`.
 
@@ -43,7 +43,7 @@ System Access API.
 - One status-bar **device switch** covers the preview width.
 - **Code view** (Monaco): editable `.mah` with inline diagnostics, read-only
   HTML, docked or fullscreen. Edits flow both ways.
-- **Text styles and tokens** from the project's SCSS (`styles/tokens.scss`),
+- **Text styles and tokens** from the project's CSS (`:root { --brand: … }` in `styles/tokens.css`),
   plus **components** (`components/Footer.mah`, used as `<Footer />`) shared
   across emails and projects through a Library.
 - Self-hosted **web fonts**, embedded in exported emails. Only the families
@@ -230,8 +230,8 @@ my-emails/                   ← the workspace folder
     emails/Welcome.mah
     emails/Welcome.data.json ← sample data / test scenarios
     components/Header.mah    ← used as <Header />
-    styles/tokens.scss       ← colors, spacing, breakpoints
-    styles/system.scss       ← text styles and classes
+    styles/tokens.css        ← colors, spacing, breakpoints
+    styles/system.css        ← text styles and classes
     fonts.json               ← self-hosted web fonts
     assets/logo.png          ← referenced as cid:logo
     project.json

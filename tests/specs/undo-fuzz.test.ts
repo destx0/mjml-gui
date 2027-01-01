@@ -5,15 +5,11 @@
  */
 import grapesjs, { Component, Editor } from 'grapesjs';
 import { readdirSync, readFileSync } from 'fs';
-import * as sass from 'sass';
 import { isEqual } from '../../libs/grapesjs-core/src/utils/helpers';
 import mahmail from '../../src';
 import { cmdGetSource } from '../../src/commands';
-import { registerSass } from '../../src/mah';
 import { loadMahSource } from '../../src/mah/editor';
 import { setAttrs } from '../../src/mah/editor/attrs';
-
-registerSass(sass);
 
 const ROOT = 'examples/nest-retirement';
 const files: Record<string, string> = {};

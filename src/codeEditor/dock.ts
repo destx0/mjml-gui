@@ -387,7 +387,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
 
   const isStyleDirty = () => !!styleTarget && getStyleText() !== styleLastSaved;
 
-  const styleLangFor = (path: string) => (/\.css$/i.test(path) ? 'css' : 'scss');
 
   const setStyleMarkers = (diags: StylesheetDiagnostic[]) => {
     try {
@@ -412,7 +411,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
   /** Unknown properties, bad colors… (the compiler doesn't mind those). */
   const lintStyle = async (mine: number) => {
     const model = styleEditor?.getModel?.();
-    const lint = model && mf?.cssLinter(monaco, model.getLanguageId() === 'css' ? 'css' : 'scss');
+    const lint = model && mf?.cssLinter(monaco);
     if (!lint) return;
     try {
       const found = await lint(model);
@@ -460,7 +459,7 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     try {
       styleEditor = monaco.editor.create(monacoStyleEl, {
         value: fallbackStyle.value,
-        language: styleLangFor(styleTarget.path),
+        language: 'css',
         theme: monacoTheme(),
         ...monacoPrefsOptions(),
         trimAutoWhitespace: true,
@@ -497,8 +496,6 @@ export function createCodeDock(editor: Editor, opts: CodeDockOptions = {}, deps:
     ensureStyleEditor();
     if (monaco && styleEditor) {
       try {
-        const model = styleEditor.getModel?.();
-        model && monaco.editor.setModelLanguage?.(model, styleLangFor(path));
         styleEditor.setValue?.(value);
         styleEditor.setScrollTop?.(0);
       } catch {

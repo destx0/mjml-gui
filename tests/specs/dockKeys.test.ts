@@ -77,7 +77,7 @@ function setup(over: Partial<CodeDockDeps> = {}) {
   const dock = createCodeDock(editor, {}, { loadMonaco: async () => m.api, readSource: () => VALID, compile: () => ({ html: '<html></html>', errors: [] }), format: formatMah, writeSource, onCloseRequest, mountTo: () => mount, ...over });
   return { dock, m, writeSource, onCloseRequest, mount };
 }
-const sheet = () => ({ path: 'styles/a.scss', scope: 'project' as const, content: '.a { color: red; }', validate: async () => [], save: vi.fn(async () => true) });
+const sheet = () => ({ path: 'styles/a.css', scope: 'project' as const, content: '.a { color: red; }', validate: async () => [], save: vi.fn(async () => true) });
 const until = async (done: () => unknown) => {
   for (let i = 0; i < 200 && !done(); i++) await wait(10);
 };
@@ -99,8 +99,8 @@ describe('keys of the code view’s editors', () => {
 
     const target = sheet();
     dock.openStylesheet(target as any);
-    await until(() => m.of('scss'));
-    const style = m.of('scss');
+    await until(() => m.of('css'));
+    const style = m.of('css');
     style.setValue('.a { color: blue; }');
     m.press(style, S);
     await wait();
@@ -129,7 +129,7 @@ describe('keys of the code view’s editors', () => {
     const { dock, m } = setup();
     dock.open();
     dock.openStylesheet(sheet() as any);
-    await until(() => m.of('scss'));
+    await until(() => m.of('css'));
     await wait();
     expect(m.actions.length).toBeGreaterThan(6);
     dock.destroy();

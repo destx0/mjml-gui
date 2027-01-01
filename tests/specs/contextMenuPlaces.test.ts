@@ -30,8 +30,8 @@ describe('the thing in the code', () => {
     expect(at('  |')).toBeNull();
   });
   test('a stylesheet: properties and classes, no tags or variables', () => {
-    expect(at('  border-ra|dius: 4px;', 'scss')).toMatchObject({ kind: 'property', name: 'border-radius' });
-    expect(at('  color: $in|k;', 'scss')).toMatchObject({ kind: 'property', name: 'color' });
+    expect(at('  border-ra|dius: 4px;', 'css')).toMatchObject({ kind: 'property', name: 'border-radius' });
+    expect(at('  color: var(--in|k);', 'css')).toMatchObject({ kind: 'property', name: 'color' });
     expect(at('  width: 1.5e|m;', 'css')).toMatchObject({ kind: 'property', name: 'width' });
   });
 });

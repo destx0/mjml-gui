@@ -27,7 +27,7 @@ async function loadBundledMonaco(): Promise<any> {
   ]);
   (self as any).MonacoEnvironment = {
     getWorker(_id: string, label: string) {
-      if (label === 'css' || label === 'scss' || label === 'less') return new cssWorker.default();
+      if (label === 'css') return new cssWorker.default();
       if (label === 'html' || label === 'handlebars' || label === 'razor') return new htmlWorker.default();
       if (label === 'json') return new jsonWorker.default();
       return new editorWorker.default();

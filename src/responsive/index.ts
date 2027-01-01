@@ -5,7 +5,7 @@
  *
  * What is edited (`getScope`) is chosen in the Design panel and starts as the
  * base; the canvas width's tier (`getTier`) is only what is looked at.
- * Breakpoints come from the email (`tokens.scss` `$bp-mobile` / `$bp-tablet`,
+ * Breakpoints come from the email (`tokens.css` `--bp-mobile` / `--bp-tablet`,
  * or `<body stack-at>`).
  */
 import type { Editor } from 'grapesjs';

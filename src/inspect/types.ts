@@ -44,12 +44,12 @@ export interface Span {
 /** A declaration as written. */
 export interface IDecl {
   name: string;
-  /** With its variables: `$navy`. */
+  /** As written: `var(--navy)`. */
   value: string;
   important: boolean;
   /** Turned off (in a comment). */
   off: boolean;
-  /** What the browser gets: `#303940`. Undefined: nothing (turned off, or it doesn't compile). */
+  /** What the browser gets: `#303940`. Undefined: nothing (turned off). */
   final?: string;
   /** In its block's text. Undefined: another place writes it (`@include`), shown only. */
   at?: Span & { valueStart: number; valueEnd: number };

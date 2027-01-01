@@ -45,7 +45,7 @@ export const hasStyles = (editor: Editor): boolean =>
   !!headOf(getMahState(editor)?.prefix || [])?.children.some((n) => (n.type === 'element' && n.name === 'style') || isStylesheet(n));
 
 /**
- * Link a project stylesheet (`styles/system.scss`) from the open email, before the ones it links (its own
+ * Link a project stylesheet (`styles/system.css`) from the open email, before the ones it links (its own
  * styles keep winning). False when it does already.
  */
 export function linkStylesheet(editor: Editor, path: string): boolean {

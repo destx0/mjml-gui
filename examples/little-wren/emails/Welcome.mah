@@ -1,7 +1,7 @@
 <head>
   <title>Your coffee is on its way</title>
   <meta name="preheader" content="Roasted this morning, with you by ${deliveryDay}.">
-  <link rel="stylesheet" href="../styles/wren.scss">
+  <link rel="stylesheet" href="../styles/wren.css">
 </head>
 <body class="email" width="600" stack-at="600px" lang="en">
   <Masthead />

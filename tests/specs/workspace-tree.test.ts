@@ -23,11 +23,11 @@ describe('workspace treeModel (paths of the tree)', () => {
       isLibrary: false,
       emails: ['Welcome.mah'],
       components: ['Footer.mah'],
-      styles: ['styles/system.scss', 'styles/global.scss', 'styles/brand/_vars.scss'],
+      styles: ['styles/system.css', 'styles/global.css', 'styles/brand/_vars.css'],
       libraryComponents: ['SharedHeader.mah'],
-      libraryStyles: ['styles/global.scss', 'styles/tokens.scss'],
-      changes: [{ path: 'styles/system.scss', state: 'modified' }],
-      libraryChanges: [{ path: 'styles/global.scss', state: 'added' }],
+      libraryStyles: ['styles/global.css', 'styles/tokens.css'],
+      changes: [{ path: 'styles/system.css', state: 'modified' }],
+      libraryChanges: [{ path: 'styles/global.css', state: 'added' }],
       emailPath,
       componentPath,
     });
@@ -39,28 +39,28 @@ describe('workspace treeModel (paths of the tree)', () => {
         'components/',
         'components/Footer.mah',
         'styles/',
-        'styles/system.scss',
-        'styles/global.scss',
+        'styles/system.css',
+        'styles/global.css',
         'styles/brand/',
-        'styles/brand/_vars.scss',
+        'styles/brand/_vars.css',
         'library/',
         'library/styles/',
-        'library/styles/global.scss',
-        'library/styles/tokens.scss',
+        'library/styles/global.css',
+        'library/styles/tokens.css',
         'library/components/',
         'library/components/SharedHeader.mah',
       ]),
     );
-    expect(data.overriddenStylePaths.has('styles/global.scss')).toBe(true);
-    expect(data.overriddenStylePaths.has('styles/system.scss')).toBe(false);
+    expect(data.overriddenStylePaths.has('styles/global.css')).toBe(true);
+    expect(data.overriddenStylePaths.has('styles/system.css')).toBe(false);
     expect([...data.gitStatus]).toEqual([
-      ['styles/system.scss', 'modified'],
-      ['library/styles/global.scss', 'added'],
+      ['styles/system.css', 'modified'],
+      ['library/styles/global.css', 'added'],
     ]);
-    expect(data.entries.get('library/styles/global.scss')).toEqual({
+    expect(data.entries.get('library/styles/global.css')).toEqual({
       kind: 'stylesheet',
-      stylePath: 'styles/global.scss',
-      path: 'library/styles/global.scss',
+      stylePath: 'styles/global.css',
+      path: 'library/styles/global.css',
       scope: 'library',
     });
   });
@@ -70,7 +70,7 @@ describe('workspace treeModel (paths of the tree)', () => {
       isLibrary: true,
       emails: [],
       components: ['Banner.mah'],
-      styles: ['styles/global.scss'],
+      styles: ['styles/global.css'],
       libraryComponents: [],
       libraryStyles: [],
       changes: [],
@@ -79,18 +79,18 @@ describe('workspace treeModel (paths of the tree)', () => {
     });
 
     expect(data.paths).toContain('components/Banner.mah');
-    expect(data.paths).toContain('styles/global.scss');
+    expect(data.paths).toContain('styles/global.css');
     expect(data.paths).not.toContain('emails/');
     expect(data.paths).not.toContain('library/');
-    expect(data.entries.get('styles/global.scss')).toMatchObject({ scope: 'library' });
+    expect(data.entries.get('styles/global.css')).toMatchObject({ scope: 'library' });
   });
 
   test('orders root folders emails → components → styles → library, and library styles before components', () => {
     expect(['styles/', 'library/', 'components/', 'emails/'].sort(compareTreePaths)).toEqual(['emails/', 'components/', 'styles/', 'library/']);
     // Whole paths, at any depth; folders before files, numbers as numbers.
-    expect(['styles/a.scss', 'components/Z.mah', 'library/', 'emails/B.mah', 'emails/'].sort(compareTreePaths)).toEqual(['emails/', 'emails/B.mah', 'components/Z.mah', 'styles/a.scss', 'library/']);
+    expect(['styles/a.css', 'components/Z.mah', 'library/', 'emails/B.mah', 'emails/'].sort(compareTreePaths)).toEqual(['emails/', 'emails/B.mah', 'components/Z.mah', 'styles/a.css', 'library/']);
     expect(['library/components/', 'library/styles/'].sort(compareTreePaths)).toEqual(['library/styles/', 'library/components/']);
-    expect(['styles/a10.scss', 'styles/a2.scss', 'styles/b/x.scss'].sort(compareTreePaths)).toEqual(['styles/b/x.scss', 'styles/a2.scss', 'styles/a10.scss']);
+    expect(['styles/a10.css', 'styles/a2.css', 'styles/b/x.css'].sort(compareTreePaths)).toEqual(['styles/b/x.css', 'styles/a2.css', 'styles/a10.css']);
   });
 
   test('resolves activeTreePath for open email, project stylesheet, and shared library stylesheet', () => {
@@ -110,9 +110,9 @@ describe('workspace treeModel (paths of the tree)', () => {
         file: { kind: 'email', name: 'Welcome.mah' },
         emailPath,
         componentPath,
-        openStylesheet: { path: 'styles/global.scss', scope: 'library' },
+        openStylesheet: { path: 'styles/global.css', scope: 'library' },
       }),
-    ).toBe('library/styles/global.scss');
+    ).toBe('library/styles/global.css');
 
     expect(
       activeTreePath({
@@ -120,9 +120,9 @@ describe('workspace treeModel (paths of the tree)', () => {
         file: null,
         emailPath,
         componentPath,
-        openStylesheet: { path: 'styles/global.scss', scope: 'library' },
+        openStylesheet: { path: 'styles/global.css', scope: 'library' },
       }),
-    ).toBe('styles/global.scss');
+    ).toBe('styles/global.css');
   });
 
   test('enforces inline rename rules and extracts target names cleanly', () => {
@@ -130,9 +130,9 @@ describe('workspace treeModel (paths of the tree)', () => {
       isLibrary: false,
       emails: ['Welcome.mah'],
       components: ['Footer.mah'],
-      styles: ['styles/system.scss'],
+      styles: ['styles/system.css'],
       libraryComponents: ['Shared.mah'],
-      libraryStyles: ['styles/global.scss'],
+      libraryStyles: ['styles/global.css'],
       changes: [],
       emailPath,
       componentPath,
@@ -140,31 +140,31 @@ describe('workspace treeModel (paths of the tree)', () => {
 
     expect(canRenameTreePath('emails/', data.entries, false)).toBe(false);
     expect(canRenameTreePath('emails/Welcome.mah', data.entries, false)).toBe(true);
-    expect(canRenameTreePath('styles/system.scss', data.entries, false)).toBe(true);
-    expect(canRenameTreePath('library/styles/global.scss', data.entries, false)).toBe(true);
+    expect(canRenameTreePath('styles/system.css', data.entries, false)).toBe(true);
+    expect(canRenameTreePath('library/styles/global.css', data.entries, false)).toBe(true);
     expect(canRenameTreePath('library/components/Shared.mah', data.entries, false)).toBe(false);
 
-    expect(renameTargetName(data.entries.get('library/styles/global.scss')!, 'library/styles/brand.scss')).toBe('styles/brand.scss');
+    expect(renameTargetName(data.entries.get('library/styles/global.css')!, 'library/styles/brand.css')).toBe('styles/brand.css');
     expect(renameTargetName(data.entries.get('emails/Welcome.mah')!, 'emails/Launch.mah')).toBe('Launch.mah');
   });
 });
 
 describe('workspace shared library stylesheets & renameStylesheet', () => {
-  test('new shared library seeds styles/global.scss and supports copy & rename', async () => {
+  test('new shared library seeds styles/global.css and supports copy & rename', async () => {
     const ws = createWorkspace(memRoot());
     const lib = await ws.library();
-    expect(await lib.stylesheets()).toContain('styles/global.scss');
-    expect(await lib.readStylesheet('styles/global.scss')).toContain('$brand-ink');
+    expect(await lib.stylesheets()).toContain('styles/global.css');
+    expect(await lib.readStylesheet('styles/global.css')).toContain('--brand-ink');
 
     const project = await ws.createProject('Brand A');
-    await project.copyStylesheetFrom(lib, 'styles/global.scss');
-    expect(await project.stylesheets()).toContain('styles/global.scss');
+    await project.copyStylesheetFrom(lib, 'styles/global.css');
+    expect(await project.stylesheets()).toContain('styles/global.css');
 
-    await project.writeEmail('Welcome.mah', '<head><link rel="stylesheet" href="../styles/global.scss"></head><body><p>Hi</p></body>\n');
-    const renamed = await project.renameStylesheet('styles/global.scss', 'theme');
-    expect(renamed).toBe('styles/theme.scss');
-    expect(await project.stylesheets()).toContain('styles/theme.scss');
-    expect(await project.stylesheets()).not.toContain('styles/global.scss');
-    expect(await project.readEmail('Welcome.mah')).toContain('../styles/theme.scss');
+    await project.writeEmail('Welcome.mah', '<head><link rel="stylesheet" href="../styles/global.css"></head><body><p>Hi</p></body>\n');
+    const renamed = await project.renameStylesheet('styles/global.css', 'theme');
+    expect(renamed).toBe('styles/theme.css');
+    expect(await project.stylesheets()).toContain('styles/theme.css');
+    expect(await project.stylesheets()).not.toContain('styles/global.css');
+    expect(await project.readEmail('Welcome.mah')).toContain('../styles/theme.css');
   });
 });

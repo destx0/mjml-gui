@@ -51,7 +51,7 @@ describe('workspace', () => {
     expect(src).toContain('<Masthead />');
     expect(src).toContain('<Product image=');
     expect(src).not.toContain('<include');
-    expect(Object.keys(await project.mahFiles())).toEqual(expect.arrayContaining(['styles/system.scss', 'styles/tokens.scss', 'styles/wren.scss']));
+    expect(Object.keys(await project.mahFiles())).toEqual(expect.arrayContaining(['styles/system.css', 'styles/tokens.css', 'styles/wren.css']));
     const data = JSON.parse((await project.readData('email', 'Welcome.mah')) || '{}');
     expect(data.$active).toBe('Asha');
     expect(Object.keys(data.$scenarios || {})).toEqual(['Asha', 'Tom']);
@@ -63,9 +63,7 @@ describe('workspace', () => {
   });
 
   test('an empty project: a blank email, every ready-made component, still a first version', async () => {
-    const sass = await import('sass');
-    const { registerSass, compileMah } = await import('../../src/mah');
-    registerSass(sass);
+    const { compileMah } = await import('../../src/mah');
     const ws = createWorkspace(memRoot());
     const project = await ws.createProject('Blank slate', { start: 'empty' });
     const demo = await ws.createProject('Demo');
@@ -84,9 +82,7 @@ describe('workspace', () => {
   });
 
   test('the example email: compiles clean, with its pictures and sample data; a name in use gets a number', async () => {
-    const sass = await import('sass');
-    const { registerSass, compileMah } = await import('../../src/mah');
-    registerSass(sass);
+    const { compileMah } = await import('../../src/mah');
     const ws = createWorkspace(memRoot());
     const project = await ws.createProject('New project');
     expect(await project.assets()).toContain('assets/hero.png');
@@ -101,11 +97,11 @@ describe('workspace', () => {
 
   test('ready-made components one at a time: with their styles, existing files kept', async () => {
     const project = await emptyProject();
-    await project.writeStylesheet('styles/tokens.scss', '// mine');
+    await project.writeStylesheet('styles/tokens.css', '/* mine */');
     expect(await project.addReadyMade(['Hero.mah'])).toEqual(['Hero.mah']);
     expect(await project.components()).toEqual(['Hero.mah']);
-    expect(await project.stylesheets()).toContain('styles/system.scss');
-    expect(await project.readStylesheet('styles/tokens.scss')).toBe('// mine\n');
+    expect(await project.stylesheets()).toContain('styles/system.css');
+    expect(await project.readStylesheet('styles/tokens.css')).toBe('/* mine */\n');
     expect(await project.addReadyMade(['Hero.mah'])).toEqual([]);
   });
 
@@ -122,9 +118,7 @@ describe('workspace', () => {
   });
 
   test('blank .mah email: basic stylesheet once, compiles clean', async () => {
-    const sass = await import('sass');
-    const { registerSass, compileMah } = await import('../../src/mah');
-    registerSass(sass);
+    const { compileMah } = await import('../../src/mah');
     const root = memRoot();
     const project = await createWorkspace(root).createProject('P');
     // A project without stylesheets or emails yet.
@@ -135,7 +129,7 @@ describe('workspace', () => {
     expect(name).toBe('Launch.mah');
     expect(await project.createMahEmail('Launch')).toBe('Launch 2.mah');
     const files = await project.mahFiles();
-    expect(Object.keys(files).sort()).toEqual(['emails/Launch 2.mah', 'emails/Launch.mah', 'styles/basic.scss']);
+    expect(Object.keys(files).sort()).toEqual(['emails/Launch 2.mah', 'emails/Launch.mah', 'styles/basic.css']);
     const res = compileMah('emails/Launch.mah', { readFile: (p) => files[p] });
     expect(res.diagnostics).toEqual([]);
     expect(res.html).toContain('<title>Launch</title>');
@@ -145,10 +139,10 @@ describe('workspace', () => {
     expect(filled.html).toMatch(/<h1 style="[^"]*font-size:28px/);
     // A project's own styles are kept.
     const again = await createWorkspace(memRoot()).createProject('Q');
-    const before = (await again.mahFiles())['styles/system.scss'];
+    const before = (await again.mahFiles())['styles/system.css'];
     const x = await again.createMahEmail('X');
-    expect(await again.readEmail(x)).toContain('href="../styles/system.scss"');
-    expect((await again.mahFiles())['styles/system.scss']).toBe(before);
+    expect(await again.readEmail(x)).toContain('href="../styles/system.css"');
+    expect((await again.mahFiles())['styles/system.css']).toBe(before);
   });
 
   test('emails: create, rename, duplicate, delete', async () => {

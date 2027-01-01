@@ -156,7 +156,7 @@ export function displayAssetUrl(src: string, editor?: Editor, width?: number, he
 export interface LibraryActions {
   /** Make a `.mah` component (`components/<name>.mah`) from source; resolves with its file name. */
   createMahComponent?(name: string, src: string): Promise<string>;
-  /** Write one of the project's files (`components/Card.mah`, `library/styles/a.scss`), or delete it (undefined). */
+  /** Write one of the project's files (`components/Card.mah`, `library/styles/a.css`), or delete it (undefined). */
   saveFile?(path: string, src: string | undefined): void;
   /** Is it the shared library's, which other projects use too? */
   isShared?(path: string): boolean;

@@ -61,7 +61,7 @@ describe('names nothing has', () => {
 
   test('the shipped emails and the examples have none', () => {
     const projects: Record<string, string>[] = [WELCOME_FILES, MAH_DEMO_FILES as Record<string, string>];
-    const read = (dir: string, sub: string) => readdirSync(`${dir}/${sub}`).filter((f) => /\.(mah|scss)$/.test(f)).map((f) => [`${sub}/${f}`, readFileSync(`${dir}/${sub}/${f}`, 'utf8')]);
+    const read = (dir: string, sub: string) => readdirSync(`${dir}/${sub}`).filter((f) => /\.(mah|css)$/.test(f)).map((f) => [`${sub}/${f}`, readFileSync(`${dir}/${sub}/${f}`, 'utf8')]);
     for (const dir of ['examples/nest-retirement', 'examples/little-wren']) projects.push(Object.fromEntries(['emails', 'components', 'styles'].flatMap((sub) => read(dir, sub))));
     for (const files of projects)
       for (const path of Object.keys(files).filter((p) => p.endsWith('.mah')))

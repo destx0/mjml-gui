@@ -50,7 +50,7 @@ export function createComponentBlocks(editor: Editor, session: Session) {
     await linkReadyMadeStyles(name);
   }
 
-  /** A ready-made component's classes live in `system.scss`: link it when this email's own styles lack them. */
+  /** A ready-made component's classes live in `system.css`: link it when this email's own styles lack them. */
   async function linkReadyMadeStyles(name: string) {
     const state = getMahState(editor);
     const src = state?.files[`components/${name}`];

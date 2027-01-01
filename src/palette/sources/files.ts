@@ -17,6 +17,7 @@ import { OpenFile, Session, evFiles, evState } from '../../workspace/session';
 import { createWorkspaceFileActions } from '../../workspace/ui/fileActions';
 import type { Home } from '../../workspace/ui/home';
 import type { Topbar } from '../../workspace/ui/topbar';
+import { sassToCss } from '../../workspace/ui/sassToCss';
 import { openInVsCode } from '../../workspace/ui/vscode';
 import { Project, ProjectInfo } from '../../workspace/workspace';
 import { boardOf } from '../../mah/variants';
@@ -118,7 +119,7 @@ export function provideFiles({ editor, session, go, home, topbar: getTopbar, ope
             detail: 'stylesheet',
             icon: 'style',
             group,
-            keywords: 'css scss style',
+            keywords: 'css style',
             run: () => openStyle(project.id, path, scope),
             runAt: (line) => openStyle(project.id, path, scope, line),
             actions: session.state.project && (own || project.isLibrary) ? styleActions(path, scope, () => openStyle(project.id, path, scope)) : undefined,
@@ -250,6 +251,7 @@ export function provideFiles({ editor, session, go, home, topbar: getTopbar, ope
       'file.newComponent': !!project && showing && (() => files.newComponent()),
       'file.newStylesheet': !!project && showing && (() => files.newStylesheet('project')),
       'file.newShared': !!project && showing && !project.isLibrary && (() => files.newStylesheet('library')),
+      'file.sassToCss': !!project && showing && (() => sassToCss(session)),
       'file.demo': !!project && showing && (() => files.newMahDemo()),
       'file.import': !!project && showing && (() => files.pickFiles()),
       'file.paste': !!project && showing && (() => files.pasteEmail()),

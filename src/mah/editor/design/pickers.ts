@@ -21,7 +21,7 @@ function placePopover(pop: HTMLElement, anchor: HTMLElement, width: number): voi
   pop.style.left = `${left}px`;
 }
 
-/** Popover listing classes from `system.scss` grouped by kind, with visual previews. */
+/** Popover listing classes from `system.css` grouped by kind, with visual previews. */
 export function openStylePicker(
   editor: Editor,
   anchor: HTMLElement,
@@ -108,7 +108,7 @@ export function openStylePicker(
   return pop;
 }
 
-/** Popover listing spacing tokens from `tokens.scss`. */
+/** Popover listing spacing tokens from `tokens.css`. */
 export function openSpacingTokens(
   editor: Editor,
   anchor: HTMLElement,
@@ -154,7 +154,7 @@ export function openSpacingTokens(
   return pop;
 }
 
-/** Attach a spacing token picker button next to a spacing field when `tokens.scss` has spacing tokens. */
+/** Attach a spacing token picker button next to a spacing field when `tokens.css` has spacing tokens. */
 export function withSpacingTokens(editor: Editor, field: Field, readCurrent: () => string, apply: (value: string) => void): Field {
   if (!mahTokens(editor).spacing.length) return field;
   const wrap = h('div', { class: 'mah-field-wrap' });
@@ -163,7 +163,7 @@ export function withSpacingTokens(editor: Editor, field: Field, readCurrent: () 
     {
       type: 'button',
       class: `${CLS}-icon-btn mah-tok-btn`,
-      title: 'Spacing tokens (tokens.scss)',
+      title: 'Spacing tokens (tokens.css)',
       'aria-label': 'Spacing tokens',
       'aria-haspopup': 'dialog',
     },

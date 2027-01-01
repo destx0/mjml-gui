@@ -8,8 +8,7 @@ import { execFileSync } from 'child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import * as sass from 'sass';
-import { compileMah, registerSass } from '../../src/mah';
+import { compileMah } from '../../src/mah';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
 import { productionHtml } from '../../src/production';
@@ -17,8 +16,6 @@ import { appPreferences } from '../../src/settings/preferences';
 import { runTools } from '../../src/htmlTools/tools';
 import { DEFAULT_TOOLS } from '../../src/htmlTools/toolsInfo';
 import { DATA, MAILS } from '../velocityMails';
-
-registerSass(sass);
 
 const TOOL = join(__dirname, '../../tools/java-velocity');
 const hasJava = (() => {

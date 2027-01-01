@@ -17,11 +17,11 @@ test('what only looks like it stays', () => {
 });
 
 test('only the files that change; an email’s own styles too', () => {
-  const files = { 'styles/a.scss': '.old { a: b; }\n.b { c: d; }\n', 'styles/b.scss': '.b { c: d; }', 'emails/A.mah': '<head><style>.old { x: y; } .k { x: y; }</style></head>' };
-  expect(withoutClasses(files, ['old'])).toEqual({ 'styles/a.scss': '.b { c: d; }\n', 'emails/A.mah': '<head><style> .k { x: y; }</style></head>' });
+  const files = { 'styles/a.css': '.old { a: b; }\n.b { c: d; }\n', 'styles/b.css': '.b { c: d; }', 'emails/A.mah': '<head><style>.old { x: y; } .k { x: y; }</style></head>' };
+  expect(withoutClasses(files, ['old'])).toEqual({ 'styles/a.css': '.b { c: d; }\n', 'emails/A.mah': '<head><style> .k { x: y; }</style></head>' });
 });
 
 test('maybe used: half a name, a condition, another rule', () => {
-  const maybe = maybeUsed({ 'emails/A.mah': '<p class="tone-$tone">\n#set($look = "loud big")\n<p class="x {{size}}-text">', 'styles/a.scss': '.b { @extend .base; }' });
+  const maybe = maybeUsed({ 'emails/A.mah': '<p class="tone-$tone">\n#set($look = "loud big")\n<p class="x {{size}}-text">', 'styles/a.css': '.b { @extend .base; }' });
   expect(['tone-warm', 'loud', 'big', 'small-text', 'base', 'other', 'x'].filter(maybe)).toEqual(['tone-warm', 'loud', 'big', 'small-text', 'base']);
 });

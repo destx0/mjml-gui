@@ -95,7 +95,7 @@
     <div class="insp-decl" onfocusout={left} data-new>
       <span class="insp-check"></span>
       <span class="insp-name"><ValueInput bind:el={nameEl} value={name} label="New property" placeholder="property" eager ends=":" offers={(t) => nameOffers(t ?? '')} pasted={paste} commit={named} /></span><span class="text-fg-3">:</span>
-      <span class="insp-value"><ValueInput bind:el={valueEl} value="" label="Its value" placeholder="value" ends=";" numbers offers={(t) => valueOffers(name, t, { colors: s.host.colors(a.rule.block?.path), fonts: s.host.fonts() })} preview={(t) => (t && name && !/\$/.test(t) ? s.try(a, { [name]: splitImportant(t).value }) : s.endTry())} commit={valued} last={() => undefined} /></span>
+      <span class="insp-value"><ValueInput bind:el={valueEl} value="" label="Its value" placeholder="value" ends=";" numbers offers={(t) => valueOffers(name, t, { colors: s.host.colors(a.rule.block?.path), fonts: s.host.fonts() })} preview={(t) => (t && name && !/var\(/.test(t) ? s.try(a, { [name]: splitImportant(t).value }) : s.endTry())} commit={valued} last={() => undefined} /></span>
     </div>
   {:else if !why}
     <!-- The room under the last one, as in DevTools. -->

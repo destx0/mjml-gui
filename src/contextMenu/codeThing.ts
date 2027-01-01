@@ -8,7 +8,7 @@ export interface CodeThing {
   name: string;
 }
 
-const isCss = (language: string) => /^(css|scss|sass|less)$/.test(language);
+const isCss = (language: string) => language === 'css';
 
 /** Everything on the line that has a name; of two in one place, the first of these. */
 const FINDERS: { kind: ThingKind; re: RegExp; name?: (m: RegExpExecArray) => string; css?: boolean }[] = [

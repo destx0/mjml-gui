@@ -57,7 +57,7 @@ describe('the code view of a project', () => {
     const project = await session.state.workspace!.createProject('Shared');
     await project.writeEmail('One.mah', EMAIL);
     await project.writeEmail('Two.mah', '<body>\n  <box>\n    <p>Over there</p>\n  </box>\n</body>\n');
-    await project.writeStylesheet('styles/extra.scss', '.other { color: red; }\n\n.note {\n  color: #333;\n}\n');
+    await project.writeStylesheet('styles/extra.css', '.other { color: red; }\n\n.note {\n  color: #333;\n}\n');
     dock = ensureCodeDock(editor)!;
     views = mountCodeViews(editor, session, dock, createProjectVersions(editor, session));
     await session.openProject(project.id, { kind: 'email', name: 'One.mah' });
@@ -131,10 +131,10 @@ describe('the code view of a project', () => {
 
   test('a hit in a stylesheet opens it there; one in another email opens that email', async () => {
     search('color: #333');
-    await until(() => found().includes('extra.scss'));
+    await until(() => found().includes('extra.css'));
     const rows = $$('.mhw-search-file, .mhw-search-hit');
-    rows[rows.findIndex((n) => n.textContent!.includes('extra.scss')) + 1].click();
-    await until(() => dock.getOpenStylesheet()?.path === 'styles/extra.scss');
+    rows[rows.findIndex((n) => n.textContent!.includes('extra.css')) + 1].click();
+    await until(() => dock.getOpenStylesheet()?.path === 'styles/extra.css');
 
     search('Over you');
     await until(() => found().join() === 'Two.mah');
@@ -145,10 +145,10 @@ describe('the code view of a project', () => {
 
 describe('class rules and ignore comments', () => {
   test('a class’s own rule comes before a mention of it', () => {
-    const files = { 'styles/a.scss': '.card .note { color: red; }\n.note {\n  color: blue;\n  &:hover { color: green; }\n}\n.after {}\n', 'emails/x.mah': '.note {}' };
+    const files = { 'styles/a.css': '.card .note { color: red; }\n.note {\n  color: blue;\n  &:hover { color: green; }\n}\n.after {}\n', 'emails/x.mah': '.note {}' };
     const at = findRule(files, 'note')!;
-    expect(at).toEqual({ path: 'styles/a.scss', line: 2 });
-    expect(ruleText(files['styles/a.scss'], at.line)).toBe('.note {\n  color: blue;\n  &:hover { color: green; }\n}');
+    expect(at).toEqual({ path: 'styles/a.css', line: 2 });
+    expect(ruleText(files['styles/a.css'], at.line)).toBe('.note {\n  color: blue;\n  &:hover { color: green; }\n}');
     expect(findRule(files, 'not')).toBeNull();
   });
 

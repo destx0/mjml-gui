@@ -54,8 +54,9 @@ const GROUPS = {
   File: {
     'file.newEmail': c('New email', 'plus', 'create file add'),
     'file.newComponent': c('New component', 'component', 'create file add'),
-    'file.newStylesheet': c('New stylesheet', 'style', 'create css scss file add'),
-    'file.newShared': c('New shared stylesheet', 'style', 'create css scss library file add'),
+    'file.newStylesheet': c('New stylesheet', 'style', 'create css file add'),
+    'file.newShared': c('New shared stylesheet', 'style', 'create css library file add'),
+    'file.sassToCss': c('Turn Sass into CSS', 'style', 'scss convert stylesheet plain migrate'),
     'file.demo': c('Add the demo email', 'mail', 'sample example create'),
     'file.import': c('Import files', 'import', 'open html mah vm upload'),
     'file.paste': c('Import from pasted code', 'upload', 'html source email'),

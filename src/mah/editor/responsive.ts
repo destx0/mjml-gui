@@ -3,10 +3,10 @@
  *
  * The base is inline `style` / attributes, which every client shows (Outlook on
  * Windows nothing else). A device's own styles are `@media` rules in the email's
- * `<style>` block in `<head>` (never mutating shared `system.scss`): from a
+ * `<style>` block in `<head>` (never mutating shared `system.css`): from a
  * width down for Tablet and Mobile, from a width up for Desktop.
  *
- * Breakpoints come from `tokens.scss` (`$bp-mobile`, `$bp-tablet`) when set,
+ * Breakpoints come from `tokens.css` (`--bp-mobile`, `--bp-tablet`) when set,
  * else `<body stack-at>` and desktop-first defaults (768 / 992).
  */
 import type { Component, Editor } from 'grapesjs';

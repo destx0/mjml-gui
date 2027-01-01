@@ -4,7 +4,7 @@ import { MahAttr, MahNode, el, isBlankText, text } from '../ast';
 import { printMah } from '../format';
 import { expandIncludes } from '../include';
 import { parseMah } from '../parse';
-import { documentCss, stylesCached } from './canvas';
+import { documentCss } from './canvas';
 import { astOf } from './convert';
 import { getMahState, hostOf, isMahActive } from './state';
 
@@ -34,8 +34,8 @@ let auditCache: { src: string; files: Record<string, string>; out: string } | nu
 
 /**
  * The open .mah email with its includes expanded and its stylesheets
- * compiled into a `<style>` block: what the compatibility audit and the
- * template-variable scans should read (components and SCSS included).
+ * in a `<style>` block: what the compatibility audit and the
+ * template-variable scans should read (components and stylesheets included).
  */
 export function mahAuditSource(editor: Editor): string {
   const state = getMahState(editor);
@@ -56,7 +56,7 @@ export function mahAuditSource(editor: Editor): string {
   } catch {
     // unparseable mid-edit: the raw source
   }
-  if (stylesCached(state)) auditCache = { src, files: state.files, out };
+  auditCache = { src, files: state.files, out };
   return out;
 }
 

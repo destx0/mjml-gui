@@ -1,6 +1,6 @@
 /**
- * CSS as Monarch rules: stylesheets (`.css`, `.scss`), the `<style>` of an
- * email, and `style="…"`, the last three with Velocity in any place of them:
+ * CSS as Monarch rules: stylesheets, the `<style>` of an
+ * email, and `style="…"`, all with Velocity in any place of them:
  * `.btn-$size { color: $brand; padding: ${pad}px }`, `#if($wide) … #end`.
  */
 import { CODE, States, velocityRules, velocityStates } from './velocity';
@@ -10,8 +10,6 @@ type Rule = any;
 interface CssIn {
   /** Prefix of its states. */
   at: string;
-  /** Sass: `//` notes, `$x` its own variables, `#{…}`. */
-  sass?: boolean;
   /** In an attribute with these quotes: it ends there. */
   quote?: '"' | "'";
 }
@@ -21,15 +19,10 @@ const UNITS = 'px|em|rem|ex|ch|fr|vmin|vmax|vw|vh|cm|mm|in|pt|pc|deg|grad|rad|tu
 const BEFORE_VALUE = '(?=\\s|\\d|[$#]|[^{;}]*[;}])';
 
 /** The states of a piece of CSS: `<at>Decls` (declarations only), `<at>Rules` (a stylesheet) and those under them. */
-export function cssStates({ at, sass = false, quote }: CssIn): States {
+export function cssStates({ at, quote }: CssIn): States {
   const end: Rule[] = quote ? [[new RegExp(`(?=${quote})`), { token: '', next: '@pop' }]] : [];
-  const comments: Rule[] = [[/\/\*/, 'comment.css', `@${at}Comment`], ...(sass ? [[/\/\/.*$/, 'comment.css']] : [])];
-  const outside: Rule[] = sass
-    ? [
-        [/#\{/, 'delimiter.vtl', `@${at}Inter`],
-        [/\$[\w-]+/, 'variable.vtl'],
-      ]
-    : velocityRules(CODE, { css: true, notes: !quote });
+  const comments: Rule[] = [[/\/\*/, 'comment.css', `@${at}Comment`]];
+  const outside: Rule[] = velocityRules(CODE, { css: true, notes: !quote });
   const strings: Rule[] = ['"', "'"].filter((q) => q !== quote).map((q) => [new RegExp(q), 'string.css', `@${at}${q === '"' ? 'Double' : 'Single'}`]);
   const values = (head = false): Rule[] => [
     ...comments,
@@ -81,11 +74,10 @@ export function cssStates({ at, sass = false, quote }: CssIn): States {
     [`${at}Block`]: [[/\{/, 'delimiter.curly', '@push'], [/\}/, 'delimiter.curly', '@pop'], ...selectors, [/./, '']],
     [`${at}AtHead`]: [[/\{/, 'delimiter.curly', `@switchTo-${at}Block`], [/;/, 'delimiter.css', '@pop'], [/(?=\})/, { token: '', next: '@pop' }], ...values(true), [/./, '']],
     [`${at}Value`]: [...end, [/;/, 'delimiter.css', '@pop'], [/(?=\})/, { token: '', next: '@pop' }], ...(quote ? [] : [[/\{/, 'delimiter.curly', `@switchTo-${at}Block`]]), ...values(), [/./, '']],
-    [`${at}Paren`]: [...end, [/\)/, 'delimiter.parenthesis', '@pop'], ...(sass ? [] : [[/(?=[;{}])/, { token: '', next: '@pop' }]]), [/-{0,2}[a-zA-Z_][\w-]*(?=\s*:)/, 'property.css'], ...values(), [/./, '']],
+    [`${at}Paren`]: [...end, [/\)/, 'delimiter.parenthesis', '@pop'], [/(?=[;{}])/, { token: '', next: '@pop' }], [/-{0,2}[a-zA-Z_][\w-]*(?=\s*:)/, 'property.css'], ...values(), [/./, '']],
     [`${at}SelectorParen`]: [[/\)/, 'delimiter.parenthesis', '@pop'], [/(?=[;{}])/, { token: '', next: '@pop' }], ...selectors, [/./, '']],
     [`${at}Attribute`]: [[/\]/, 'delimiter.square', '@pop'], [/(?=[;{}])/, { token: '', next: '@pop' }], ...outside, ...strings, [/[\w-]+/, 'selector.attribute'], [/./, 'delimiter.css']],
     [`${at}Url`]: [...end, [/^(?=.)/, { token: '', next: '@pop' }], [/\)/, 'delimiter.parenthesis', '@pop'], ...outside, ...strings, [/[^)"'$#\\]+/, 'string.css'], [/./, 'string.css']],
-    [`${at}Inter`]: [[/\}/, 'delimiter.vtl', '@pop'], [/(?=;)/, { token: '', next: '@pop' }], ...values(), [/./, '']],
     [`${at}Comment`]: [...end, [/\*\//, 'comment.css', '@pop'], [/[^*"']+/, 'comment.css'], [/./, 'comment.css']],
     [`${at}Double`]: textStates('"', outside),
     [`${at}Single`]: textStates("'", outside),
@@ -113,7 +105,7 @@ const switches = (states: States): States =>
 export const inlineCssStates = (at: string, quote: '"' | "'"): States => switches(cssStates({ at, quote }));
 
 /** A whole stylesheet as a language of its own. */
-export const stylesheetGrammar = ({ sass }: { sass: boolean }) => {
-  const { cssRules, ...states } = switches(cssStates({ at: 'css', sass }));
-  return { defaultToken: '', tokenizer: { root: cssRules, ...states, ...(sass ? {} : velocityStates(CODE)) } };
+export const stylesheetGrammar = () => {
+  const { cssRules, ...states } = switches(cssStates({ at: 'css' }));
+  return { defaultToken: '', tokenizer: { root: cssRules, ...states, ...velocityStates(CODE) } };
 };

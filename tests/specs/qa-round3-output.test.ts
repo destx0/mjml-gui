@@ -3,12 +3,9 @@ import { buildEml, encodeAddresses, encodeSubject } from '../../src/eml';
 import { decodeWords, parseEml } from '../../src/emlParse';
 import { cidRefs, cidSent, emailWithImages, resolveCidRefs, toCidImages } from '../../src/exportImages';
 import { resolveAssets, setLibraryContext } from '../../src/library/context';
-import { compileMahSource, registerSass } from '../../src/mah';
+import { compileMahSource } from '../../src/mah';
 import { STARTER_BASIC, starterEmail } from '../../src/mah/editor/starter';
 import { titleOf } from '../../src/htmlTools/toolsInfo';
-import * as sass from 'sass';
-
-registerSass(sass);
 
 const build = (body: string, files: Record<string, string> = {}) =>
   compileMahSource(`<body width="600">${body}</body>`, { path: 'emails/T.mah', host: { readFile: (p) => files[p] } }).html;
@@ -90,7 +87,7 @@ test('a wider box is as wide in Outlook', () => {
 
 test('a blank project’s lists, tables, menus and loose text have the email’s type', () => {
   const src = starterEmail('T').replace('</body>', '  <ul><li>One</li></ul>\n  <table><tr><td>Cell</td></tr></table>\n  Loose\n</body>');
-  const { html } = compileMahSource(src, { path: 'emails/T.mah', host: { readFile: (p) => (p === 'styles/basic.scss' ? STARTER_BASIC : undefined) } });
+  const { html } = compileMahSource(src, { path: 'emails/T.mah', host: { readFile: (p) => (p === 'styles/basic.css' ? STARTER_BASIC : undefined) } });
   const root = /<div\s+role="article"[^>]*\sstyle="([^"]*)"/.exec(html)![1];
   for (const decl of ['font-family:Arial, Helvetica, sans-serif', 'font-size:16px', 'line-height:24px', 'color:#1f2933']) expect(root).toContain(decl);
 });

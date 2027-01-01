@@ -8,7 +8,7 @@ import { TokenizationRegistry } from 'monaco-editor/esm/vs/editor/common/languag
 import { stylesheetGrammar } from '../../src/codeEditor/grammar/css';
 import { markupGrammar } from '../../src/codeEditor/grammar/markup';
 
-export type Language = 'mah' | 'html' | 'css' | 'scss';
+export type Language = 'mah' | 'html' | 'css';
 
 const languages: any = {
   languageIdCodec: { encodeLanguageId: () => 1 },
@@ -22,7 +22,7 @@ const configuration: any = { getValue: () => 20000, onDidChangeConfiguration: ()
 const made = new Map<Language, any>();
 function tokenizer(language: Language): any {
   if (!made.has(language)) {
-    const grammar = language === 'css' || language === 'scss' ? stylesheetGrammar({ sass: language === 'scss' }) : markupGrammar();
+    const grammar = language === 'css' ? stylesheetGrammar() : markupGrammar();
     const t = new (MonarchTokenizer as any)(languages, {}, language, (compile as any)(language, grammar), configuration);
     made.set(language, t);
     (TokenizationRegistry as any).register(language, t);
@@ -41,7 +41,7 @@ export function tokensOf(src: string, language: Language = 'mah'): [string, stri
     state = endState;
     tokens.forEach((x: any, i: number) => {
       const text = line.slice(x.offset, tokens[i + 1]?.offset ?? line.length);
-      if (text.trim()) out.push([text, x.type.replace(/\.(mah|html|css|scss)$/, '')]);
+      if (text.trim()) out.push([text, x.type.replace(/\.(mah|html|css)$/, '')]);
     });
   }
   return out;

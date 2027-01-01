@@ -20,14 +20,13 @@ async function loadMah() {
   const bundle = await rolldown({
     input: entry,
     platform: 'node',
-    external: ['sass'],
     plugins: [
       {
         name: entry,
         resolveId: (id) => (id === entry ? id : null),
         load: (id) =>
           id === entry
-            ? ['mah/styles', 'mah/cli', 'mah/compile', 'darkMode', 'compat/data'].map((f) => `export * from ${JSON.stringify(path.join(SRC, `${f}.ts`))};`).join('\n')
+            ? ['mah/cli', 'mah/compile', 'darkMode', 'compat/data'].map((f) => `export * from ${JSON.stringify(path.join(SRC, `${f}.ts`))};`).join('\n')
             : null,
       },
     ],
@@ -44,8 +43,7 @@ async function loadMah() {
 async function main() {
   // The app's settings look for it; Node only warns that it has none.
   Object.defineProperty(globalThis, 'localStorage', { value: undefined, configurable: true });
-  const { registerSass, runMahCli, checkCliUrls, fsHost, compileMah, darkMetaTags, parseDarkCss, loadCompat } = await loadMah();
-  registerSass(require('sass'));
+  const { runMahCli, checkCliUrls, fsHost, compileMah, darkMetaTags, parseDarkCss, loadCompat } = await loadMah();
   const argv = process.argv.slice(2);
   if (argv[0] === 'check') await loadCompat();
   // Test data is XML: Node has no parser for it.

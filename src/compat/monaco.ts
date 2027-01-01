@@ -32,7 +32,7 @@ interface ModelState {
 }
 /** What the editor holds: .mah, plain email HTML, or a project stylesheet. */
 export type CompatFormat = 'mah' | 'html' | 'stylesheet';
-const LANGUAGES = ['mah', 'html', 'css', 'scss'];
+const LANGUAGES = ['mah', 'html', 'css'];
 const guideUris = new Map<string, any>();
 /** The link that opens a feature on the Compatibility page. */
 const guideUri = (monaco: any, slug: string) => {

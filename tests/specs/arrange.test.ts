@@ -1,17 +1,13 @@
 /** What the right-click menu does to blocks: around them, apart, in their place, tables, lists, their look. Each is one step for Undo. */
 import grapesjs, { Component, Editor } from 'grapesjs';
-import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import { elementItems } from '../../src/contextMenu/element';
-import { registerSass } from '../../src/mah';
 import { loadMahSource, readMah } from '../../src/mah/editor';
 import { moveWays } from '../../src/mah/editor/drag';
 import {
   addColumn, addListItem, addTableColumn, addTableRow, canReplaceWith, equalColumns, group, groupable, keeps, removeColumn, removeTableColumn, removeTableRow, replaceWith, reverseColumns, tablePlace, ungroup,
 } from '../../src/mah/editor/arrange';
 import { clearLook, copyLook, pasteLook } from '../../src/mah/editor/look';
-
-registerSass(sass);
 
 let editor: Editor;
 beforeAll(async () => {

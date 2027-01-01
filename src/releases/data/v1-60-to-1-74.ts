@@ -6,6 +6,22 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.101.0',
+      date: '2027-01-01',
+      title: 'Stylesheets are plain CSS',
+      summary: 'Projects are styled with ordinary `.css` files. Nothing needs compiling first, so there is less to load and less to wait for.',
+      features: [
+        '**Design tokens are CSS variables**: write `--brand: #295a76;` in `:root` and use it as `var(--brand)`. Emails get the finished value, because inboxes don’t know variables.',
+        '**`@import` puts another stylesheet of the project in place**, the shared library’s too.',
+        '**Projects with Sass are turned into CSS for you**: opening one offers it, and “Turn Sass into CSS” is in the command palette. The colors, sizes and breakpoints stay the same, and the version before is kept under Versions.',
+      ],
+      improvements: [
+        'The Inspector and the code view show and change the variable where it is written, in whichever file that is.',
+        'An unknown variable, a missing `@import` and Sass left in a `.css` file are pointed out in the code.',
+        'The app is about 5 MB smaller.',
+      ],
+    },
+    {
       version: '1.100.0',
       date: '2027-01-01',
       title: 'Folders open through the app’s own server',

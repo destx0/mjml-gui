@@ -1,10 +1,8 @@
 /** Components edited where they are used: the file follows, a second use makes a version, props stay props, undo. */
 import grapesjs, { Component, Editor } from 'grapesjs';
 import { readdirSync, readFileSync } from 'fs';
-import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import { setLibraryActions } from '../../src/library/context';
-import { registerSass } from '../../src/mah';
 import { formatMah } from '../../src/mah/format';
 import { loadMahSource, readMah } from '../../src/mah/editor';
 import { getAttrs, setAttrs } from '../../src/mah/editor/attrs';
@@ -12,8 +10,6 @@ import { componentSourceOf } from '../../src/mah/editor/componentSource';
 import { useEverywhere, useInfo, useOriginal } from '../../src/mah/editor/componentEdit';
 import { includeSlotsOf } from '../../src/mah/editor/convert';
 import { getMahState } from '../../src/mah/editor/state';
-
-registerSass(sass);
 
 const demo: Record<string, string> = {};
 ['nest-retirement', 'little-wren'].forEach((root) =>

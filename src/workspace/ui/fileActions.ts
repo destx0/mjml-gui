@@ -133,8 +133,8 @@ export function createWorkspaceFileActions(editor: Editor, session: Session, onC
       placeholder: isGlobal ? 'brand-tokens' : 'campaign',
       ok: 'Create',
       hint: isGlobal
-        ? 'Saved in the shared library’s styles/ folder and available across all projects (.scss unless you type .css).'
-        : 'Saved in styles/ (.scss unless you type .css). Link it from an email’s <head>, or @use it from system.scss.',
+        ? 'Saved in the shared library’s styles/ folder and available across all projects.'
+        : 'Saved in styles/. Link it from an email’s <head>, or @import it in another stylesheet.',
     });
     if (!name) return;
     const target = isGlobal && !project.isLibrary ? await session.library() : project;

@@ -244,7 +244,7 @@ export const TAGS: Record<string, TagSpec> = {
   head: { doc: 'Title, preview text and stylesheets' },
   title: { doc: 'Title of the email', inside: ['head'] },
   meta: { doc: 'Preview text', inside: ['head'], snippet: ' name="preheader" content="$1" />$0', attrs: { name: { doc: 'What it sets', values: ['preheader'] }, content: { doc: 'Its value' } } },
-  link: { doc: 'Stylesheet of the project', inside: ['head'], snippet: ' rel="stylesheet" href="$1" />$0', attrs: { rel: { doc: 'Kind', values: ['stylesheet'] }, href: { doc: 'styles/….scss' } } },
+  link: { doc: 'Stylesheet of the project', inside: ['head'], snippet: ' rel="stylesheet" href="$1" />$0', attrs: { rel: { doc: 'Kind', values: ['stylesheet'] }, href: { doc: 'styles/….css' } } },
   body: {
     doc: 'The email and its settings',
     example: '<body width="600" stack-at="480px" lang="en">\n  …\n</body>',

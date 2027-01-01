@@ -57,7 +57,6 @@ describe('compat analyzer', () => {
         'css-unit-rem=1rem',
         'css-at-media=@media',
         'css-at-media-prefers-color-scheme=prefers-color-scheme',
-        'css-variables=var',
       ]),
     );
   });
@@ -104,11 +103,11 @@ test('CSS around Velocity, unclosed rules and nested rules is read', () => {
   expect(flex('<style>/* .a { display:flex } */</style>')).toEqual([]);
 });
 
-describe('project stylesheets (.scss)', () => {
+describe('project stylesheets (.css)', () => {
   const loud = (src: string) => diagnose(src, { stylesheet: true }).filter((i) => i.severity !== 'hint').map((i) => `${i.severity} ${i.feature.slug} ${src.slice(i.hit.start, i.hit.end)}`);
 
   test('what breaks is flagged, nested too, at its place', () => {
-    expect(loud('$gap: 8px;\n.a {\n  color: red;\n  &:hover { color: blue; }\n  .b { display: flex; gap: $gap; }\n}')).toEqual([
+    expect(loud(':root { --gap: 8px; }\n.a {\n  color: red;\n  &:hover { color: blue; }\n  .b { display: flex; gap: var(--gap); }\n}')).toEqual([
       'warning css-pseudo-class-hover :hover',
       'warning css-display-flex display: flex',
       'error css-gap gap',
@@ -116,7 +115,7 @@ describe('project stylesheets (.scss)', () => {
   });
 
   test('comments, and selectors the compiler resolves, are not', () => {
-    expect(loud('// .a { display: flex; }\n.a > b:first-child { color: red; } // gap: 4px')).toEqual([]);
+    expect(loud('@import "tokens.css";\n/* .a { display: flex; } */\n.a > b:first-child { color: red; } /* gap: 4px */')).toEqual([]);
     // `//` in a URL is no comment.
     expect(loud('.c { background: url(https://x.com/a.png); display: flex; }')).toContain('warning css-display-flex display: flex');
   });
@@ -178,7 +177,7 @@ describe('checks on a code editor', () => {
     checks.dispose();
     setCompatSettings({ level: 'all' });
     // Hovers for .mah, HTML and stylesheets.
-    expect(monaco.languages.registerHoverProvider.mock.calls.map((c: any[]) => c[0])).toEqual(['mah', 'html', 'css', 'scss']);
+    expect(monaco.languages.registerHoverProvider.mock.calls.map((c: any[]) => c[0])).toEqual(['mah', 'html', 'css']);
   });
 });
 

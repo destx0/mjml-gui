@@ -36,7 +36,7 @@ export function attachNameActions(monaco: any, ed: any, opts: NameActionOptions)
   };
   const modelOf = (path: string, text: string) => {
     let model = shown.get(path);
-    if (!model) shown.set(path, (model = monaco.editor.createModel(text, isStyles(path) ? 'scss' : MAH_LANGUAGE, uriOf(path))));
+    if (!model) shown.set(path, (model = monaco.editor.createModel(text, isStyles(path) ? 'css' : MAH_LANGUAGE, uriOf(path))));
     else if (model.getValue() !== text) model.setValue(text);
     return model;
   };

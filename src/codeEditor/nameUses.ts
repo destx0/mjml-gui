@@ -228,7 +228,7 @@ export function renameProblem(files: Files, from: ProjectName, to: string): stri
   if (Object.keys(files).some((p) => isStyles(p) && known.test(files[p]))) return `There is a class ${to} already`;
   // `&-primary` and `.m-#{$i}` make it: there is no name to change.
   const rules = Object.keys(files).some((p) => (isStyles(p) ? selectorWords(files[p]) : isMah(p) ? ownRules(files[p]) : []).some((w) => w.name === from.name));
-  return rules ? undefined : `No stylesheet has .${from.name} written out: Sass puts its name together, or it has no rule`;
+  return rules ? undefined : `No stylesheet has .${from.name} written out: its name is put together by Velocity, or it has no rule`;
 }
 
 /** The files that change, as they will be; undefined for one that goes away. */

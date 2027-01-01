@@ -7,7 +7,7 @@ import { blocksWith, hoverClass, keepClass, keptClass } from '../../../ui/classe
 import { readAttr, setAttrs } from '../binding';
 import { openStylePicker, projectClasses } from './pickers';
 
-/** Classes as chips (× removes), a quick input, and a visual Style picker from `system.scss`. Of several blocks: one that only some have is given to all by clicking it. */
+/** Classes as chips (× removes), a quick input, and a visual Style picker from `system.css`. Of several blocks: one that only some have is given to all by clicking it. */
 export function classField(editor: Editor, list: Component[]): Field {
   const el = h('div', { class: `${CLS}-full mah-classes` });
   const chips = h('div', { class: 'mah-chips' });

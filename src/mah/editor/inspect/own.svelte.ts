@@ -15,7 +15,6 @@ export function createOwnInspector(editor: Editor, panel: HTMLElement, onPicked:
   const again = () => on && session.refresh();
   const session: InspectSession = new InspectSession(
     canvasHost(editor, {
-      again,
       choose(c: Component | null) {
         choosing = true;
         c ? chooseBlock(editor, c) : editor.select(undefined as never);

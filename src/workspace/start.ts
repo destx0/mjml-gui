@@ -12,7 +12,7 @@ import { setExportName } from '../exportFiles';
 import type { Editor } from 'grapesjs';
 import { evEditComponent } from '../mah/editor/state';
 import { evVariants } from '../mah/variants';
-import { Session, createSession, evState } from './session';
+import { Session, createSession, evFiles, evState } from './session';
 import { Route, createRouter } from './router';
 import { mountAppContextMenu } from '../contextMenu/app';
 import { mountAppPalette } from '../palette/mount';
@@ -21,6 +21,7 @@ import { leaveCompatGuide } from '../compat/guideState';
 import { Home, createHome } from './ui/home';
 import { confirm, toast } from './ui/kit';
 import { openFromHere } from './trail';
+import { offerCss } from './ui/sassToCss';
 import { ensureWorkspaceStyles } from './ui/styles';
 import { setAppMenuContext } from './ui/appMenu';
 import type { Topbar } from './ui/topbar';
@@ -83,6 +84,7 @@ export function startWorkspace(editor: Editor, opts: WorkspaceOptions = {}): Wor
   // Downloads are named after the open email.
   editor.on(evState, () => setExportName(session.state.file?.name?.replace(/\.mah$/, ''), editor));
   watchExternalEdits(session);
+  offerCss(editor, session, evFiles);
   followComponentEdits(editor, session);
   if (booting) {
     // The editor's own start (the code view, its docks) goes first.

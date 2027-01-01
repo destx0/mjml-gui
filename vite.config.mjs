@@ -289,7 +289,7 @@ export default defineConfig({
     outDir: OUT,
     emptyOutDir: true,
     sourcemap: true,
-    // Dart Sass (for .mah styles) alone is ~3 MB, loaded on demand.
+    // Monaco and GrapesJS are big, and load on demand.
     chunkSizeWarningLimit: 4096,
     rolldownOptions: {
       // The app, the standalone /install page (no app code, works offline in the portable copy), and the

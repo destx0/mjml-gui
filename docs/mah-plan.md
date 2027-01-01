@@ -1,5 +1,10 @@
 # .mah: plan and decisions
 
+> Since v1.101 stylesheets are plain CSS: `@import` of project files and
+> `var(--name)` from `:root` are written out when an email compiles
+> (`src/mah/styles.ts`). Where this plan says SCSS or Dart Sass, it describes
+> how it was before; `src/mah/fromSass.ts` converts such a project.
+
 The case for the change is at `/why` (`why/index.html`). This document is the
 engineering plan: what `.mah` is, every decision taken so far, how each phase
 is built, and how we know a phase is done.

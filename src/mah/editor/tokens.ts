@@ -1,16 +1,17 @@
 /**
  * Design tokens and stylesheet classes for .mah documents:
  *
- * - Reads SCSS variables (`$name: value;`) from `styles/tokens.scss` (or
- *   `_tokens.scss`) and any linked/imported stylesheets, grouping them into
+ * - Reads custom properties (`--name: value;`) from `styles/tokens.css` and
+ *   any linked/imported stylesheets, grouping them into
  *   colors, spacing and breakpoints.
- * - Reads compiled classes from the document's stylesheet (`system.scss` etc.)
+ * - Reads classes from the document's stylesheet (`system.css` etc.)
  *   with their declarations and a short preview summary for the Style picker.
  */
 import type { Editor } from 'grapesjs';
 import { MahNode, getAttr } from '../ast';
 import { Decl, parseCss } from '../css';
 import { resolvePath } from '../include';
+import { cssImports, isStylePath, resolveVars, rootVars, styleFile } from '../styles';
 import { documentCss } from './canvas';
 import { MahDocState, getMahState } from './state';
 
@@ -108,74 +109,28 @@ const isBreakpointName = (name: string) => /^(bp[-_]|breakpoint)/i.test(name);
 const isNonSpacingLengthName = (name: string) =>
   isBreakpointName(name) || /(font|fs[-_]|text|line|lh[-_]|radius|rad[-_]|width|max-w|container|border)/i.test(name);
 
-/** Parse top-level `$name: value;` declarations from SCSS text. */
-export function parseScssVars(src: string): { name: string; value: string }[] {
-  const out: { name: string; value: string }[] = [];
-  // Strip block comments and line comments outside strings.
-  const cleaned = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
-  const re = /(?:^|\n)\s*(\$[A-Za-z_][\w-]*)\s*:\s*([^;\n]+?)\s*(?:!default\s*)?;/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(cleaned))) {
-    out.push({ name: m[1], value: m[2].trim() });
-  }
-  return out;
-}
-
-/** Collect SCSS files in token-resolution order: tokens.scss first, then linked sheets and their imports. */
+/** Collect stylesheets in token-resolution order: tokens.css first, then linked sheets and their imports. */
 function tokenFiles(state: MahDocState): string[] {
-  const ordered: string[] = [];
-  const seen = new Set<string>();
-  const add = (p: string) => {
-    if (seen.has(p) || state.files[p] === undefined) return;
-    seen.add(p);
-    ordered.push(p);
-  };
-  // Explicit token files first.
-  ['styles/tokens.scss', 'styles/_tokens.scss'].forEach(add);
+  const has = (p: string) => state.files[p] !== undefined;
+  // A Set keeps the order, and visits what is added while it is walked.
+  const ordered = new Set(['styles/tokens.css'].filter(has));
   Object.keys(state.files)
-    .filter((p) => /^styles\/.*tokens.*\.s[ac]ss$/i.test(p))
+    .filter((p) => /^styles\/.*tokens.*\.css$/i.test(p))
     .sort()
-    .forEach(add);
-
-  // Follow <link rel="stylesheet"> in <head> and their @use/@import/@forward targets.
-  const queue: string[] = [];
+    .forEach((p) => ordered.add(p));
+  const visit = (path: string, depth = 0) => {
+    if (!has(path) || depth > 8) return;
+    cssImports(state.files[path]).forEach((i) => visit(resolvePath(path, i.target), depth + 1));
+    ordered.add(path);
+  };
   const walkHead = (nodes: MahNode[]): void =>
     nodes.forEach((n) => {
       if (n.type !== 'element') return;
       if (n.name === 'head') return walkHead(n.children);
-      if (n.name === 'link' && /stylesheet/i.test(String(getAttr(n, 'rel') || '')) && getAttr(n, 'href')) {
-        queue.push(resolvePath(state.path, String(getAttr(n, 'href'))));
-      }
+      if (n.name === 'link' && /stylesheet/i.test(String(getAttr(n, 'rel') || '')) && getAttr(n, 'href')) visit(styleFile(resolvePath(state.path, String(getAttr(n, 'href'))), has));
     });
   walkHead(state.prefix);
-
-  const visitedImports = new Set<string>();
-  while (queue.length) {
-    const p = queue.shift()!;
-    if (visitedImports.has(p)) continue;
-    visitedImports.add(p);
-    const src = state.files[p];
-    if (src === undefined) continue;
-    const impRe = /@(?:use|import|forward)\s+['"]([^'"]+)['"]/g;
-    let m: RegExpExecArray | null;
-    while ((m = impRe.exec(src))) {
-      const rel = m[1];
-      const base = resolvePath(p, rel);
-      const slash = base.lastIndexOf('/');
-      const dir = base.slice(0, slash + 1);
-      const file = base.slice(slash + 1);
-      const cands = /\.(s[ac]ss|css)$/i.test(base)
-        ? [base, `${dir}_${file}`]
-        : [`${base}.scss`, `${dir}_${file}.scss`, `${base}.sass`, `${dir}_${file}.sass`];
-      const hit = cands.find((c) => state.files[c] !== undefined);
-      if (hit) {
-        add(hit);
-        queue.push(hit);
-      }
-    }
-    add(p);
-  }
-  return ordered;
+  return [...ordered];
 }
 
 interface Read {
@@ -185,10 +140,10 @@ interface Read {
 }
 const lastRead = new WeakMap<MahDocState, Read>();
 
-/** Color, spacing and breakpoint tokens of the open project's SCSS files. Every field of the Design panel asks: read once, until a stylesheet changes. */
+/** Color, spacing and breakpoint tokens of the open project's stylesheets. Every field of the Design panel asks: read once, until a stylesheet changes. */
 export function extractMahTokens(state: MahDocState): MahTokens {
   const from = [JSON.stringify(state.prefix)];
-  for (const path in state.files) if (/\.(s[ac]ss|css)$/i.test(path)) from.push(path, state.files[path]);
+  for (const path in state.files) if (isStylePath(path)) from.push(path, state.files[path]);
   const was = lastRead.get(state);
   if (was && was.from.length === from.length && from.every((x, i) => x === was.from[i])) return was.tokens;
   const tokens = readTokens(state);
@@ -199,25 +154,16 @@ export function extractMahTokens(state: MahDocState): MahTokens {
 function readTokens(state: MahDocState): MahTokens {
   const raw = new Map<string, string>();
   for (const path of tokenFiles(state)) {
-    for (const { name, value } of parseScssVars(state.files[path] || '')) {
-      if (!raw.has(name)) raw.set(name, value);
-    }
+    rootVars(parseCss(state.files[path] || '')).forEach((value, name) => void (raw.has(name) || raw.set(name, value)));
   }
-  // Resolve simple `$a: $b;` aliases.
-  const resolve = (val: string, depth = 0): string => {
-    if (depth > 8) return val;
-    const m = /^(\$[A-Za-z_][\w-]*)$/.exec(val.trim());
-    if (m && raw.has(m[1])) return resolve(raw.get(m[1])!, depth + 1);
-    return val;
-  };
 
   const colors: ColorToken[] = [];
   const spacing: SpacingToken[] = [];
   const breakpoints: { mobile?: number; tablet?: number } = {};
 
   raw.forEach((orig, name) => {
-    const value = resolve(orig);
-    if (isBreakpointName(name.slice(1))) {
+    const value = resolveVars(orig, raw);
+    if (isBreakpointName(name.slice(2))) {
       const px = /^(\d+)px$/i.exec(value);
       if (px) {
         if (/mobile/i.test(name)) breakpoints.mobile = Number(px[1]);
@@ -229,7 +175,7 @@ function readTokens(state: MahDocState): MahTokens {
       colors.push({ name, value });
       return;
     }
-    if (isLengthList(value) && !isNonSpacingLengthName(name.slice(1))) {
+    if (isLengthList(value) && !isNonSpacingLengthName(name.slice(2))) {
       spacing.push({ name, value });
     }
   });
@@ -242,7 +188,7 @@ export function mahTokens(editor: Editor): MahTokens {
   return state ? extractMahTokens(state) : { colors: [], spacing: [], breakpoints: {} };
 }
 
-/** Categorize and summarize a class from its compiled declarations. */
+/** Categorize and summarize a class from its declarations. */
 function summarizeClass(name: string, decls: Record<string, string>): MahStyleClass {
   const keys = Object.keys(decls);
   const bg = decls['background-color'] || (decls.background && isColorValue(decls.background) ? decls.background : undefined);
@@ -280,8 +226,8 @@ function summarizeClass(name: string, decls: Record<string, string>): MahStyleCl
 }
 
 /**
- * Classes defined in the open document's stylesheet (e.g. `system.scss`),
- * with their compiled properties, grouped for the Style picker.
+ * Classes defined in the open document's stylesheet (e.g. `system.css`),
+ * with their properties, grouped for the Style picker.
  */
 export function projectStyleClasses(editor: Editor): MahStyleClass[] {
   const state = getMahState(editor);

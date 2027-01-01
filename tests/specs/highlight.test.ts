@@ -110,11 +110,10 @@ describe('words of the languages', () => {
     }
   });
 
-  test('Sass keeps its own variables', () => {
-    const t = tokensOf('$gap: 4px;\n.a { &:hover { margin: $gap; } // note\n}', 'scss');
-    expect(nameOf(t, '$gap')).toBe('variable.vtl');
-    expect(nameOf(t, '&')).toBe('selector.tag');
-    expect(nameOf(t, '// note')).toBe('comment.css');
+  test('custom properties and notes of a stylesheet', () => {
+    const t = tokensOf(':root { --gap: 4px; }\n.a { margin: var(--gap); } /* note */', 'css');
+    expect(nameOf(t, '--gap')).toBe('property.css');
+    expect(nameOf(t, 'var')).toBe('function.css');
   });
 });
 
@@ -127,7 +126,7 @@ describe('colours of the words', () => {
       else if (Array.isArray(x)) x.forEach(add);
       else if (x && typeof x === 'object') add((x as any).token);
     };
-    for (const g of [markupGrammar(), stylesheetGrammar({ sass: false }), stylesheetGrammar({ sass: true })]) {
+    for (const g of [markupGrammar(), stylesheetGrammar()]) {
       Object.values(g.tokenizer as Record<string, any[]>).forEach((rules) => rules.forEach((r) => add(r[1])));
     }
     return [...out].filter((n) => n !== 'source.vtl');

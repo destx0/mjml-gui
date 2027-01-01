@@ -5,7 +5,7 @@ import { CSS_PROPS } from '../mah/cssProps';
 
 export interface Offer {
   text: string;
-  /** Beside it: `#303940` of `$navy`. */
+  /** Beside it: `#303940` of `var(--navy)`. */
   detail?: string;
   color?: string;
 }

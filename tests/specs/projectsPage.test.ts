@@ -94,13 +94,13 @@ describe('projects screen', () => {
     const { home, props, page, root, button } = open();
     home.folder = 'Emails';
     home.shown = true;
-    home.library = { components: [], styles: ['styles/global.scss'] };
+    home.library = { components: [], styles: ['styles/global.css'] };
     flushSync();
     expect(root.querySelector('h1')!.textContent).toBe('Shared library');
     button('Nothing shared yet').click();
     expect(props.library.onNew).toHaveBeenCalled();
-    button('global.scss').click();
-    expect(props.library.onStyle).toHaveBeenCalledWith('styles/global.scss');
+    button('global.css').click();
+    expect(props.library.onStyle).toHaveBeenCalledWith('styles/global.css');
     home.library = { components: ['Footer.mah', 'Promo.mah'], styles: [] };
     flushSync();
     root.querySelector<HTMLElement>('[data-project="Promo.mah"]')!.click();

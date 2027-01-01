@@ -5,7 +5,6 @@
  */
 import grapesjs, { Editor } from 'grapesjs';
 import { readdirSync, readFileSync } from 'fs';
-import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import data from '../../src/compat/caniemail-data.json';
 import { analyzeSource } from '../../src/compat/analyze';
@@ -15,12 +14,10 @@ import { ignoreNextLineComment, ignoreRules, ruleOfMarker } from '../../src/code
 import { mapErrors } from '../../src/codeEditor/diagnostics';
 import { openProblemsList, closeProblemsList } from '../../src/codeEditor/problemsList';
 import type { Problem } from '../../src/codeEditor/errorLens';
-import { compileMah, registerSass } from '../../src/mah';
+import { compileMah } from '../../src/mah';
 import { closeMah, compileOpenMah, loadMahSource, mahErrors } from '../../src/mah/editor';
 import { MAH_DEMO_FILES } from '../../src/mah/editor/demoFiles';
 import { starterEmail, STARTER_BASIC } from '../../src/mah/editor/starter';
-
-registerSass(sass);
 beforeAll(() => setCompatData(data as any));
 
 const ROOT = 'examples/nest-retirement';
@@ -33,7 +30,7 @@ const files: Record<string, string> = {};
 
 describe('Compatibility on .mah', () => {
   test('layout tags, <body> settings and local stylesheets are what the compiler rewrites: not reported', () => {
-    const src = '<head><link rel="stylesheet" href="../styles/a.scss"></head>\n<body width="600" stack-at="480px">\n<box align="center"><row gap="8px"><col width="50%"><p>Hi</p></col></row></box>\n<header>x</header>\n</body>';
+    const src = '<head><link rel="stylesheet" href="../styles/a.css"></head>\n<body width="600" stack-at="480px">\n<box align="center"><row gap="8px"><col width="50%"><p>Hi</p></col></row></box>\n<header>x</header>\n</body>';
     expect(diagnose(src, { mah: true }).filter((i) => i.severity !== 'hint').map((i) => i.feature.slug)).toEqual([]);
     // The same as plain HTML is what the inbox would get.
     expect(analyzeSource(src).map((h) => h.slug)).toEqual(expect.arrayContaining(['html-link', 'html-body', 'html-semantics']));
@@ -54,7 +51,7 @@ describe('Compatibility on .mah', () => {
     },
   );
 
-  test.each([...Object.entries(MAH_DEMO_FILES), ['styles/basic.scss', STARTER_BASIC]].filter(([p]) => p.endsWith('.scss')))(
+  test.each([...Object.entries(MAH_DEMO_FILES), ['styles/basic.css', STARTER_BASIC]].filter(([p]) => p.endsWith('.css')))(
     'default %s: no Compatibility problems',
     (_path, src) => {
       expect(diagnose(src, { stylesheet: true }).filter((i) => i.severity !== 'hint').map((i) => `${i.feature.slug}: ${i.hit.evidence}`)).toEqual([]);
@@ -63,7 +60,7 @@ describe('Compatibility on .mah', () => {
 });
 
 describe('default .mah files compile without warnings', () => {
-  const all = { ...MAH_DEMO_FILES, 'emails/Welcome.mah': starterEmail('Welcome'), 'styles/basic.scss': STARTER_BASIC };
+  const all = { ...MAH_DEMO_FILES, 'emails/Welcome.mah': starterEmail('Welcome'), 'styles/basic.css': STARTER_BASIC };
   const host = { readFile: (p: string) => (all as Record<string, string>)[p] };
   test.each(Object.keys(all).filter((p) => p.endsWith('.mah')))('%s', (path) => {
     expect(compileMah(path, host).diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([]);

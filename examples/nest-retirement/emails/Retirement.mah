@@ -3,7 +3,7 @@
 <head>
   <title>Are you ready to start taking your money?</title>
   <meta name="preheader" content="Understand your retirement options">
-  <link rel="stylesheet" href="../styles/system.scss">
+  <link rel="stylesheet" href="../styles/system.css">
 </head>
 <body class="email" width="808" stack-at="767px">
   <LogoHeader />

@@ -144,7 +144,7 @@ describe('links from a class to its rule', () => {
       { get: (t, k: string) => t[k] ?? (k.startsWith('on') ? listen(k) : () => undefined) },
     );
     class Range {}
-    const off = attachClassLinks({ languages: { registerHoverProvider: () => ({ dispose() {} }) }, Range, KeyMod: {}, KeyCode: {}, editor: { MouseTargetType: {} } }, ed, { files: () => ({ 'styles/a.scss': '.note { color: red; }' }), open: () => {} });
+    const off = attachClassLinks({ languages: { registerHoverProvider: () => ({ dispose() {} }) }, Range, KeyMod: {}, KeyCode: {}, editor: { MouseTargetType: {} } }, ed, { files: () => ({ 'styles/a.css': '.note { color: red; }' }), open: () => {} });
     const ask = () => Object.entries(on).filter(([k]) => /CursorPosition|MouseMove/.test(k)).forEach(([, fn]) => fn({ position: { column: 12 }, target: { position: { column: 12 } }, event: { ctrlKey: true } }));
     ask();
     const once = read.mock.calls.length;

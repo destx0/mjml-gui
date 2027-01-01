@@ -1,16 +1,12 @@
 /** A double click edits what it is on: the picture pop-up, and a colour, link or choice of a component beside its part. */
 import grapesjs, { type Component, type Editor } from 'grapesjs';
-import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import { setLibraryActions, setLibraryContext } from '../../src/library/context';
-import { registerSass } from '../../src/mah';
 import { loadMahSource, readMah } from '../../src/mah/editor';
 import { editPart } from '../../src/mah/editor/partEdit';
 import { closePartPopup } from '../../src/mah/editor/partPopup';
 import { getMahState } from '../../src/mah/editor/state';
 import { closePictures } from '../../src/ui/pictures';
-
-registerSass(sass);
 let editor: Editor;
 const HERO = '<box>\n  <h1>{{title | Hello}}</h1>\n  <img src="{{image | cid:Banner}}" width="212" height="200" alt="">\n</box>\n';
 const LIST = '<box>\n  <each name="cards">\n    <img src="{{photo}}" width="50" height="50" alt="">\n  </each>\n</box>\n';

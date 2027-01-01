@@ -89,11 +89,7 @@ export async function prepare(id: string, input: EmailInput): Promise<Email> {
   let linesOf = input.name || 'the HTML';
   if (input.kind === 'mah') {
     const files = input.files ?? {};
-    const [{ compileMah }, { hasSass, registerSass }] = await Promise.all([import('../mah/compile'), import('../mah/styles')]);
-    if (!hasSass() && Object.keys(files).some((f) => /\.s?css$/i.test(f))) {
-      const sass = (await import('sass')) as unknown as { compileString?: unknown; default: unknown };
-      registerSass((sass.compileString ? sass : sass.default) as Parameters<typeof registerSass>[0]);
-    }
+    const { compileMah } = await import('../mah/compile');
     const res = compileMah(input.name, { readFile: (p) => files[p.replace(/^\.?\/+/, '')] });
     const errors = res.diagnostics.filter((d) => d.level === 'error');
     if (!res.html) throw new AskError(`${input.name} doesn't compile: ${errors.map((d) => `${d.line ? `line ${d.line}: ` : ''}${d.message}`).join('; ')}`);

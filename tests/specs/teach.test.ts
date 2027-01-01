@@ -8,7 +8,7 @@ test('reads the shortcut a button already says', () => {
   expect(shortcutIn('Undo (Ctrl+Z)')).toEqual({ name: 'Undo', keys: 'Ctrl+Z' });
   expect(shortcutIn('Duplicate (⌘D)')).toEqual({ name: 'Duplicate', keys: '⌘D' });
   expect(shortcutIn('Select parent (Esc)')).toEqual({ name: 'Select parent', keys: 'Esc' });
-  expect(shortcutIn('Spacing tokens (tokens.scss)')).toBeNull();
+  expect(shortcutIn('Spacing tokens (tokens.css)')).toBeNull();
   expect(shortcutIn('Code (left)')).toBeNull();
   expect(isChordText('Double-click')).toBe(false);
   expect(isChordText('Ctrl+Shift+P')).toBe(true);

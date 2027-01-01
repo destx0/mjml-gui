@@ -4,10 +4,9 @@
  */
 import grapesjs, { Editor } from 'grapesjs';
 import { readdirSync, readFileSync } from 'fs';
-import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import { cmdGetSource, cmdGetHtml } from '../../src/commands';
-import { compileMah, compileMahSource, registerSass } from '../../src/mah';
+import { compileMah, compileMahSource } from '../../src/mah';
 import { closeMah, compileOpenMah, isMahActive, loadMahSource, readMah, templateSource } from '../../src/mah/editor';
 import { createMahBinding } from '../../src/mah/editor/binding';
 import { mahEmailSections, mahSections } from '../../src/mah/editor/inspector';
@@ -16,8 +15,6 @@ import { cmdDownloadVm, cmdDownloadSource } from '../../src/commands/exportMenu'
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
 import { restoreImageSources } from '../../src/mah/editor/convert';
-
-registerSass(sass);
 
 const ROOT = 'examples/nest-retirement';
 const files: Record<string, string> = {};
@@ -302,13 +299,13 @@ describe('phase 2c', () => {
 });
 
 describe('phase 3 — connect the panels', () => {
-  test('tokens parser reads colors, spacing and breakpoints from tokens.scss', async () => {
+  test('tokens parser reads colors, spacing and breakpoints from tokens.css', async () => {
     const { mahTokens, projectStyleClasses } = await import('../../src/mah/editor/tokens');
     open('emails/Retirement.mah');
     const tokens = mahTokens(editor);
-    expect(tokens.colors.find((c) => c.name === '$navy')?.value).toBe('#28465f');
-    expect(tokens.colors.find((c) => c.name === '$primary')?.value).toBe('#295a76');
-    expect(tokens.spacing.find((s) => s.name === '$space-md')?.value).toBe('24px');
+    expect(tokens.colors.find((c) => c.name === '--navy')?.value).toBe('#28465f');
+    expect(tokens.colors.find((c) => c.name === '--primary')?.value).toBe('#295a76');
+    expect(tokens.spacing.find((s) => s.name === '--space-md')?.value).toBe('24px');
     expect(tokens.breakpoints).toEqual({ mobile: 767, tablet: 991 });
 
     const classes = projectStyleClasses(editor);
@@ -326,7 +323,7 @@ describe('phase 3 — connect the panels', () => {
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
 
-    // Style picker toggles classes from system.scss.
+    // Style picker toggles classes from system.css.
     let current = ['fs-18'];
     const stylePop = openStylePicker(
       editor,
@@ -343,18 +340,18 @@ describe('phase 3 — connect the panels', () => {
     expect(current).toEqual(['fs-18', 'center']);
     stylePop.remove();
 
-    // Color popover shows tokens.scss swatches when .mah is active.
+    // Color popover shows tokens.css swatches when .mah is active.
     let pickedColor = '';
     const colorPop = openBrandColors(editor, anchor, '', (c) => (pickedColor = c));
-    const navyBtn = Array.from(colorPop.querySelectorAll('.mah-tok-item')).find((b) => b.textContent?.includes('$navy')) as HTMLButtonElement;
+    const navyBtn = Array.from(colorPop.querySelectorAll('.mah-tok-item')).find((b) => b.textContent?.includes('--navy')) as HTMLButtonElement;
     expect(navyBtn).toBeTruthy();
     navyBtn.click();
     expect(pickedColor).toBe('#28465f');
 
-    // Spacing popover shows tokens.scss spacing values.
+    // Spacing popover shows tokens.css spacing values.
     let pickedSpace = '';
     const spacePop = openSpacingTokens(editor, anchor, '', (v) => (pickedSpace = v));
-    const smBtn = Array.from(spacePop.querySelectorAll('.mah-tok-item')).find((b) => b.textContent?.includes('$space-sm')) as HTMLButtonElement;
+    const smBtn = Array.from(spacePop.querySelectorAll('.mah-tok-item')).find((b) => b.textContent?.includes('--space-sm')) as HTMLButtonElement;
     expect(smBtn).toBeTruthy();
     smBtn.click();
     expect(pickedSpace).toBe('16px');
@@ -368,7 +365,7 @@ describe('phase 3 — connect the panels', () => {
     const { clearMahTierOverrides, getMahOverrides } = await import('../../src/mah/editor/responsive');
     const src = `<head>
   <title>Test</title>
-  <link rel="stylesheet" href="../styles/system.scss">
+  <link rel="stylesheet" href="../styles/system.css">
 </head>
 <body class="email" width="600" stack-at="767px">
   <box>
@@ -523,7 +520,7 @@ describe('phase 3 — connect the panels', () => {
 
     // Live default slot inside FeatureCard: drop content, edit prop (keeps slot!), sourceMap works.
     const src = `<head>
-  <link rel="stylesheet" href="../styles/system.scss">
+  <link rel="stylesheet" href="../styles/system.css">
 </head>
 <body width="600">
   <include src="../components/FeatureCard.mah" icon="cid:TakeAllMoney" title="Initial">
@@ -585,7 +582,7 @@ describe('phase 3 — connect the panels', () => {
     expect(freshBlock.get('content').mahTag).toBe('Fresh');
   });
   test('every demo component drops in from Elements with its preview, and compiles cleanly', () => {
-    const src = '<head>\n  <link rel="stylesheet" href="../styles/system.scss">\n</head>\n<body class="email">\n  <p>Start</p>\n</body>\n';
+    const src = '<head>\n  <link rel="stylesheet" href="../styles/system.css">\n</head>\n<body class="email">\n  <p>Start</p>\n</body>\n';
     open('emails/Built.mah', src);
     const names = Object.keys(files)
       .filter((p) => p.startsWith('components/'))

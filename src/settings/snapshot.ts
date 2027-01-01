@@ -143,7 +143,6 @@ export const STORED: Stored[] = [
   { id: 'shortcuts', label: 'Keyboard shortcuts', hint: 'The ones you changed.', keys: ['mahmail.keys'] },
   { id: 'palette', label: 'Recent commands and files', hint: 'What the palette puts first.', keys: ['mahmail.palette'] },
   { id: 'recipients', label: 'Test recipients', hint: 'Addresses and names.', keys: ['mahmail.sendRecent', 'mahmail.sendLast', 'mahmail.sendNames'] },
-  { id: 'styles', label: 'Compiled styles', hint: 'A cache: emails open a little slower once.', keys: ['mahmail-sass-cache'], clear: () => import('../mah/styleStore').then((m) => m.clearKeptStyles()) },
   { id: 'studio-pins', label: 'Studio pins', hint: 'On files added here, not in a folder.', keys: ['mahmail.studio.pins'], ask: 'Every pin on files added to Studio is removed. Pins of an opened folder stay in it.' },
   { id: 'studio-data', label: 'Studio test data', hint: 'For files added here, not in a folder.', keys: ['mahmail.studio.data'], ask: 'The test data pasted for files added to Studio is removed. Data in an opened folder stays in it.' },
   { id: 'studio-files', label: 'Studio files', hint: 'Emails added to Studio in this browser.', keys: [], ask: 'Every email added to Studio in this browser is deleted. A folder on disk is not touched.', clear: clearFiles },

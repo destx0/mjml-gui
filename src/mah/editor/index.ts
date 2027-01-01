@@ -5,17 +5,17 @@
  * preview and the compatibility audit.
  */
 import type { Editor } from 'grapesjs';
-import { MahDiagnostic, MahNode } from '../ast';
+import type { MahDiagnostic } from '../ast';
 import { CompileOptions, CompileResult, compileMahSource } from '../compile';
 import type { ValidationError } from '../../codeEditor/diagnostics';
 import { isRuleOff } from '../../compat/lintConfig';
 import { mahQuality } from '../../compat/sourceQuality';
 import { formatMah } from '../format';
 import { parseMah } from '../parse';
-import { compileEmail, prepareStyles } from '../compiler';
+import { compileEmail } from '../compiler';
 import { resolveAssets } from '../../library/context';
 import { lockBoard } from '../../ui/variants/lockBoard';
-import { applyCanvasCss, documentStylePaths, onStylesMissing } from './canvas';
+import { applyCanvasCss } from './canvas';
 import { componentDefs, refreshInclude, T } from './convert';
 import loadEmailSettings, { recordSettings } from './emailSettings';
 import { MAH_STYLE_PROP, readEmailStyleText, writeEmailStyleToHead } from './responsive';
@@ -44,20 +44,6 @@ import loadSpacingDrag from './drag/spacing';
 export { isMahActive, getMahState } from './state';
 export { mahAuditSource, readMah, templateSource } from './source';
 
-/** The document's stylesheets compiled, for the canvas to read at once. */
-export const prepareDocStyles = (state: Pick<MahDocState, 'path' | 'files' | 'prefix'>): Promise<void> => prepareStyles(documentStylePaths(state as MahDocState), state.files);
-
-/** `prepareDocStyles` for a file about to open. */
-export async function prepareSource({ path, src, files }: OpenMahOptions): Promise<void> {
-  let prefix: MahNode[] = [];
-  try {
-    prefix = splitDocument(parseMah(src, { file: path }).doc.children).prefix;
-  } catch {
-    // unparseable: the project's styles decide
-  }
-  await prepareDocStyles({ path, files: { ...files, [path]: src }, prefix });
-}
-
 export interface OpenMahOptions {
   /** Project-relative path of the file. */
   path: string;
@@ -77,11 +63,10 @@ const MAH_BODY_NAME = blockName('body');
 
 /** Put a .mah file on the canvas. */
 export async function openMah(editor: Editor, opts: OpenMahOptions): Promise<void> {
-  await prepareSource(opts);
   loadMahSource(editor, opts);
 }
 
-/** Synchronous part of `openMah` (its stylesheets are compiled: `prepareSource`). */
+/** Synchronous part of `openMah`. */
 export function loadMahSource(editor: Editor, { path, src, files, again, doc: key }: OpenMahOptions): void {
   const { doc } = parseMah(src, { file: path });
   const split = splitDocument(doc.children);
@@ -172,18 +157,6 @@ export async function validateMah(editor: Editor, src: string): Promise<Validati
 }
 
 export default function loadMahEditor(editor: Editor) {
-  // A stylesheet changed and isn't compiled yet: once it is, repaint, and the panels read it again.
-  onStylesMissing((missing) => {
-    prepareDocStyles(missing).then(
-      () => {
-        const state = getMahState(editor);
-        if (!state) return;
-        applyCanvasCss(editor);
-        editor.trigger(evMahState, state);
-      },
-      () => undefined,
-    );
-  });
   // Project images (`assets/…`, or `cid:name` matching an asset) on the canvas.
   const resolve = (path: string) => {
     const html = `<img src="${path.replace(/"/g, '&quot;')}">`;

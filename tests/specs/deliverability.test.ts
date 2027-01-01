@@ -3,20 +3,17 @@
  * (size, <style>, bgcolor, VML widths, links) and the demo's budget.
  */
 import grapesjs, { Editor } from 'grapesjs';
-import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import { cmdGetHtml } from '../../src/commands';
 import { deliveryChecks } from '../../src/commands/exportMenu';
 import { auditCompiledHtml, linkProblems, missingBgcolor, sizeSummary, styleBytes, vmlPercentShapes } from '../../src/compat/htmlAudit';
 import { setLibraryContext } from '../../src/library/context';
-import { compileMah, registerSass } from '../../src/mah';
+import { compileMah } from '../../src/mah';
 import { loadMahSource } from '../../src/mah/editor';
 import { DEMO_DATA, DEMO_FONTS } from '../../src/mah/editor/demoData';
 import { MAH_DEMO_FILES } from '../../src/mah/editor/demoFiles';
 import { velocity } from '../../src/templating/velocity';
 import { WebFont, embedEditorFonts, embedWebFonts, fontMode, fontsFile, getWebFonts, parseFontsFile, setFontMode } from '../../src/webFonts';
-
-registerSass(sass);
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const MULISH: WebFont = { family: 'Mulish', fallback: 'Arial, sans-serif', faces: [{ url: 'fonts/Mulish-400.woff2', weight: 400, href: 'https://cdn.example.com/Mulish-400.woff2' }] };

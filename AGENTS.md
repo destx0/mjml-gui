@@ -45,6 +45,11 @@
   download, never part of the app or its package: `tools/artwork-api.js` serves
   them at `/api/artwork/`, and a portable copy fetches them through its server.
 
+## Stylesheets
+- Plain CSS only, nothing compiles Sass at runtime (`sass` is for GrapesJS's own
+  UI styles at build time). `src/mah/styles.ts` puts local `@import`s in place and
+  writes `var(--name)` out as the value `:root` gives it: inboxes know neither.
+
 ## Local daemon
 - On `localhost` the app's server (`tools/daemon/`, mounted by `tools/serve.js`
   and Vite's dev server alike) opens, reads, writes and watches folders. The

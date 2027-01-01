@@ -10,11 +10,10 @@
 import type { Editor } from 'grapesjs';
 import { resolveAssets } from '../../library/context';
 import { MahAttr, MahElement, MahNode, el, isBlankText, isComponentUse, text } from '../../mah/ast';
-import { compileEmail, prepareStyles } from '../../mah/compiler';
+import { compileEmail } from '../../mah/compiler';
 import { CssItem, parseCss, printCss } from '../../mah/css';
 import { printMah } from '../../mah/format';
 import { componentLists, componentPropSpecs, componentTarget } from '../../mah/include';
-import { prepareDocStyles } from '../../mah/editor';
 import { documentCss } from '../../mah/editor/canvas';
 import { componentUse } from '../../mah/editor/extract';
 import { starterItems } from '../../mah/editor/propFields';
@@ -217,12 +216,10 @@ export function createPreviews(editor: Editor): Previews {
     const { component } = item;
     const example = component ? undefined : EXAMPLES[item.key]?.mah;
     if (!state || (!component && !example)) return null;
-    await prepareDocStyles(state);
     const files = { ...component?.files, ...state.files };
     const host = { readFile: (p: string) => files[p] };
     // A ready-made one brings its stylesheets; the email's own styles win over them.
-    const own = Object.keys(component?.files || {}).filter((p) => /^styles\/[^_/]+\.(s[ac]ss|css)$/.test(p));
-    await prepareStyles(own, files);
+    const own = Object.keys(component?.files || {}).filter((p) => /^styles\/[^_/]+\.css$/.test(p));
     await new Promise<void>((done) => {
       queue.push(done);
       pump();

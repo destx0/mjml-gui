@@ -161,30 +161,30 @@ describe('createCodeDock (fallback textareas, no Monaco)', () => {
     const save = vi.fn(async () => true);
     const onOverride = vi.fn(async () => {});
     dock.openStylesheet({
-      path: 'styles/global.scss',
+      path: 'styles/global.css',
       scope: 'library',
-      content: '$brand: #111;\n',
+      content: ':root { --brand: #111; }\n',
       validate: async () => [],
       save,
       onOverrideInProject: onOverride,
     });
     expect(dock.isOpen()).toBe(true);
-    expect(dock.getOpenStylesheet()).toEqual({ path: 'styles/global.scss', scope: 'library' });
+    expect(dock.getOpenStylesheet()).toEqual({ path: 'styles/global.css', scope: 'library' });
     expect(dock.el.textContent).toContain('Shared library style system');
     const overrideBtn = dock.el.querySelector('.mjml-dock-banner-btn') as HTMLButtonElement;
     expect(overrideBtn.hidden).toBe(false);
     overrideBtn.click();
     expect(onOverride).toHaveBeenCalledTimes(1);
 
-    const styleArea = dock.el.querySelector('textarea[aria-label="styles/global.scss"]') as HTMLTextAreaElement;
-    styleArea.value = '$brand: #222;\n';
+    const styleArea = dock.el.querySelector('textarea[aria-label="styles/global.css"]') as HTMLTextAreaElement;
+    styleArea.value = ':root { --brand: #222; }\n';
     styleArea.dispatchEvent(new Event('input'));
     const saveBtn = dock.el.querySelector('.mjml-dock-apply') as HTMLButtonElement;
     expect(saveBtn.textContent).toBe('Save');
     expect(saveBtn.disabled).toBe(false);
     saveBtn.click();
     await new Promise((r) => setTimeout(r, 0));
-    expect(save).toHaveBeenCalledWith('$brand: #222;\n', []);
+    expect(save).toHaveBeenCalledWith(':root { --brand: #222; }\n', []);
 
     dock.closeStylesheet();
     expect(dock.getOpenStylesheet()).toBeNull();
@@ -442,7 +442,7 @@ describe('registerMahLanguage', () => {
   test('gives every language its own words, Velocity in them (highlight.test.ts reads them)', () => {
     const monaco = fakeMonaco();
     registerMahLanguage(monaco);
-    expect((monaco.languages.setMonarchTokensProvider as Mock).mock.calls.map((c) => c[0])).toEqual(['mah', 'html', 'css', 'scss']);
+    expect((monaco.languages.setMonarchTokensProvider as Mock).mock.calls.map((c) => c[0])).toEqual(['mah', 'html', 'css']);
   });
 
   test('formatting provider delegates to formatMah', () => {

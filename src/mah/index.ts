@@ -1,5 +1,5 @@
 /**
- * .mah: mahMail's email format. HTML + CSS/SCSS + Velocity, four layout tags
+ * .mah: mahMail's email format. HTML + CSS + Velocity, four layout tags
  * (`box`, `row`, `col`, `btn`) and components (`include`, `content`,
  * `{{props}}`). See docs/mah-plan.md.
  */
@@ -12,7 +12,7 @@ export { expandIncludes, resolvePath, substituteProps, componentProps, component
 export type { MahHost, IncludeContext } from './include';
 export { parseCss, printCss, parseDecls, specificity, inlineCss } from './css';
 export type { CssItem, CssRule, CssAtRule, Decl } from './css';
-export { clearStylesheetCache, compileStylesheet, registerSass, hasSass, stylesheetCached } from './styles';
+export { compileStylesheet } from './styles';
 export { rowInfo, rowTable, colCell, stackRules } from './lower';
 export type { RowInfo, MediaRule } from './lower';
 export { compileMah, compileMahSource, statsOf } from './compile';

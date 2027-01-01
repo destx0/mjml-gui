@@ -1,13 +1,10 @@
 import { readFileSync, readdirSync } from 'fs';
-import * as sass from 'sass';
-import { compileMah, registerSass } from '../../src/mah';
+import { compileMah } from '../../src/mah';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
 import { optimizeHtml } from '../../src/optimizeHtml';
 import { productionHtml } from '../../src/production';
 import { DEFAULT_APP_PREFERENCES, appPreferences } from '../../src/settings/preferences';
 import { velocity } from '../../src/templating/velocity';
-
-registerSass(sass);
 
 const T = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">';
 const table = (cells: string) => `${T}<tr>${cells}</tr></table>`;

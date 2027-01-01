@@ -113,8 +113,7 @@ export function registerMahLanguage(monaco: any) {
   // One grammar for every place a language is in, in place of Monaco's own: Velocity can be anywhere.
   L.setMonarchTokensProvider(MAH_LANGUAGE, markupGrammar());
   L.setMonarchTokensProvider('html', markupGrammar());
-  L.setMonarchTokensProvider('css', stylesheetGrammar({ sass: false }));
-  L.setMonarchTokensProvider('scss', stylesheetGrammar({ sass: true }));
+  L.setMonarchTokensProvider('css', stylesheetGrammar());
 
   registerCompletions(monaco, MAH_LANGUAGE, completionsAt);
   registerVmLanguageFeatures(monaco);

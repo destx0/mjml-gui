@@ -1,12 +1,9 @@
 /** @vitest-environment node */
 import { existsSync, readFileSync } from 'fs';
-import * as sass from 'sass';
-import { compileMah, registerSass } from '../../src/mah';
+import { compileMah } from '../../src/mah';
 import { branchLabel, coverage, dataFor, reached, skeleton } from '../../src/templating/coverage';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
-
-registerSass(sass);
 
 describe('branch coverage', () => {
   const src = [

@@ -2,9 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'fs';
 import {
   MahElement,
   MahNode,
-  clearStylesheetCache,
   compileMahSource,
-  compileStylesheet,
   componentCandidates,
   componentProps,
   expandIncludes,
@@ -15,13 +13,9 @@ import {
   printCss,
   resolvePath,
   specificity,
-  stylesheetCached,
 } from '../../src/mah';
 import type { MahDiagnostic } from '../../src/mah';
-import * as sass from 'sass';
-import { printMah, registerSass } from '../../src/mah';
-
-registerSass(sass);
+import { printMah } from '../../src/mah';
 
 const memHost = (files: Record<string, string>) => ({ readFile: (p: string) => files[p] });
 
@@ -162,7 +156,7 @@ describe('includes', () => {
   test('resolvePath', () => {
     expect(resolvePath('emails/Retirement.mah', '../components/A.mah')).toBe('components/A.mah');
     expect(resolvePath('a/b/c.mah', './d.mah')).toBe('a/b/d.mah');
-    expect(resolvePath('c.mah', '/x/y.scss')).toBe('/x/y.scss');
+    expect(resolvePath('c.mah', '/x/y.css')).toBe('/x/y.css');
   });
 });
 
@@ -270,7 +264,7 @@ describe('compileMahSource', () => {
   });
 
   test('missing stylesheet is an error', () => {
-    const { diagnostics } = compile('<p>x</p>', '<link rel="stylesheet" href="nope.scss">');
+    const { diagnostics } = compile('<p>x</p>', '<link rel="stylesheet" href="nope.css">');
     expect(diagnostics.map((d) => d.code)).toEqual(['mah/style-missing']);
   });
 
@@ -521,34 +515,35 @@ test('example project exists', () => {
   expect(existsSync('examples/nest-retirement/emails/Retirement.mah')).toBe(true);
 });
 
-describe('stylesheet cache', () => {
-  test('compiles once, serves without Sass while every file it read is unchanged', () => {
-    clearStylesheetCache();
-    const files: Record<string, string> = { 'styles/a.scss': "@use 'tokens' as *;\n.x { color: $c; }", 'styles/tokens.scss': '$c: #123456;' };
-    const host = { readFile: (p: string) => files[p] };
-    expect(stylesheetCached('styles/a.scss', host)).toBe(false);
-    const d: MahDiagnostic[] = [];
-    expect(compileStylesheet('styles/a.scss', host, d)).toContain('#123456');
-    expect(stylesheetCached('styles/a.scss', host)).toBe(true);
-    registerSass(null as any);
-    try {
-      expect(compileStylesheet('styles/a.scss', host, d)).toContain('#123456');
-      // An imported file changed: Sass is needed again.
-      files['styles/tokens.scss'] = '$c: #654321;';
-      expect(stylesheetCached('styles/a.scss', host)).toBe(false);
-      // The import resolving to another file counts too.
-      delete files['styles/tokens.scss'];
-      files['styles/_tokens.scss'] = '$c: #123456;';
-      expect(stylesheetCached('styles/a.scss', host)).toBe(false);
-      delete files['styles/_tokens.scss'];
-      files['styles/tokens.scss'] = '$c: #123456;';
-      expect(stylesheetCached('styles/a.scss', host)).toBe(true);
-      const none: MahDiagnostic[] = [];
-      files['styles/a.scss'] += '\n.y { color: blue; }';
-      expect(compileStylesheet('styles/a.scss', host, none)).toBe('');
-      expect(none.map((x) => x.code)).toEqual(['mah/sass-unavailable']);
-    } finally {
-      registerSass(sass);
-    }
+describe('stylesheets', () => {
+  const html = (files: Record<string, string>, body = '<p class="x">Hi</p>', head = '<link rel="stylesheet" href="../styles/a.css">') => {
+    const src = `<head>${head}</head>\n<body>${body}</body>`;
+    return compileMahSource(src, { path: 'emails/a.mah', host: { readFile: (p: string) => files[p] } });
+  };
+
+  test('imports and custom properties are written out', () => {
+    const out = html(
+      { 'styles/a.css': '@import "tokens.css";\n.x { color: var(--ink); margin: var(--gap, 4px) 0; border: 1px solid var(--line, var(--ink)); --own: 9px; padding: var(--own); }\n@media (max-width: var(--bp)) { .x { color: var(--brand); } }', 'styles/tokens.css': ':root { --brand: #123456; --ink: var(--brand); --bp: 480px; }' },
+      '<p class="x">Hi</p><p style="color: var(--brand)">You</p>',
+    );
+    expect(out.html).not.toMatch(/var\(|--(ink|brand|own)/);
+    for (const part of ['color:#123456', 'margin:4px 0', 'border:1px solid #123456', 'padding:9px', '@media (max-width: 480px)']) expect(out.html).toContain(part);
+    expect(out.diagnostics.map((d) => d.code)).toEqual(['mah/css-var-scope']);
   });
+  test('one sheet’s names count in the next, the last :root wins, and an @import can ask for a width', () => {
+    const files = { 'styles/a.css': ':root { --c: red; }', 'styles/b.css': '@import url("c.css") (max-width: 500px);\n.x { color: var(--c); }\n:root { --c: #00ff00; }', 'styles/c.css': '.x { font-size: 20px; }' };
+    const out = html(files, undefined, '<link rel="stylesheet" href="../styles/a.css"><link rel="stylesheet" href="../styles/b.scss">').html;
+    expect(out).toContain('color:#00ff00');
+    expect(out).toMatch(/@media \(max-width: 500px\) \{\s*\.x \{ font-size: 20px !important/);
+  });
+  test('what can’t be read is told where it is', () => {
+    const said = html({ 'styles/a.css': '.y { color: blue; }\n@import "gone.css";\n@import "a.css";\n@import "old.scss";\n.x { color: var(--nobody); }', 'styles/old.scss': '$a: 1px;' }).diagnostics;
+    expect(said.map((d) => [d.level, d.code, d.file, d.line])).toEqual([
+      ['error', 'mah/style-missing', 'styles/a.css', 2],
+      ['error', 'mah/style-loop', 'styles/a.css', 3],
+      ['error', 'mah/sass', 'styles/a.css', 4],
+      ['warning', 'mah/css-var', 'emails/a.mah', undefined],
+    ]);
+  });
+  test('names that go round stop', () => expect(html({ 'styles/a.css': ':root { --a: var(--b); --b: var(--a); }\n.x { color: var(--a); }' }).html).toContain('Hi'));
 });

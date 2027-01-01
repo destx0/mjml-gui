@@ -1,15 +1,15 @@
 /**
  * The files an open `.mah` file uses, for one-click switching in the code
- * view: the stylesheets it links (and what those `@use` / `@import`, nested
+ * view: the stylesheets it links (and what those `@import`, nested
  * under them) and the components it places.
  *
  * Pure: it reads only the source and a path → text map (`session.mahFiles()`).
  */
 import { componentCandidates, resolvePath } from '../mah/include';
-import { importCandidates } from '../mah/styles';
+import { cssImports, styleFile } from '../mah/styles';
 
 export interface RelatedStylesheet {
-  /** Project path, e.g. `styles/tokens.scss`. */
+  /** Project path, e.g. `styles/tokens.css`. */
   path: string;
   /** The stylesheet that imports it; null when the file links it directly. */
   via: string | null;
@@ -36,25 +36,6 @@ const attr = (tag: string, name: string) => {
   return m ? (m[1] ?? m[2] ?? m[3] ?? '').trim() : null;
 };
 
-/** Sass/CSS without comments (so commented-out imports don't count). */
-const stripSassComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:"'])\/\/[^\n]*/g, '$1');
-
-/** `@use 'a'`, `@forward "b"`, `@import 'c', 'd'` → the quoted targets (no `sass:` modules or URLs). */
-export function sassImports(text: string): string[] {
-  const out: string[] = [];
-  const re = /@(?:use|forward|import)\s+((?:["'][^"'\n]+["']\s*,?\s*)+)/g;
-  let m: RegExpExecArray | null;
-  const src = stripSassComments(text);
-  while ((m = re.exec(src))) {
-    for (const q of Array.from(m[1].matchAll(/["']([^"'\n]+)["']/g))) {
-      const target = q[1].trim();
-      if (!target || /^sass:|^[a-z]+:\/\/|^url\(/i.test(target) || /\.css$/i.test(target) && /^https?:/i.test(target)) continue;
-      out.push(target);
-    }
-  }
-  return out;
-}
-
 export function relatedFiles(path: string, src: string, files: Record<string, string | undefined>): RelatedFiles {
   const exists = (p: string) => typeof files[p] === 'string';
   const markup = src.replace(/<!--[\s\S]*?-->/g, '');
@@ -66,9 +47,9 @@ export function relatedFiles(path: string, src: string, files: Record<string, st
     if (seen.has(sheet) || depth > 8) return;
     seen.add(sheet);
     stylesheets.push({ path: sheet, via, depth });
-    for (const target of sassImports(files[sheet] || '')) {
-      const found = importCandidates(resolvePath(sheet, target)).find(exists);
-      found && visit(found, sheet, depth + 1);
+    for (const { target } of cssImports(files[sheet] || '')) {
+      const found = resolvePath(sheet, target);
+      exists(found) && visit(found, sheet, depth + 1);
     }
   };
   for (const m of Array.from(markup.matchAll(/<link\b[^>]*>/gi))) {
@@ -76,8 +57,8 @@ export function relatedFiles(path: string, src: string, files: Record<string, st
     if (!/stylesheet/i.test(attr(tag, 'rel') || '')) continue;
     const href = attr(tag, 'href');
     if (!href || /^[a-z]+:\/\//i.test(href)) continue;
-    const found = importCandidates(resolvePath(path, href)).find(exists);
-    found && visit(found, null, 0);
+    const found = styleFile(resolvePath(path, href), exists);
+    exists(found) && visit(found, null, 0);
   }
 
   /* ---------------- components: `<IconStat …>` and `<include src="…">` ---------------- */

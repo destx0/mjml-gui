@@ -1,63 +1,63 @@
-// Nest email system: type scale, links, cards, buttons and utilities.
-// Desktop values are inlined; @media rules adjust tablet and mobile.
-@use 'tokens' as *;
+/* Nest email system: type scale, links, cards, buttons and utilities. */
+/* Desktop values are inlined; @media rules adjust tablet and mobile. */
+@import "tokens.css";
 
-// ---------------------------------------------------------------- frame
+/* ---------------------------------------------------------------- frame */
 
 .email {
-  background-color: $white;
+  background-color: var(--white);
   padding: 0 32px;
 }
 
-// ---------------------------------------------------------------- type scale
-// Class names follow the production Nest templates (fs-32 … fs-12).
+/* ---------------------------------------------------------------- type scale */
+/* Class names follow the production Nest templates (fs-32 … fs-12). */
 
-.fs-32 { font-family: $font; font-size: 32px; line-height: 40px; font-weight: bold; color: $navy; margin: 0; }
-.fs-24 { font-family: $font; font-size: 24px; line-height: 32px; font-weight: bold; color: $navy; margin: 0 0 24px; }
-.fs-20 { font-family: $font; font-size: 20px; line-height: 30px; font-weight: normal; color: $white; margin: 0; }
-.fs-20-25 { font-family: $font; font-size: 20px; line-height: 25px; font-weight: bold; color: $white; margin: 0; }
-.fs-18 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $body; margin: 0 0 28px; }
-.fs-12 { font-family: $font; font-size: 18px; line-height: 28px; font-weight: normal; color: $muted; margin: 0; }
+.fs-32 { font-family: var(--font); font-size: 32px; line-height: 40px; font-weight: bold; color: var(--navy); margin: 0; }
+.fs-24 { font-family: var(--font); font-size: 24px; line-height: 32px; font-weight: bold; color: var(--navy); margin: 0 0 24px; }
+.fs-20 { font-family: var(--font); font-size: 20px; line-height: 30px; font-weight: normal; color: var(--white); margin: 0; }
+.fs-20-25 { font-family: var(--font); font-size: 20px; line-height: 25px; font-weight: bold; color: var(--white); margin: 0; }
+.fs-18 { font-family: var(--font); font-size: 18px; line-height: 28px; font-weight: normal; color: var(--body); margin: 0 0 28px; }
+.fs-12 { font-family: var(--font); font-size: 18px; line-height: 28px; font-weight: normal; color: var(--muted); margin: 0; }
 
-// Section headings sit 40px below the copy before them (24px on mobile).
+/* Section headings sit 40px below the copy before them (24px on mobile). */
 h2.fs-24 { padding-top: 12px; }
 
-a { color: $link; font-weight: bold; text-decoration: underline; }
-.link-white { color: $white; }
+a { color: var(--link); font-weight: bold; text-decoration: underline; }
+.link-white { color: var(--white); }
 
 .list { margin: 0; padding: 0 0 0 30px; }
 .list-spaced li { margin-bottom: 16px; }
 .list-spaced li:last-child { margin-bottom: 0; }
 
-// ---------------------------------------------------------------- header and hero
+/* ---------------------------------------------------------------- header and hero */
 
 .logo-row { padding: 40px 24px 32px; }
 
-// Stacked and centered on desktop (Outlook too); text | image side by side below.
-.hero { background-color: $pink; border-radius: 0 0 12px 12px; }
+/* Stacked and centered on desktop (Outlook too); text | image side by side below. */
+.hero { background-color: var(--pink); border-radius: 0 0 12px 12px; }
 .hero-text { text-align: center; }
 .hero-text h1 { margin: 32px 24px 22px; }
 .hero-img { text-align: center; }
 .hero-img img { margin: 0 auto; }
 
-// ---------------------------------------------------------------- cards
+/* ---------------------------------------------------------------- cards */
 
 .icon-stat td { padding-top: 6px; padding-bottom: 6px; }
 
-.why-box { background-color: $light-blue; border-radius: 12px; padding: 32px 16px; margin: 0 0 24px; }
+.why-box { background-color: var(--light-blue); border-radius: 12px; padding: 32px 16px; margin: 0 0 24px; }
 h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
 .why-box h2.fs-24 { margin-bottom: 24px; }
-.icon-card { background-color: $white; border-radius: 8px; padding: 16px; margin: 0 0 24px; }
+.icon-card { background-color: var(--white); border-radius: 8px; padding: 16px; margin: 0 0 24px; }
 
-.feature-card { background-color: $tint; border-radius: 8px; margin: 0 0 24px; }
+.feature-card { background-color: var(--tint); border-radius: 8px; margin: 0 0 24px; }
 .feature-head td { padding-top: 16px; padding-bottom: 16px; }
 .feature-head td:first-child { padding-left: 16px; }
 .feature-head td:last-child { padding-right: 24px; }
 .feature-text { margin: 0 16px 16px; }
-// The option cards stand 40px clear of the copy around them (24px on mobile).
+/* The option cards stand 40px clear of the copy around them (24px on mobile). */
 .cards { padding: 12px 0 16px; }
 
-.help-box { background-color: $tint; border-radius: 8px; padding: 24px 32px 0 16px; }
+.help-box { background-color: var(--tint); border-radius: 8px; padding: 24px 32px 0 16px; }
 .help-box h2.fs-24 { margin-bottom: 32px; }
 .pw-logo { margin: 16px 0 24px; }
 
@@ -68,17 +68,17 @@ h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
 .details { padding-bottom: 40px; }
 .notes { padding-top: 36px; padding-bottom: 16px; }
 .notes .fs-18 { margin-bottom: 24px; }
-// Copy right before a boxed block: production's 40px block gap (24px on mobile).
+/* Copy right before a boxed block: production's 40px block gap (24px on mobile). */
 .section-end { margin-bottom: 40px; }
 
-// ---------------------------------------------------------------- buttons
+/* ---------------------------------------------------------------- buttons */
 
 .btn {
-  background-color: $primary;
-  color: $white;
-  border: 2px solid $primary;
+  background-color: var(--primary);
+  color: var(--white);
+  border: 2px solid var(--primary);
   border-radius: 8px;
-  font-family: $font;
+  font-family: var(--font);
   font-size: 18px;
   line-height: 28px;
   font-weight: bold;
@@ -87,31 +87,31 @@ h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
   margin: 0 0 24px;
 }
 .btn-login { padding: 12px 0; border: none; }
-.btn-outline { background-color: $white; color: $navy; padding: 12px 10px; margin: 24px 0; }
+.btn-outline { background-color: var(--white); color: var(--navy); padding: 12px 10px; margin: 24px 0; }
 
-// ---------------------------------------------------------------- footer
+/* ---------------------------------------------------------------- footer */
 
-.footer { background-color: $footer; padding: 40px 16px; }
+.footer { background-color: var(--footer); padding: 40px 16px; }
 .footer-follow { margin: 32px 0 8px; }
 .social { margin: 0 0 32px; }
-.badges { background-color: $white; border-radius: 8px; padding: 24px 16px; }
-.legal { background-color: $tint; padding: 40px 16px; }
+.badges { background-color: var(--white); border-radius: 8px; padding: 24px 16px; }
+.legal { background-color: var(--tint); padding: 40px 16px; }
 
-// ---------------------------------------------------------------- utilities
-// Last, so they win over components at equal specificity.
+/* ---------------------------------------------------------------- utilities */
+/* Last, so they win over components at equal specificity. */
 
 .m-0 { margin: 0; }
 .mb-16 { margin-bottom: 16px; }
 .mb-24 { margin-bottom: 24px; }
-.navy { color: $navy; }
+.navy { color: var(--navy); }
 .bold { font-weight: bold; }
 .center { text-align: center; }
 
 .hero-gap { height: 40px; line-height: 40px; font-size: 1px; mso-line-height-rule: exactly; }
 
-// ---------------------------------------------------------------- tablet
+/* ---------------------------------------------------------------- tablet */
 
-@media (max-width: $bp-tablet) {
+@media (max-width: 991px) {
   .email { padding: 0 8px; }
 
   .fs-32 { font-size: 28px; line-height: 36px; }
@@ -132,11 +132,11 @@ h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
   .hero-img { vertical-align: bottom; text-align: right; padding: 0 18px 0 0; }
   .hero-img img { width: 248px; height: auto; margin: 0 0 0 auto; }
 
-  // Body copy sits 8px inside the page gutter (the hero and footer fill it).
+  /* Body copy sits 8px inside the page gutter (the hero and footer fill it). */
   .content { padding-left: 8px; padding-right: 8px; }
 
-  // Paragraph gaps follow the line height (28px → 24px), so the margin
-  // exceptions are restated after it.
+  /* Paragraph gaps follow the line height (28px → 24px), so the margin */
+  /* exceptions are restated after it. */
   .m-0 { margin: 0; }
   .feature-text { margin-bottom: 16px; }
   .section-end { margin-bottom: 40px; }
@@ -150,9 +150,9 @@ h2.fs-24.first, .why-box h2.fs-24, .help-box h2.fs-24 { padding-top: 0; }
   .pw-logo { width: 170px; height: 54px; }
 }
 
-// ---------------------------------------------------------------- mobile
+/* ---------------------------------------------------------------- mobile */
 
-@media (max-width: $bp-mobile) {
+@media (max-width: 767px) {
   .fs-32 { font-size: 24px; line-height: 36px; }
   h2.fs-24 { padding-top: 0; }
   .cards { padding: 0; }

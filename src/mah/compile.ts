@@ -17,7 +17,7 @@ import { LoweredDocument, MARK, lowerDocument } from './lower';
 import { parseMah } from './parse';
 import { finish, layoutPass, lowerDividers, lowerLists, rewriteSelectors } from './outlook';
 import { boxMediaMargins, plainColor, postProcess } from './post';
-import { compileStylesheet } from './styles';
+import { compileStylesheet, type CssVars, resolveVars, writeOutVars } from './styles';
 
 export interface CompileOptions {
   /** Output tags wider than this break one attribute per line. Default 120. */
@@ -189,15 +189,29 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
 
   // Stylesheets in document order; read once, by whoever needs them first.
   let sheets: CssItem[] | undefined;
+  let vars: CssVars = new Map();
+  const writeOut = (items: CssItem[]) => {
+    const out = writeOutVars(items, diagnostics, path);
+    vars = out.vars;
+    return out.items;
+  };
   const readSheets = (styles: LoweredDocument['styles']): CssItem[] =>
-    (sheets ??= styles.flatMap((s) => {
+    (sheets ??= writeOut(styles.flatMap((s) => {
       const sheet = s.href ? compileStylesheet(resolvePath(path, s.href), host, diagnostics) : s.css || '';
       // <style media="…">: its rules only apply there, so they stay in a media block (never inlined).
       const rules = sheet ? parseCss(s.media ? `@media ${s.media} {\n${sheet}\n}` : sheet) : [];
       return s.href || s.media ? rules : markTextStyles(rules);
-    }));
+    })));
   const doc = lowerDocument(expanded, { file: path, src, diagnostics, deviceClasses: (styles) => deviceClasses(readSheets(styles)), paintClasses: (styles) => paintClasses(readSheets(styles)) });
   const items = readSheets(doc.styles);
+  const inVars = (nodes: MahNode[]): void =>
+    nodes.forEach((n) => {
+      if (n.type !== 'element') return;
+      n.attrs.forEach((a) => a.value?.includes('var(--') && (a.value = resolveVars(a.value, vars)));
+      inVars(n.children);
+    });
+  inVars(doc.body);
+  doc.rootAttrs.forEach((a) => a.value?.includes('var(--') && (a.value = resolveVars(a.value, vars)));
   // The email's own colours win over the stylesheet's for the plain tags, not over a class.
   const own = ownColors(doc.textColor, doc.linkColor);
   if (own) items.push(...parseCss(own));

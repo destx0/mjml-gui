@@ -99,7 +99,7 @@ export function knownNames(state: MahDocState, scenarios: Scenarios | null): Kno
     if (!path.endsWith('.mah')) sheets = true;
     else if (/<link\b[^>]*href\s*=\s*["']?(?:https?:)?\/\//i.test(src)) elsewhere = true;
   });
-  // What Sass writes itself (`@each`, `@extend`, mixins) is only in the result.
+  // What a stylesheet imports is only in the result.
   if (sheets && !elsewhere) cssClassNames(documentCss(state)).forEach((c) => classes.add(c));
   const data = scenarios?.list.map((s) => s.data).filter((d) => Object.keys(d).length);
   return { ...(sheets && !elsewhere && classes.size ? { classes, classStarts: [...starts] } : {}), ...(data?.length ? { data } : {}), made };

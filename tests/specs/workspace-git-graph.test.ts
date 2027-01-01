@@ -17,7 +17,7 @@ describe('git DAG (graphLog, branchRefs, diffCommits, workingDiff)', () => {
     const c1 = (await repo.init('Initial'))!;
 
     await repo.createBranch('feature');
-    await writeFile(root, '/proj/styles/theme.scss', '$ink: #111;\n');
+    await writeFile(root, '/proj/styles/theme.css', ':root { --ink: #111; }\n');
     const cFeat = (await repo.commitAll('Add theme'))!;
 
     await repo.switchBranch('main');
@@ -52,11 +52,11 @@ describe('git DAG (graphLog, branchRefs, diffCommits, workingDiff)', () => {
     expect(rootDiff).toEqual([{ path: 'emails/welcome.mah', state: 'added', before: null, after: '<p>one</p>\n', binary: false }]);
 
     await writeFile(root, '/proj/emails/welcome.mah', '<p>two</p>\n');
-    await writeFile(root, '/proj/styles/system.scss', '.a { color: red; }\n');
+    await writeFile(root, '/proj/styles/system.css', '.a { color: red; }\n');
     const wip = await repo.workingDiff();
     expect(wip).toEqual([
       { path: 'emails/welcome.mah', state: 'modified', before: '<p>one</p>\n', after: '<p>two</p>\n', binary: false },
-      { path: 'styles/system.scss', state: 'added', before: null, after: '.a { color: red; }\n', binary: false },
+      { path: 'styles/system.css', state: 'added', before: null, after: '.a { color: red; }\n', binary: false },
     ]);
 
     const c2 = (await repo.commitAll('Update + add style'))!;

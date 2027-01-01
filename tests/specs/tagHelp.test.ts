@@ -231,5 +231,5 @@ describe('completions', () => {
 test('what the project says: component notes, values in use', () => {
   expect(aboutComponent('<!-- A card. -->\n<box></box>')).toBe('A card.');
   expect(aboutComponent('<!-- mah-ignore css-gap --><box></box>')).toBe('');
-  expect(usedValues({ 'a.mah': '<row gap="8px"></row><row gap="16px"></row>', 'b.mah': '<row gap="16px"></row><row gap="$x"></row>', 'c.scss': 'gap' }, 'row', 'gap')).toEqual(['16px', '8px']);
+  expect(usedValues({ 'a.mah': '<row gap="8px"></row><row gap="16px"></row>', 'b.mah': '<row gap="16px"></row><row gap="$x"></row>', 'c.css': 'gap' }, 'row', 'gap')).toEqual(['16px', '8px']);
 });

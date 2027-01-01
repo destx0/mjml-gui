@@ -1,13 +1,12 @@
-import * as sass from 'sass';
 import { describe, expect, it } from 'vitest';
 import { add, parseTyped, remove, setName, setValue, toggle, withSide } from '../../src/inspect/edits';
 import { lookOf } from '../../src/inspect/cascade';
-import { plainSheet, readDecls, readRules, sassSheet } from '../../src/inspect/sheets';
+import { plainSheet, readDecls, readRules } from '../../src/inspect/sheets';
 import { sourceTree, treeTest, refOf } from '../../src/inspect/sourceTree';
 import { rowsOf } from '../../src/inspect/tree';
 import type { InspectDoc, SourceEdit } from '../../src/inspect/types';
 import { scanSource } from '../../src/htmlTools/devtools/sourceTag';
-import { compileWithOrigins, registerSass } from '../../src/mah/styles';
+import { stylePieces } from '../../src/mah/styles';
 
 const apply = (src: string, e: SourceEdit) => src.slice(0, e.start) + e.text + src.slice(e.end);
 
@@ -20,50 +19,36 @@ const studio = (src: string): InspectDoc => {
 const styleOf = (n: any) => n.attrs.find((a: any) => a.name === 'style')?.value || '';
 
 describe('stylesheets as rules', () => {
-  registerSass(sass as any);
-  const files: Record<string, string> = {
-    'styles/tokens.scss': '$navy: #303940;\n$gap: 16px;\n',
-    'styles/system.scss': `@use 'tokens' as *;
-@mixin pad($x) { padding: $x; }
-.card { color: $navy; // the text's
+  const src = `@import "tokens.css";
+.card { color: var(--navy);
   /* margin: 0; */
-  h2, &.wide { font-size: 20px; @include pad(4px); }
   background: url(https://x.y/a.png);
-  @media (max-width: 600px) { color: red; }
 }
-@each $n in 1, 2 { .m-#{$n} { margin: #{$n}px; } }
-`,
-  };
-  const read = (p: string) => files[p];
-  const rules = readRules([sassSheet('styles/system.scss', compileWithOrigins('styles/system.scss', { readFile: read })!, read)], (p) => files[p]);
+@media (max-width: 600px) { .card { color: red; } }
+`;
+  const files: Record<string, string> = { 'styles/tokens.css': ':root { --navy: #303940; }\n.note { color: blue; }\n', 'styles/phone.css': '.note { color: green; }', 'styles/system.css': src + '@import "phone.css" (max-width: 500px);' };
+  const sheets = stylePieces('styles/system.css', { readFile: (p) => files[p] }).map((p) => plainSheet(p.path, p.css, p.at, p.media));
+  const rules = readRules(sheets, (p) => files[p], (v) => v.replace('var(--navy)', '#303940'));
   const by = (sel: string, media = 0) => rules.find((r) => r.selector === sel && r.media.length === media)!;
 
   it('shows values as written, with what they come to', () => {
     const r = by('.card');
     expect(r.decls.map((d) => [d.name, d.value, d.final, d.off])).toEqual([
-      ['color', '$navy', '#303940', false],
+      ['color', 'var(--navy)', '#303940', false],
       ['margin', '0', undefined, true],
       ['background', 'url(https://x.y/a.png)', 'url(https://x.y/a.png)', false],
     ]);
-    expect(r.place!.line).toBe(3);
-    const src = files['styles/system.scss'];
-    expect(apply(src, setValue(r.decls[0], '$gap'))).toBe(src.replace('color: $navy;', 'color: $gap;'));
-    expect(apply(src, setName(r.decls[0], 'fill', src))).toBe(src.replace('color: $navy;', 'fill: $navy;'));
+    expect(r.place).toMatchObject({ path: 'styles/system.css', line: 2 });
+    expect(apply(src, setValue(r.decls[0], 'red'))).toBe(src.replace('color: var(--navy);', 'color: red;'));
+    expect(apply(src, setName(r.decls[0], 'fill', src))).toBe(src.replace('color: var(--navy);', 'fill: var(--navy);'));
   });
-  it('finds nested rules, and says what a mixin wrote', () => {
-    const r = by('.card h2, .card.wide');
-    expect(r.decls.map((d) => [d.name, d.value, !!d.at, d.from?.line])).toEqual([
-      ['font-size', '20px', true, undefined],
-      ['padding', '4px', false, 2],
-    ]);
+  it('knows the file a rule is imported from', () => {
+    expect(by('.note')).toMatchObject({ place: { path: 'styles/tokens.css', line: 2 }, decls: [{ value: 'blue' }] });
+    expect(by('.note', 1)).toMatchObject({ media: ['(max-width: 500px)'], place: { path: 'styles/phone.css', line: 1 } });
   });
   it('keeps rules in @media apart', () => {
     expect(by('.card', 1).decls[0]).toMatchObject({ name: 'color', value: 'red' });
     expect(by('.card', 1).block).toBeTruthy();
-  });
-  it('edits what a loop makes at its one place', () => {
-    expect(by('.m-1').decls[0]).toMatchObject({ value: '#{$n}px', final: '1px' });
-    expect(by('.m-2').decls[0].final).toBe('2px');
   });
 });
 
@@ -108,7 +93,7 @@ describe('edits', () => {
     expect(withSide('8px 16px', 'left', '4px')).toBe('8px 16px 8px 4px');
     expect(withSide('8px', 'top', '0')).toBe('0 8px 8px');
     expect(withSide('8px 16px 8px 4px', 'left', '16px')).toBe('8px 16px');
-    expect(withSide('$a calc(1px + 2px)', 'top', '1px')).toBe('1px calc(1px + 2px) $a');
+    expect(withSide('var(--a) calc(1px + 2px)', 'top', '1px')).toBe('1px calc(1px + 2px) var(--a)');
   });
 });
 

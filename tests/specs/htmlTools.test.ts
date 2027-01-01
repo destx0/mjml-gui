@@ -1,14 +1,11 @@
 import { readFileSync, readdirSync } from 'fs';
-import * as sass from 'sass';
 import { fixCharacters, inlineStyles, runTools } from '../../src/htmlTools/tools';
 import { DEFAULT_TOOLS, deltaText, titleOf } from '../../src/htmlTools/toolsInfo';
-import { compileMah, registerSass } from '../../src/mah';
+import { compileMah } from '../../src/mah';
 import { templateRanges } from '../../src/outputMode';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
 import { loadSettings, saveSettings } from '../../src/htmlTools/store';
-
-registerSass(sass);
 
 const EMAIL = `<!doctype html>
 <html lang="en">

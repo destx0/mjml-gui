@@ -1,9 +1,7 @@
 /** Variants of a component: which belong together, choosing, making, renaming, deleting, and editing side by side. */
 import grapesjs, { type Component, type Editor } from 'grapesjs';
-import * as sass from 'sass';
 import grapesJSMJML from '../../src';
 import { setLibraryActions } from '../../src/library/context';
-import { registerSass } from '../../src/mah';
 import { compileMahSource } from '../../src/mah/compile';
 import { compileOpenMah, loadMahSource, readMah } from '../../src/mah/editor';
 import { setAttrs } from '../../src/mah/editor/attrs';
@@ -25,8 +23,6 @@ import { askRenameVariant } from '../../src/mah/editor/renameVariant';
 import { askNewVariant } from '../../src/mah/editor/variants';
 import { componentName } from '../../src/mah/variants';
 import { renameEverywhere } from '../../src/codeEditor/nameUses';
-
-registerSass(sass);
 const PILL = '<box class="pill">\n  <p style="margin: 0">{{label | Go}}</p>\n  <p>Fixed</p>\n</box>\n';
 const FILES = { 'components/Pill.mah': PILL, 'components/Pill2.mah': PILL.replace('Fixed', 'Second'), 'components/PillOutline.mah': withMark(PILL.replace('Fixed', 'Outlined'), 'Pill'), 'components/PillBox.mah': '<box><p>Not one of them</p></box>\n' };
 

@@ -8,7 +8,7 @@
  *       project.json        { name, createdAt }
  *       emails/Welcome.mah
  *       components/Footer.mah
- *       styles/*.scss       tokens and text styles
+ *       styles/*.css        tokens and text styles
  *       fonts.json          self-hosted web fonts
  *       assets/logo.png
  *     _library/             same layout, no emails
@@ -40,7 +40,7 @@ export const baseName = (name: string) => (isMahName(name) ? name.slice(0, -MAH_
 /** Sample data for "Preview with data", next to its email: `Welcome.data.json`. */
 export const DATA_EXT = '.data.json';
 /** The stylesheet the ready-made components take their classes from. */
-export const READY_MADE_STYLE = `${STYLES}/system.scss`;
+export const READY_MADE_STYLE = `${STYLES}/system.css`;
 /** Component file names among files by project path. */
 export const componentNamesIn = (files: Record<string, string>) =>
   Object.keys(files).flatMap((f) => (f.startsWith(`${COMPONENTS}/`) ? [f.slice(COMPONENTS.length + 1)] : []));
@@ -101,14 +101,16 @@ const slug = (name: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '') || 'project';
 
-export const STARTER_LIBRARY_STYLE = `// Shared library global styles — available across every project in this workspace.
-// Link as ../library/styles/global.scss (or ../styles/global.scss if not overridden locally),
-// or import from a project stylesheet with: @use '../library/styles/global' as *;
+export const STARTER_LIBRARY_STYLE = `/* Shared library styles, for every project in this workspace.
+   Link as ../library/styles/global.css (or ../styles/global.css if not overridden locally),
+   or start a project stylesheet with: @import "../library/styles/global.css"; */
 
-$brand-ink: #1f2d3d !default;
-$brand-muted: #5b6b7b !default;
-$brand-surface: #f4f5f7 !default;
-$brand-accent: #0d99ff !default;
+:root {
+  --brand-ink: #1f2d3d;
+  --brand-muted: #5b6b7b;
+  --brand-surface: #f4f5f7;
+  --brand-accent: #0d99ff;
+}
 `;
 
 /** Pick a name that isn't taken: "Name", "Name 2", "Name 3"… */
@@ -262,12 +264,12 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
       await read(STYLES, (n) => /\.(s[ac]ss|css)$/i.test(n));
       return out;
     },
-    /** A blank .mah email, linking `styles/basic.scss` (added when missing). */
+    /** A blank .mah email, linking `styles/basic.css` (added when missing). */
     async createMahEmail(name: string, src?: string) {
       const { STARTER_BASIC, starterEmail } = await import('../mah/editor/starter');
       // The ready-made components bring their own classes: linked too, before the basics.
       const system = src === undefined && (await exists(root, p(READY_MADE_STYLE)));
-      if (src === undefined && !(await exists(root, p('styles/basic.scss')))) await writeFile(root, p('styles/basic.scss'), STARTER_BASIC);
+      if (src === undefined && !(await exists(root, p('styles/basic.css')))) await writeFile(root, p('styles/basic.css'), STARTER_BASIC);
       const base = uniqueName(safeName(baseName(name)), (await project.emails()).map(baseName));
       const finalName = `${base}${MAH_EXT}`;
       await project.writeEmail(finalName, src ?? starterEmail(base, { width: pref('newEmailWidth'), stackAt: pref('newEmailStackAt'), lang: pref('newEmailLang').trim(), preheader: pref('newEmailPreheader'), styles: system ? [READY_MADE_STYLE] : [] }));
@@ -320,7 +322,7 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
       return finalName;
     },
     /* ---------------- stylesheets (styles/) ---------------- */
-    /** Every stylesheet of the project by project path (`styles/system.scss`, `styles/brand/_x.scss`…), sorted. */
+    /** Every stylesheet of the project by project path (`styles/system.css`, `styles/brand/x.css`…), sorted. */
     async stylesheets(): Promise<string[]> {
       const out: string[] = [];
       const walk = async (folder: string) => {
@@ -340,7 +342,7 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
     },
     readStylesheet: async (path: string) => readText(root, p(checkStylePath(path))),
     writeStylesheet: async (path: string, text: string) => writeFile(root, p(checkStylePath(path)), text.endsWith('\n') ? text : `${text}\n`),
-    /** A new stylesheet in `styles/` (`.scss` unless the name says `.css`/`.sass`); resolves with its path. */
+    /** A new stylesheet in `styles/` (`.css`); resolves with its path. */
     async createStylesheet(name: string, text = '') {
       const raw = name.replace(/\\/g, '/').replace(/^styles\//i, '').trim();
       const parts = raw
@@ -350,14 +352,13 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
         .map((s) => safeName(s).replace(/\s+/g, '-'));
       const leaf = parts.pop() || 'styles';
       const dir = parts.length ? `${STYLES}/${parts.join('/')}` : STYLES;
-      const ext = /\.(s[ac]ss|css)$/i.exec(leaf)?.[0] || '.scss';
       const stem = leaf.replace(/\.(s[ac]ss|css)$/i, '') || 'styles';
       const prefix = `${dir}/`;
       const taken = (await project.stylesheets())
         .filter((s) => s.startsWith(prefix) && !s.slice(prefix.length).includes('/'))
         .map((s) => s.slice(prefix.length).replace(/\.(s[ac]ss|css)$/i, ''));
-      const path = `${dir}/${uniqueName(stem, taken, '-')}${ext}`;
-      await project.writeStylesheet(path, text || `// ${stem}\n`);
+      const path = `${dir}/${uniqueName(stem, taken, '-')}.css`;
+      await project.writeStylesheet(path, text || `/* ${stem} */\n`);
       return path;
     },
     /** Rename a stylesheet inside `styles/`, updating direct `<link href>` references in emails. */
@@ -365,7 +366,7 @@ export function createProject(root: DirHandle, id: string, getAuthor: () => Auth
       checkStylePath(from);
       const fromSlash = from.lastIndexOf('/');
       const fromDir = from.slice(0, fromSlash);
-      const fromExt = /\.(s[ac]ss|css)$/i.exec(from)?.[0] || '.scss';
+      const fromExt = /\.(s[ac]ss|css)$/i.exec(from)?.[0] || '.css';
       const raw = to.replace(/\\/g, '/').trim();
       const hasSlash = raw.includes('/');
       const cleaned = (hasSlash ? raw.replace(/^styles\//i, '') : raw)
@@ -618,7 +619,7 @@ export function createWorkspace(root: DirHandle, getAuthor?: () => Author) {
       const lib = open(LIBRARY_ID);
       if (!(await exists(root, `/${LIBRARY_ID}/${META_FILE}`))) {
         await lib.setMeta({ name: 'Library', createdAt: Date.now() });
-        await lib.writeStylesheet(`${STYLES}/global.scss`, STARTER_LIBRARY_STYLE);
+        await lib.writeStylesheet(`${STYLES}/global.css`, STARTER_LIBRARY_STYLE);
         await lib.repo.init('Create library');
       } else if (!(await lib.repo.isRepo())) {
         // Heal a library whose initial git init failed.

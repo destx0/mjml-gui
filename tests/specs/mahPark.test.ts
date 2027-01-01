@@ -4,9 +4,7 @@
  * selection, and detects external disk changes + LRU eviction at 8 docs.
  */
 import grapesjs, { type Editor } from 'grapesjs';
-import * as sass from 'sass';
 import grapesJSMJML from '../../src';
-import { registerSass } from '../../src/mah';
 import { getMahState, loadMahSource, readMah } from '../../src/mah/editor';
 import { readAttr, setAttrs } from '../../src/mah/editor/attrs';
 import {
@@ -17,8 +15,6 @@ import {
   parkedMahCount,
   tryAdoptMah,
 } from '../../src/workspace/views/mahPark';
-
-registerSass(sass);
 
 const DOC_A = `<body class="email" width="600">\n  <section>\n    <column>\n      <text>Alpha Original</text>\n    </column>\n  </section>\n</body>\n`;
 const DOC_B = `<body class="email" width="600">\n  <section>\n    <column>\n      <text>Beta Original</text>\n    </column>\n  </section>\n</body>\n`;

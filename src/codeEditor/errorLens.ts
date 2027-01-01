@@ -183,7 +183,7 @@ export function attachErrorLens(monaco: any, codeEditor: any, opts: ErrorLensOpt
   const id = ++seq;
   const model = codeEditor.getModel();
   const Sev = monaco.MarkerSeverity;
-  const lint = cssLinter(monaco, 'css');
+  const lint = cssLinter(monaco);
 
   let cssModel: any = null;
   try {

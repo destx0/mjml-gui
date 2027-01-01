@@ -1,6 +1,5 @@
 /** The Inspector at work on Studio's email and on the canvas: what is changed in it is in the code, and what was picked stays picked. */
 import grapesjs, { type Component, type Editor } from 'grapesjs';
-import * as sass from 'sass';
 import mahmail from '../../src';
 import { inspectPrefs } from '../../src/inspect/prefs';
 import { InspectSession } from '../../src/inspect/session.svelte';
@@ -8,7 +7,6 @@ import { studioHost } from '../../src/inspect/studioHost';
 import { loadMahSource, readMah } from '../../src/mah/editor';
 import { canvasHost } from '../../src/mah/editor/inspect/host';
 import { getMahState } from '../../src/mah/editor/state';
-import { registerSass } from '../../src/mah/styles';
 import { inspectCommands } from '../../src/palette/sources/inspect';
 
 const EMAIL = `<html><head><style>
@@ -116,10 +114,9 @@ describe('in Studio', () => {
 });
 
 describe('on the canvas', () => {
-  registerSass(sass as never);
   let editor: Editor;
-  const FILES = { 'styles/a.scss': "$navy: #303940;\n.lead { color: $navy; margin: 0; }\n@media (max-width: 600px) { .lead { margin: 4px; } }\n" };
-  const MAH = '<head>\n  <link rel="stylesheet" href="../styles/a.scss">\n</head>\n<body>\n  <box>\n    <p class="lead">Hello <b>there</b></p>\n    <p class="lead">Again</p>\n    <img src="cid:a" alt="x" width="10" height="10">\n  </box>\n</body>\n';
+  const FILES = { 'styles/a.css': ":root { --navy: #303940; }\n.lead { color: var(--navy); margin: 0; }\n@media (max-width: 600px) { .lead { margin: 4px; } }\n" };
+  const MAH = '<head>\n  <link rel="stylesheet" href="../styles/a.css">\n</head>\n<body>\n  <box>\n    <p class="lead">Hello <b>there</b></p>\n    <p class="lead">Again</p>\n    <img src="cid:a" alt="x" width="10" height="10">\n  </box>\n</body>\n';
   beforeEach(() => {
     document.body.innerHTML = '<div id="gjs"></div>';
     editor = grapesjs.init({ container: '#gjs', plugins: [mahmail] });
@@ -136,25 +133,22 @@ describe('on the canvas', () => {
     c.getEl = () => el as never;
     c.components().models.forEach(draw);
   };
-  /** With its stylesheets compiled. */
   const open = async () => {
     loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: { ...FILES } });
     draw(editor.getWrapper()!);
-    const s: InspectSession = await new Promise((done) => {
-      const session = new InspectSession(canvasHost(editor, { again: () => (session.refresh(), done(session)), choose: () => undefined }));
-      session.refresh();
-    });
-    return s;
+    const session: InspectSession = new InspectSession(canvasHost(editor, { choose: () => undefined }));
+    session.refresh();
+    return session;
   };
-  const file = () => getMahState(editor)!.files['styles/a.scss'];
+  const file = () => getMahState(editor)!.files['styles/a.css'];
 
   test('the project’s own stylesheet, with its variables', async () => {
     const s = await open();
     s.pick(named(s, 'Hello'));
-    expect(decl(s, '.lead', 'color')).toMatchObject({ value: '$navy', final: '#303940' });
-    expect(s.host.colors('styles/a.scss')[0]).toEqual({ name: '$navy', value: '#303940' });
+    expect(decl(s, '.lead', 'color')).toMatchObject({ value: 'var(--navy)', final: '#303940' });
+    expect(s.host.colors('styles/a.css')[0]).toEqual({ name: 'var(--navy)', value: '#303940' });
     await s.change(rule(s, '.lead'), decl(s, '.lead', 'margin'), { value: '8px' });
-    expect(file()).toContain('.lead { color: $navy; margin: 8px; }');
+    expect(file()).toContain('.lead { color: var(--navy); margin: 8px; }');
   });
   test('only this one: a variable becomes what it stands for', async () => {
     const s = await open();
@@ -162,7 +156,7 @@ describe('on the canvas', () => {
     s.pick(named(s, 'Again'));
     await s.change(rule(s, '.lead'), decl(s, '.lead', 'color'), {}, true);
     expect(readMah(editor)).toMatch(/<p class="lead" style="color:\s*#303940;?">Again/);
-    expect(file()).toBe(FILES['styles/a.scss']);
+    expect(file()).toBe(FILES['styles/a.css']);
   });
   test('attributes keep their quotes', async () => {
     const s = await open();

@@ -39,8 +39,8 @@
   const show = (text: string | null) => {
     if (text === null) return s.endTry();
     const { value } = splitImportant(text);
-    const real = value.replace(/(?:[\w-]+\.)?\$[\w-]+/g, (v) => plainOf(v));
-    if (!/\$/.test(real)) s.try(a, { [d.name]: real });
+    const real = value.replace(/var\(\s*--[\w-]+\s*\)/g, (v) => plainOf(v));
+    if (!/var\(/.test(real)) s.try(a, { [d.name]: real });
   };
   const setValue = (text: string) => {
     if (!text) return s.remove(a, d);

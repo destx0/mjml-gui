@@ -251,10 +251,10 @@ export class InspectSession {
 
   /** A stylesheet's own names mean nothing in a tag: what they stand for. */
   #plain(a: Applied, value: string, d?: IDecl): string {
-    if (!this.host.mah || !value.includes('$')) return value;
+    if (!this.host.mah || !value.includes('var(')) return value;
     if (d && value === d.value) return d.final ?? value;
     const known = this.host.colors(a.rule.block?.path);
-    return value.replace(/(?:[\w-]+\.)?\$[\w-]+/g, (name) => known.find((c) => c.name === name)?.value ?? name);
+    return value.replace(/var\(\s*--[\w-]+\s*\)/g, (name) => known.find((c) => c.name === name)?.value ?? name);
   }
 
   /** In the picked element's own style: changed there, or added. */

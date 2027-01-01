@@ -18,7 +18,7 @@ function build() {
   const files = {};
   for (const dir of ['styles', 'components', 'emails']) {
     for (const f of fs.readdirSync(path.join(SRC, dir)).sort()) {
-      if (!/\.(mah|scss|css)$/.test(f)) continue;
+      if (!/\.(mah|css)$/.test(f)) continue;
       files[`${dir}/${f}`] = fs.readFileSync(path.join(SRC, dir, f), 'utf8');
     }
   }

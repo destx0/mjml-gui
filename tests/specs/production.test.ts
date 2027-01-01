@@ -1,11 +1,8 @@
 import { readFileSync } from 'fs';
-import * as sass from 'sass';
-import { compileMah, registerSass } from '../../src/mah';
+import { compileMah } from '../../src/mah';
 import { headingWidows, minifyHtml, plainText, productionHtml, removeEmptyConditionals, removeUnusedCss } from '../../src/production';
 import { velocity } from '../../src/templating/velocity';
 import { DEMO_DATA } from '../../src/mah/editor/demoData';
-
-registerSass(sass);
 
 const page = (style: string, body: string) => `<!doctype html><html><head><style>${style}</style></head><body>${body}</body></html>`;
 

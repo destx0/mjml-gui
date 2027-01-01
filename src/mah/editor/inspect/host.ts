@@ -6,13 +6,13 @@
 import type { Component, Editor } from 'grapesjs';
 import { getCodeDock } from '../../../codeEditor/codeMode';
 import { cmdCompatGuide } from '../../../core/contracts';
-import { plainSheet, readRules, sassSheet, type Sheet } from '../../../inspect/sheets';
+import { plainSheet, readRules, type Sheet } from '../../../inspect/sheets';
 import type { INode, INodeAttr, InspectDoc, InspectHost, SourceEdit } from '../../../inspect/types';
 import { getShell } from '../../../ui/shellRef';
 import { fontStack, getWebFonts } from '../../../webFonts';
 import { toast } from '../../../workspace/ui/kit';
-import { styleOrigins } from '../../compiler';
-import type { CssOrigins } from '../../styles';
+import { parseCss } from '../../css';
+import { isStylePath, resolveVars, rootVars, stylePieces } from '../../styles';
 import { getAttrs, readAttr, setAttrs } from '../attrs';
 import { documentSheets } from '../canvas';
 import { changeFiles, projectFiles } from '../changeFiles';
@@ -123,52 +123,29 @@ function useName(c: Component): string {
   return src ? src.replace(/^.*\//, '').replace(/\.mah$/, '') : tag;
 }
 
-/** The project's stylesheets as rules. `origins`: a Sass one compiled (`null`: it doesn't). */
-function sheetsOf(state: MahDocState, src: string, origins: (path: string) => CssOrigins | null): Sheet[] {
+/** The project's stylesheets, with what they import, where each is written. */
+function sheetsOf(state: MahDocState, src: string): Sheet[] {
+  const host = { readFile: (p: string): string | undefined => state.files[p] };
   return documentSheets(state).flatMap(({ path, css }): Sheet[] => {
-    if (css !== undefined) {
-      const at = src.indexOf(css);
-      return at < 0 ? [] : [plainSheet(state.path, css, at)];
-    }
-    const text = path && state.files[path];
-    if (!path || text === undefined || text === '') return [];
-    if (/\.css$/i.test(path)) return [plainSheet(path, text)];
-    const made = origins(path);
-    return made ? [sassSheet(path, made, (p) => state.files[p])] : [];
+    if (path) return stylePieces(path, host).map((p) => plainSheet(p.path, p.css, p.at, p.media));
+    const at = css ? src.indexOf(css) : -1;
+    return at < 0 ? [] : [plainSheet(state.path, css!, at)];
   });
 }
 
+/** What the email's sheets give a name (`--brand`), for the values that use it. */
+const varsIn = (sheets: Sheet[]) => rootVars(sheets.filter((s) => !s.media?.length).flatMap((s) => parseCss(s.css)));
+
 /** The project's style files, as one value to compare. */
-const stylesKey = (files: Record<string, string>) => JSON.stringify(Object.keys(files).filter((p) => /\.(s[ac]ss|css)$/i.test(p)).map((p) => [p, files[p]]));
-const sassPaths = (state: MahDocState, files = state.files) => documentSheets(state).flatMap(({ path }) => (path && files[path] && /\.s[ac]ss$/i.test(path) ? [path] : []));
+const stylesKey = (files: Record<string, string>) => JSON.stringify(Object.keys(files).filter(isStylePath).map((p) => [p, files[p]]));
 
 const FONTS = ['Arial, Helvetica, sans-serif', 'Georgia, serif', 'Verdana, Geneva, sans-serif', "'Trebuchet MS', sans-serif"];
 
-export function canvasHost(editor: Editor, on: { again(): void; choose(c: Component | null): void }): InspectHost {
+export function canvasHost(editor: Editor, on: { choose(c: Component | null): void }): InspectHost {
   const writer = createCanvasWriter(editor);
-  /** `old`: the style files changed, and what they compile to isn't there yet. */
-  let rules: { key: string; path: string; rules: InspectDoc['rules']; old?: boolean } | null = null;
+  let rules: { key: string; path: string; rules: InspectDoc['rules'] } | null = null;
   let doc: CanvasDoc | null = null;
   let src = '';
-  /** Where the Sass stylesheets' rules are written, for the style files as they are (`key`). */
-  let made: { key: string; origins: Map<string, CssOrigins | null> } = { key: '', origins: new Map() };
-  let asked = '';
-  const compileSheets = async (state: MahDocState, files = state.files) => {
-    const key = stylesKey(files);
-    if (key === made.key) return;
-    const all = { ...files };
-    const origins = await Promise.all(sassPaths(state, files).map(async (path): Promise<[string, CssOrigins | null]> => [path, await styleOrigins(path, all).catch(() => null)]));
-    made = { key, origins: new Map(origins) };
-  };
-  const later = (state: MahDocState, key: string) => {
-    if (asked === key) return;
-    asked = key;
-    void compileSheets(state).then(() => {
-      if (asked !== key) return;
-      asked = '';
-      on.again();
-    });
-  };
   const elOf = (n: INode): Element | null => {
     const { c, way } = refOf(n);
     let el: Element | undefined | null = c.getEl();
@@ -200,14 +177,12 @@ export function canvasHost(editor: Editor, on: { again(): void; choose(c: Compon
       const state = getMahState(editor);
       if (!state) return (doc = null);
       src = readMah(editor);
-      const styles = stylesKey(state.files);
-      const key = JSON.stringify([state.path, documentSheets(state), styles]);
-      const compiled = made.key === styles || !sassPaths(state).length;
-      if (!compiled) later(state, styles);
-      // The rules from before stay meanwhile, to look at.
-      if (!compiled && rules?.path === state.path) rules.old = true;
-      else if (rules?.key !== key || documentSheets(state).some((s) => s.css !== undefined))
-        rules = { key: compiled ? key : '', path: state.path, rules: readRules(sheetsOf(state, src, (path) => (compiled ? made.origins.get(path) : null) ?? null), fileOf) };
+      const key = JSON.stringify([state.path, documentSheets(state), stylesKey(state.files)]);
+      if (rules?.key !== key || documentSheets(state).some((s) => s.css !== undefined)) {
+        const sheets = sheetsOf(state, src);
+        const vars = varsIn(sheets);
+        rules = { key, path: state.path, rules: readRules(sheets, fileOf, (v) => resolveVars(v, vars)) };
+      }
       const tree = canvasTree(editor);
       doc = {
         ...tree,
@@ -259,11 +234,8 @@ export function canvasHost(editor: Editor, on: { again(): void; choose(c: Compon
       const files = projectFiles(editor);
       const was = files[path];
       if (was === undefined) return 'Not written: this stylesheet is shared by several projects. Change it in the code';
-      if (was !== fileOf(path) || rules?.old) return 'Not written: the file changed meanwhile';
+      if (was !== fileOf(path)) return 'Not written: the file changed meanwhile';
       const now = [...edits].sort((a, b) => b.start - a.start).reduce((t, e) => t.slice(0, e.start) + e.text + t.slice(e.end), was);
-      // Ready when the change is read: the rule stays under the pointer.
-      const state = getMahState(editor);
-      if (state) await compileSheets(state, { ...state.files, [path]: now });
       return changeFiles(editor, files, { [path]: now });
     },
     textOf(n) {
@@ -304,13 +276,10 @@ export function canvasHost(editor: Editor, on: { again(): void; choose(c: Compon
     colors(path) {
       const all = mahTokens(editor).colors;
       const text = path ? fileOf(path) : '';
-      const use = /@use\s+['"](?:[^'"]*\/)?_?([\w-]*tokens[\w-]*)(?:\.\w+)?['"](?:\s+as\s+([\w*-]+))?/i.exec(text);
-      const here = path && /\.s[ac]ss$/i.test(path) && (use || /tokens[^/]*$/i.test(path) || /@import\s+['"][^'"]*tokens/i.test(text));
-      const space = use && use[2] !== '*' ? `${use[2] || use[1]}.` : '';
       // What the file itself gives a name.
-      const own = path && /\.s[ac]ss$/i.test(path) ? [...text.matchAll(/^\s*(\$[\w-]+)\s*:\s*(#[0-9a-f]{3,8}|rgba?\([^)]*\))\s*(?:!default\s*)?;/gim)].map((m) => ({ name: m[1], value: m[2] })) : [];
-      const known = all.map(({ name, value }) => (here ? { name: `${space}${name}`, value } : { value }));
-      return [...own, ...known.filter((k) => !own.some((o) => (k as { name?: string }).name === o.name || o.value.toLowerCase() === k.value.toLowerCase()))];
+      const own = [...text.matchAll(/(?:^|[{;])\s*(--[\w-]+)\s*:\s*(#[0-9a-f]{3,8}|rgba?\([^)]*\))\s*(?=[;}])/gim)].map((m) => ({ name: `var(${m[1]})`, value: m[2] }));
+      const known = all.map(({ name, value }) => ({ name: `var(${name})`, value }));
+      return [...own, ...known.filter((k) => !own.some((o) => k.name === o.name || o.value.toLowerCase() === k.value.toLowerCase()))];
     },
     fonts: () => [...new Set([...getWebFonts(editor).map(fontStack), ...FONTS])],
     guide: (slug) => void editor.runCommand(cmdCompatGuide, { slug }),

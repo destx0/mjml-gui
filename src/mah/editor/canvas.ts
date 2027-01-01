@@ -13,7 +13,7 @@ import { CssItem, alignMark, deviceClasses, importantInMedia, longhands, markTex
 import { fitBand } from './container';
 import { resolvePath } from '../include';
 import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
-import { compileStylesheet, stylesheetCached } from '../styles';
+import { compileStylesheet, isStylePath, styleFile, writeOutVars } from '../styles';
 import { T } from './convert';
 import { readAttr } from './attrs';
 import { MahDocState, getMahState, hostOf } from './state';
@@ -137,32 +137,16 @@ function headStyles(state: MahDocState): { href?: string; css?: string }[] {
 /** Top-level stylesheets of the project (no partials): for files without a head (components). */
 function projectStyles(state: MahDocState): { href?: string; css?: string }[] {
   return Object.keys(state.files)
-    .filter((p) => /^styles\/[^/_][^/]*\.(s[ac]ss|css)$/i.test(p))
+    .filter((p) => /^styles\/[^/_][^/]*\.css$/i.test(p))
     .sort()
     .map((p) => ({ href: `/${p}` }));
-}
-
-/** Project paths of the stylesheets `documentCss` compiles. */
-export function documentStylePaths(state: MahDocState): string[] {
-  const refs = headStyles(state);
-  return (refs.length ? refs : projectStyles(state)).flatMap((s) => (s.href ? [s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href)] : []));
 }
 
 /** The document's stylesheets in the order they count: project files, or CSS written in its head. */
 export function documentSheets(state: MahDocState): { path?: string; css?: string }[] {
   const refs = headStyles(state);
-  return (refs.length ? refs : projectStyles(state)).map((s) => (s.href ? { path: s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href) } : { css: s.css }));
+  return (refs.length ? refs : projectStyles(state)).map((s) => (s.href ? { path: styleFile(s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href), (p) => state.files[p] !== undefined) } : { css: s.css }));
 }
-
-/** Whether the document's stylesheets are there at once (plain CSS, or compiled already). */
-export function stylesCached(state: MahDocState): boolean {
-  const host = hostOf(state);
-  return documentStylePaths(state).every((p) => stylesheetCached(p, host));
-}
-
-/** Called with a document whose stylesheets aren't compiled yet (the editor has them compiled and repaints). */
-let askStyles: (state: MahDocState) => void = () => undefined;
-export const onStylesMissing = (fn: typeof askStyles) => void (askStyles = fn);
 
 /** A device's text styles leave alone what a text or its class sets itself, as in the compiled email (`keepOwnLook` in `css.ts`). */
 function ownLookFirst(items: CssItem[]): void {
@@ -185,28 +169,25 @@ function ownLookFirst(items: CssItem[]): void {
   });
 }
 
-let cache: { key: string; path: string; css: string; canvas: string } | null = null;
+let cache: { key: string; css: string; canvas: string } | null = null;
 
-/** The document's own CSS, compiled (cached until a style file changes). While they compile, as they were. `canvas`: as the canvas needs it, not for the email. */
+/** The document's own CSS, with what it imports and its custom properties written out (cached until a style file changes). `canvas`: as the canvas needs it, not for the email. */
 export function documentCss(state: MahDocState, canvas = false): string {
   const refs = headStyles(state);
   const list = refs.length ? refs : projectStyles(state);
   const styleFiles = Object.keys(state.files)
-    .filter((p) => /\.(s[ac]ss|css)$/i.test(p))
+    .filter(isStylePath)
     .sort();
   const key = JSON.stringify([state.path, list, styleFiles.map((p) => [p, state.files[p]])]);
   if (cache?.key === key) return canvas ? cache.canvas : cache.css;
   const host = hostOf(state);
   const diagnostics: any[] = [];
-  const items: CssItem[] = [];
+  const all: CssItem[] = [];
   list.forEach((s) => {
-    if (s.css !== undefined) items.push(...markTextStyles(parseCss(firstBranches(s.css))));
-    else if (s.href) items.push(...parseCss(compileStylesheet(s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href), host, diagnostics)));
+    if (s.css !== undefined) all.push(...markTextStyles(parseCss(firstBranches(s.css))));
+    else if (s.href) all.push(...parseCss(compileStylesheet(s.href.startsWith('/') ? s.href.slice(1) : resolvePath(state.path, s.href), host, diagnostics)));
   });
-  if (diagnostics.some((d) => d.code === 'mah/sass-unavailable')) {
-    askStyles(state);
-    if (cache?.path === state.path) return canvas ? cache.canvas : cache.css;
-  }
+  const { items, vars } = writeOutVars(all);
   // As in the compiled email: media rules win over inline (layout) styles.
   importantInMedia(items);
   const out = printCss(items);
@@ -216,8 +197,10 @@ export function documentCss(state: MahDocState, canvas = false): string {
     const mark = it.type === 'rule' && alignMark(it.decls);
     if (it.type === 'rule' && mark) it.decls.push(mark);
   });
-  const drawn = printCss(items);
-  if (!diagnostics.some((d) => d.code === 'mah/sass-unavailable')) cache = { key, path: state.path, css: out, canvas: drawn };
+  // A block's own style may use them.
+  const known = vars.size ? `:root { ${[...vars].map(([name, value]) => `${name}: ${value};`).join(' ')} }\n` : '';
+  const drawn = known + printCss(items);
+  cache = { key, css: out, canvas: drawn };
   return canvas ? drawn : out;
 }
 

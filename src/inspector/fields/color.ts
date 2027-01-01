@@ -105,7 +105,7 @@ export function colorField(
 
 /**
  * Under a color field: the last colors picked, then the email's color tokens
- * (`$name: #hex` in `styles/tokens.scss`). Click one to use it.
+ * (`--name: #hex` in `styles/tokens.css`). Click one to use it.
  */
 export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, current: string, use: (color: string) => void, show: (color: string | null) => void = () => {}) {
   document.querySelector(`.${CLS}-brand-pop`)?.remove();
@@ -163,7 +163,7 @@ export function openBrandColors(editor: Binding['editor'], anchor: HTMLElement, 
       });
       pop.appendChild(item);
     });
-    if (!tokens.length && !recent.length) pop.appendChild(h('span', { class: `${CLS}-brand-empty` }, 'Define color $variables in styles/tokens.scss'));
+    if (!tokens.length && !recent.length) pop.appendChild(h('span', { class: `${CLS}-brand-empty` }, 'Name colors in :root { --brand: #…; } in styles/tokens.css'));
   };
   paint();
   const r = anchor.getBoundingClientRect();

@@ -40,7 +40,7 @@ export interface AnalyzeOptions {
    */
   mah?: boolean;
   /**
-   * The source is a project stylesheet (`.scss`, `.css`) the .mah compiler
+   * The source is a project stylesheet (`.css`) the .mah compiler
    * inlines: selectors it resolves itself aren't features the inbox sees.
    */
   stylesheet?: boolean;
@@ -50,7 +50,9 @@ export interface AnalyzeOptions {
 const MAH_LOWERED = new Set(['box', 'row', 'col', 'btn', 'include', 'content', 'body', 'html', 'main', 'header', 'footer', 'article', 'aside', 'nav', 'figure', 'figcaption', 'hgroup', 'address']);
 const BACKGROUNDS = new Set(['css-background-image', 'css-background-size', 'css-background-position', 'css-background-repeat', 'css-background-origin']);
 /** Inline styles the compiler draws for classic Outlook too (VML): it says so itself where it can't (`mah/btn-square`). */
-const COMPILED: Record<string, Set<string>> = { btn: new Set(['css-border-radius']), box: BACKGROUNDS, col: BACKGROUNDS };
+/** Custom properties and project files that are imported: the compiler writes both out. */
+const WRITTEN_OUT = new Set(['css-variables', 'css-at-import']);
+const COMPILED: Record<string, Set<string>> = { btn: new Set(['css-border-radius', ...WRITTEN_OUT]), box: new Set([...BACKGROUNDS, ...WRITTEN_OUT]), col: new Set([...BACKGROUNDS, ...WRITTEN_OUT]) };
 /** `https://…`, `//…`: a stylesheet the inbox would fetch (the compiler keeps it). */
 const REMOTE_URL = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 
@@ -335,7 +337,7 @@ interface CssVisitor {
 }
 
 /**
- * Every declaration and selector of `css`, nested (SCSS) and still being
+ * Every declaration and selector of `css`, nested and still being
  * typed (an unclosed block) too. `;` in quotes and parentheses, and the
  * braces of `${x}` / `#{$x}`, are part of the value.
  */
@@ -466,11 +468,8 @@ function scanStyleAttr(text: string, at: number, out: Collector, idx: Map<string
   walkCss(css, { decl: (from, to) => scanDeclaration(css.slice(from, to), at + from, out, idx) }, true);
 }
 
-/** Same length, comments and Velocity directives out of the way (`//` comments too in SCSS). */
-const maskCss = (raw: string, scss = false) => {
-  const css = raw.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, blank);
-  return maskDirectives(scss ? css.replace(/(^|[^:])(\/\/[^\n]*)/g, (_m, before: string, comment: string) => before + blank(comment)) : css);
-};
+/** Same length, comments and Velocity directives out of the way. */
+const maskCss = (raw: string) => maskDirectives(raw.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, blank));
 
 /** State or the client decides these: the compiler can't inline them (css.ts there). */
 const KEPT_PSEUDO = /^(hover|focus|active|visited|link|focus-within|focus-visible|target|checked|any-link)$/;
@@ -480,10 +479,10 @@ const isMedia = (prelude: string) => /^@media\b/i.test(prelude);
 
 /** A stylesheet (`<style>`, or a project file: `linked`), `at` = offset of `css` in the source. */
 function scanStylesheet(raw: string, at: number, out: Collector, idx: Map<string, string>, linked = false) {
-  const css = maskCss(raw, linked);
+  const css = maskCss(raw);
   let m: RegExpExecArray | null;
   const atRe = /@([\w-]+)/g;
-  while ((m = atRe.exec(css))) out.add(`css-at-${m[1].toLowerCase()}`, at + m.index, at + m.index + m[0].length, m[0]);
+  while ((m = atRe.exec(css))) if (!out.skip?.has(`css-at-${m[1].toLowerCase()}`)) out.add(`css-at-${m[1].toLowerCase()}`, at + m.index, at + m.index + m[0].length, m[0]);
   const mediaRe = /@media[^{]*/g;
   while ((m = mediaRe.exec(css))) {
     const q = m[0];
@@ -638,6 +637,7 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
   if (!compatData() || !src) return out.hits;
   const idx = nameIndex();
   if (opts.stylesheet) {
+    out.skip = WRITTEN_OUT;
     scanStylesheet(src, 0, out, idx, true);
     return out.inOrder();
   }
@@ -657,7 +657,9 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
       const css = src.slice(tagRe.lastIndex, end);
       if (!GENERATED_STYLE.test(css)) {
         scanHtmlTag(tag, nameAt, attrs, out, idx);
+        out.skip = opts.mah ? WRITTEN_OUT : undefined;
         scanStylesheet(css, tagRe.lastIndex, out, idx);
+        out.skip = undefined;
       } else {
         scanHandWritten(css, tagRe.lastIndex, out, idx);
       }
@@ -668,7 +670,7 @@ export function analyzeSource(src: string, opts: AnalyzeOptions = {}): CompatHit
     if (opts.mah && MAH_LOWERED.has(tag)) scanLayoutAttrs(tag, attrs, out, opts);
     else scanHtmlTag(tag, nameAt, attrs, out, idx);
     // Inline styles anywhere.
-    out.skip = opts.mah ? COMPILED[tag] : undefined;
+    out.skip = opts.mah ? (COMPILED[tag] ?? WRITTEN_OUT) : undefined;
     attrs.forEach((a) => a.name === 'style' && a.value && scanStyleAttr(a.value, a.valueAt, out, idx));
     out.skip = undefined;
   }

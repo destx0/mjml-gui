@@ -19,8 +19,8 @@
   });
 </script>
 
-<button bind:this={button} type="button" aria-haspopup="menu" aria-expanded={open} title="{title}&#10;{about}&#10;Other reviews (R)" class="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-fg-2 hover:bg-hover hover:text-fg aria-expanded:bg-hover" onclick={() => (open = !open)}>
-  <span class="truncate-1 max-w-60">{title}</span>{#if elsewhere}<span class="flex-none text-2xs text-fg-3 tabular-nums max-[1100px]:hidden">{elsewhere} more to do</span>{/if}<Icon name="chevron" size={13} />
+<button bind:this={button} type="button" aria-haspopup="menu" aria-expanded={open} title="{title}&#10;{about}&#10;Other reviews (R){elsewhere ? `, ${elsewhere} to do` : ''}" class="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-fg-2 hover:bg-hover hover:text-fg aria-expanded:bg-hover" onclick={() => (open = !open)}>
+  <span class="truncate-1 max-w-60">{title}</span><Icon name="chevron" size={13} />
 </button>
 <Menu bind:open anchor={button} label="Reviews" class="w-92 max-w-[94vw]">
   {#each groups as g, i (g.name)}
@@ -29,8 +29,8 @@
       {#each g.list as b (b.id)}
         {const st = $derived(saysOf(b, prefs, home.now))}
         {const who = $derived(whoText(b))}
-        <button type="button" role="menuitemradio" aria-checked={b.id === id} data-ds="row" class="flex h-auto min-h-7 w-full items-baseline gap-3 px-2 py-1 text-left outline-none focus-visible:bg-(--ds-row-on)" onclick={() => ((open = false), b.id !== id && onreview(b.id))}>
-          <span class="min-w-0 flex-1"><span class={['block truncate-1 text-xs', b.id === id ? 'font-semibold text-fg' : 'text-fg']}>{b.title}</span>{#if who}<span class="block truncate-1 text-fg-3">{who}</span>{/if}</span>
+        <button type="button" role="menuitemradio" aria-checked={b.id === id} data-ds="row" title={who} class="flex h-auto min-h-7 w-full items-baseline gap-3 px-2 py-1 text-left outline-none focus-visible:bg-(--ds-row-on)" onclick={() => ((open = false), b.id !== id && onreview(b.id))}>
+          <span class="min-w-0 flex-1"><span class={['block truncate-1 text-xs', b.id === id ? 'font-semibold text-fg' : 'text-fg']}>{b.title}</span></span>
           <span class={['flex-none tabular-nums', st.tone]}>{st.text}</span>
         </button>
       {/each}

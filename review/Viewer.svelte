@@ -17,12 +17,14 @@
   import Row from './Row.svelte';
   import Screen from './Screen.svelte';
   import Side from './Side.svelte';
-  import { B, C, type Mark, STAND, T, alsoChanged, inboxName, marksFor, type NumberedMark, placesOf, plural, shownOn, standOf, together } from './logic';
+  import { B, C, type Mark, STAND, T, alsoChanged, inboxName, marksFor, type NumberedMark, placesOf, plural, shownOn, marksOfShow, standOf, together } from './logic';
   import { draftKey, drafts, triedIn } from './drafts.svelte';
   import { DEFAULTS, INSPECT_WIDTHS, type Prefs, XRAY } from './prefs';
+  import Composer from './Composer.svelte';
+  import { blank, desk, elementTag } from './desk.svelte';
   import Words from './Words.svelte';
   import { LABELS, hasLabels, stylesOf } from './xray';
-  import type { At, Problem, Review, Scene, SceneItem, Scope } from './types';
+  import type { At, Problem, Review, Scene, SceneItem, Scope, Tag } from './types';
   import { TONE, statusOf } from './words';
 
   type Props = {
@@ -42,8 +44,9 @@
     act: (action: string, body: object) => Promise<boolean>;
     ondone: () => void;
     onfail: (text: string) => void;
+    ontag: (g: Tag) => void;
   };
-  let { rv, p, problems, screen, onscreen, onselect, prefs, set, every, onevery, old, onold, act, ondone, onfail }: Props = $props();
+  let { rv, p, problems, screen, onscreen, onselect, prefs, set, every, onevery, old, onold, act, ondone, onfail, ontag }: Props = $props();
 
   const inbox = $derived(rv.inboxes.find((b) => b.id === screen.client) ?? rv.inboxes[0]);
   const again = $derived(rv.round > 1);
@@ -70,6 +73,7 @@
     if (!on) return void (inspecting = false);
     if (!canInspect) return onfail(screen.client === 'outlook' ? 'Classic Outlook is a picture only: choose another inbox to inspect.' : 'This email can’t be inspected right now.');
     draft = null;
+    desk.open = false;
     onevery(false);
     onold(false);
     try {
@@ -89,6 +93,10 @@
   });
   $effect(() => {
     if (!inspecting) bench?.session.stop();
+  });
+  // One of them is beside the email; what was tried stays.
+  $effect(() => {
+    if (desk.open) inspecting = false;
   });
   onDestroy(() => bench?.dispose());
   /** The changes go where the problem goes, or are a comment of their own. */
@@ -124,28 +132,28 @@
   const here = $derived(problems.filter((q) => q.state !== 'settled' && placesOf(q).some((a) => a[T] === screen.t && a[C] === screen.c && a[B] === screen.client)));
 
   let draft = $state.raw<{ item: SceneItem | null; x: number; y: number; client: string } | null>(null);
-  let said = $state('');
+  let said = $state(blank());
   // svelte-ignore state_referenced_locally
   let scope = $state<Scope>(prefs.scope === 'all' ? 'template' : prefs.scope);
   // svelte-ignore state_referenced_locally
   let sync = $state(prefs.sync);
   const pick = (client: string) => (item: SceneItem | null, x: number, y: number) => {
+    if (desk.want) return desk.want(elementTag({ ...screen, client }, rv.round, item, x, y));
     draft = { item, x, y, client };
-    said = '';
+    said = blank();
   };
   const about = (d: NonNullable<typeof draft>) => (d.item ? `${d.item.kind} ${d.item.name ? `“${d.item.name.slice(0, 60)}”` : ''}`.trim() : 'the email');
   async function comment() {
-    if (!draft || !said.trim()) return;
+    const given = $state.snapshot(said);
+    if (!draft || (!given.text.trim() && !given.pictures.length)) return;
     const { item, x, y, client } = draft;
-    const ok = await act('pin', { ...screen, client, dark: prefs.dark && inbox.dark, x, y, text: said, scope, sync, ...(item ? { n: item.n, line: item.line, kind: item.kind, name: item.name.slice(0, 80), html_id: item.html_id, about: about(draft) } : {}) });
+    const ok = await act('pin', { ...screen, client, dark: prefs.dark && inbox.dark, x, y, ...given, scope, sync, ...(item ? { n: item.n, line: item.line, kind: item.kind, name: item.name.slice(0, 80), html_id: item.html_id, about: about(draft) } : {}) });
     if (ok) draft = null;
   }
   $effect(() => {
     void [screen.t, screen.c, p?.id];
     draft = null;
   });
-  const focus = (el: HTMLElement) => el.focus({ preventScroll: true });
-
   /** Of what the agent points at, the one that was clicked. */
   let lit = $state<number | null>(null);
   // Its words stand beside an email: one at a time then.
@@ -211,6 +219,13 @@
     const other = p && !was ? alsoChanged(p, at, problems) : undefined;
     if (other && !p?.change) all.push(...marksFor(other, at, scene, false, 'changed'));
     if (draft && draft.client === client && !was && draft.item) all.unshift({ box: draft.item.box, tone: 'plan' });
+    if (!was && desk.open && desk.shown) all.splice(0, all.length, ...marksOfShow(desk.shown.show, at, scene, rv.round, desk.shown.i));
+    const tag = !was && desk.lit && desk.lit.t === at.t && desk.lit.c === at.c && desk.lit.client === client ? desk.lit : null;
+    if (tag) {
+      // In a newer version the same thing may be elsewhere.
+      const now = tag.round === rv.round ? undefined : (scene.items.find((i) => i.name === tag.name && i.kind === tag.what) ?? scene.items.find((i) => i.html_id && i.html_id === tag.html_id));
+      return [{ box: now?.box ?? tag.box, tone: 'plan', lit: true }, ...all.map((m) => ({ ...m, lit: false }))];
+    }
     if (spot === null || was || every) return all;
     const list = [...all].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
     return list.map((m, i) => ({ ...m, lit: i === spot }));
@@ -262,13 +277,12 @@
 
 {#snippet composer(d: NonNullable<typeof draft>)}
   <form class={['flex-none text-xs', !beside && 'border-t border-line bg-chrome px-3 py-2']} onsubmit={(e) => (e.preventDefault(), comment())}>
-    <h2 class="font-semibold text-fg">Comment</h2>
-    <p class="mt-0.5 text-2xs text-fg-3">On {about(d)}, {inboxName(rv, d.client)}{d.item?.line ? `, line ${d.item.line}` : ''}</p>
+    <h2 class="line-clamp-2 font-semibold text-fg" title="{inboxName(rv, d.client)}{d.item?.line ? `, line ${d.item.line}` : ''}">{about(d)}</h2>
     <div class={['mt-2 flex gap-2', beside ? 'flex-col' : 'flex-wrap items-center']}>
-      <textarea data-slot="input" rows={beside ? 3 : 1} bind:value={said} {@attach focus} class={['field-sizing-content max-h-40 min-h-(--ds-ctl) resize-none px-2 py-1 text-xs', beside ? 'w-full' : 'min-w-48 flex-1']} placeholder="What should change?" aria-label="What should change?" onkeydown={(e) => (e.key === 'Enter' && !e.shiftKey && !e.isComposing ? (e.preventDefault(), comment()) : e.key === 'Escape' && (e.stopPropagation(), (draft = null)))}></textarea>
+      <div class={beside ? 'w-full' : 'min-w-60 flex-1'}><Composer {rv} bind:draft={said} rows={beside ? 3 : 1} placeholder="What should change?" label="What should change?" focused onsend={comment} onescape={() => (draft = null)} /></div>
       <Select label="Where" class={beside ? 'w-full' : 'w-52'} value={scope} onchange={(v) => (scope = v)} options={[{ value: 'template', label: `Every case of ${rv.templates[screen.t].name}` }, { value: 'all', label: `In all ${plural(rv.templates.length, 'template')}` }, { value: 'case', label: 'Only in this case' }]} />
-      <label class="flex items-center gap-2 text-2xs whitespace-nowrap text-fg-2" title="Your agent makes the same change in templates that aren’t in this review"><input type="checkbox" class="accent-primary" bind:checked={sync} />Also sync to other templates</label>
-      <div class={['flex gap-1.5', beside ? 'mt-0.5' : 'ml-auto']}><Button class={beside ? 'flex-1' : ''} onclick={() => (draft = null)}>Cancel</Button><Button class={beside ? 'flex-1' : ''} variant="primary" type="submit" disabled={!said.trim()}>Add</Button></div>
+      <label class="flex items-center gap-2 text-2xs whitespace-nowrap text-fg-2" title="Your agent makes the same change in templates that aren’t in this review"><input type="checkbox" class="accent-primary" bind:checked={sync} />Sync other templates</label>
+      <div class={['flex gap-1.5', beside ? 'mt-0.5' : 'ml-auto']}><Button class={beside ? 'flex-1' : ''} onclick={() => (draft = null)}>Cancel</Button><Button class={beside ? 'flex-1' : ''} variant="primary" type="submit" disabled={!said.text.trim() && !said.pictures.length}>Add</Button></div>
     </div>
   </form>
 {/snippet}
@@ -290,9 +304,7 @@
       {#if !every && !inspecting && count > 1}
         <span class="ml-1 flex items-center text-2xs text-fg-3 tabular-nums"><IconButton size="sm" icon="chevronUp" label="Spot before in this email (Shift+N)" onclick={() => goSpot(-1)} />{spot === null ? (style ? `1 of ${count}` : `${count} spots`) : `${spot + 1} of ${count}`}<IconButton size="sm" icon="chevron" label="Next spot in this email (N)" onclick={() => goSpot(1)} /></span>
       {/if}
-      {#if prefs.side}
-        <span class="ml-1 truncate-1 text-2xs text-fg-3">{caseList.length > 1 && caseList.includes(screen.c) ? `${caseList.indexOf(screen.c) + 1} of ${caseList.length} in ` : ''}{rv.templates[screen.t].name}</span>
-      {:else}
+      {#if !prefs.side}
         {#if rv.templates.length > 1}{@render templates('max-w-44')}{/if}
         {#if rv.inboxes.length > 1}{@render inboxes('max-w-44')}{/if}
         {#if again}{@render versions('')}{/if}
@@ -312,8 +324,8 @@
             {const cell = $derived(clipOf(b.id))}
             <figure>
               <figcaption class="mb-1.5 max-w-full text-2xs" style="width:{b.width * zoom}px">
-                <button type="button" class="block max-w-full truncate-1 text-fg-2 hover:text-fg hover:underline" title="Only {b.name}{b.dark || !prefs.dark ? '' : '. It has no dark mode.'}" onclick={() => (onscreen({ ...screen, client: b.id }), onevery(false))}>{b.name}</button>
-                <span class={['block truncate-1', p ? tone(b.id).class : 'text-fg-3']}>{p ? tone(b.id).text : cell?.[2] ? `${Math.round(cell[2] / 1024)} of 102 KB` : `${b.width} px`}</span>
+                <button type="button" class="block max-w-full truncate-1 text-fg-2 hover:text-fg hover:underline" title="Only {b.name}, {b.width} px{cell?.[2] ? `, ${Math.round(cell[2] / 1024)} of 102 KB` : ''}{b.dark || !prefs.dark ? '' : '. It has no dark mode.'}" onclick={() => (onscreen({ ...screen, client: b.id }), onevery(false))}>{b.name}</button>
+                {#if p}<span class={['block truncate-1', tone(b.id).class]}>{tone(b.id).text}</span>{/if}
               </figcaption>
               <Screen id={rv.id} round={old && again ? before : rv.round} screen={{ ...screen, client: b.id }} inbox={b} height={cell?.[1]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={(s) => marks(b.id)(s, old && again)} brief bare reveal={i === 0} onpick={old && again ? undefined : pick(b.id)} onmark={p ? undefined : onselect} />
             </figure>
@@ -327,7 +339,7 @@
     </div>
     {#if inspecting}<!-- Its own sidebar has all of it. -->
     {:else if !beside && draft}{@render composer(draft)}
-    {:else if !beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} oninspect={canInspect ? () => inspect(true) : undefined} {onmark} />{/key}{/if}
+    {:else if !beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} {ontag} oninspect={canInspect ? () => inspect(true) : undefined} {onmark} />{/key}{/if}
   </div>
 
   {#if inspecting && bench && kit}
@@ -335,24 +347,24 @@
     <Side width={prefs.inspectWidth} fill>
       <header class="flex items-start gap-2 py-2!">
         <div class="min-w-0 flex-1">
-          {#if p}<h2 class="line-clamp-2 font-semibold text-fg" style="font-size:15px;line-height:20px" title={p.title}>{p.title}</h2><p class="truncate-1 text-2xs text-fg-3" title={p.detail}>{p.detail || statusOf(p).text}</p>
-          {:else}<h2 class="text-base leading-snug font-semibold text-fg">Inspector</h2><p class="text-2xs text-fg-3">{rv.templates[screen.t].name}, {inbox.name}</p>{/if}
+          {#if p}<h2 class="line-clamp-2 font-semibold text-fg" style="font-size:15px;line-height:20px" title={[p.title, p.detail].filter(Boolean).join('\n')}>{p.title}</h2>
+          {:else}<h2 class="text-base leading-snug font-semibold text-fg">Inspector</h2>{/if}
         </div>
         <IconButton size="sm" icon="close" label="Close the Inspector (Alt+I)" onclick={() => inspect(false)} />
       </header>
       <div class="min-h-0 flex-1! p-0!"><kit.Panel s={bench.session} /></div>
-      <footer class="py-2!">
-        {#if tried.length}
+      {#if tried.length}
+        <footer class="py-2!">
           <div class="max-h-28 overflow-y-auto"><Changes edits={tried} /></div>
-          <TextInput class="mt-2 w-full" bind:value={word} placeholder="Anything to add? (optional)" aria-label="A word with these changes" onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing && hand()} />
+          <TextInput class="mt-2 w-full" bind:value={word} placeholder="Add a note" aria-label="A word with these changes" onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && !e.isComposing && hand()} />
           <div class="mt-2 flex gap-1.5"><Button class="flex-1" title="The email as it was" onclick={() => bench?.reset()}>Start over</Button><Button class="flex-1" variant="primary" title="Goes with what you send to your agent" onclick={hand}>{asFix ? 'Fix like this' : 'Add'}</Button></div>
-        {:else}<p class="text-2xs text-fg-3" title="Ctrl+Z takes a change back">Change a value to try it. Your agent gets the exact change; the file stays as it is.</p>{/if}
-      </footer>
+        </footer>
+      {/if}
     </Side>
   {:else if prefs.side}
     <Side>
       {#if beside && draft}{@render composer(draft)}
-      {:else if beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} oninspect={canInspect ? () => inspect(true) : undefined} {onmark} />{/key}{/if}
+      {:else if beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} {ontag} oninspect={canInspect ? () => inspect(true) : undefined} {onmark} />{/key}{/if}
       <section aria-label="Shown">
         {#if rv.templates.length > 1}<Row label="Template">{@render templates('w-full')}</Row>{/if}
         {#if rv.inboxes.length > 1}<Row label="Inbox">{@render inboxes('w-full')}</Row>{/if}
@@ -377,13 +389,10 @@
           {#if styles.length > 9}<button type="button" class="mt-1 text-2xs text-fg-3 hover:text-fg hover:underline" onclick={() => (allStyles = !allStyles)}>{allStyles ? 'Fewer' : `${styles.length - 8} more`}</button>{/if}
         </section>
       {/if}
-      <section aria-label="Also on this screen">
-        {#if others.length}
+      {#if others.length}<section aria-label="Also on this screen">
           <h3 class="mb-1 text-2xs text-fg-3">{p ? 'Also here' : 'Found here'}</h3>
           <ul class="m-0 -mx-2 list-none p-0">{#each others as q (q.id)}<li><button type="button" data-ds="row" class="block h-auto w-full px-2 py-1 text-left" onclick={() => onselect(q.id)}><span class="block truncate-1 text-fg-2" title={q.title}>{q.title}</span></button></li>{/each}</ul>
-        {/if}
-        <p class={['text-2xs text-fg-3', others.length && 'mt-2']}>Click in the email to comment.</p>
-      </section>
+      </section>{/if}
     </Side>
   {/if}
 </div>

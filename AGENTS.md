@@ -89,6 +89,10 @@
 - Its Inspector (`review/inspect/`, loaded when opened) is `src/inspect/` on a live
   drawing. It never writes a file: changes are a draft in memory (`review/drafts.svelte.ts`)
   and reach the agent as `exact_changes` (`review/inspect/changes.ts`).
+- The person and the agent write to each other at any time (`tools/reviews/talk.js`,
+  `review/Talk.svelte`). Messages, comments and Fix notes share one field
+  (`review/Composer.svelte`): `@` tags, a click in the email tags a thing, pictures.
+- The page says each fact once and explains only in tooltips: no extra lines of text.
 - A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).
 
 ## Commits & pull requests

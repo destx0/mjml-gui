@@ -146,4 +146,11 @@ function answer(dir, asked, round) {
   return { done, summary: 'Changed the emails as you asked.' };
 }
 
-module.exports = { write, answer };
+/** What it says when it is written to. */
+function reply(messages) {
+  const about = messages.flatMap((m) => m.about ?? []).map((g) => g.element ?? g.test_case ?? g.problem ?? g.client ?? (g.template && path.basename(g.template)));
+  const pictures = messages.reduce((n, m) => n + (m.pictures?.length ?? 0), 0);
+  return [`I got ${messages.length === 1 ? 'your message' : `your ${messages.length} messages`}${pictures ? `, with ${pictures} picture${pictures === 1 ? '' : 's'}` : ''}.`, about.length && `You tagged: ${about.join(', ')}.`, 'I am only a stand-in, so I can’t act on it. A real agent reads this and answers here.'].filter(Boolean).join(' ');
+}
+
+module.exports = { write, answer, reply };

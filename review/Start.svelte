@@ -111,8 +111,8 @@
       {#if all.length}
         <div class="mb-4 flex flex-wrap items-center gap-2">
           <Segmented size="sm" label="Shown" value={q ? 'all' : stage} options={[...STAGES.map((s) => ({ value: s.id, label: `${s.label}${count(s.id) ? ` ${count(s.id)}` : ''}`, title: s.title })), { value: 'all' as const, label: 'All' }]} onchange={(v) => ((asked = v), (search = ''))} />
-          <div class="ml-auto w-52"><SearchField bind:value={search} placeholder="Title, project or problem" aria-label="Search the reviews" /></div>
-          <Button icon="eye" disabled={busy} onclick={example}>{busy ? 'Drawing…' : 'Try an example'}</Button>
+          <div class="ml-auto w-52"><SearchField bind:value={search} placeholder="Search" aria-label="Search the reviews" /></div>
+          <Button variant="ghost" icon="eye" title={`A new one starts with your agent: “${ASK}”`} disabled={busy} onclick={example}>{busy ? 'Drawing…' : 'Try an example'}</Button>
         </div>
         {#if doomed.length}
           <div class="mb-4 flex items-center gap-2" role="alertdialog" aria-label="Delete"><p class="flex-1 text-fg">Delete {doomed.length === 1 ? `“${doomed[0].title}”` : plural(doomed.length, 'review')}? The emails stay; the decisions and pictures go.</p><Button onclick={() => (doomed = [])}>Keep</Button><Button variant="danger" onclick={remove}>Delete</Button></div>
@@ -121,36 +121,34 @@
           <section class="mb-5" aria-label={g.project}>
             <div class="flex h-8 items-center gap-2 border-b border-line" {@attach context(() => ofProject(g.project, g.list))}>
               {#if naming?.what === 'project' && naming.of === g.project}{@render field('Name of the project')}
-              {:else}<h2 class="truncate-1 font-semibold text-fg-2"><button type="button" class="hover:underline" title="Rename the project" onclick={() => rename('project', g.project, g.project)}>{g.project}</button></h2><span class="text-2xs text-fg-3">{plural(g.list.length, 'review')}</span>{/if}
+              {:else}<h2 class="truncate-1 font-semibold text-fg-2"><button type="button" class="hover:underline" title="Rename the project" onclick={() => rename('project', g.project, g.project)}>{g.project}</button></h2>{/if}
               <span class="flex-1"></span>
               {#if g.list.filter((b) => inFolder(b, 'queued', prefs).length && !b.drawing).length > 1}<Button size="sm" title="What you decided in these reviews goes to their agents" onclick={() => each(g.list.filter((b) => inFolder(b, 'queued', prefs).length && !b.drawing), 'send')}>Send all</Button>{/if}
             </div>
-            <ul class="m-0 list-none p-0">
+            <ul class="m-0 mt-1 list-none p-0">
               {#each g.list as b (b.id)}
                 {const st = $derived(saysOf(b, prefs, home.now))}
                 {const top = $derived(issues(b))}
                 {const who = $derived(whoText(b))}
-                <li class="group flex items-center gap-1 border-b border-line hover:bg-hover" {@attach context(() => tidy([{ label: b.title, title: true }, ...actions(b)]))}>
+                <li class="group flex items-center gap-1 rounded-md hover:bg-hover" {@attach context(() => tidy([{ label: b.title, title: true }, ...actions(b)]))}>
                   {#if naming && naming.what !== 'project' && naming.of === b.id}<div class="flex flex-1 items-center gap-2 px-2"><span class="text-fg-3">{naming.what === 'move' ? 'Project' : 'Title'}</span>{@render field(naming.what === 'move' ? 'Project' : 'Title')}</div>
                   {:else}
-                    <a href="/review/{b.id}" class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-4 px-2 py-2 no-underline!" onclick={(e) => !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.preventDefault(), onopen(b.id))}>
-                      <span class="truncate-1 font-semibold text-fg">{b.title}</span>
-                      <span class={['text-right tabular-nums', st.tone]}>{st.text}</span>
-                      <span class="truncate-1 text-fg-2" title={top.map((p) => p.title).join('\n')}>{top.length ? top.slice(0, 2).map((p) => p.title).join(' · ') : `${plural(b.templates.length, 'template')}, ${plural(b.cases, 'case')}, ${plural(b.inboxes, 'inbox')}`}{top.length > 2 ? ` · ${top.length - 2} more` : ''}</span>
-                      <span class="truncate-1 max-w-100 text-right max-[820px]:max-w-60 text-2xs text-fg-3" title={who}>{[who, !isOver(b) && isThere(b, home.now) && b.status === 'reviewing' && !b.drawing ? 'waiting for you' : '', ago(b.updated, home.now)].filter(Boolean).join(' · ')}</span>
+                    <a href="/review/{b.id}" title={[who, ...top.map((p) => p.title), `${plural(b.templates.length, 'template')}, ${plural(b.cases, 'case')}, ${plural(b.inboxes, 'inbox')}`].filter(Boolean).join('\n')} class="flex h-9 min-w-0 flex-1 items-center gap-3 px-2 no-underline!" onclick={(e) => !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.preventDefault(), onopen(b.id))}>
+                      <span class="flex min-w-0 flex-1 items-baseline gap-3"><span class="truncate-1 max-w-full shrink-0 font-semibold text-fg">{b.title}</span>{#if b.session}<span class="truncate-1 text-2xs text-fg-3">{b.session}</span>{/if}</span>
+                      <span class={['flex-none tabular-nums', st.tone]}>{st.text}</span>
+                      <span class="w-14 flex-none text-right text-2xs text-fg-3 tabular-nums">{ago(b.updated, home.now)}</span>
                     </a>
-                    {#if isLost(b, home.now)}<Button size="sm" icon="copy" title={wakeText(b)} onclick={() => copy(b)}>Words for an agent</Button>{/if}
+                    {#if isLost(b, home.now)}<Button size="sm" icon="copy" title={wakeText(b)} onclick={() => copy(b)}>Copy for the agent</Button>{/if}
                     <IconButton size="sm" icon="more" label="More" aria-haspopup="menu" class="mr-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100" onclick={(e: MouseEvent) => (menu = { of: b, at: e.currentTarget as HTMLElement })} />
                   {/if}
                 </li>
               {/each}
             </ul>
           </section>
-        {:else}<p class="py-6 text-fg-3">{q ? 'Nothing found.' : stage === 'you' ? 'Nothing needs you right now.' : stage === 'agent' ? 'No agent is at work.' : 'Nothing here yet.'}</p>{/each}
-        <p class="text-2xs text-fg-3">A new one starts with your agent: “{ASK}”</p>
+        {:else}<p class="py-6 text-fg-3">{q ? 'Nothing found.' : stage === 'you' ? 'All done.' : stage === 'agent' ? 'No agent is at work.' : 'Nothing here.'}</p>{/each}
         <datalist id="projects">{#each projects as p (p)}<option value={p}></option>{/each}</datalist>
       {:else if home.list}
-        <EmptyState scene="review" title="Go through emails with your agent" text="It opens a review, you say what to fix and what is fine, and you see before and after when it is done.">
+        <EmptyState scene="review" title="Go through emails with your agent" >
           <Button variant="primary" icon="eye" disabled={busy} onclick={example}>{busy ? 'Drawing 128 screens…' : 'Try an example'}</Button>
         </EmptyState>
         <p class="mx-auto max-w-110 text-center text-fg-3">Ask your agent: “{ASK}”</p>

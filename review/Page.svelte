@@ -23,10 +23,12 @@
   import Side from './Side.svelte';
   import Status from './Status.svelte';
   import Viewer from './Viewer.svelte';
+  import Talk from './Talk.svelte';
+  import { desk } from './desk.svelte';
   import { follow, post } from './api';
   import { B, C, FOLDERS, type Folder, T, type Tone, folderOf, isSmall, placesOf, plural, showFor, shown, sorted, touches } from './logic';
   import { DEFAULTS, type Prefs, WIDTHS, prefs as store } from './prefs';
-  import type { At, Problem, Review } from './types';
+  import type { At, Problem, Review, Tag } from './types';
 
   let { id, onleave, onreview }: { id: string; onleave: () => void; /** To another review, maybe at one of its problems. */ onreview: (id: string, problem?: string) => void } = $props();
 
@@ -41,7 +43,10 @@
   type View = 'overview' | 'problem' | 'screens' | 'screen';
   let view = $state<View>('overview');
   const folder = $derived(home.folder);
-  const setFolder = (f: Folder) => void (home.folder = f);
+  const setFolder = (f: Folder) => {
+    home.folder = f;
+    if (f !== 'you' && !home.sections.has(f)) home.toggle(f);
+  };
   let template = $state<number | null>(null);
   let inbox = $state('');
   let selected = $state<string | null>(null);
@@ -49,7 +54,6 @@
   let every = $state(false);
   let old = $state(false);
   let used = $state.raw<Tone[]>([]);
-  let message = $state('');
   let settings = $state(false);
   let switching = $state(false);
   /** In a narrow window the inbox and the rest take turns. */
@@ -74,7 +78,6 @@
     const round = rv?.round;
     rv = news;
     if (first) {
-      message = news.message;
       const at = readPlace();
       const there = at.b && news.inboxes.some((i) => i.id === at.b) && news.templates[Number(at.t)]?.cases[Number(at.c)] !== undefined;
       screen = there ? { t: Number(at.t), c: Number(at.c), client: at.b! } : { t: 0, c: 0, client: news.inboxes[0].id };
@@ -132,6 +135,8 @@
     view = 'problem';
     inboxOpen = false;
     if (p.unread) void act('seen', { id: pid });
+    desk.lit = null;
+    if (prefs.list === 'sections') setFolder(folderOf(p));
   }
   const inFolder = $derived(list.filter((p) => folderOf(p) === folder && !(isSmall(p, prefs) && folderOf(p) === 'you')));
   function go(by: number) {
@@ -186,6 +191,7 @@
       i: () => problem?.state === 'new' && act('decide', { id: problem.id, decision: 'fine' }).then((ok) => ok && done()),
       e: () => problem && (problem.state === 'settled' ? act('unsettle', { id: problem.id }) : act('settle', { id: problem.id }).then((ok) => ok && done())),
       r: () => (switching = !switching),
+      m: () => (desk.open = !desk.open),
       u: () => problem && act('seen', { id: problem.id, unread: true }),
       Escape: () => (view === 'problem' || view === 'screen' ? (view = view === 'screen' ? 'screens' : 'overview') : undefined),
     };
@@ -210,7 +216,30 @@
     setFolder('you');
     if (pending[0]) open(pending[0].id);
   };
-  const send = async () => (message === (rv?.message ?? '') || (await act('message', { text: message }))) && (await act('send', {})) && (setFolder('agent'), (message = ''));
+  const send = async () => (await act('send', {})) && setFolder('agent');
+  const news = $derived(rv?.talk?.filter((m) => m.unread).length ?? 0);
+  /** To what somebody tagged. */
+  function goTag(g: Tag) {
+    if (!rv) return;
+    desk.lit = null;
+    desk.shown = null;
+    if (g.kind === 'problem') return open(g.id);
+    if (g.kind === 'element') ((screen = { t: g.t, c: g.c, client: g.client }), (desk.lit = g));
+    else if (g.kind === 'inbox') screen = { ...screen, client: g.client };
+    else if (g.kind === 'template') screen = { ...screen, t: g.t, c: Math.min(screen.c, rv.templates[g.t].cases.length - 1) };
+    else {
+      const t = [screen.t, ...rv.templates.keys()].find((i) => rv!.templates[i].cases.includes(g.label));
+      if (t !== undefined) screen = { ...screen, t, c: rv.templates[t].cases.indexOf(g.label) };
+    }
+    showScreen();
+  }
+  const showScreen = () => {
+    [selected, view, every, old, inboxOpen] = [null, 'screen', false, false, false];
+  };
+  // Closed, or another review: nothing in an email is marked for it any more.
+  $effect(() => {
+    if (!desk.open) ((desk.lit = null), (desk.shown = null));
+  });
   const next = $derived(home.next(id, prefs));
   const elsewhere = $derived((home.list ?? []).filter((b) => b.id !== id && !b.drawing && b.status === 'reviewing' && !b.closed && pendingOf(b, prefs).length).length);
   const KEYS: [Tone, string][] = [['special', 'Only in some cases'], ['every', 'In every case'], ['plan', 'Will be fixed'], ['not', 'Not fixed here'], ['other', 'Something else changed'], ['good', 'Fixed']];
@@ -248,12 +277,7 @@
       {#if view === 'overview' && used.length}
         <ul aria-label="Colours" class="list-none flex flex-col gap-1 text-2xs text-fg-2">{#each KEYS as [tone, text] (tone)}{#if used.includes(tone)}<li class="flex items-center gap-2"><i class="key" data-tone={tone}></i>{text}</li>{/if}{/each}</ul>
       {/if}
-      {#if queued || rv.message || message}
-        <section aria-label="To your agent">
-          <textarea data-slot="input" rows="2" class="field-sizing-content max-h-40 w-full resize-none px-2 py-1 text-xs" placeholder="A word to your agent (optional)" aria-label="A word to your agent" bind:value={message} onchange={() => act('message', { text: message })}></textarea>
-        </section>
-      {/if}
-      {#if rv.findings.length && rv.round === 1 && !rv.drawing}<p class="text-2xs text-fg-3" title={rv.findings.map((f) => `${f.title}${f.problem ? `: ${f.problem}` : ''}`).join('\n')}>{plural(rv.findings.length, 'finding')} of your agent isn’t in any of these emails: {rv.findings[0].title}</p>{/if}
+      {#if rv.findings.length && rv.round === 1 && !rv.drawing}<p class="text-2xs text-fg-3" title={rv.findings.map((f) => `${f.title}${f.problem ? `: ${f.problem}` : ''}`).join('\n')}>Not found: {rv.findings[0].title}{rv.findings.length > 1 ? ` +${rv.findings.length - 1}` : ''}</p>{/if}
     </Side>
   {/if}
 {/snippet}
@@ -271,9 +295,11 @@
       {#if rv}
         <IconButton icon="inbox" label="Inbox" class="hidden max-[820px]:inline-flex" aria-pressed={inboxOpen} onclick={() => (inboxOpen = !inboxOpen)} />
         <IconButton icon="settings" label="Layout and settings" aria-pressed={settings} onclick={() => (settings = !settings)} />
-        <IconButton icon="panelRight" label={prefs.side ? 'Hide the sidebar (S)' : 'Show the sidebar (S)'} aria-pressed={prefs.side} onclick={() => set({ side: !prefs.side })} />
+        <IconButton icon="panelRight" class="max-[820px]:hidden" label={prefs.side ? 'Hide the sidebar (S)' : 'Show the sidebar (S)'} aria-pressed={prefs.side} onclick={() => set({ side: !prefs.side })} />
+        <span class="max-[820px]:hidden"><Button variant="ghost" icon="mail" aria-pressed={desk.open} title="Write to your agent about anything here (M)" onclick={() => (desk.open = !desk.open)}>Message{#if news}<span class="rounded-full bg-primary px-1.5 text-2xs text-primary-foreground tabular-nums">{news}</span>{/if}</Button></span>
+        <IconButton icon="mail" label="Message your agent (M)" class="hidden max-[820px]:inline-flex" aria-pressed={desk.open} onclick={() => (desk.open = !desk.open)} />
         <Button variant="ghost" disabled={rv.drawing || !!rv.closed} onclick={() => (isApproved ? act('approve', { undo: true, ...(template === null ? {} : { t: template }) }) : approve())} title={isApproved ? 'Take it back' : pending.length ? `${plural(pending.length, 'problem')} still open: your agent is told which` : 'Done: nothing more to change'}>{isApproved ? 'Approved' : template === null ? 'Approve' : `Approve ${rv.templates[template].name}`}</Button>
-        <Button variant="primary" disabled={(!queued && !message.trim()) || rv.drawing} title={queued ? 'Your agent gets everything you chose to fix' : 'Choose Fix on a problem, or comment on an email'} onclick={send}>Send{queued ? ` ${queued}` : ''}</Button>
+        <Button variant="primary" disabled={!queued || rv.drawing} title={queued ? 'Your agent gets everything you chose to fix' : 'Choose Fix on a problem, or comment on an email'} onclick={send}>Send{queued ? ` ${queued}` : ''}</Button>
       {/if}
     {/snippet}
   </AppHeader>
@@ -289,9 +315,9 @@
         {/each}
       </nav>
     {/if}
-    <div class={['relative flex min-h-0 flex-1', prefs.inbox === 'right' && 'flex-row-reverse']}>
+    <div class={['relative flex min-h-0 flex-1', desk.open && 'talking', prefs.inbox === 'right' && 'flex-row-reverse']}>
       {#if showInbox || inboxOpen}
-        <div class={['min-h-0 flex-none flex-col border-line bg-chrome', showInbox ? 'flex' : 'hidden max-[820px]:flex', 'max-[820px]:w-full!', !inboxOpen && 'max-[820px]:hidden']} style="width:{prefs.inboxWidth + (prefs.folders === 'column' ? 112 : 0)}px"><Inbox {rv} problems={list} {folder} onfolder={setFolder} {onreview} {selected} onselect={open} {prefs} {act} /></div>
+        <div class={['min-h-0 flex-none flex-col border-line bg-chrome', showInbox ? 'flex' : 'hidden max-[820px]:flex', 'max-[820px]:w-full!', !inboxOpen && 'max-[820px]:hidden']} style="width:{prefs.inboxWidth + (prefs.list === 'column' ? 112 : 0)}px"><Inbox {rv} problems={list} {folder} onfolder={setFolder} {onreview} {selected} onselect={open} {prefs} {act} /></div>
         {#if showInbox}<div class="contents max-[820px]:hidden"><PaneSplitter label="Inbox width" right={prefs.inbox === 'right'} value={prefs.inboxWidth} range={WIDTHS} onmove={(from, by) => set({ inboxWidth: Math.round(Math.min(WIDTHS[1], Math.max(WIDTHS[0], from + by))) })} ondone={(reset) => reset && set({ inboxWidth: DEFAULTS.inboxWidth })} /></div>{/if}
       {/if}
       <main class={['flex min-h-0 min-w-0 flex-1 flex-col', inboxOpen && 'max-[820px]:hidden']}>
@@ -306,7 +332,7 @@
             <Screens {rv} problems={list} {screen} onscreen={(at) => (screen = at)} onopen={(at) => ((screen = at), (selected = null), (view = 'screen'))} {prefs} {set} top={status} />
           </div>
         {:else if view === 'problem' && !problem}
-          <EmptyState scene="review" title={pending.length ? 'Choose a problem' : 'Nothing waits for you'} text={pending.length ? 'They are in the inbox.' : 'Send what you decided, or approve.'} class="my-auto" />
+          <EmptyState scene="review" title={pending.length ? 'Choose a problem' : 'All done'} class="my-auto" />
         {:else}
           {#if problem && !showInbox}
             {const i = $derived(inFolder.findIndex((p) => p.id === selected))}
@@ -317,15 +343,20 @@
               <Segmented size="sm" label="Folder" value={folder} options={FOLDERS.map((f) => ({ value: f.id, label: f.label, title: f.title }))} onchange={(f) => (setFolder(f), queueMicrotask(() => inFolder[0] && open(inFolder[0].id)))} />
             </div>
           {/if}
-          <Viewer {rv} p={problem} problems={list} {screen} onscreen={(at) => (screen = at)} onselect={open} {prefs} {set} {every} onevery={(on) => (every = on)} {old} onold={(on) => (old = on)} {act} ondone={done} onfail={(text) => (failed = text)} />
+          <Viewer {rv} p={problem} problems={list} {screen} onscreen={(at) => (screen = at)} onselect={open} {prefs} {set} {every} onevery={(on) => (every = on)} {old} onold={(on) => (old = on)} {act} ondone={done} onfail={(text) => (failed = text)} ontag={goTag} />
         {/if}
       </main>
+      {#if desk.open}{#key rv.id}<Talk {rv} from={view === 'problem' || view === 'screen' ? screen : undefined} {act} ontag={goTag} onmark={(m) => ((screen = m.at), (desk.lit = null), showScreen())} onclose={() => (desk.open = false)} />{/key}{/if}
       {#if settings}<Settings {prefs} {set} autoSettle={!!rv.options.autoSettle} onauto={(on) => post('/options', { autoSettle: on }).catch((err: Error) => (failed = err.message))} onclose={() => (settings = false)} />{/if}
     </div>
   {/if}
 </div>
 
 <style>
+  /* The conversation is where the sidebar is otherwise. */
+  .talking :global(.side) {
+    display: none;
+  }
   .key {
     width: 11px;
     height: 11px;

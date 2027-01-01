@@ -20,6 +20,8 @@ class Home {
   folder = $state<Folder>('you');
   /** Reviews folded in the group, by their id. */
   folded = $state.raw<Set<string>>(new Set());
+  /** Open below the pending ones. */
+  sections = $state.raw<Set<Folder>>(new Set());
   #on = false;
 
   start() {
@@ -55,6 +57,11 @@ class Home {
   next(id: string, prefs: Prefs): Brief | undefined {
     const mine = this.of(id)?.project;
     return (this.list ?? []).filter((b) => b.id !== id && stageOf(b) === 'you' && pendingOf(b, prefs).length).sort((a, b) => Number(b.project === mine) - Number(a.project === mine) || a.updated - b.updated)[0];
+  }
+  toggle(f: Folder) {
+    const next = new Set(this.sections);
+    if (!next.delete(f)) next.add(f);
+    this.sections = next;
   }
   fold(id: string) {
     const next = new Set(this.folded);

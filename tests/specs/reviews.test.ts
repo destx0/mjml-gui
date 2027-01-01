@@ -338,6 +338,71 @@ describe('changes tried in the Inspector', () => {
   });
 });
 
+describe('messages', () => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64').toString('base64');
+  const read = (id: string, more: object = {}) => tool('review_read', { review: id, ...more });
+
+  it('reach a waiting agent at once, with tags and pictures, and are read once', async () => {
+    const { id } = await begin();
+    const waits = read(id, { wait: 20 });
+    const { file: picture } = (await act(id, 'picture', { data: `data:image/png;base64,${PNG}` })).body;
+    const label = (await page(id)).templates[0].cases[0];
+    await act(id, 'say', {
+      text: 'Is this right?',
+      pictures: [picture, '../secret.png'],
+      tags: [{ kind: 'case', label }, { kind: 'case', label: 'no such' }, { kind: 'problem', id: 'P1' }, { kind: 'inbox', client: 'phone' }, { kind: 'element', t: 0, c: 0, client: 'gmail', n: 2, line: 3, what: 'text', name: 'Small print', box: [1, 2, 3, 4] }, { kind: 'element', t: 9, c: 0, client: 'gmail', box: [1, 2, 3, 4] }],
+      from: { t: 0, c: 0, client: 'phone' },
+    });
+    const got = await waits;
+    expect(got.status).toBe('reviewing');
+    expect(got.messages).toHaveLength(1);
+    const [m] = got.messages;
+    expect(m).toMatchObject({ text: 'Is this right?', looking_at: { path: file('a.html'), client: 'phone' } });
+    expect(m.about).toMatchObject([{ test_case: label, in: 'every template' }, { problem: 'P1' }, { client: 'phone' }, { element: 'text "Small print"', line: 3 }]);
+    expect(m.pictures).toHaveLength(1);
+    expect(fs.existsSync(m.pictures[0])).toBe(true);
+
+    expect((await read(id)).messages).toBeUndefined();
+    await act(id, 'say', { text: 'And this?' });
+    expect(await read(id)).toMatchObject({ messages: [{ text: 'And this?' }], said_before: [{ text: 'Is this right?' }] });
+  });
+
+  it('are answered without drawing, or with a new version', async () => {
+    const { id } = await begin();
+    await tool('review_update', { review: id, message: 'Do you mean this?', message_show: [{ element: 'Small print', label: 'Here' }] });
+    let rv = await page(id);
+    expect(rv.round).toBe(1);
+    expect(rv.talk).toMatchObject([{ who: 'agent', text: 'Do you mean this?', unread: true, show: { marks: [{ label: 'Here' }] } }]);
+    expect((await call('GET', '/api/review')).body.reviews[0].news).toBe(1);
+    await act(id, 'heard');
+    expect((await page(id)).talk[0].unread).toBeUndefined();
+
+    write('a.html', 12);
+    await tool('review_update', { review: id, done: [], message: 'Done' });
+    rv = await page(id);
+    expect([rv.round, rv.talk.at(-1).text]).toEqual([2, 'Done']);
+  });
+
+  it('refuses what is empty, and what is no picture', async () => {
+    const { id } = await begin();
+    expect((await act(id, 'say', { text: ' ' })).status).toBe(422);
+    expect((await act(id, 'picture', { data: Buffer.from('<svg/>').toString('base64') })).status).toBe(422);
+    expect((await act(id, 'send')).status).toBe(422);
+  });
+
+  it('a fix and a comment carry tags and pictures too', async () => {
+    const { id } = await begin();
+    const { file: picture } = (await act(id, 'picture', { data: PNG })).body;
+    await act(id, 'decide', { id: 'P1', decision: 'fix', note: 'So', scope: 'all', from: { t: 0, c: 0 }, tags: [{ kind: 'inbox', client: 'gmail' }], pictures: [picture] });
+    await act(id, 'pin', { t: 0, c: 0, client: 'gmail', n: 2, x: 1, y: 1, pictures: [picture] });
+    await act(id, 'send');
+    const got = await read(id);
+    expect(got.fixes[0]).toMatchObject({ about: [{ client: 'gmail' }], pictures: [expect.stringContaining(picture)] });
+    expect(got.pins[0].pictures).toHaveLength(1);
+    expect((await page(id)).problems[0].thread.at(-1)).toMatchObject({ tags: [{ kind: 'inbox' }], pictures: [picture] });
+  });
+});
+
 describe('the server', () => {
   it('answers the page of this computer only', async () => {
     expect((await call('GET', '/api/review', undefined, { Host: 'mahmail.example.com' })).status).not.toBe(200);

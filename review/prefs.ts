@@ -7,7 +7,8 @@ import { createPrefStore } from '../src/core/storage';
 export interface Prefs {
   inbox: 'left' | 'right' | 'hidden';
   inboxWidth: number;
-  folders: 'list' | 'tabs' | 'column';
+  /** Sections: what waits fills it, the rest is folded below. */
+  list: 'sections' | 'tabs' | 'list' | 'column';
   /** The other reviews of the same project beside it: with their problems, by name, or not. */
   group: 'all' | 'names' | 'off';
   /** The sidebar while the Inspector is in it. */
@@ -52,7 +53,7 @@ export interface Prefs {
 export const DEFAULTS: Prefs = {
   inbox: 'left',
   inboxWidth: 280,
-  folders: 'tabs',
+  list: 'sections',
   group: 'all',
   inspectWidth: 380,
   rows: 'two',
@@ -126,13 +127,13 @@ export const GROUPS: { title: string; options: Option[] }[] = [
     title: 'Inbox',
     options: [
       { key: 'inbox', label: 'Place', choices: [['left', 'Left'], ['right', 'Right'], ['hidden', 'Hidden']] },
-      { key: 'folders', label: 'Folders', choices: [['tabs', 'Tabs'], ['list', 'List'], ['column', 'Column']], help: 'In one line, in a list above the problems, or in a column of their own' },
+      { key: 'list', label: 'Folders', choices: [['sections', 'Sections'], ['tabs', 'Tabs'], ['list', 'List'], ['column', 'Column']], help: 'Folded below what waits for you, in one line, in a list above, or in a column of their own' },
       { key: 'group', label: 'Other reviews', choices: [['all', 'Shown'], ['names', 'Names'], ['off', 'Hidden']], help: 'Of the same project: with their problems, only their names, or not at all' },
       { key: 'rows', label: 'Rows', choices: [['one', '1 line'], ['two', '2 lines'], ['full', 'All']] },
       { key: 'sort', label: 'Order', choices: [['severity', 'Worst first'], ['screens', 'Most screens first'], ['newest', 'Newest first'], ['template', 'By template']] },
       { key: 'small', label: 'Small changes', choices: [['closed', 'Folded'], ['open', 'Shown'], ['hidden', 'Hidden']], help: 'What changed a little and nobody asked for' },
       { key: 'smallPx', label: 'Small is up to', choices: [['0', '0 px'], ['1', '1 px'], ['2', '2 px'], ['4', '4 px'], ['8', '8 px']] },
-      { key: 'mine', label: 'What mahMail found', help: 'Off: only what your agent and you found' },
+      { key: 'mine', label: 'Found by mahMail', help: 'Off: only what your agent and you found' },
       { key: 'low', label: 'Minor ones' },
     ],
   },
@@ -151,7 +152,7 @@ export const GROUPS: { title: string; options: Option[] }[] = [
     options: [
       { key: 'grid', label: 'Rows and columns', choices: [['auto', 'Automatic'], ['templates-cases', 'Templates × cases'], ['templates-inboxes', 'Templates × inboxes'], ['cases-inboxes', 'Cases × inboxes']] },
       { key: 'square', label: 'Squares', choices: [['fit', 'Fit the page'], ['s', 'Small'], ['m', 'Medium'], ['l', 'Large']] },
-      { key: 'numbers', label: 'Numbers in them' },
+      { key: 'numbers', label: 'Numbers' },
     ],
   },
   {
@@ -159,7 +160,7 @@ export const GROUPS: { title: string; options: Option[] }[] = [
     options: [
       { key: 'check', label: 'Show', choices: [['all', 'All inboxes'], ['one', 'One inbox']] },
       { key: 'compare', label: 'Compare', choices: [['side', 'Side by side'], ['slider', 'Slider'], ['flick', 'Flick'], ['after', 'Only after']] },
-      { key: 'badges', label: 'Badges such as 56 → 40 px' },
+      { key: 'badges', label: 'Change badges' },
     ],
   },
   {
@@ -168,9 +169,9 @@ export const GROUPS: { title: string; options: Option[] }[] = [
       { key: 'zoom', label: 'Size', choices: [['fit', 'Fit'], ['50', '50%'], ['75', '75%'], ['100', '100%']] },
       { key: 'mark', label: 'The problem is', choices: [['outline', 'Outlined'], ['fill', 'Coloured'], ['spotlight', 'Lit'], ['none', 'Unmarked']] },
       { key: 'dark', label: 'Dark mode' },
-      { key: 'rest', label: 'What Gmail cuts off, greyed' },
+      { key: 'rest', label: 'Grey what Gmail cuts off' },
       { key: 'thumbs', label: 'Pictures in Screens', choices: [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']] },
-      { key: 'alike', label: 'Cases that look the same as one' },
+      { key: 'alike', label: 'Group same cases' },
     ],
   },
   {
@@ -178,26 +179,26 @@ export const GROUPS: { title: string; options: Option[] }[] = [
     options: [
       { key: 'xray', label: 'On' },
       ...XRAY.map(([key, label, help]) => ({ key, label, help })),
-      { key: 'xrayFacts', label: 'Everything about what is under the pointer' },
+      { key: 'xrayFacts', label: 'Details under the pointer' },
     ],
   },
   {
     title: 'Deciding',
     options: [
-      { key: 'nextAuto', label: 'Go to the next one by itself' },
+      { key: 'nextAuto', label: 'Go on by itself' },
       { key: 'scope', label: 'A fix is for', choices: [['all', 'Everywhere'], ['template', 'One template'], ['case', 'One case']] },
-      { key: 'sync', label: 'Also sync to other templates', help: 'Your agent also does it in templates that aren’t in this review' },
+      { key: 'sync', label: 'Sync other templates', help: 'Your agent also does it in templates that aren’t in this review' },
     ],
   },
 ];
 
 export const PRESETS: { name: string; about: string; set: Partial<Prefs> }[] = [
-  { name: 'Inbox', about: 'Problems on the left, the email, and the sidebar', set: { inbox: 'left', side: true, decide: 'beside', check: 'all', compare: 'side', start: 'overview', folders: 'tabs', rows: 'two' } },
-  { name: 'Mail', about: 'As in a mail program: full rows, and the answer below the email', set: { inbox: 'left', side: false, decide: 'below', check: 'all', compare: 'side', start: 'problem', folders: 'list', rows: 'full' } },
+  { name: 'Inbox', about: 'Problems on the left, the email, and the sidebar', set: { inbox: 'left', side: true, decide: 'beside', check: 'all', compare: 'side', start: 'overview', list: 'sections', rows: 'two' } },
+  { name: 'Mail', about: 'As in a mail program: full rows, and the answer below the email', set: { inbox: 'left', side: false, decide: 'below', check: 'all', compare: 'side', start: 'problem', list: 'list', rows: 'full' } },
   { name: 'One at a time', about: 'One problem fills the page; deciding brings the next', set: { inbox: 'hidden', side: false, decide: 'below', check: 'one', compare: 'side', start: 'problem', nextAuto: true } },
   { name: 'Comments', about: 'The email large, all that was said beside it', set: { inbox: 'hidden', side: true, decide: 'beside', check: 'one', compare: 'flick', start: 'problem', thread: 'all' } },
   { name: 'Board', about: 'Every template and case in one grid first', set: { inbox: 'hidden', side: true, decide: 'beside', start: 'overview', square: 'fit', check: 'all' } },
-  { name: 'Compact', about: 'As many problems as fit', set: { inbox: 'left', side: true, folders: 'tabs', rows: 'one', decide: 'beside', square: 's', thumbs: 's', check: 'all' } },
+  { name: 'Compact', about: 'As many problems as fit', set: { inbox: 'left', side: true, list: 'tabs', rows: 'one', decide: 'beside', square: 's', thumbs: 's', check: 'all' } },
 ];
 export const isPreset = (p: Prefs, set: Partial<Prefs>) => Object.entries(set).every(([k, v]) => p[k as keyof Prefs] === v);
 

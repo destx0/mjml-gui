@@ -65,6 +65,10 @@ function createStore(dir) {
       return name;
     },
     shownFile: (id, name) => (/^[a-f0-9]{24}\.(png|jpg|gif|webp)$/.test(name) ? at(id, 'shown', name) : null),
+    hasShown(id, name) {
+      const file = this.shownFile(id, name);
+      return !!file && fs.existsSync(file);
+    },
     fine: () => read(fineFile, {}),
     saveFine: (all) => write(fineFile, JSON.stringify(all, null, 1)),
     options: () => read(optionsFile, {}),

@@ -72,6 +72,8 @@ function briefOf(rv) {
     cases: new Set(rv.templates.flatMap((t) => t.cases.map((c) => c.label))).size,
     inboxes: rv.inboxes.length,
     example: rv.example,
+    // From the agent, and not seen yet.
+    news: (rv.talk ?? []).filter((m) => m.unread).length,
     problems: lines.slice(0, MOST_LINES).map(lineOf),
   };
 }
@@ -79,7 +81,7 @@ function briefOf(rv) {
 /** The same emails, and nothing decided in it yet: a newer review takes its place. */
 function isReplacedBy(old, rv) {
   const files = (r) => r.templates.map((t) => t.path).sort().join('\n');
-  return old.id !== rv.id && !old.closed && !old.drawing && old.status === 'reviewing' && old.round === 1 && !old.message && files(old) === files(rv) && old.problems.every((p) => p.decision === null && p.state === 'new' && !p.thread.length);
+  return old.id !== rv.id && !old.closed && !old.drawing && old.status === 'reviewing' && old.round === 1 && !old.talk?.length && files(old) === files(rv) && old.problems.every((p) => p.decision === null && p.state === 'new' && !p.thread.length);
 }
 
 module.exports = { rootOf, agentName, briefOf, isReplacedBy };

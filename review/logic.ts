@@ -273,7 +273,10 @@ export function between(a: Area, b: Area): Area | null {
 /** Its marks on this picture, of version `round`; the one chosen is `lit`. */
 export function shownOn(p: Problem, screen: At, scene: Scene, round: number, lit: number | null = null): Mark[] {
   const show = showFor(p, round);
-  if (!show) return [];
+  return show ? marksOfShow(show, screen, scene, round, lit) : [];
+}
+/** What an agent shows, on one screen. */
+export function marksOfShow(show: Show, screen: At, scene: Scene, round: number, lit: number | null = null): Mark[] {
   const same = show.round === round;
   const out: Mark[] = [];
   numbered(show).forEach((m) => {

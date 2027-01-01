@@ -42,7 +42,7 @@
         </div>
       {/each}
       {#if g.title === 'Deciding'}
-        <div class="flex min-h-9 items-center gap-3" title="A fix that works on every screen needs no look from you. For every review on this computer."><span class="flex-1 text-fg-2">Settle by itself what is fixed everywhere</span><Switch label="Settle by itself what is fixed everywhere" checked={autoSettle} onchange={onauto} /></div>
+        <div class="flex min-h-9 items-center gap-3" title="A fix that works on every screen needs no look from you. For every review on this computer."><span class="flex-1 text-fg-2">Settle when fixed everywhere</span><Switch label="Settle when fixed everywhere" checked={autoSettle} onchange={onauto} /></div>
       {/if}
     {/each}
   </div>

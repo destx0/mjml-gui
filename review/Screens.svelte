@@ -23,18 +23,17 @@
   const name = (c: number) => rv.templates[screen.t].cases[c];
 </script>
 
-{#snippet card(c: number, b: Review['inboxes'][number], title: string, more: string)}
+{#snippet card(c: number, b: Review['inboxes'][number], title: string, same = 0, more = '')}
   {const w = $derived(b.width < 560 ? wide[0] : wide[1])}
   {const n = $derived(waiting(c, b.id))}
   <button type="button" class="block rounded-lg p-1.5 text-left hover:bg-hover" onclick={() => onopen({ ...screen, c, client: b.id })}>
     <Screen id={rv.id} round={rv.round} screen={{ ...screen, c, client: b.id }} inbox={b} dark={prefs.dark} zoom={w / b.width} {prefs} crop={tall} height={rv.cells[`${screen.t},${c}`]?.s?.[b.id]?.[1]} />
-    <span class="mt-1.5 flex items-baseline gap-2 text-xs" style="width:{w}px"><span class="truncate-1 flex-1 font-semibold text-fg">{title}</span>{#if n}<span class="text-2xs text-danger tabular-nums" title="Waiting for you">{n}</span>{/if}</span>
-    {#if more}<span class="line-clamp-2 block text-2xs text-fg-3" style="width:{w}px">{more}</span>{/if}
+    <span class="mt-1.5 flex items-baseline gap-2 text-xs" style="width:{w}px"><span class="flex min-w-0 flex-1 gap-1.5" title={more}><span class="truncate-1 font-semibold text-fg">{title}</span>{#if same}<span class="flex-none text-fg-3">+{same}</span>{/if}</span>{#if n}<span class="text-2xs text-danger tabular-nums" title="Waiting for you">{n}</span>{/if}</span>
   </button>
 {/snippet}
 
 {#snippet templates(cls: string)}<Select label="Template" class={cls} value={String(screen.t)} options={rv.templates.map((t, i) => ({ value: String(i), label: t.name }))} onchange={(v) => onscreen({ ...screen, t: Number(v), c: Math.min(screen.c, rv.templates[Number(v)].cases.length - 1) })} />{/snippet}
-{#snippet what()}<Segmented size="sm" label="Show" value={by} options={[{ value: 'cases', label: 'All cases' }, { value: 'inboxes', label: 'All inboxes' }]} onchange={(v) => (by = v)} />{/snippet}
+{#snippet what()}<Segmented size="sm" label="Show" value={by} options={[{ value: 'cases', label: 'Cases' }, { value: 'inboxes', label: 'Inboxes' }]} onchange={(v) => (by = v)} />{/snippet}
 {#snippet one(cls: string)}
   {#if by === 'cases'}<Select label="Inbox" class={cls} value={inbox.id} options={rv.inboxes.map((b) => ({ value: b.id, label: b.name }))} onchange={(v) => onscreen({ ...screen, client: v })} />
   {:else}<Select label="Test case" class={cls} value={String(screen.c)} options={rv.templates[screen.t].cases.map((c, i) => ({ value: String(i), label: c }))} onchange={(v) => onscreen({ ...screen, c: Number(v) })} />{/if}
@@ -45,9 +44,9 @@
   <div class="min-h-0 flex-1 overflow-auto p-2.5">
     <div class="flex flex-wrap items-start gap-1.5">
       {#if by === 'cases'}
-        {#each groups as g (g[0])}{@render card(g[0], inbox, name(g[0]), g.length > 1 ? `and ${g.slice(1, 4).map(name).join(', ')}${g.length > 4 ? `, ${g.length - 4} more` : ''}` : '')}{/each}
+        {#each groups as g (g[0])}{@render card(g[0], inbox, name(g[0]), g.length - 1, g.map(name).join('\n'))}{/each}
       {:else}
-        {#each rv.inboxes as b (b.id)}{@render card(screen.c, b, b.name, '')}{/each}
+        {#each rv.inboxes as b (b.id)}{@render card(screen.c, b, b.name)}{/each}
       {/if}
     </div>
   </div>

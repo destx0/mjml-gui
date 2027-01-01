@@ -37,3 +37,25 @@ export function ago(ms: number, now = Date.now()): string {
   if (min < 60 * 24) return `${Math.round(min / 60)} h`;
   return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
+
+/** What a problem is about, as a picture: by its rule, or by its words. */
+const ABOUT: [RegExp, UiIconName][] = [
+  [/gap|space|distance|spacing|margin|padding/i, 'gap'],
+  [/corner|radius/i, 'corners'],
+  [/velocity|code|\berror/i, 'code'],
+  [/alt|image|picture|logo/i, 'tImage'],
+  [/clip|cuts? /i, 'cut'],
+  [/edge|align|centre|center/i, 'alignLeft'],
+  [/contrast|colou?r|dark|read/i, 'palette'],
+  [/width|height|wide|tall/i, 'width'],
+  [/text|font|heading|letter|line-height|small/i, 'fontSize'],
+  [/button/i, 'tButton'],
+];
+export function aboutIcon(p: Problem): UiIconName {
+  if (p.who === 'you') return 'pin';
+  const said = [p.rule, p.change ? (p.detail ?? '') : '', p.title];
+  for (const s of said) for (const [re, icon] of ABOUT) if (s && re.test(s)) return icon;
+  return p.change ? 'compare' : 'alert';
+}
+/** The same colour for the same name, always. */
+export const hueOf = (name: string) => [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);

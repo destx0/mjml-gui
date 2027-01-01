@@ -47,6 +47,35 @@ export interface Edit {
   to: string | null;
 }
 
+/** What words are about: picked by its name after an `@`, or clicked in an email. */
+export interface ElementTag extends At {
+  kind: 'element';
+  round: number;
+  n: number | null;
+  line: number | null;
+  /** `button`, `text`, … */
+  what: string;
+  name: string;
+  html_id?: string;
+  box: Area;
+}
+export type Tag = { kind: 'template'; t: number } | { kind: 'case'; label: string } | { kind: 'inbox'; client: string } | { kind: 'problem'; id: string } | ElementTag;
+/** One message of the conversation about the whole review. */
+export interface Message {
+  id: string;
+  who: 'you' | 'agent';
+  text: string;
+  at: number;
+  round: number;
+  tags: Tag[];
+  /** Their names, for shownUrl. */
+  pictures: string[];
+  show?: Show;
+  from?: At;
+  read?: number;
+  unread?: boolean;
+}
+
 export interface Problem {
   id: string;
   key: string;
@@ -70,9 +99,11 @@ export interface Problem {
   scope: Scope;
   sync: boolean;
   from?: { t: number; c: number };
-  thread: { who: 'you' | 'agent' | 'mahmail'; text: string; at: number; round: number; show?: Show; /** What it says it did. */ answer?: boolean; edits?: Edit[] }[];
+  thread: { who: 'you' | 'agent' | 'mahmail'; text: string; at: number; round: number; show?: Show; /** What it says it did. */ answer?: boolean; edits?: Edit[]; tags?: Tag[]; pictures?: string[] }[];
   /** Tried in the Inspector: what is to be changed, exactly. */
   edits?: Edit[];
+  tags?: Tag[];
+  pictures?: string[];
   /** In a list of reviews, which has no places: on how many it is. */
   screens?: number;
   /** With the finding itself. */
@@ -128,7 +159,7 @@ export interface Review {
   drawing?: boolean;
   approved: number[];
   changesCut?: number;
-  message: string;
+  talk?: Message[];
   example?: boolean;
   error?: string;
   findings: { title: string; problem?: string }[];
@@ -188,6 +219,8 @@ export interface Brief {
   cases: number;
   inboxes: number;
   example?: boolean;
+  /** Messages of the agent that weren't seen. */
+  news: number;
   problems: Problem[];
   /** Its agent waits for the person right now, and when it last asked anything. */
   waits: boolean;

@@ -7,6 +7,22 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.6.0',
+      date: '2027-01-01',
+      title: 'Write to your agent in a review, and a calmer page',
+      summary: 'In a review you can write to your agent at any time, as often as you like, with pictures and tags. The page itself says much less: each thing once, the rest when you point at it.',
+      features: [
+        'Message (M): thoughts, questions and wishes go to your agent at once, without Send. It answers there, and can show you the place in the email.',
+        'Type @ to tag a test case, template, inbox or problem, or click anything in the email to tag it. Click a tag to go there.',
+        'Paste, drop or choose pictures. Tags and pictures work in comments and in what you write with a Fix too.',
+        'The list has what waits for you on top, and To send, Working and Settled folded below it. Every problem has an icon for what it is about.',
+      ],
+      improvements: [
+        'Far fewer words on the page: counts, times and names that were said twice are gone or in tooltips.',
+        'The list of reviews has one line for each.',
+      ],
+    },
+    {
       version: '2.5.0',
       date: '2027-01-01',
       title: 'Several reviews at once, and an Inspector in them',

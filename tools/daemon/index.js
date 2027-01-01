@@ -16,6 +16,7 @@
  *   GET  /api/ws/<id>/file?path=     the file's bytes; ETag is its rev
  *   PUT  /api/ws/<id>/file?path=&expected=   writes it; 409 when it isn't at that rev any more
  *   POST /api/ws/<id>/stat|list|scan|read|mkdir|rename|copy|remove
+ *   POST /api/ws/<id>/git            { dir, method, args, context }: one call to a repository (git/)
  *
  * This process only routes, streams and tells news: its work is file calls
  * that don't hold it up.
@@ -25,7 +26,8 @@ const path = require('node:path');
 const { createAuth } = require('./auth.js');
 const dirs = require('./dirs.js');
 const { createEvents } = require('./events.js');
-const { HttpError, readBytes, readJson, send, sendError } = require('./http.js');
+const { createGitService } = require('./git/index.js');
+const { HttpError, readBytes, readJson, send, sendError, sendText } = require('./http.js');
 const { createRegistry } = require('./state.js');
 const vfs = require('./vfs.js');
 
@@ -37,13 +39,14 @@ const strings = (v, most = 5000) => {
   return v;
 };
 
-/** @param o.dataDir where its own files are kept  @param o.version the app's */
+/** @param o.dataDir where its own files are kept  @param o.version the app's  @param o.builtinGit not the computer's Git */
 function createDaemon(o) {
   const log = o.log || ((s) => console.warn(s));
   const boot = crypto.randomBytes(6).toString('hex');
   const auth = createAuth();
   const registry = createRegistry(o.dataDir);
   const events = createEvents({ statOf: vfs.stat, may: auth.may, log });
+  const git = createGitService({ log, builtin: o.builtinGit });
   const seen = (ws) => ({ id: ws.id, name: path.basename(ws.path), path: ws.path });
 
   async function sendFile(req, res, ws, rel, url) {
@@ -101,6 +104,14 @@ function createDaemon(o) {
 
   async function folder(req, res, url, session, id, action) {
     const reads = req.method === 'GET' || req.method === 'HEAD';
+    if (action === 'git') {
+      if (req.method !== 'POST') throw new HttpError(405, 'EMETHOD', 'POST only');
+      const call = git.parse(await readJson(req));
+      allow(session, call.looks ? 'viewer' : 'editor', id);
+      const at = await registry.get(id);
+      events.use(at);
+      return sendText(res, await git.call(at, call, auth.may(session, 'editor', id)));
+    }
     allow(session, reads || LOOKS.has(action) ? 'viewer' : 'editor', id);
     const ws = await registry.get(id);
     const by = { client: pageOf(req, url), actor: session.actor };
@@ -157,8 +168,12 @@ function createDaemon(o) {
       .catch((err) => sendError(res, err, log));
     return true;
   };
-  handle.shutdown = async () => events.close();
+  handle.shutdown = async () => {
+    events.close();
+    await git.close();
+  };
   handle.events = events;
+  handle.git = git;
   /** For the server itself: a session with a lesser role (a guest who may only look). No page can ask for one. */
   handle.grant = auth.grant;
   return handle;

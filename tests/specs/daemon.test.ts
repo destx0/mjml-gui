@@ -166,7 +166,7 @@ describe('files', () => {
     expect(await fs.readFile(disk('again/A.vm'), 'utf8')).toBe('mail/a.vm');
     expect((await op('remove', { path: 'again' })).status).toBe(409);
     expect((await op('remove', { path: 'again', recursive: true })).status).toBe(200);
-    for (const rel of ['mail/.git/hooks/pre-commit', 'mail/.GIT/HOOKS/x', 'git~1/hooks/x']) expect((await d.call('PUT', file(rel), 'x')).status, rel).toBe(403);
+    for (const rel of ['mail/.git/hooks/pre-commit', 'mail/.git/config', '.git', 'mail/.GIT/HOOKS/x', 'git~1/hooks/x']) expect((await d.call('PUT', file(rel), 'x')).status, rel).toBe(403);
   });
 
   it('pictures come with a tag, and not twice', async () => {

@@ -33,3 +33,5 @@ _index.html
 
 # What the local daemon keeps (tools/daemon)
 /data/
+# Its Git code, bundled from src/workspace (tools/build-git-engine.mjs)
+/tools/daemon/git/engine.cjs

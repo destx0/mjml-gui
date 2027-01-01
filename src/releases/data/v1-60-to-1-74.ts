@@ -6,6 +6,21 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.102.0',
+      date: '2027-01-01',
+      title: 'Versions use the Git on your computer',
+      summary: 'With a folder opened through the app’s own server, versions, branches and merges are done by Git itself. Without Git installed, the app brings its own.',
+      features: [
+        '**A real `.git` everywhere**: histories that were kept in `.mahmail-history` get their real name, so VS Code and any Git app show the same versions.',
+        '**Commits and branch switches made elsewhere show up by themselves** in Studio.',
+      ],
+      improvements: [
+        'Line endings and Git LFS follow this computer’s own Git settings.',
+        'Comparing two versions reads only what differs.',
+        'Opening a folder never runs hooks or commands the folder brings along.',
+      ],
+    },
+    {
       version: '1.101.0',
       date: '2027-01-01',
       title: 'Stylesheets are plain CSS',

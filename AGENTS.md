@@ -58,6 +58,11 @@
 - `src/core/daemon.ts` finds it; `src/workspace/daemonFs.ts` has its folders as
   `FileSystemDirectoryHandle`s, so code that takes a handle works with both.
   `diskOf(root)` is the quick way where a handle would need many calls.
+- Git runs there too (`tools/daemon/git/`, in a worker thread): the same
+  `src/workspace/gitRepo.ts`, over the computer's Git or, without one, over
+  isomorphic-git in `engine.cjs`, which `tools/build-git-engine.mjs` bundles
+  (git-ignored; the build, the dev server and the tests make it). A new call
+  has to be listed in `git/index.js`, with what its arguments may be.
 - Node built-ins only, nothing heavy on the server's own thread, no path that
   isn't inside an opened folder, and a role (`viewer`, `editor`, `owner`) for
   every endpoint. Saves say which version they replace (`expected`) and get 409

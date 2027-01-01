@@ -11,11 +11,12 @@ class HttpError extends Error {
   }
 }
 
-function send(res, status, data, headers = {}) {
-  const body = JSON.stringify(data);
+/** `body`: JSON, made already. */
+function sendText(res, body, status = 200, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Length': Buffer.byteLength(body), ...headers });
   res.end(body);
 }
+const send = (res, status, data, headers) => sendText(res, JSON.stringify(data), status, headers);
 
 /** What the file system says, as an answer. */
 const FS_STATUS = { ENOENT: 404, ENOTDIR: 409, EISDIR: 409, EEXIST: 409, ENOTEMPTY: 409, EACCES: 403, EPERM: 403, EROFS: 403, EBUSY: 423, ENOSPC: 507, ENAMETOOLONG: 400 };
@@ -76,4 +77,4 @@ async function mapFew(items, fn, atOnce = AT_ONCE) {
   return out;
 }
 
-module.exports = { HttpError, send, sendError, readBytes, readJson, mapFew };
+module.exports = { HttpError, send, sendText, sendError, readBytes, readJson, mapFew };

@@ -13,8 +13,8 @@ const { TEMP, patiently, replaceFile } = require('./write.js');
 const WIN = process.platform === 'win32';
 const outside = () => new HttpError(403, 'EOUTSIDE', 'That is outside the opened folder');
 const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
-/** What Git runs by itself: nothing is written there. Its folder, under its short Windows name too. */
-const isHook = (part, i, parts) => /^(\.git|git~\d+)$/i.test(part) && /^(hooks|hooks~\d+)$/i.test(parts[i + 1] ?? '') && parts.length > i + 2;
+/** Git's own folder, under its short Windows name too: only Git writes there (see git/), or what it runs by itself could be changed. */
+const isGitDir = (part) => /^(\.git|git~\d+)$/i.test(part);
 
 /** The parts of a relative path, or an error. `/` and `.` are the folder itself. */
 function partsOf(rel) {
@@ -38,7 +38,7 @@ const isInside = (root, file) => {
 async function locate(ws, rel, { write = false, link = false } = {}) {
   const parts = partsOf(rel);
   if (write && !parts.length) throw new HttpError(403, 'EROOT', 'Not the opened folder itself');
-  if (write && parts.some(isHook)) throw new HttpError(403, 'EGITDIR', 'What Git runs by itself isn’t changed here');
+  if (write && parts.some(isGitDir)) throw new HttpError(403, 'EGITDIR', 'Git’s own folder isn’t changed here');
   const full = path.join(ws.path, ...parts);
   if (!isInside(ws.path, full)) throw outside();
   // The nearest thing that exists says where this really is.
@@ -230,4 +230,4 @@ async function copy(ws, from, to) {
   await mapFew(files, ([src, dst]) => fs.copyFile(src, dst));
 }
 
-module.exports = { partsOf, isInside, locate, revOf, stat, list, scan, open, readMany, write, mkdir, remove, rename, copy };
+module.exports = { isGitDir, partsOf, isInside, locate, revOf, stat, list, scan, open, readMany, write, mkdir, remove, rename, copy };

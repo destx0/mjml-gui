@@ -1,13 +1,17 @@
 /**
- * Local-only git for a project folder (isomorphic-git over the File System
- * Access adapter). No remotes: the repo is a normal `.git`, so the git CLI
- * or any git app can push it.
+ * Local-only git for a project folder. No remotes: the repo is a normal
+ * `.git`, so the git CLI or any git app can push it.
+ *
+ * What it stands on is given to it (`RepoGround`): in the browser
+ * isomorphic-git over the File System Access adapter; in the app's own server
+ * (tools/daemon/git) Node's files, and the computer's Git where there is one.
  *
  * Commits are manual ("Save version"). Merges never write conflict markers
  * into files: conflicts are found first (dry run) and resolved per file by
  * keeping one side.
  */
 import type Git from 'isomorphic-git';
+import type { TreeEntry } from 'isomorphic-git';
 import { lazy } from '../core/lazy';
 import { mergeLines } from '../core/merge3';
 import { createGitFs, DirHandle, exists, getDir, joinPath, remove, splitPath, writeFile } from './fsa';
@@ -30,7 +34,7 @@ const cacheOf = (owner: object) => {
   return cache;
 };
 /** isomorphic-git, loaded on the first call: every function of it used here takes one object and returns a promise. */
-const git = new Proxy({} as typeof Git, {
+export const isoGit = new Proxy({} as typeof Git, {
   get: (_target, name) => async (args: { fs: object }) => ((await loadGit()).default as any)[name]({ ...args, cache: cacheOf(args.fs) }),
 });
 
@@ -77,8 +81,41 @@ const CRLF_CONFIG = '\n[core]\n\tautocrlf = true\n';
 /** Windows line endings against a version without them say nothing: only the rest is compared. */
 const likeBefore = (before: string | null, now: string | null) => (before !== null && now !== null && !before.includes('\r') ? now.replace(/\r\n/g, '\n') : now);
 
+type GitFs = { promises: ReturnType<typeof createGitFs>['promises'] };
+
+/** The files and the Git a repository works with. Paths are POSIX, from the top of the opened folder. */
+export interface RepoGround {
+  fs(opts: { ignoreEntry: (dir: string, name: string) => boolean }): GitFs;
+  exists(path: string): Promise<'file' | 'directory' | null>;
+  /** Nothing is there (a folder the browser may not look into is not that). */
+  isFree(path: string): Promise<boolean>;
+  write(path: string, data: string): Promise<void>;
+  remove(path: string): Promise<void>;
+  git: typeof Git;
+  /** Git itself: it knows this computer's settings, line endings among them. */
+  native?: boolean;
+  /** Moves the branch to a later version and brings the files along; other local changes stay as they are. */
+  forward?(at: { dir: string; gitdir: string }, oid: string): Promise<void>;
+}
+
+const browserGround = (root: DirHandle): RepoGround => ({
+  fs: (opts) => createGitFs(root, opts),
+  exists: (path) => exists(root, path),
+  isFree: (path) =>
+    getDir(root, path).then(
+      () => false,
+      (err) => err?.code === 'ENOENT',
+    ),
+  write: (path, data) => writeFile(root, path, data),
+  remove: (path) => remove(root, path, true),
+  git: isoGit,
+});
+
 /** The repository on this thread. The app asks for one in `git.ts`, which has it in a worker. */
-export function openRepo(root: DirHandle, dir: string, context: () => RepoContext) {
+export const openRepo = (root: DirHandle, dir: string, context: () => RepoContext) => openRepoOn(browserGround(root), dir, context);
+
+export function openRepoOn(ground: RepoGround, dir: string, context: () => RepoContext) {
+  const { git, exists } = ground;
   const scope = () => context().scope ?? {};
   const scoped = !!context().scope;
   const skips = (name: string) => scope().skipDir?.test(name) ?? false;
@@ -92,7 +129,7 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
    */
   let crlf = false;
   const gitFs = (ignoreEntry: (p: string, name: string) => boolean) => {
-    const { promises } = createGitFs(root, { ignoreEntry });
+    const { promises } = ground.fs({ ignoreEntry });
     const isConfig = (path: string) => joinPath(path) === joinPath(normDir, GIT_DIR, 'config');
     return {
       promises: {
@@ -114,16 +151,23 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
   let resolvedGitDir: string | null = null;
   const gitDirPath = async (): Promise<string> => {
     if (resolvedGitDir) return resolvedGitDir;
-    if ((await exists(root, joinPath(normDir, FALLBACK_GIT_DIR))) === 'directory') {
+    if ((await exists(joinPath(normDir, FALLBACK_GIT_DIR))) === 'directory') {
       return (resolvedGitDir = joinPath(normDir, FALLBACK_GIT_DIR));
     }
     // A `.git` file only points at a repository elsewhere (a worktree, a submodule): the browser can't follow it.
-    if ((await exists(root, joinPath(normDir, GIT_DIR))) === 'directory') {
+    if ((await exists(joinPath(normDir, GIT_DIR))) === 'directory') {
       return (resolvedGitDir = joinPath(normDir, GIT_DIR));
     }
     return joinPath(normDir, GIT_DIR);
   };
   const base = async () => ({ fs, dir, gitdir: await gitDirPath() });
+  /** A file of a version goes in the folder. Never one Git itself would read: a version can name any path. */
+  const placeOf = (path: string) => {
+    if (splitPath(path).some((p) => p === '..' || /^(\.git|git~\d+)[. ]*$/i.test(p))) throw new Error(`That name isn’t allowed in a version: ${path}`);
+    return `${dir}/${path}`;
+  };
+  const put = (path: string, bytes: Uint8Array) => fs.promises.writeFile(placeOf(path), bytes);
+  const drop = async (path: string) => void (await fs.promises.unlink(placeOf(path)).catch(() => {}));
   /** Who saves: Settings' name, else the repository's own, else mahMail. */
   const author = async () => {
     const a = context().author;
@@ -150,12 +194,32 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
     }
   };
 
+  /** What is not the same in two commits: folders that are aren't looked into. */
+  const changedPaths = async (from: string | null, to: string): Promise<string[]> => {
+    const ctx = await base();
+    const out: string[] = [];
+    const treeOf = async (oid: string | null) => new Map(oid ? (await git.readTree({ ...ctx, oid }).catch(() => ({ tree: [] as TreeEntry[] }))).tree.map((e) => [e.path, e]) : []);
+    const walk = async (a: string | null, b: string | null, at: string): Promise<void> => {
+      if (a === b) return;
+      const [was, now] = await Promise.all([treeOf(a), treeOf(b)]);
+      for (const name of new Set([...was.keys(), ...now.keys()])) {
+        const [x, y] = [was.get(name), now.get(name)];
+        if (x?.oid === y?.oid) continue;
+        const tree = (e: typeof x) => (e?.type === 'tree' ? e.oid : null);
+        if (tree(x) || tree(y)) await walk(tree(x), tree(y), `${at}${name}/`);
+        if (x?.type === 'blob' || y?.type === 'blob') out.push(at + name);
+      }
+    };
+    await walk(from, to, '');
+    return out.sort();
+  };
+
   const matrix = async (ctx: { fs: typeof fs; dir: string; gitdir: string }) => (await git.statusMatrix({ ...ctx })).filter(([path]) => tracked(String(path)));
 
   /** Changed files that have Windows line endings only here: `core.autocrlf` is on for this computer. */
   const looksCrlf = async (paths: string[]) => {
     const head = paths.length ? await repo.head() : null;
-    if (!head || (await gitDirPath()).endsWith(`/${FALLBACK_GIT_DIR}`)) return false;
+    if (!head || ground.native || (await gitDirPath()).endsWith(`/${FALLBACK_GIT_DIR}`)) return false;
     if ((await git.getConfig({ ...(await base()), path: 'core.autocrlf' }).catch(() => 'no')) !== undefined) return false;
     for (const path of paths.slice(0, 12)) {
       const was = await blobAt(head, path);
@@ -245,21 +309,18 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
       // so fall back to `.mahmail-history` inside the project.
       const primary = joinPath(normDir, GIT_DIR);
       // A `.git` that is there but can't be read is somebody's repository: never touched.
-      const free = await getDir(root, primary).then(
-        () => false,
-        (err) => err?.code === 'ENOENT',
-      );
+      const free = await ground.isFree(primary);
       try {
-        if (!free && !(await exists(root, primary))) throw new Error('blocked');
+        if (!free && !(await exists(primary))) throw new Error('blocked');
         await git.init({ fs, dir, gitdir: primary, defaultBranch: DEFAULT_BRANCH });
         await fs.promises.stat(`${primary}/HEAD`);
         resolvedGitDir = primary;
       } catch {
-        if (free) await remove(root, primary, true).catch(() => {});
+        if (free) await ground.remove(primary).catch(() => {});
         const fallback = joinPath(normDir, FALLBACK_GIT_DIR);
         await git.init({ fs, dir, gitdir: fallback, defaultBranch: DEFAULT_BRANCH });
         // A real Git repository around it leaves this folder out.
-        await writeFile(root, `${fallback}/.gitignore`, '*\n').catch(() => {});
+        await ground.write(`${fallback}/.gitignore`, '*\n').catch(() => {});
         resolvedGitDir = fallback;
       }
       return repo.commitAll(message);
@@ -288,7 +349,7 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
 
     /** The folder's `.git` is a file: its repository is in another folder (a worktree, a submodule). */
     async isElsewhere() {
-      return (await exists(root, joinPath(normDir, GIT_DIR))) === 'file';
+      return (await exists(joinPath(normDir, GIT_DIR))) === 'file';
     },
 
     /** Stage everything (or `only` some files) and commit. Returns the new commit id (null: nothing to commit). */
@@ -298,7 +359,7 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
       let changed = false;
       // Files outside the scope that a merge wrote.
       for (const path of (opts.also ?? []).filter((p) => !tracked(p))) {
-        if (await exists(root, `${dir}/${path}`)) await git.add({ ...ctx, filepath: path });
+        if (await exists(`${dir}/${path}`)) await git.add({ ...ctx, filepath: path });
         else await git.remove({ ...ctx, filepath: path });
       }
       const adds: string[] = [];
@@ -484,11 +545,7 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
 
     /** File-level diffs between two commits (`fromOid = null` diffs a root commit against empty). */
     async diffCommits(fromOid: string | null, toOid: string): Promise<CommitFileDiff[]> {
-      const [fromFiles, toFiles] = await Promise.all([
-        fromOid ? repo.filesAt(fromOid).catch(() => [] as string[]) : Promise.resolve([] as string[]),
-        repo.filesAt(toOid).catch(() => [] as string[]),
-      ]);
-      const paths = Array.from(new Set([...fromFiles, ...toFiles])).sort();
+      const paths = await changedPaths(fromOid, toOid);
       const out: CommitFileDiff[] = [];
       for (const path of paths) {
         const [a, b] = await Promise.all([fromOid ? blobAt(fromOid, path) : Promise.resolve(null), blobAt(toOid, path)]);
@@ -581,19 +638,19 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
       if (only) {
         for (const path of only) {
           const was = await blobAt(oid, path);
-          if (was) await fs.promises.writeFile(`${dir}/${path}`, was);
-          else await fs.promises.unlink(`${dir}/${path}`).catch(() => {});
+          if (was) await put(path, was);
+          else await drop(path);
         }
         return;
       }
       const target = new Set((await repo.filesAt(oid)).filter(tracked));
       const current = (await git.listFiles({ ...ctx, ref: 'HEAD' }).catch(() => [] as string[])).filter(tracked);
       for (const path of current) {
-        if (!target.has(path)) await fs.promises.unlink(`${dir}/${path}`).catch(() => {});
+        if (!target.has(path)) await drop(path);
       }
       for (const path of Array.from(target)) {
         const { blob } = await git.readBlob({ ...ctx, oid, filepath: path });
-        await fs.promises.writeFile(`${dir}/${path}`, blob);
+        await put(path, blob);
       }
     },
 
@@ -602,8 +659,8 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
       const before = await Promise.all(paths.map(async (path) => ({ path, bytes: (await fs.promises.readFile(`${dir}/${path}`).catch(() => null)) as Uint8Array | null })));
       return async () => {
         for (const { path, bytes } of before) {
-          if (bytes) await fs.promises.writeFile(`${dir}/${path}`, bytes);
-          else await fs.promises.unlink(`${dir}/${path}`).catch(() => {});
+          if (bytes) await put(path, bytes);
+          else await drop(path);
         }
       };
     },
@@ -616,7 +673,7 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
       const putBack = await repo.keepFiles(targets.map((t) => t.path));
       const added = targets.filter((s) => s.state === 'added').map((s) => s.path);
       for (const path of added) {
-        await fs.promises.unlink(`${dir}/${path}`).catch(() => {});
+        await drop(path);
         await git.remove({ ...ctx, filepath: path }).catch(() => {});
       }
       const rest = targets.filter((s) => s.state !== 'added').map((s) => s.path);
@@ -675,6 +732,10 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
       const plan = await mergePlan(theirs);
       if (!plan) return { alreadyMerged: true };
       await keepOthers(plan.theirsOid);
+      if (plan.fastForward && ground.forward) {
+        await ground.forward({ dir, gitdir: ctx.gitdir }, plan.theirsOid);
+        return { fastForward: true, oid: plan.theirsOid };
+      }
       if (plan.fastForward) {
         await git.writeRef({ ...ctx, ref: `refs/heads/${ours}`, value: plan.theirsOid, force: true });
         await git.checkout({ ...(await checkoutCtx()), ref: ours, force: true });
@@ -682,8 +743,8 @@ export function openRepo(root: DirHandle, dir: string, context: () => RepoContex
       }
       for (const f of plan.files) {
         const bytes = f.conflict ? (choices[f.path] === 'theirs' ? f.theirs : f.ours) : f.result;
-        if (bytes) await fs.promises.writeFile(`${dir}/${f.path}`, bytes);
-        else await fs.promises.unlink(`${dir}/${f.path}`).catch(() => {});
+        if (bytes) await put(f.path, bytes);
+        else await drop(f.path);
       }
       const oid = await repo.commitAll(`Merge ${theirs} into ${ours}`, { parents: [plan.oursOid, plan.theirsOid], also: plan.files.map((f) => f.path) });
       return { oid };

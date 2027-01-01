@@ -6,6 +6,7 @@
  * Bundles the local GrapesJS fork (libs/grapesjs-core), its compiled SCSS and
  * both plugins from dev/main.ts — never a CDN copy of GrapesJS JS or CSS.
  */
+import { buildGitEngine } from './tools/build-git-engine.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -157,6 +158,7 @@ function devServerRoutes() {
       const artwork = require('./tools/artwork-api').createArtworkApi();
       server.middlewares.use((req, res, next) => artwork(req, res) || next());
       // The same daemon as tools/serve.js, with the same data.
+      void buildGitEngine().catch((err) => server.config.logger.error(`[git engine] ${err.message}`));
       const daemon = require('./tools/daemon/index.js').createDaemon({ dataDir: path.resolve(process.env.MAHMAIL_DATA || path.join(ROOT, 'data')), version: require('./package.json').version });
       server.middlewares.use((req, res, next) => daemon(req, res) || next());
       server.httpServer?.once('close', () => void daemon.shutdown());
@@ -178,8 +180,9 @@ function buildExtras() {
     configResolved(config) {
       out = config.build.outDir;
     },
-    buildStart() {
+    async buildStart() {
       keepReplacedAssets(out);
+      await buildGitEngine();
     },
     async closeBundle() {
       const OUT = out;
@@ -284,6 +287,7 @@ export default defineConfig({
     environment: 'happy-dom',
     globals: true,
     setupFiles: ['tests/setup.js'],
+    globalSetup: ['tests/globalSetup.js'],
   },
   build: {
     outDir: OUT,

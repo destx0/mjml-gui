@@ -100,6 +100,24 @@ export async function daemonJson<T = any>(path: string, body?: unknown): Promise
   return res.json();
 }
 
+/** A file of a folder the server has open. */
+export interface DiskRef {
+  ws: string;
+  path: string;
+}
+/** The file behind an address the server gives pictures at (`FolderDisk.url`), or null. */
+export function diskRef(url: string): DiskRef | null {
+  if (!info || !url.includes('/api/ws/')) return null;
+  try {
+    const u = new URL(url, location.href);
+    const ws = u.origin === location.origin && /^\/api\/ws\/([a-f0-9]{16})\/file$/.exec(u.pathname)?.[1];
+    const path = u.searchParams.get('path');
+    return ws && path ? { ws, path } : null;
+  } catch {
+    return null;
+  }
+}
+
 /* ---------------- news ---------------- */
 
 const listeners = new Set<(news: DaemonNews) => void>();

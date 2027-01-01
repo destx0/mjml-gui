@@ -22,6 +22,7 @@
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 
 const DEFAULTS = { auto: true, port: 24818, wordWorkers: 0, idleMinutes: 10, outlook: true, cacheMB: 300, maxHeightPx: 12000 };
@@ -29,6 +30,16 @@ const RANGES = { port: [1024, 65535], wordWorkers: [0, 8], idleMinutes: [1, 240]
 /** Ports tried when the chosen one is taken or blocked (Hyper-V, WSL and Docker reserve whole ranges). */
 const TRY_PORTS = [0, 1, 2, 99, 100, 1000, 5000, 9000];
 const LOG_LINES = 200;
+
+/**
+ * Word copies at once when that is left to this PC: one on a thin laptop (a
+ * U or Y processor, little memory, few cores), which stays cool and quick for
+ * everything else open on it; two where there is room.
+ */
+function autoWords(cpus = os.cpus(), bytes = os.totalmem()) {
+  const thin = /\b(?:i[3579]-)?\d{3,5}(?:U|Y|G[1-7])\b|\b(?:Celeron|Pentium|Atom|N\d{2,3})\b|Snapdragon/i.test(cpus[0]?.model || '');
+  return thin || cpus.length < 8 || bytes < 15 * 2 ** 30 ? 1 : 2;
+}
 /** It stopped by itself: started again this often, at most, in ten minutes. */
 const MAX_RESTARTS = 3;
 
@@ -114,6 +125,7 @@ function createOutlookWorkerHost(o) {
   let restarts = [];
   let turn = Promise.resolve();
 
+  const chosen = () => ({ ...options, wordWorkers: options.wordWorkers || o.words || autoWords() });
   const note = (text) => {
     lines.push(text);
     if (lines.length > LOG_LINES) lines = lines.slice(-LOG_LINES);
@@ -172,7 +184,7 @@ function createOutlookWorkerHost(o) {
 
   function writeLauncher() {
     if (!supported) return;
-    const text = `@echo off\r\nrem mahMail's Classic Outlook worker alone, in its own window. Written by mahMail (Settings > Emulators).\r\ntitle mahMail Outlook worker\r\ncall "%~dp0dist-app\\outlook-worker\\mahmail-outlook-worker.bat" ${workerArgs(options).join(' ')} %*\r\n`;
+    const text = `@echo off\r\nrem mahMail's Classic Outlook worker alone, in its own window. Written by mahMail (Settings > Emulators).\r\ntitle mahMail Outlook worker\r\ncall "%~dp0dist-app\\outlook-worker\\mahmail-outlook-worker.bat" ${workerArgs(chosen()).join(' ')} %*\r\n`;
     try {
       if (!fs.existsSync(launcher) || fs.readFileSync(launcher, 'utf8') !== text) fs.writeFileSync(launcher, text);
     } catch {
@@ -214,7 +226,8 @@ function createOutlookWorkerHost(o) {
       state = 'external';
       return say(`an Outlook worker already runs at http://127.0.0.1:${port}: using it`);
     }
-    const args = workerArgs(options, port);
+    // What it draws is kept by this server (tools/daemon/render.js): once is enough.
+    const args = workerArgs({ ...chosen(), cacheMB: 0 }, port);
     const own = (child = childProcess.spawn(
       powershell(),
       ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-OutputFormat', 'Text', '-STA', '-Command', `& ([scriptblock]::Create([IO.File]::ReadAllText($env:MAHMAIL_WORKER_FILE))) ${args.join(' ')}`.trim()],
@@ -447,6 +460,10 @@ function createOutlookWorkerHost(o) {
       return supported && !o.off && options.auto ? actions.start() : Promise.resolve();
     },
     stop: actions.stop,
+    /** For the renders (tools/daemon/render.js): its port, as known now and looked for again, and how much they may take on disk. */
+    port: () => port,
+    look: async () => (supported ? (await status()).port : port),
+    cacheMB: () => options.cacheMB,
     /** The server ends: the worker it started ends too (Ctrl+C reached it already; else it is asked). */
     shutdown: async () => {
       if (!child) return;
@@ -460,4 +477,4 @@ function createOutlookWorkerHost(o) {
   };
 }
 
-module.exports = { createOutlookWorkerHost, cleanOptions, workerArgs, reasonOf, pidOnPort, DEFAULTS };
+module.exports = { createOutlookWorkerHost, autoWords, cleanOptions, workerArgs, reasonOf, pidOnPort, DEFAULTS };

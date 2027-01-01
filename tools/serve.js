@@ -114,12 +114,28 @@ try {
   console.warn(`mahMail: no X-ray for agents (${err.message})`);
 }
 
-// Folders on this computer, for its own pages (/api/daemon, /api/ws, /api/events): tools/daemon/.
+/**
+ * On Windows, the real Classic Outlook render worker (Word/Outlook over COM)
+ * starts with the server: tools/outlook-worker-host.js, which also lets
+ * Settings → Emulators stop, restart and set it up. Pages on this computer
+ * reach it through the daemon (tools/daemon/render.js). `--no-worker` (or
+ * MAHMAIL_WORKER=off) doesn't start it; Settings still can.
+ */
+const workerHost = require('./outlook-worker-host.js').createOutlookWorkerHost({
+  script: path.join(ROOT, 'outlook-worker', 'mahmail-outlook-worker.bat'),
+  dir: path.join(__dirname, '..'),
+  off: process.argv.includes('--no-worker') || /^(off|0|false)$/i.test(process.env.MAHMAIL_WORKER || ''),
+});
+
+// Folders on this computer and real Outlook renders, for its own pages
+// (/api/daemon, /api/ws, /api/events, /api/render): tools/daemon/.
 let daemon = null;
 try {
   daemon = require('./daemon/index.js').createDaemon({
     dataDir: path.resolve(process.env.MAHMAIL_DATA || path.join(__dirname, '..', 'data')),
     version: require('../package.json').version,
+    worker: workerHost,
+    wine: () => outlookApi,
   });
 } catch (err) {
   console.warn(`mahMail: folders are opened by the browser (${err.message})`);
@@ -490,19 +506,6 @@ server.on('error', (err) => {
   }
   console.error(err.code === 'EADDRINUSE' ? `Port ${PORT} is in use: try --port ${PORT + 1}` : err.message);
   process.exit(1);
-});
-
-/**
- * On Windows, the real Classic Outlook render worker (Word/Outlook over COM)
- * starts with the server: tools/outlook-worker-host.js, which also lets
- * Settings → Emulators stop, restart and set it up. The browser talks to the
- * worker itself, at http://127.0.0.1:24818. `--no-worker` (or
- * MAHMAIL_WORKER=off) doesn't start it; Settings still can.
- */
-const workerHost = require('./outlook-worker-host.js').createOutlookWorkerHost({
-  script: path.join(ROOT, 'outlook-worker', 'mahmail-outlook-worker.bat'),
-  dir: path.join(__dirname, '..'),
-  off: process.argv.includes('--no-worker') || /^(off|0|false)$/i.test(process.env.MAHMAIL_WORKER || ''),
 });
 
 function announce() {

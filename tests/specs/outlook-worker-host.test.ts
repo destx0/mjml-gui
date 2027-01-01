@@ -8,7 +8,7 @@ import { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { createOutlookWorkerHost, cleanOptions, workerArgs, reasonOf, pidOnPort } = require('../../tools/outlook-worker-host.js');
+const { createOutlookWorkerHost, cleanOptions, autoWords, workerArgs, reasonOf, pidOnPort } = require('../../tools/outlook-worker-host.js');
 
 const freePort = () =>
   new Promise<number>((resolve) => {
@@ -90,10 +90,11 @@ describe('the Outlook worker, run by the local server', () => {
     await host.start();
     await until(async () => (await host.status()).state === 'running');
     const { args, opts } = spawned[0];
-    expect(args[args.length - 1]).toContain(`-Port ${port} -NoOutlook`);
+    // Its own cache is off: the server keeps what it drew.
+    expect(args[args.length - 1]).toMatch(new RegExp(`-Port ${port} -WordWorkers [12] -CacheMB 0 -NoOutlook$`));
     expect(Object.keys(opts.env)).not.toContain('PSModulePath');
     expect(opts.env.MAHMAIL_WORKER_FILE).toBe(script);
-    expect(fs.readFileSync(path.join(dir, 'outlook-worker.cmd'), 'utf8')).toContain(`-Port ${port} -NoOutlook`);
+    expect(fs.readFileSync(path.join(dir, 'outlook-worker.cmd'), 'utf8')).toMatch(new RegExp(`-Port ${port} -WordWorkers [12] -NoOutlook`));
     await host.stop();
     expect((await host.status()).state).toBe('off');
   });

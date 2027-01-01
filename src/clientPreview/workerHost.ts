@@ -7,7 +7,7 @@
  * server: the commands below start the same worker by hand, and the page can
  * still stop it.
  */
-import { WORKER_DOWNLOAD, resetOutlookStatus, setFoundWorker, setWorkerFinder, setWorkerUrl, workerUrl } from './realOutlook';
+import { WORKER_DOWNLOAD, quitWorker, resetOutlookStatus, setFoundWorker, setWorkerFinder, setWorkerUrl } from './realOutlook';
 
 export interface WorkerOptions {
   /** Start it with mahMail. */
@@ -131,16 +131,8 @@ export async function setWorkerOptions(patch: Partial<WorkerOptions>): Promise<v
   if (patch.port) setWorkerUrl(`http://127.0.0.1:${patch.port}`);
 }
 
-/** Asks the worker itself to stop. False when it is too old for that, or doesn't answer. */
-export async function stopWorkerDirectly(): Promise<boolean> {
-  try {
-    const res = await fetch(`${workerUrl()}/quit`, { method: 'POST' });
-    resetOutlookStatus();
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
+/** Asks the worker itself to stop (one that was started by hand). */
+export const stopWorkerDirectly = quitWorker;
 
 /* ---------------- by hand ---------------- */
 

@@ -1,9 +1,14 @@
 /**
  * Real Classic Outlook renders: the email as Word (Outlook's HTML engine) or
  * Outlook itself draws it, made by the mahMail render worker on this Windows
- * PC (tools/windows-outlook-worker). The browser talks to it directly at
- * http://127.0.0.1:24818; it answers only the app's own pages, and no server
- * or token is involved.
+ * PC (tools/windows-outlook-worker).
+ *
+ * On the app's own server (`node serve.js`) everything goes through it, at
+ * `/api/render/outlook` (tools/daemon/render.js): it finds the worker, reads
+ * the pictures of opened folders itself and keeps what was drawn on disk. The
+ * browser asks nothing of another port, which office security tools don't like.
+ * The public copy has no such server: there the browser talks to the worker
+ * directly at http://127.0.0.1:24818, once a real render is picked.
  *
  * The models stay the instant default; Classic Outlook can switch to a real
  * render ("Word" or "Outlook"). The worker is only asked once one is picked.
@@ -15,6 +20,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { cmdGetHtml } from '../core/contracts';
+import { DaemonError, daemon, daemonFetch, daemonJson } from '../core/daemon';
 import type { ClientVariant } from './clients';
 import type { Findings } from './draw';
 import { InlinePart, emailWithImages } from '../exportImages';
@@ -48,6 +54,25 @@ export function ownWorkerUrl(): string {
 
 export function workerUrl(): string {
   return ownWorkerUrl() || found || DEFAULT_WORKER_URL;
+}
+
+const GATEWAY = '/api/render/outlook';
+/** The port set in Settings, when it isn't the server's to find. Another computer's worker is out of its reach. */
+const ownPort = () => /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)$/i.exec(ownWorkerUrl())?.[1] ?? '';
+/** The app's own server asks the worker for this page. */
+export const throughServer = () => !!daemon() && (!ownWorkerUrl() || !!ownPort());
+const portQuery = () => (ownPort() ? `?port=${ownPort()}` : '');
+
+/** Asks the worker itself to stop. False when it is too old for that, or doesn't answer. */
+export async function quitWorker(): Promise<boolean> {
+  try {
+    if (throughServer()) return (await daemonJson<{ ok: boolean }>(`${GATEWAY}/quit${portQuery()}`, {})).ok;
+    return (await fetch(`${workerUrl()}/quit`, { method: 'POST' })).ok;
+  } catch {
+    return false;
+  } finally {
+    resetOutlookStatus();
+  }
 }
 
 /** Where the worker listens; empty (or the default) for the default. */
@@ -123,9 +148,16 @@ export function fetchOutlookStatus(refresh = false, now = Date.now()): Promise<O
   const ask = async (again: boolean): Promise<OutlookStatus> => {
     try {
       if (typeof fetch !== 'function') return OFF;
-      const res = await fetch(`${workerUrl()}/status`, { headers: { Accept: 'application/json' } });
-      if (!res.ok) return elsewhere(again);
-      const d = await res.json();
+      let d;
+      if (throughServer()) {
+        d = (await daemonJson(`${GATEWAY}/status${portQuery()}`)).worker;
+        if (!d) return OFF;
+        if (!ownWorkerUrl()) found = `http://127.0.0.1:${d.port}`;
+      } else {
+        const res = await fetch(`${workerUrl()}/status`, { headers: { Accept: 'application/json' } });
+        if (!res.ok) return elsewhere(again);
+        d = await res.json();
+      }
       if (d?.app !== 'mahmail-worker') return elsewhere(again);
       return {
         online: true,
@@ -299,16 +331,15 @@ export interface RealOptions {
 /** POST an email (HTML + its `cid:` parts) to the worker (or the server's Wine farm) for a real render. */
 export async function requestRealOutlook(payload: { html: string; inline: InlinePart[] }, opts: RealOptions, signal?: AbortSignal): Promise<RealRender> {
   const backend: RealBackend = opts.backend === 'wine' ? 'wine' : 'worker';
+  const server = throughServer();
+  const asked = { ...payload, mode: opts.mode, width: opts.width, dpi: opts.dpi ?? 96, dark: Boolean(opts.dark), fresh: Boolean(opts.fresh), ...(server ? { backend, port: Number(ownPort()) || undefined } : {}) };
+  const init: RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'image/png' }, body: JSON.stringify(asked), signal };
   let res: Response;
   try {
-    res = await fetch(backend === 'wine' ? WINE_API : `${workerUrl()}/render`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'image/png' },
-      body: JSON.stringify({ ...payload, mode: opts.mode, width: opts.width, dpi: opts.dpi ?? 96, dark: Boolean(opts.dark), fresh: Boolean(opts.fresh) }),
-      signal,
-    });
+    res = await (server ? daemonFetch(GATEWAY, init) : fetch(backend === 'wine' ? WINE_API : `${workerUrl()}/render`, init));
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
+    if (err instanceof DaemonError && !['EWORKER', 'EWINE', 'EOFFLINE'].includes(err.code)) throw new Error(err.message);
     if (backend === 'wine') {
       resetWineStatus();
       throw new WineUnavailableError('The mahMail server didn’t answer');
@@ -365,10 +396,11 @@ export async function outlookPayload(editor: Editor): Promise<{ html: string; in
   }
   html = (await loadProduction()).productionHtml(html);
   // Always as parts (whatever the export setting): the worker can't reach the project folder.
-  const sent = await emailWithImages(html, editor, 'clean');
+  const byPath = throughServer();
+  const sent = await emailWithImages(html, editor, 'clean', byPath);
   // This app's own images (placeholders, data: and blob: URLs) and placeholders for images with no
   // file go as parts too: the worker can't reach this app.
-  return packImages(sent.html, sent.parts);
+  return packImages(sent.html, sent.parts, { byPath });
 }
 
 /**
@@ -377,7 +409,7 @@ export async function outlookPayload(editor: Editor): Promise<{ html: string; in
  * to PNG, and `cid:` images with no file as the canvas's placeholders.
  */
 export async function htmlPayload(html: string): Promise<{ html: string; inline: InlinePart[] }> {
-  return packImages(html);
+  return packImages(html, [], { byPath: throughServer() });
 }
 
 /** Render the editor's email in real Classic Outlook. */

@@ -385,13 +385,13 @@ function createOutlookRenderApi(o = {}) {
     return null;
   };
 
-  /** One render: `{ png, headers }` (cached by content). */
-  async function renderOne(r) {
+  /** One render: `{ png, headers }` (cached by content; `keep: false` for who keeps them already). */
+  async function renderOne(r, { keep = true } = {}) {
     const st = check();
     if (!st.ready) throw Object.assign(new Error(st.reason), { status: 503, setup: true });
     if (!st.engines[r.mode]) throw Object.assign(new Error(`${r.mode === 'word' ? 'Word' : 'Outlook'} isn’t installed in the server’s Office.`), { status: 503, setup: true });
     const key = cacheKey(r);
-    const hit = !r.fresh && cache.get(key);
+    const hit = keep && !r.fresh && cache.get(key);
     if (hit) return { png: hit.png, headers: { ...hit.headers, 'X-Outlook-Cache': 'hit', 'X-Outlook-Ms': '0' } };
     const id = crypto.randomBytes(6).toString('hex');
     const msg = await buildMessage(r.html, r.inline, { mht: r.mode === 'word', subject: `mahmail-${id}`, resolve: resolveImage });
@@ -406,7 +406,7 @@ function createOutlookRenderApi(o = {}) {
       'X-Outlook-Worker': 'wine',
       ...(out.headers || {}),
     };
-    cache.set(key, { png: out.png, headers });
+    if (keep) cache.set(key, { png: out.png, headers });
     log(`[outlook-render] ${r.mode} ${r.width}px slot ${out.slot} ${out.ms} ms${out.waitedMs > 50 ? ` (+${out.waitedMs} ms queued)` : ''}${msg.missing ? ` ${msg.missing} image(s) missing` : ''}`);
     return { png: out.png, headers };
   }
@@ -485,6 +485,12 @@ function createOutlookRenderApi(o = {}) {
   }
 
   handle.status = status;
+  /** For the daemon (tools/daemon/render.js), which keeps what was drawn on disk. */
+  handle.render = async (body) => {
+    const p = parseRequest(body, { mode: env.WINE_DEFAULT_MODE });
+    if (p.error) throw Object.assign(new Error(p.error), { status: 400 });
+    return renderOne(p.value, { keep: false });
+  };
   handle.getFarm = getFarm;
   handle.shutdown = async () => {
     if (farm) await farm.shutdown();

@@ -7,14 +7,18 @@ import {
   htmlPayload,
   missingCids,
   outlookEngine,
+  quitWorker,
   realStatusLine,
   requestRealOutlook,
   resetOutlookStatus,
   resetWineStatus,
   setOutlookEngine,
+  setWorkerUrl,
   showRender,
   wineSummary,
 } from '../../src/clientPreview/realOutlook';
+import { packImages } from '../../src/clientPreview/packImages';
+import { setDaemon } from '../../src/core/daemon';
 import Engine from '../../src/clientPreview/view/Engine.svelte';
 import { mountComponent } from '../../src/ui/kit/mount';
 
@@ -184,5 +188,49 @@ describe('real Outlook renders: client', () => {
     gone.refresh!.click();
     expect(asked).toEqual(['model', 'refresh']);
     for (const s of [model, word, outlook, gone]) s.view.destroy();
+  });
+});
+
+describe('through the app’s own server', () => {
+  const ws = 'a'.repeat(16);
+  beforeEach(() => setDaemon({ version: '1', boot: 'b', session: 's', platform: 'win32', role: 'owner', actor: 'owner' }));
+  afterEach(() => (setDaemon(null), setWorkerUrl('')));
+  const png = () => new Response(new Blob([new Uint8Array([137, 80])], { type: 'image/png' }), { headers: { 'X-Outlook-Mode': 'word' } });
+
+  test('nothing is asked of the worker’s own port', async () => {
+    const urls: string[] = [];
+    g.fetch = vi.fn(async (u: string, init: any) => {
+      urls.push(u);
+      if (u.includes('/status')) return jsonResponse(200, { worker: { app: 'mahmail-worker', port: 24919, engines: { word: true } }, wine: null });
+      if (u.includes('/quit')) return jsonResponse(200, { ok: true });
+      expect(init.headers['X-Mahmail-Session']).toBe('s');
+      return png();
+    });
+    expect((await fetchOutlookStatus(true)).online).toBe(true);
+    await requestRealOutlook({ html: 'x', inline: [] }, { mode: 'word', width: 600 });
+    expect(await quitWorker()).toBe(true);
+    // A port set by hand goes along; the server looks there.
+    setWorkerUrl('http://127.0.0.1:25000');
+    await fetchOutlookStatus(true);
+    expect(urls).toEqual(['/api/render/outlook/status', '/api/render/outlook', '/api/render/outlook/quit', '/api/render/outlook/status?port=25000']);
+  });
+
+  test('a worker that isn’t there is offline, another failure says what it was', async () => {
+    g.fetch = vi.fn(async () => jsonResponse(503, { code: 'EWORKER', error: 'no' }));
+    await expect(requestRealOutlook({ html: 'x', inline: [] }, { mode: 'word', width: 600 })).rejects.toBeInstanceOf(OutlookOfflineError);
+    g.fetch = vi.fn(async () => jsonResponse(500, { code: 'ERENDER', error: 'Word said no' }));
+    await expect(requestRealOutlook({ html: 'x', inline: [] }, { mode: 'word', width: 600 })).rejects.toThrow('Word said no');
+  });
+
+  test('pictures of an opened folder are named, not sent; what is sent by mail has their bytes', async () => {
+    const url = `${location.origin}/api/ws/${ws}/file?path=assets%2Flogo.png&v=1`;
+    g.fetch = vi.fn(async () => png());
+    const html = `<img src="${url}"><td background="${url}">`;
+    const named = await htmlPayload(html);
+    expect(g.fetch).not.toHaveBeenCalled();
+    expect(named.inline).toEqual([{ cid: 'mah-img-1@mahmail', filename: 'logo.png', contentType: 'image/png', data: '', file: { ws, path: 'assets/logo.png' } }]);
+    expect(named.html).toBe('<img src="cid:mah-img-1@mahmail"><td background="cid:mah-img-1@mahmail">');
+    const whole = await packImages(html);
+    expect(whole.inline.every((p) => p.data && !p.file)).toBe(true);
   });
 });

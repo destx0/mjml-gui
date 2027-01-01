@@ -13,7 +13,8 @@
  * Windows worker) carries them as inline parts under the template's own
  * cid (`cid:logo` stays `cid:logo`), as the Java side sends them.
  */
-import type { InlinePart } from '../exportImages';
+import { diskRef } from '../core/daemon';
+import { type InlinePart, partOf } from '../exportImages';
 
 export interface LibImage {
   /** File name ("logo.png"). */
@@ -318,8 +319,14 @@ async function base64Of({ blob, onDisk }: LibImage): Promise<string> {
 }
 
 /** The inline parts for `used` (Content-ID = the cid). */
-export async function inlineParts(used: Map<string, LibImage>): Promise<InlinePart[]> {
-  return Promise.all(Array.from(used, async ([cid, img]) => ({ cid, filename: img.name, contentType: mimeOf(img.name, img.type), data: await base64Of(img) })));
+export async function inlineParts(used: Map<string, LibImage>, byPath = false): Promise<InlinePart[]> {
+  const read = async (cid: string, img: LibImage): Promise<InlinePart> => ({ cid, filename: img.name, contentType: mimeOf(img.name, img.type), data: await base64Of(img) });
+  return Promise.all(
+    Array.from(used, ([cid, img]) => {
+      const file = byPath && !img.blob && img.onDisk ? diskRef(img.onDisk.url) : null;
+      return file ? partOf(cid, file) : read(cid, img);
+    }),
+  );
 }
 
 /* ---------- kept in this browser ---------- */

@@ -14,6 +14,7 @@
 import type { Editor } from 'grapesjs';
 import { assetForCid, assetPath, isAssetRef } from './cidAssets';
 import { mapCssUrls } from './core/cssUrl';
+import { type DiskRef, diskRef } from './core/daemon';
 import { getLibraryContext } from './library/context';
 
 export { assetForCid };
@@ -150,15 +151,16 @@ export function resolveCidRefs(html: string, editor?: Editor): { found: { cid: s
 /**
  * The email as it's sent: project paths become `cid:` links, and every
  * image travels as an inline part, both those and the `cid:` references
- * the source names directly (`cid:logo` → `assets/logo.png`).
+ * the source names directly (`cid:logo` → `assets/logo.png`). `byPath`: those
+ * in an opened folder are only named (see `InlinePart.file`).
  */
-export async function emailWithImages(rendered: string, editor?: Editor, mode: CidMode = cidMode()): Promise<{ html: string; parts: InlinePart[]; missing: string[] }> {
+export async function emailWithImages(rendered: string, editor?: Editor, mode: CidMode = cidMode(), byPath = false): Promise<{ html: string; parts: InlinePart[]; missing: string[] }> {
   const { html, images, cids } = toCidImages(rendered, mode);
-  const own = images.length ? await inlineParts(images, editor, cids) : { parts: [], missing: [] };
+  const own = images.length ? await inlineParts(images, editor, cids, byPath) : { parts: [], missing: [] };
   // By what the source calls them: `cid:big hero` is `assets/big hero.png`.
   const named = mode === 'keep' ? { found: [], missing: [] } : resolveCidRefs(rendered, editor);
   const extra = named.found.map(({ cid, path }) => ({ cid: cidSent(cid), path })).filter(({ cid }, i, all) => !own.parts.some((p) => p.cid === cid) && all.findIndex((o) => o.cid === cid) === i);
-  const refs = await Promise.all(extra.map(({ cid, path }) => inlineParts([path], editor, { [path]: cid })));
+  const refs = await Promise.all(extra.map(({ cid, path }) => inlineParts([path], editor, { [path]: cid }, byPath)));
   return { html, parts: [...own.parts, ...refs.flatMap((r) => r.parts)], missing: [...own.missing, ...named.missing] };
 }
 
@@ -166,9 +168,20 @@ export interface InlinePart {
   cid: string;
   filename: string;
   contentType: string;
-  /** Base64 body. */
+  /** Base64 body; empty with `file`. */
   data: string;
+  /** In an opened folder: the app's server reads it itself (real renders only). */
+  file?: DiskRef;
 }
+
+/** An image of an opened folder, as a part that only says where it is. */
+export const partOf = (cid: string, file: DiskRef): InlinePart => ({
+  cid,
+  filename: file.path.split('/').pop() || file.path,
+  contentType: MIME[(file.path.split('.').pop() || '').toLowerCase()] || 'application/octet-stream',
+  data: '',
+  file,
+});
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
 
@@ -180,7 +193,7 @@ async function blobToBase64(blob: Blob) {
 }
 
 /** Read project images (through the workspace's asset URLs) as inline parts. */
-export async function inlineParts(paths: string[], editor?: Editor, cids: Record<string, string> = {}): Promise<{ parts: InlinePart[]; missing: string[] }> {
+export async function inlineParts(paths: string[], editor?: Editor, cids: Record<string, string> = {}, byPath = false): Promise<{ parts: InlinePart[]; missing: string[] }> {
   const { assetUrl } = getLibraryContext(editor);
   const parts: InlinePart[] = [];
   const missing: string[] = [];
@@ -188,6 +201,11 @@ export async function inlineParts(paths: string[], editor?: Editor, cids: Record
     const url = assetUrl?.(path);
     try {
       if (!url) throw new Error('no url');
+      const file = byPath ? diskRef(url) : null;
+      if (file) {
+        parts.push(partOf(cids[path] || cidFor(path), file));
+        continue;
+      }
       const blob = await (await fetch(url)).blob();
       const ext = (path.split('.').pop() || '').toLowerCase();
       parts.push({ cid: cids[path] || cidFor(path), filename: path.split('/').pop() || path, contentType: blob.type || MIME[ext] || 'application/octet-stream', data: await blobToBase64(blob) });

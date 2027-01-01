@@ -17,6 +17,7 @@
  *   PUT  /api/ws/<id>/file?path=&expected=   writes it; 409 when it isn't at that rev any more
  *   POST /api/ws/<id>/stat|list|scan|read|mkdir|rename|copy|remove
  *   POST /api/ws/<id>/git            { dir, method, args, context }: one call to a repository (git/)
+ *   .../api/render/outlook           real Classic Outlook renders (render.js)
  *
  * This process only routes, streams and tells news: its work is file calls
  * that don't hold it up.
@@ -28,6 +29,7 @@ const dirs = require('./dirs.js');
 const { createEvents } = require('./events.js');
 const { createGitService } = require('./git/index.js');
 const { HttpError, readBytes, readJson, send, sendError, sendText } = require('./http.js');
+const { createRenderGateway } = require('./render.js');
 const { createRegistry } = require('./state.js');
 const vfs = require('./vfs.js');
 
@@ -39,7 +41,7 @@ const strings = (v, most = 5000) => {
   return v;
 };
 
-/** @param o.dataDir where its own files are kept  @param o.version the app's  @param o.builtinGit not the computer's Git */
+/** @param o.dataDir where its own files are kept  @param o.version the app's  @param o.builtinGit not the computer's Git  @param o.worker, o.wine who draws real Outlook renders (see render.js) */
 function createDaemon(o) {
   const log = o.log || ((s) => console.warn(s));
   const boot = crypto.randomBytes(6).toString('hex');
@@ -86,6 +88,17 @@ function createDaemon(o) {
     if (!auth.may(session, role, ws)) throw new HttpError(403, 'EROLE', role === 'owner' ? 'Only the owner may do that' : 'You can look at this folder, not change it');
   };
   const pageOf = (req, url) => String(req.headers['x-mahmail-client'] || url.searchParams.get('client') || '').slice(0, 64) || null;
+
+  const renders = createRenderGateway({
+    dataDir: o.dataDir,
+    worker: o.worker,
+    wine: o.wine,
+    log,
+    openFor: (session, id) => {
+      allow(session, 'viewer', id);
+      return registry.get(id);
+    },
+  });
 
   const ops = {
     stat: async (ws, b) => ({ entries: await vfs.stat(ws, strings(b.paths)) }),
@@ -154,6 +167,13 @@ function createDaemon(o) {
     if (!session) throw new HttpError(401, 'ESESSION', 'mahMail was started again: reload the page');
     const m = /^\/api\/ws\/([a-f0-9]{16})(?:\/([a-z]+))?$/.exec(pathname);
     if (m) return folder(req, res, url, session, m[1], m[2]);
+    const drawn = /^\/api\/render\/outlook(\/[a-z]+)?$/.exec(pathname);
+    if (drawn) {
+      const found = renders.route(req.method, drawn[1] || '');
+      if (!found) throw new HttpError(404, 'ENOENT', 'Not here');
+      allow(session, found[0]);
+      return found[1](req, res, session, url);
+    }
     const key = `${req.method} ${pathname}`;
     if (!Object.hasOwn(routes, key)) throw new HttpError(404, 'ENOENT', 'Not here');
     // The folder picker and what is opened are the owner's.
@@ -162,7 +182,7 @@ function createDaemon(o) {
   }
 
   const handle = (req, res) => {
-    if (!/^\/api\/(daemon|ws|events)(?=[/?]|$)/.test(req.url || '')) return false;
+    if (!/^\/api\/(daemon|ws|events|render)(?=[/?]|$)/.test(req.url || '')) return false;
     Promise.resolve()
       .then(() => answer(req, res, new URL(req.url, 'http://localhost')))
       .catch((err) => sendError(res, err, log));
@@ -174,6 +194,7 @@ function createDaemon(o) {
   };
   handle.events = events;
   handle.git = git;
+  handle.renders = renders;
   /** For the server itself: a session with a lesser role (a guest who may only look). No page can ask for one. */
   handle.grant = auth.grant;
   return handle;

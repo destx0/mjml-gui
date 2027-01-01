@@ -6,6 +6,21 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.104.0',
+      date: '2027-01-01',
+      title: 'Real Outlook renders, kept and lighter',
+      summary: 'On the app’s own server, pictures drawn by Word or Outlook go through that server and are kept on disk.',
+      features: [
+        '**An email drawn before shows at once**, also after a restart, in another tab, or while the Outlook worker is off. **Renders kept on disk** in Settings → Emulators says how much.',
+        '**Only `localhost` is used**: the browser no longer talks to the worker’s own port, which some office security tools block.',
+      ],
+      improvements: [
+        'Pictures in an opened folder are read from the disk by the server, not sent along by the browser.',
+        'Renders asked for twice are drawn once, and one that a newer edit replaced is never begun.',
+        'On a laptop one copy of Word draws, instead of up to three. **Word copies at once** changes it.',
+      ],
+    },
+    {
       version: '1.103.0',
       date: '2027-01-01',
       title: 'Projects follow the folder live',

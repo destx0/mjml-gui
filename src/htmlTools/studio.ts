@@ -638,7 +638,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     keyFor,
     previewHtml: dataCtrl.previewHtml,
     previewAssets: imgLib.previewAssets,
-    payloadOf: imgLib.payloadOf,
+    payloadOf: imgLib.renderPayloadOf,
     inspectedView: dataCtrl.inspectedView,
     inspectedPreview: dataCtrl.inspectedPreview,
     tagging: dataCtrl.tagging,
@@ -682,7 +682,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     realSums: previewRen.realSums,
     findingsBy,
     oneSlot: previewRen.oneSlot,
-    payloadOf: imgLib.payloadOf,
+    payloadOf: imgLib.renderPayloadOf,
     renderPreview: previewRen.renderPreview,
     say,
   });

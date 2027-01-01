@@ -11,10 +11,14 @@
  * - `data:` raster images become parts (smaller request, no re-encoding);
  * - other `http(s)` images stay as they are: the worker downloads them.
  *
+ * For a render that goes through the app's own server (`byPath`), pictures in
+ * a folder it has open are only named: it reads them itself.
+ *
  * `cid:` references with no file get the canvas's own labelled placeholder
  * (`cidPlaceholder`), drawn to PNG at the image's size.
  */
-import type { InlinePart } from '../exportImages';
+import { diskRef } from '../core/daemon';
+import { type InlinePart, partOf } from '../exportImages';
 import { cidPlaceholder } from '../placeholder';
 import { pref } from '../settings/preferences';
 
@@ -278,7 +282,7 @@ export function missingCidRefs(
 export async function packImages(
   html: string,
   inline: InlinePart[] = [],
-  base?: string,
+  { base, byPath = false }: { base?: string; byPath?: boolean } = {},
 ): Promise<{ html: string; inline: InlinePart[] }> {
   const sizes = imgSizes(html);
   const refs = new Map<string, { url: string; width: number; height: number }>();
@@ -293,20 +297,31 @@ export async function packImages(
 
   const parts = [...inline];
   const taken = new Set(parts.map((p) => p.cid.toLowerCase()));
+  const freeCid = () => {
+    let n = parts.length + 1;
+    while (taken.has(`mah-img-${n}@mahmail`)) n++;
+    const cid = `mah-img-${n}@mahmail`;
+    taken.add(cid);
+    return cid;
+  };
   const byUrl = new Map<string, Promise<string | null>>();
   const cidFor = (url: string, width: number, height: number): Promise<string | null> => {
-    const key = `${width}x${height}|${url}`;
+    // SVG is drawn here, whoever has the file.
+    const file = byPath && !/\.svg(?:$|[?#&])/i.test(url) ? diskRef(url) : null;
+    const key = file ? url : `${width}x${height}|${url}`;
     let p = byUrl.get(key);
+    if (!p && file) {
+      const part = partOf(freeCid(), file);
+      parts.push(part);
+      byUrl.set(key, (p = Promise.resolve(part.cid)));
+    }
     if (!p) {
       p = readImage(url, width, height).then((img) => {
         if (!img) return null;
-        let n = parts.length + 1;
-        while (taken.has(`mah-img-${n}@mahmail`)) n++;
-        const cid = `mah-img-${n}@mahmail`;
-        taken.add(cid);
+        const cid = freeCid();
         parts.push({
           cid,
-          filename: `mah-img-${n}.${EXT[img.type] || 'png'}`,
+          filename: `${cid.split('@')[0]}.${EXT[img.type] || 'png'}`,
           contentType: img.type,
           data: toBase64(img.bytes),
         });

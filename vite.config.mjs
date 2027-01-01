@@ -113,18 +113,18 @@ function serveDir(prefix, dir) {
 }
 
 /** The Wine farm's API (`/api/outlook-render`), made on the first request; its slots stop with the dev server. */
-function outlookRenderMiddleware() {
+function outlookRenders() {
   let api = null;
-  return (req, res, next) => {
-    if (!(req.url || '').startsWith('/api/outlook-render')) return next();
+  const get = () => {
     if (!api) {
       api = require('./tools/outlook-render-api').createOutlookRenderApi();
       const stop = () => api.shutdown().finally(() => process.exit(0));
       process.once('SIGINT', stop);
       process.once('SIGTERM', stop);
     }
-    return api.middleware(req, res, next);
+    return api;
   };
+  return { get, middleware: (req, res, next) => ((req.url || '').startsWith('/api/outlook-render') ? get().middleware(req, res, next) : next()) };
 }
 
 /**
@@ -154,14 +154,17 @@ function devServerRoutes() {
       server.middlewares.use(serveDir('/vendor/chii/front_end', CHII_FRONT_END));
       // Placeholder images, any size (`/placeholders/600x300-3b82f6.png`); the build ships a fixed set.
       server.middlewares.use(require('./tools/placeholders').placeholderMiddleware);
-      server.middlewares.use(outlookRenderMiddleware());
+      const wine = outlookRenders();
+      server.middlewares.use(wine.middleware);
       const artwork = require('./tools/artwork-api').createArtworkApi();
       server.middlewares.use((req, res, next) => artwork(req, res) || next());
       // The same daemon as tools/serve.js, with the same data.
       void buildGitEngine().catch((err) => server.config.logger.error(`[git engine] ${err.message}`));
-      const daemon = require('./tools/daemon/index.js').createDaemon({ dataDir: path.resolve(process.env.MAHMAIL_DATA || path.join(ROOT, 'data')), version: require('./package.json').version });
+      const worker = require('./tools/outlook-worker-host').createOutlookWorkerHost({ script: path.resolve(ROOT, 'tools/windows-outlook-worker/mahmail-outlook-worker.bat'), dir: ROOT });
+      server.middlewares.use((req, res, next) => worker.handle(req, res) || next());
+      const daemon = require('./tools/daemon/index.js').createDaemon({ dataDir: path.resolve(process.env.MAHMAIL_DATA || path.join(ROOT, 'data')), version: require('./package.json').version, worker, wine: wine.get });
       server.middlewares.use((req, res, next) => daemon(req, res) || next());
-      server.httpServer?.once('close', () => void daemon.shutdown());
+      server.httpServer?.once('close', () => void Promise.all([daemon.shutdown(), worker.shutdown()]));
       const agents = require('./tools/xray-api').createXrayApi();
       server.middlewares.use((req, res, next) => agents(req, res) || next());
       server.httpServer?.once('close', () => void agents.shutdown());

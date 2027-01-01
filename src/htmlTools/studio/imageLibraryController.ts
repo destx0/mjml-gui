@@ -4,6 +4,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { packImages } from '../../clientPreview/packImages';
+import { throughServer } from '../../clientPreview/realOutlook';
 import { plural } from '../../core/dom';
 import { resolveAssets } from '../../library/context';
 import { onPref, pref } from '../../settings/preferences';
@@ -117,10 +118,14 @@ export function createImageLibraryController(deps: ImageLibraryDeps) {
 
   const previewAssets = (html: string) => resolveAssets(previewImages(html, lib, libUrl), editor);
 
-  const payloadOf = async (html: string) => {
+  const pack = async (html: string, byPath: boolean) => {
     const marked = markImages(html, lib);
-    return packImages(unmarkImages(resolveAssets(marked.html, editor)), await inlineParts(marked.used));
+    return packImages(unmarkImages(resolveAssets(marked.html, editor)), await inlineParts(marked.used, byPath), { byPath });
   };
+  /** The email with its images inside, to send or save. */
+  const payloadOf = (html: string) => pack(html, false);
+  /** For real renders only, never to send: the app's own server reads what is in an opened folder. */
+  const renderPayloadOf = (html: string) => pack(html, throughServer());
 
   const writeCidMapNow = async () => {
     clearTimeout(cidMapTimer);
@@ -421,6 +426,7 @@ export function createImageLibraryController(deps: ImageLibraryDeps) {
     libChanged,
     previewAssets,
     payloadOf,
+    renderPayloadOf,
     writeCidMapNow,
     commitCidMapEdit,
     onCidMapInput,

@@ -11,6 +11,19 @@ import type { Brief, Problem } from './types';
 /** So long after its last question an agent counts as gone. */
 const GONE = 90_000;
 
+/** What is folded in the list, kept in this browser. */
+const FOLDS = 'mahmail.review.folds';
+type Folds = { folded: string[]; sections: Folder[] };
+function foldsKept(): Partial<Folds> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(FOLDS) ?? '{}');
+    return { folded: Array.isArray(kept?.folded) ? kept.folded : [], sections: Array.isArray(kept?.sections) ? kept.sections : [] };
+  } catch {
+    return {};
+  }
+}
+const kept = foldsKept();
+
 class Home {
   list = $state.raw<Brief[]>();
   error = $state('');
@@ -19,9 +32,9 @@ class Home {
   /** The folder looked at, the same in the next review. */
   folder = $state<Folder>('you');
   /** Reviews folded in the group, by their id. */
-  folded = $state.raw<Set<string>>(new Set());
+  folded = $state.raw<Set<string>>(new Set(kept.folded));
   /** Open below the pending ones. */
-  sections = $state.raw<Set<Folder>>(new Set());
+  sections = $state.raw<Set<Folder>>(new Set(kept.sections));
   #on = false;
 
   start() {
@@ -62,11 +75,24 @@ class Home {
     const next = new Set(this.sections);
     if (!next.delete(f)) next.add(f);
     this.sections = next;
+    this.#keep();
   }
-  fold(id: string) {
+  /** One or several reviews of the list, folded or not. */
+  fold(ids: string[], on: boolean) {
+    if (ids.every((id) => this.folded.has(id) === on)) return;
     const next = new Set(this.folded);
-    if (!next.delete(id)) next.add(id);
+    for (const id of ids) on ? next.add(id) : next.delete(id);
     this.folded = next;
+    this.#keep();
+  }
+  #keep() {
+    // Of reviews that are gone nothing is kept.
+    const folded = [...this.folded].filter((id) => !this.list || this.of(id));
+    try {
+      localStorage.setItem(FOLDS, JSON.stringify({ folded, sections: [...this.sections] } satisfies Folds));
+    } catch {
+      // Then it is as it was at first, next time.
+    }
   }
 }
 export const home = new Home();

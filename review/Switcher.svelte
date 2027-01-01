@@ -24,8 +24,8 @@
 </button>
 <Menu bind:open anchor={button} label="Reviews" class="w-92 max-w-[94vw]">
   {#each groups as g, i (g.name)}
-    <div role="group" aria-label={g.name}>
-      <p class={['truncate-1 px-2 pb-0.5 text-fg-3', i ? 'pt-2.5' : 'pt-1']}>{g.name}</p>
+    <div role="group" aria-label={g.name} class={[i && 'mt-1.5 border-t border-line']}>
+      <p class={['truncate-1 px-2 pb-0.5 text-fg-3', i ? 'pt-2' : 'pt-1']}>{g.name}</p>
       {#each g.list as b (b.id)}
         {const st = $derived(saysOf(b, prefs, home.now))}
         {const who = $derived(whoText(b))}
@@ -36,5 +36,5 @@
       {/each}
     </div>
   {/each}
-  <button type="button" role="menuitem" data-ds="row" class="mt-1.5 flex h-7 w-full items-center px-2 text-left text-fg-2 outline-none focus-visible:bg-(--ds-row-on)" onclick={() => ((open = false), onleave())}>All reviews</button>
+  <button type="button" role="menuitem" data-ds="row" class="mt-1.5 flex h-8 border-t border-line w-full items-center px-2 text-left text-fg-2 outline-none focus-visible:bg-(--ds-row-on)" onclick={() => ((open = false), onleave())}>All reviews</button>
 </Menu>

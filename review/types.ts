@@ -135,6 +135,9 @@ export interface Inbox {
   width: number;
   device: string;
   dark: boolean;
+  /** Gmail, Outlook…, and what it is called within that. */
+  group?: string;
+  short?: string;
 }
 
 /** A case's screens: `[look, height, KB in bytes, where Gmail cuts]` per inbox. */

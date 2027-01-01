@@ -13,6 +13,7 @@
   import Segmented from '../src/ui/kit/Segmented.svelte';
   import Select from '../src/ui/kit/Select.svelte';
   import { fromStore } from '../src/ui/kit/store';
+  import Bar from './Bar.svelte';
   import Inbox from './Inbox.svelte';
   import Screens from './Screens.svelte';
   import Switcher from './Switcher.svelte';
@@ -48,6 +49,8 @@
   let selected = $state<string | null>(null);
   let screen = $state.raw<At>({ t: 0, c: 0, client: '' });
   let every = $state(false);
+  /** In Screens: one case in every inbox, rather than every case in one. */
+  let wall = $state(false);
   let old = $state(false);
   let settings = $state(false);
   let switching = $state(false);
@@ -133,6 +136,8 @@
     inboxOpen = false;
     if (p.unread) void act('seen', { id: pid });
     desk.lit = null;
+    // What is open can be seen in the list.
+    if (folderOf(p) === 'you') home.fold([id], false);
     if (prefs.list === 'sections') setFolder(folderOf(p));
   }
   const inFolder = $derived(list.filter((p) => folderOf(p) === folder && !(isSmall(p, prefs) && folderOf(p) === 'you')));
@@ -180,6 +185,9 @@
       ArrowUp: () => view === 'problem' && go(-1),
       ArrowRight: () => stepCase(1),
       ArrowLeft: () => stepCase(-1),
+      '[': () => stepInbox(-1),
+      ']': () => stepInbox(1),
+      a: () => rv!.inboxes.length > 1 && setAll(!all),
       x: () => set({ xray: !prefs.xray }),
       d: () => set({ dark: !prefs.dark }),
       s: () => set({ side: !prefs.side }),
@@ -193,14 +201,28 @@
       Escape: () => view === 'screen' && (view = 'screens'),
     };
     const run = quick[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-    if (!run || (e.key.startsWith('Arrow') && view !== 'problem' && view !== 'screen')) return;
+    if (!run || (e.key.startsWith('Arrow') && view === 'screens' && !wall)) return;
     e.preventDefault();
     run();
   }
   function stepCase(by: number) {
     if (!rv) return;
-    const cases = problem ? [...new Set([...placesOf(problem), ...(problem.before ?? [])].filter((a) => a[T] === screen.t).map((a) => a[C]))].sort((a, b) => a - b) : rv.templates[screen.t].cases.map((_, i) => i);
     if (cases.length) screen = { ...screen, c: cases[(cases.indexOf(screen.c) + by + cases.length) % cases.length] };
+  }
+  /** Where the problem is, or was: what the arrows go through, and what the bar doesn't dim. */
+  const places = $derived(problem ? [...placesOf(problem), ...(problem.before ?? [])] : []);
+  const cases = $derived.by(() => {
+    const has = [...new Set(places.filter((a) => a[T] === screen.t).map((a) => a[C]))].sort((a, b) => a - b);
+    return has.length ? has : (rv?.templates[screen.t].cases.map((_, i) => i) ?? []);
+  });
+  const all = $derived(view === 'screens' ? wall : every);
+  const setAll = (on: boolean) => void (view === 'screens' ? (wall = on) : (every = on));
+  /** The next inbox, as the bar has them; after the last one the first. */
+  function stepInbox(by: number) {
+    if (!rv) return;
+    const i = rv.inboxes.findIndex((b) => b.id === screen.client);
+    if (!all) screen = { ...screen, client: rv.inboxes[(i + by + rv.inboxes.length) % rv.inboxes.length].id };
+    setAll(false);
   }
 
   $effect(() => {
@@ -305,11 +327,9 @@
         {#if showInbox}<div class="contents max-[820px]:hidden"><PaneSplitter label="Inbox width" right={prefs.inbox === 'right'} value={prefs.inboxWidth} range={WIDTHS} onmove={(from, by) => set({ inboxWidth: Math.round(Math.min(WIDTHS[1], Math.max(WIDTHS[0], from + by))) })} ondone={(reset) => reset && set({ inboxWidth: DEFAULTS.inboxWidth })} /></div>{/if}
       {/if}
       <main class={['flex min-h-0 min-w-0 flex-1 flex-col', inboxOpen && 'max-[820px]:hidden']}>
-        {#if !prefs.side && (view !== 'problem' || problem) && (rv.drawing || rv.status !== 'reviewing' || (rv.round > 1 && view !== 'problem'))}{@render status(true)}{/if}
+        {#if (!prefs.side || view === 'screens') && (view !== 'problem' || problem) && (rv.drawing || rv.status !== 'reviewing' || (rv.round > 1 && view !== 'problem'))}{@render status(true)}{/if}
         {#if view === 'screens'}
-          <div class="flex min-h-0 flex-1 max-[820px]:flex-col">
-            <Screens {rv} problems={list} {screen} onscreen={(at) => (screen = at)} onopen={(at) => ((screen = at), (selected = null), (view = 'screen'))} {prefs} {set} top={status} />
-          </div>
+          <Screens {rv} problems={list} {screen} every={wall} onopen={(at) => ((screen = at), (selected = null), (every = false), (view = 'screen'))} {prefs} />
         {:else if view === 'problem' && !problem}
           <div class="m-auto w-72 p-4 text-center text-xs">{@render status(false)}</div>
         {:else}
@@ -328,6 +348,7 @@
       {#if desk.open}{#key rv.id}<Timeline {prefs} onopen={(to, p) => (to !== id ? onreview(to, p) : p ? open(p) : undefined)} {rv} from={view === 'problem' || view === 'screen' ? screen : undefined} {act} ontag={goTag} onmark={(m) => ((screen = m.at), (desk.lit = null), showScreen())} onclose={chat} />{/key}{/if}
       {#if settings}<Settings {prefs} {set} autoSettle={!!rv.options.autoSettle} onauto={(on) => post('/options', { autoSettle: on }).catch((err: Error) => (failed = err.message))} onclose={() => (settings = false)} />{/if}
     </div>
+    <Bar {rv} {prefs} {set} {view} {screen} onscreen={(at) => (screen = at)} {places} {cases} onstep={stepCase} every={all} onevery={setAll} {old} onold={(on) => (old = on)} />
   {/if}
 </div>
 

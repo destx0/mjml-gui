@@ -13,7 +13,20 @@ export interface Draft {
 }
 export const blank = (): Draft => ({ text: '', tags: [], pictures: [] });
 
+/** What the bar along the bottom asks of the email shown, and tells it. */
+export interface Shown {
+  /** Places marked in it, and the one gone to. */
+  readonly spots: { at: number | null; of: number } | null;
+  spot: (by: number) => void;
+  readonly inspecting: boolean;
+  readonly canInspect: boolean;
+  inspect: () => void;
+  /** Which round is "before". */
+  before: number;
+}
+
 class Desk {
+  view = $state.raw<Shown | null>(null);
   /** The conversation about the whole review is beside it. */
   open = $state(false);
   /** Who gets what is clicked in an email. */

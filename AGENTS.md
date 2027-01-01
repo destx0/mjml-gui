@@ -98,6 +98,8 @@
   picked up from `email_review_read` without an id. `review/timeline.ts` puts it in order.
 - The page says each fact once and explains only in tooltips: no extra lines of text,
   no icon beside words that say it already, no overview (removed on request).
+- `review/Bar.svelte` is its status bar, as Studio's: which email, which inbox, and how it
+  is shown. The sidebar is only the problem and, at the bottom, the large message field.
 - A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).
 
 ## Commits & pull requests

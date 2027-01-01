@@ -1,9 +1,9 @@
-<!-- A button of the status bar. -->
+<!-- A button of the bar along the bottom, in Studio and in Review. -->
 <script lang="ts">
   import type { HTMLButtonAttributes } from 'svelte/elements';
-  import type { UiIconName } from '../../../icons';
-  import { BAR_LABEL } from '../../../ui/barLabels';
-  import Icon from '../../../ui/kit/Icon.svelte';
+  import type { UiIconName } from '../../icons';
+  import { BAR_LABEL } from '../barLabels';
+  import Icon from './Icon.svelte';
 
   type Props = HTMLButtonAttributes & {
     icon?: UiIconName;

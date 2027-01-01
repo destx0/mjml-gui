@@ -12,7 +12,7 @@
   import { clipBytes } from '../types';
   import { holds, type StudioUi } from '../ui.svelte';
   import { dropAt } from '../../../ui/tabs/dropAt';
-  import StatusButton from './StatusButton.svelte';
+  import StatusButton from '../../../ui/kit/StatusButton.svelte';
   import StatusMenu from './StatusMenu.svelte';
 
   let { ui, columns }: { ui: StudioUi; columns: string } = $props();

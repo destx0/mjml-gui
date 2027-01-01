@@ -7,6 +7,24 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.9.0',
+      date: '2027-01-01',
+      title: 'Review gets a status bar, and a list that folds',
+      summary: 'A bar along the bottom, as in Studio, switches inboxes in one click. The list has clear levels, and the sidebar is the problem and your message.',
+      features: [
+        'The bar at the bottom has every inbox: click All, a brand, or one of its apps. Brands where the problem isn’t are dimmed. [ and ] go through the inboxes, A shows all of them.',
+        'The bar also has the template, the test case, before and after, X-ray, Inspector, dark mode, the size of the email, and the switches for the list and the sidebar.',
+        'Reviews in the list fold and unfold with a click on their name. Shift+click, or the arrow above, does all of them. What you folded stays folded.',
+        'With no problem open, the sidebar takes a comment on the whole email. Click something in the email and the comment is about that.',
+      ],
+      improvements: [
+        'The field for your agent is much larger, grows while you write, and stays at the bottom of the sidebar with Fix and Fine.',
+        'Lines between the reviews and sections of the list, problems further in than the review they belong to, and the name of the review stays in sight while you scroll.',
+        'A review without problems for you says why: Working, Drawing or Not picked up.',
+        'The row of controls above the email is gone: the email has that room.',
+      ],
+    },
+    {
       version: '2.8.0',
       date: '2027-01-01',
       title: 'Review opens at the first problem',

@@ -1,9 +1,11 @@
 <!--
   What to do about one problem: Fix (how, and where), Fine, and after the
-  agent's answer Good or Send back; what was said about it so far. A section of
-  the sidebar, or a bar below the email.
+  agent's answer Good or Send back; what was said about it so far. In the
+  sidebar what is wrong is on top and the answer stays at the bottom, with what
+  else the sidebar has (`children`) between them; or all of it is a bar below the email.
 -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Button from '../src/ui/kit/Button.svelte';
   import Icon from '../src/ui/kit/Icon.svelte';
   import Select from '../src/ui/kit/Select.svelte';
@@ -32,8 +34,9 @@
     /** To the place in the email the agent points at. */
     onmark: (m: NumberedMark) => void;
     ontag: (g: Tag) => void;
+    children?: Snippet;
   };
-  let { rv, p, screen, prefs, beside, act, ondone, lit, tried, oninspect, onmark, ontag }: Props = $props();
+  let { rv, p, screen, prefs, beside, act, ondone, lit, tried, oninspect, onmark, ontag, children }: Props = $props();
 
   // Another problem is another instance (a {#key} around it): what it starts with is read once.
   // svelte-ignore state_referenced_locally
@@ -67,7 +70,7 @@
   const wide = $derived(beside ? 'flex-1' : '');
 </script>
 
-<section class={['flex-none text-xs', !beside && 'border-t border-line bg-chrome px-3 py-2']} aria-label="Decide" data-decide>
+{#snippet wrong()}
   <!-- What is wrong comes first, and is the easiest to read of all that is here. -->
   <h2 class="title font-semibold text-fg [overflow-wrap:anywhere]">{p.title}</h2>
   {#if about && about !== st.text && !p.change}<p class="issue mt-1 whitespace-pre-line text-fg [overflow-wrap:anywhere]">{about}</p>{/if}
@@ -81,12 +84,14 @@
     </ol>
   {/if}
   {#if show}<div class={[!beside && 'max-h-28 overflow-y-auto']}><Shown id={rv.id} {show} marks={numbered(show)} {lit} {onmark} /></div>{/if}
+{/snippet}
 
-  {#if edits.length && open}<div class={['mt-2.5', !beside && 'max-h-20 overflow-y-auto']}><h3 class="mb-1 text-2xs text-fg-3">Your changes</h3><Changes {edits} /></div>{/if}
+{#snippet answer()}
+  {#if edits.length && open}<div class={[beside ? 'mb-2.5 max-h-40 overflow-y-auto' : 'mt-2.5', !beside && 'max-h-20 overflow-y-auto']}><h3 class="mb-1 text-2xs text-fg-3">Your changes</h3><Changes {edits} /></div>{/if}
 
-  <div class={['mt-2.5 flex gap-2', beside ? 'flex-col' : 'flex-wrap items-center']}>
+  <div class={['flex gap-2', beside ? 'flex-col' : 'mt-2.5 flex-wrap items-center']}>
     {#if open}
-      <div class={beside ? 'w-full' : 'min-w-60 flex-1'}><Composer {rv} bind:draft={note} note rows={beside ? 2 : 1} placeholder={again && good ? 'Not good? Say why' : 'How to fix it'} label="What your agent should do" onsend={() => decide('fix')} onkeep={() => p.state === 'queued' && decide('fix', false)} {oninspect} /></div>
+      <div class={beside ? 'w-full' : 'min-w-60 flex-1'}><Composer {rv} bind:draft={note} note rows={beside ? 7 : 2} placeholder={again && good ? 'Not good? Say why' : 'How to fix it, and what your agent should know'} label="What your agent should do" onsend={() => decide('fix')} onkeep={() => p.state === 'queued' && decide('fix', false)} {oninspect} /></div>
       {#if p.at.length > 1 || p.who === 'you'}<Select label="Where" class={beside ? 'w-full' : 'w-52'} value={scope} options={scopes} onchange={(v) => ((scope = v), p.state === 'queued' && decide('fix', false))} />{/if}
       <label class="flex items-center gap-2 text-2xs whitespace-nowrap text-fg-2" title="Your agent makes the same change in templates that aren’t in this review"><input type="checkbox" class="accent-primary" bind:checked={sync} onchange={() => p.state === 'queued' && decide('fix', false)} />Sync other templates</label>
     {/if}
@@ -108,7 +113,17 @@
       {/if}
     </div>
   </div>
-</section>
+{/snippet}
+
+{#if beside}
+  <div class="parts">
+    <section aria-label="Problem">{@render wrong()}</section>
+    {@render children?.()}
+  </div>
+  <section aria-label="Decide" data-decide>{@render answer()}</section>
+{:else}
+  <section class="flex-none border-t border-line bg-chrome px-3 py-2 text-xs" aria-label="Decide" data-decide>{@render wrong()}{@render answer()}</section>
+{/if}
 
 <style>
   .title {

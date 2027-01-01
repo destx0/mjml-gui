@@ -115,7 +115,7 @@
       <div class="mt-2 flex justify-end"><Button size="sm" variant="ghost" icon={copied ? 'check' : 'copy'} title={`To wake ${name}, paste this to it:\n${wakeText(rv)}`} onclick={wake}>{copied ? 'Copied' : 'Not read yet'}</Button></div>
     {/if}
   </div>
-  <div class="flex-none p-2.5 pt-0"><Composer {rv} bind:draft rows={2} placeholder="Message {name}, @ to tag" label="Message to your agent" always focused onsend={send} onescape={onclose}>{#snippet end()}<IconButton size="sm" icon="send" label="Send (Enter)" onclick={send} />{/snippet}</Composer></div>
+  <div class="flex-none p-2.5 pt-0"><Composer {rv} bind:draft rows={5} placeholder="Message {name}, @ to tag" label="Message to your agent" always focused onsend={send} onescape={onclose}>{#snippet end()}<IconButton size="sm" icon="send" label="Send (Enter)" onclick={send} />{/snippet}</Composer></div>
 </aside>
 
 <style>

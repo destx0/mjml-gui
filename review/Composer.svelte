@@ -161,13 +161,14 @@
     bind:value={draft.text}
     data-note={note ? '' : undefined}
     {rows}
+    style="--tall:{rows * 19 + 14}px"
     {placeholder}
     aria-label={label}
     role="combobox"
     aria-expanded={!!typed && flat.length > 0}
     aria-controls="{uid}-tags"
     aria-activedescendant={typed && flat.length ? `${uid}-${at}` : undefined}
-    class="field-sizing-content block max-h-40 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-fg outline-none placeholder:text-fg-3"
+    class="words field-sizing-content block max-h-[42vh] min-w-0 flex-1 resize-none bg-transparent px-2.5 py-1.5 text-fg outline-none placeholder:text-fg-3"
     {@attach (el: HTMLElement) => void (focused && el.focus({ preventScroll: true }))}
     oninput={look}
     onclick={look}
@@ -212,6 +213,16 @@
     border: 1px solid var(--mj-line-2);
     border-radius: 8px;
     background: var(--mj-bg);
+  }
+  .words {
+    min-height: var(--tall);
+    font-size: 13px;
+    line-height: 19px;
+  }
+  @media (max-width: 820px) {
+    .words {
+      min-height: min(var(--tall), 71px);
+    }
   }
   .box:focus-within {
     border-color: var(--mj-accent);

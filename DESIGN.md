@@ -51,6 +51,7 @@ Colour has a meaning: the accent is what is chosen, focused or the main action; 
 | 16 | `text-lg` | A part of a page, an empty state |
 | 19 | `text-xl` | A page's title (`PageTitle`) |
 | 24 | `text-2xl` | The Release log's chapters, Welcome |
+| 40, 56 | `text-3xl`, `text-4xl` | The name of a major version in the Release log (narrow, wide) |
 
 Nothing in between, and no `text-[…px]`. Weights are 400, 500 and 600; 700 only in Swiss Editorial. The Look's heading letters (`--ds-h-font`) are for h1 to h3 of a page. Labels and the top bar keep the interface's letters. Mono is for code, sizes and file names. Numbers that change or line up are `tabular`.
 

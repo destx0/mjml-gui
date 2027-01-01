@@ -11,9 +11,9 @@ export const precision: Era = {
       title: 'Emails compile off the main thread',
       summary: 'Compiling an email, and the Sass stylesheets it uses, no longer holds up the page.',
       improvements: [
-        '**Compiling runs in the background**: for the preview, the code view’s checks, exports, the pictures in Elements and on Projects. The Sass compiler (5 MB) never loads in the page any more.',
-        '**Compiled stylesheets are kept in the browser’s database**, with more room than before, and going back to an earlier version of a stylesheet shows it at once.',
-        '**A stylesheet that is being compiled keeps the look it had**: the canvas doesn’t lose its styles for a moment.',
+        'Compiling runs in the background: for the preview, the code view’s checks, exports, the pictures in Elements and on Projects. The Sass compiler (5 MB) never loads in the page any more.',
+        'Compiled stylesheets are kept in the browser’s database, with more room than before, and going back to an earlier version of a stylesheet shows it at once.',
+        'A stylesheet that is being compiled keeps the look it had: the canvas doesn’t lose its styles for a moment.',
       ],
     },
     {
@@ -22,7 +22,7 @@ export const precision: Era = {
       title: 'Versions off the main thread',
       summary: 'Saving, comparing and merging versions no longer hold up the page.',
       improvements: [
-        '**Versions work in the background**: everything Git does (saving a version, comparing, the graph, switching and merging branches) runs beside the page, in projects and in Studio. Typing and scrolling stay smooth while a large folder or a long history is read.',
+        'Versions work in the background: everything Git does (saving a version, comparing, the graph, switching and merging branches) runs beside the page, in projects and in Studio. Typing and scrolling stay smooth while a large folder or a long history is read.',
       ],
     },
     {

@@ -173,7 +173,7 @@
                 {#if !narrowed}<p class="mt-2 max-w-[68ch] text-md text-pretty text-fg-2">{era.summary.replace(/`/g, '')}</p>{/if}
               </header>
               {#each era.releases as release (releaseId(release))}
-                <ReleaseEntry {release} {query} onshow={show} />
+                <ReleaseEntry {release} {query} {narrowed} onshow={show} />
               {/each}
             </section>
           {:else}

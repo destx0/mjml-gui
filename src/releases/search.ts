@@ -1,6 +1,6 @@
 /** Finding things in the release log, and the pieces the page is made of. */
 import { says, wordsOf } from '../core/fuzzy';
-import type { Era, Kind, Release } from './types';
+import type { Chapter, Era, Kind, Release, Story } from './types';
 
 export type Filter = 'all' | Kind;
 
@@ -10,6 +10,19 @@ export const KINDS: { id: Kind; tag: string; plural: string; tone: string }[] = 
   { id: 'improvements', tag: 'Improvement', plural: 'Improvements', tone: '--mj-override' },
   { id: 'fixes', tag: 'Fix', plural: 'Fixes', tone: '--mj-success' },
 ];
+
+/** A release whose lines are those of its chapters. */
+export const majorRelease = (r: Omit<Release, Kind | 'story'>, story: Story): Release => {
+  const all = (kind: Kind) => story.chapters.flatMap((c) => c[kind] || []);
+  return { ...r, features: all('features'), improvements: all('improvements'), fixes: all('fixes'), story };
+};
+
+/** The chapters of a release with the lines it still has: a search may have left some out. */
+export const chaptersOf = (r: Release): Chapter[] =>
+  (r.story?.chapters || []).flatMap((c) => {
+    const left = KINDS.map(({ id }) => [id, (c[id] || []).filter((line) => r[id]?.includes(line))] as const);
+    return left.some(([, lines]) => lines.length) ? [{ ...c, ...Object.fromEntries(left) }] : [];
+  });
 
 const slug = (text: string) =>
   text
@@ -54,10 +67,12 @@ function narrow(r: Release, words: string[], filter: Filter, loose: boolean): Re
   const head = about(r);
   // Letters left out ("cmpnent varnts") are for the headline: every long line has them.
   const whole = has(words, head, loose) || (loose && has(words, r.title, true));
+  /** A line is also found by the name of the chapter it is in. */
+  const chapter = (id: Kind, line: string) => r.story?.chapters.find((c) => c[id]?.includes(line))?.title || '';
   const out: Release = { ...r };
   let left = 0;
   for (const { id, tag } of KINDS) {
-    const lines = filter === 'all' || filter === id ? (r[id] || []).filter((line) => whole || has(words, `${head} ${tag} ${line}`, loose)) : [];
+    const lines = filter === 'all' || filter === id ? (r[id] || []).filter((line) => whole || has(words, `${head} ${chapter(id, line)} ${tag} ${line}`, loose)) : [];
     out[id] = lines;
     left += lines.length;
   }
@@ -90,8 +105,17 @@ export function piecesOf(text: string, query = ''): Piece[] {
   return text.split('`').flatMap((part, i) => (mark ? part.split(mark) : [part]).map((t, j) => ({ text: t, code: i % 2 === 1, hit: j % 2 === 1 }))).filter((p) => p.text);
 }
 
+const listText = (lines: string[]) => lines.map((line) => `- ${line}`).join('\n');
+const linesText = (r: Partial<Record<Kind, string[]>>) => KINDS.filter((k) => r[k.id]?.length).map((k) => `${k.plural}\n${listText(r[k.id]!)}`);
+
 /** The release as text to paste somewhere. */
 export function releaseText(r: Release): string {
-  const parts = KINDS.filter((k) => r[k.id]?.length).map((k) => `${k.plural}\n${r[k.id]!.map((line) => `- ${line}`).join('\n')}`);
+  const parts = r.story
+    ? [
+        `Before and now\n${listText(r.story.changes.map((c) => `${c.what}: ${c.before} Now: ${c.now}`))}`,
+        ...chaptersOf(r).flatMap((c) => [`${c.title.toUpperCase()}\n${c.text}`, ...linesText(c)]),
+        `COMING FROM 1.X\n${listText(r.story.moving)}`,
+      ]
+    : linesText(r);
   return [`mahMail v${r.version} · ${longDate(r.date)}\n${r.title}`, r.summary, ...parts].join('\n\n').replace(/`/g, '');
 }

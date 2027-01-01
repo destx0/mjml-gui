@@ -5,7 +5,7 @@ import { cmdReleases, evReleases } from '../../src/core/contracts';
 import { APP_VERSION } from '../../src/core/version';
 import { ERAS, RELEASES } from '../../src/releases/data';
 import type { ReleasesHandle } from '../../src/releases/page';
-import { KINDS, compareVersions, eraDates, filterEras, piecesOf, releaseId, releaseText } from '../../src/releases/search';
+import { KINDS, chaptersOf, compareVersions, eraDates, filterEras, piecesOf, releaseId, releaseText } from '../../src/releases/search';
 import type { Release } from '../../src/releases/types';
 import { OMARCHY_THEMES, contrastRatio, deriveThemeTokens, mixHex } from '../../src/ui/themeTokens';
 import pkg from '../../package.json';
@@ -58,6 +58,16 @@ describe('what the release log says', () => {
     ERAS.forEach((e) => expect(e.title && e.summary && e.releases.length).toBeTruthy());
   });
 
+  test('text knows `code` only: other marks would show as they are', () => {
+    RELEASES.forEach((r) => {
+      const story = r.story ? [...r.story.moving, ...r.story.changes.flatMap((c) => [c.what, c.before, c.now]), ...r.story.chapters.flatMap((c) => [c.title, c.text])] : [];
+      [r.title, r.summary, ...lines(r), ...story].forEach((t) => {
+        expect(t).not.toMatch(/\*\*|<\/?b>/);
+        expect(t.split('`').length % 2, t).toBe(1);
+      });
+    });
+  });
+
   test('addresses are unique and need no escaping', () => {
     const ids = RELEASES.map(releaseId);
     expect(new Set(ids).size).toBe(ids.length);
@@ -100,6 +110,17 @@ describe('finding a release', () => {
   test('a slip of the finger is forgiven, nonsense is not found', () => {
     expect(found('comand palete').map((r) => r.version)).toContain('1.22.0');
     expect(filterEras(ERAS, 'zzzqqq')).toEqual([]);
+  });
+
+  test('a major version: every line in one chapter, and a search leaves the chapters that have it', () => {
+    const two = RELEASES.find((r) => r.version === '2.0.0')!;
+    expect(chaptersOf(two)).toHaveLength(two.story!.chapters.length);
+    expect(chaptersOf(two).flatMap((c) => KINDS.flatMap((k) => c[k.id] || [])).sort()).toEqual(lines(two).sort());
+    const [hit] = found('Git LFS').filter((r) => r.version === '2.0.0');
+    expect(chaptersOf(hit).map((c) => [c.title, KINDS.flatMap((k) => c[k.id] || [])])).toEqual([['Versions', ['Line endings and Git LFS follow this computer’s own Git settings.']]]);
+    expect(chaptersOf(found('', 'fixes')[0]).map((c) => c.title)).toEqual(['Folders']);
+    const text = releaseText(two);
+    [...lines(two), ...two.story!.moving, two.story!.changes[0].now].forEach((t) => expect(text).toContain(t.replace(/`/g, '')));
   });
 
   test('does not touch the data', () => {
@@ -200,6 +221,7 @@ describe('the page', () => {
     root().querySelectorAll<HTMLElement>('[role="radio"]')[3].click();
     flushSync();
     expect(root().querySelectorAll('[data-kind]:not([data-kind="fixes"])').length).toBe(0);
+    expect(root().querySelectorAll('[data-changes], [data-moving]').length).toBe(0);
     await search('zzzqqq');
     expect(root().querySelector('[data-empty]')!.textContent).toContain('No release mentions “zzzqqq” in its fixes.');
     press('Escape');

@@ -101,7 +101,7 @@
   --font-sans: var(--mj-font-ui, var(--mj-font, ui-sans-serif, system-ui, sans-serif));
   --font-mono: var(--mj-mono, ui-monospace, monospace);
 
-  /* The whole type scale: 11 badges and keys, 12 dense, 13 text, 14 lead, 16 sub-section, 19 page, 24 the one big line. */
+  /* The whole type scale: 11 badges and keys, 12 dense, 13 text, 14 lead, 16 sub-section, 19 page, 24 the one big line, 40 and 56 a major version's name. */
   --text-3xs: 11px;
   --text-3xs--line-height: 16px;
   --text-2xs: 12px;
@@ -116,6 +116,10 @@
   --text-xl--line-height: 26px;
   --text-2xl: 24px;
   --text-2xl--line-height: 30px;
+  --text-3xl: 40px;
+  --text-3xl--line-height: 42px;
+  --text-4xl: 56px;
+  --text-4xl--line-height: 58px;
   /* `xs` by its old names: write `text-xs`. */
   --text-sm: 13px;
   --text-sm--line-height: 19px;

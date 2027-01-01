@@ -13,7 +13,7 @@ describe('git DAG (graphLog, branchRefs, diffCommits, workingDiff)', () => {
   test('walks multiple branches and merges in topological order with branch refs', async () => {
     const root = memRoot();
     await writeFile(root, '/proj/emails/welcome.mah', '<body><p>v1</p></body>\n');
-    const repo = createRepo(root, '/proj', () => ({ name: 'Tester', email: 't@localhost' }));
+    const repo = createRepo(root, '/proj', () => ({ author: { name: 'Tester', email: 't@localhost' } }));
     const c1 = (await repo.init('Initial'))!;
 
     await repo.createBranch('feature');
@@ -45,7 +45,7 @@ describe('git DAG (graphLog, branchRefs, diffCommits, workingDiff)', () => {
   test('diffCommits and workingDiff return accurate before/after text and states', async () => {
     const root = memRoot();
     await writeFile(root, '/proj/emails/welcome.mah', '<p>one</p>\n');
-    const repo = createRepo(root, '/proj', () => ({ name: 'Tester', email: 't@localhost' }));
+    const repo = createRepo(root, '/proj', () => ({ author: { name: 'Tester', email: 't@localhost' } }));
     const c1 = (await repo.init('Init'))!;
 
     const rootDiff = await repo.diffCommits(null, c1);

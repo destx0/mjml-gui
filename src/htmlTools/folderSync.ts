@@ -39,28 +39,14 @@ export interface FolderSyncDiff {
   conflicts: FolderFileEntry[];
 }
 
-const SKIP_DIRS = new Set([
-  '.git',
-  'node_modules',
-  'dist',
-  'dist-app',
-  '.next',
-  '.nuxt',
-  '.cache',
-  '.vscode',
-  '.idea',
-  'build',
-  'coverage',
-]);
+const SKIP_DIRS = ['node_modules', 'dist', 'dist-app', 'build', 'coverage', 'cases'];
 
-/** Folders never listed: the ones above, and Settings' own (comma separated). */
-export const isSkippedDir = (name: string) =>
-  name.startsWith('.') ||
-  SKIP_DIRS.has(name) ||
-  name.toLowerCase() === 'cases' ||
-  pref('studioSkipFolders')
-    .split(',')
-    .some((x) => !!x.trim() && x.trim().toLowerCase() === name.toLowerCase());
+/** Folders never listed: hidden ones, the ones above, and Settings' own (comma separated). */
+export const skippedDirs = () => {
+  const own = pref('studioSkipFolders').split(',').map((x) => x.trim()).filter(Boolean);
+  return new RegExp(`^(?:\\..*|${[...SKIP_DIRS, ...own].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`, 'i');
+};
+export const isSkippedDir = (name: string) => skippedDirs().test(name);
 
 const IDB_NAME = 'mahmail-html-workspace-fs';
 const IDB_STORE = 'handles';

@@ -16,8 +16,8 @@ import { Author, FileState, FileStatus, Repo, createRepo } from '../../workspace
 import { kvGet } from '../../workspace/idb';
 import type { MenuItem } from '../../workspace/ui/kit';
 import { toast } from '../../workspace/ui/kit';
-import { isSkippedDir, requestFolderPermission, supportsFolderPicker } from '../folderSync';
-import { CID_MAP_NAME, CID_MAP_PATH, isImageFile } from '../imageLibrary';
+import { skippedDirs, requestFolderPermission, supportsFolderPicker } from '../folderSync';
+import { CID_MAP_NAME, CID_MAP_PATH } from '../imageLibrary';
 import { isHtmlFile } from '../store';
 import { joinRel, readDiskText } from '../studioFolder';
 import { DERIVED_NAME } from '../studioTree';
@@ -26,7 +26,7 @@ import { Doc, DocData, DrawerView } from './types';
 
 const isEmailPath = (path: string) => isHtmlFile({ name: leaf(path) }) && leaf(path).toLowerCase() !== DERIVED_NAME.toLowerCase();
 /** What a version holds: emails, test data, stylesheets and images. */
-const isVersioned = (path: string) => /\.(html?|vm|xml|css)$/i.test(path) || leaf(path) === CID_MAP_NAME || isImageFile({ name: leaf(path) });
+const VERSIONED = /(\.(html?|vm|xml|css|png|jpe?g|gif|webp|svg|bmp)|(^|\/)cid-map\.json)$/i;
 
 export interface VersionsControllerDeps {
   getFolder: () => FileSystemDirectoryHandle | null;
@@ -85,7 +85,7 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
     changes = [];
     branch = '';
     started = next ? null : false;
-    repo = next ? createRepo(next, '', () => author, { track: isVersioned, skipDir: isSkippedDir }) : null;
+    repo = next ? createRepo(next, '', () => ({ author, scope: { track: VERSIONED, skipDir: skippedDirs() } })) : null;
   };
 
   /** The repository, what changed and the branch, read again. */
@@ -268,7 +268,7 @@ export function createStudioVersions(deps: VersionsControllerDeps) {
     },
     /** What a file's menu says about its versions. */
     menuFor(path: string): MenuItem[] {
-      if (!started || !isVersioned(path)) return [];
+      if (!started || !VERSIONED.test(path)) return [];
       const state = stateOf(path);
       return [
         { separator: true, label: '' },

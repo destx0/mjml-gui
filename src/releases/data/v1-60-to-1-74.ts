@@ -6,6 +6,15 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.99.1',
+      date: '2027-01-01',
+      title: 'Versions off the main thread',
+      summary: 'Saving, comparing and merging versions no longer hold up the page.',
+      improvements: [
+        '**Versions work in the background**: everything Git does (saving a version, comparing, the graph, switching and merging branches) runs beside the page, in projects and in Studio. Typing and scrolling stay smooth while a large folder or a long history is read.',
+      ],
+    },
+    {
       version: '1.99.0',
       date: '2027-01-01',
       title: 'Opens about twice as fast',

@@ -56,7 +56,7 @@ let dir: string;
 const git = (...args: string[]) =>
   execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } }).trim();
 const put = (file: string, text: string) => (fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }), fs.writeFileSync(path.join(dir, file), text));
-const open = () => createRepo(new DiskDir(dir) as any, '', () => ({ name: '', email: '' }), { track: (p) => /\.(html|vm|xml)$/.test(p) });
+const open = () => createRepo(new DiskDir(dir) as any, '', () => ({ author: { name: '', email: '' }, scope: { track: /\.(html|vm|xml)$/ } }));
 
 beforeEach(() => {
   top = fs.mkdtempSync(path.join(os.tmpdir(), 'mah-git-'));

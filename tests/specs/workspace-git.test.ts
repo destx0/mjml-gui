@@ -5,7 +5,8 @@ import { TextDecoder, TextEncoder } from 'util';
 Object.assign(globalThis, { TextEncoder, TextDecoder });
 
 import { createGitFs, exists, keep, list, remove, readText, rename, writeFile } from '../../src/workspace/fsa';
-import { createRepo, FALLBACK_GIT_DIR, mergeText } from '../../src/workspace/git';
+import { createRepo, DEFAULT_AUTHOR, FALLBACK_GIT_DIR } from '../../src/workspace/git';
+import { mergeText } from '../../src/workspace/gitRepo';
 import { memRoot } from '../helpers/memoryFsa';
 
 describe('File System Access helpers', () => {
@@ -49,7 +50,7 @@ describe('project repo', () => {
   const setup = async () => {
     const root = memRoot();
     await writeFile(root, '/proj/emails/welcome.mjml', 'one\ntwo\nthree\n');
-    const repo = createRepo(root, '/proj', () => ({ name: 'Tester', email: 't@localhost' }));
+    const repo = createRepo(root, '/proj', () => ({ author: { name: 'Tester', email: 't@localhost' } }));
     await repo.init('Create project');
     return { root, repo };
   };
@@ -193,7 +194,7 @@ describe('project repo', () => {
   test('falls back to .mahmail-history when Chromium FSA blocks .git', async () => {
     const root = memRoot({ blockDotGit: true });
     await writeFile(root, '/proj/emails/welcome.mjml', 'hello\n');
-    const repo = createRepo(root, '/proj', () => ({ name: 'Tester', email: 't@localhost' }));
+    const repo = createRepo(root, '/proj', () => ({ author: { name: 'Tester', email: 't@localhost' } }));
     await repo.init('Create project');
 
     expect(await exists(root, `/proj/${FALLBACK_GIT_DIR}`)).toBe('directory');
@@ -202,7 +203,7 @@ describe('project repo', () => {
     expect((await repo.log()).map((v) => v.message)).toEqual(['Create project']);
 
     // Reopening from scratch detects the fallback gitdir and works identically.
-    const reopened = createRepo(root, '/proj', () => ({ name: 'Tester', email: 't@localhost' }));
+    const reopened = createRepo(root, '/proj', () => ({ author: { name: 'Tester', email: 't@localhost' } }));
     expect(await reopened.isRepo()).toBe(true);
     expect(await reopened.status()).toEqual([]);
 
@@ -224,13 +225,13 @@ test('mergeText: clean three-way merge and conflicts', () => {
 });
 
 describe('a repo for part of a folder', () => {
-  const scope = { track: (p: string) => /\.(vm|xml)$/.test(p), skipDir: (n: string) => n === 'cases' || n === 'node_modules' };
+  const scope = () => ({ author: DEFAULT_AUTHOR, scope: { track: /\.(vm|xml)$/, skipDir: /^(cases|node_modules)$/ } });
   const setup = async (opts?: { blockDotGit?: boolean }) => {
     const root = memRoot(opts);
     await writeFile(root, 'welcome/welcome.vm', 'one\n');
     await writeFile(root, 'studio.json', '{}');
     await writeFile(root, 'welcome/cases/1.vm', 'rendered');
-    return { root, repo: createRepo(root, '', undefined, scope) };
+    return { root, repo: createRepo(root, '', scope) };
   };
 
   test('only its files are versioned, restored and discarded', async () => {
@@ -267,7 +268,7 @@ describe('a repo for part of a folder', () => {
     await whole.commitAll('On b');
     await whole.switchBranch('main');
 
-    const repo = createRepo(root, '', undefined, scope);
+    const repo = createRepo(root, '', scope);
     expect(await repo.status()).toEqual([]);
     // Not versioned here, and the other branch has another one: not overwritten.
     await writeFile(root, 'studio.json', '{"mine":1}');
@@ -290,7 +291,7 @@ describe('a repo for part of a folder', () => {
     await whole.switchBranch('main');
     await writeFile(root, 'welcome/welcome.vm', 'main\n');
     await whole.commitAll('On main');
-    await createRepo(root, '', undefined, scope).merge('b');
+    await createRepo(root, '', scope).merge('b');
     expect(await readText(root, 'studio.json')).toBe('{"b":1}');
     expect(await whole.status()).toEqual([]);
   });

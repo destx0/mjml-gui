@@ -19,7 +19,7 @@ import { componentName } from '../mah/variants';
 import { pref } from '../settings/preferences';
 import { DEMO_DATA, DEMO_FONTS } from '../mah/editor/demoData';
 import { WebFont, fontsFile, parseFontsFile } from '../webFonts';
-import { Author, createRepo, FALLBACK_GIT_DIR, Repo } from './git';
+import { Author, createRepo, DEFAULT_AUTHOR, FALLBACK_GIT_DIR, Repo } from './git';
 import { copy, DirHandle, eachFew, exists, getFile, list, readText, readTextOr, remove, rename, writeFile } from './fsa';
 
 export const LIBRARY_ID = '_library';
@@ -119,10 +119,10 @@ export function uniqueName(name: string, taken: string[], sep = ' ') {
   for (let i = 2; ; i++) if (!lower.has(`${base}${sep}${i}`.toLowerCase())) return `${base}${sep}${i}`;
 }
 
-export function createProject(root: DirHandle, id: string, getAuthor?: () => Author) {
+export function createProject(root: DirHandle, id: string, getAuthor: () => Author = () => DEFAULT_AUTHOR) {
   const dir = `/${id}`;
   const p = (...parts: string[]) => [dir, ...parts].join('/');
-  const repo: Repo = createRepo(root, dir, getAuthor);
+  const repo: Repo = createRepo(root, dir, () => ({ author: getAuthor() }));
   const assetUrls = new Map<string, string>();
 
   const names = async (folder: string) => {

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mergeLines } from '../../src/core/merge3';
-import { mergeText } from '../../src/workspace/git';
+import { mergeText } from '../../src/workspace/gitRepo';
 
 const l = (s: string) => (s ? s.split(' ') : []);
 

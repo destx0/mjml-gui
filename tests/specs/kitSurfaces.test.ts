@@ -14,17 +14,15 @@ import PageRail from '../../src/ui/kit/PageRail.svelte';
 import Segmented from '../../src/ui/kit/Segmented.svelte';
 import { mountComponent } from '../../src/ui/kit/mount';
 import { LOOKS } from '../../src/ui/looks';
-import { setActiveViewController } from '../../src/ui/views/bridge';
+import { provideViewStrip, setActiveViewController } from '../../src/ui/views/bridge';
 
-const strip = vi.hoisted(() => ({ multi: (_on: boolean) => {} }));
-vi.mock('../../src/ui/views/ViewStrip', () => ({
-  mountViewStrip: (_ctrl: unknown, o: { onMultiChange: (multi: boolean) => void }) => {
-    strip.multi = o.onMultiChange;
-    const el = document.createElement('div');
-    el.setAttribute('role', 'tablist');
-    return { el, paint: () => {}, destroy: () => el.remove() };
-  },
-}));
+const strip = { multi: (_on: boolean) => {} };
+provideViewStrip((_ctrl, o) => {
+  strip.multi = o!.onMultiChange!;
+  const el = document.createElement('div');
+  el.setAttribute('role', 'tablist');
+  return { el, paint: () => {}, destroy: () => el.remove() };
+});
 
 const words = (text: string) => createRawSnippet(() => ({ render: () => `<span>${text}</span>` }));
 const q = <T extends Element = HTMLElement>(sel: string) => document.body.querySelector<T>(sel)!;

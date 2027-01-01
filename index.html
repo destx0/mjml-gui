@@ -84,7 +84,9 @@
 
   <script type="text/javascript">
     // grapesjs + plugin globals come from dev/main.ts (bundled fork)
-    window.onload = () => {
+    window.onload = async () => {
+      // The icons someone chose, when they aren't the default ones.
+      await window.mahmailReady;
       window.editor = grapesjs.init({
         height: '100%',
         noticeOnUnload: false,

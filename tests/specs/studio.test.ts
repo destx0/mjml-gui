@@ -221,6 +221,22 @@ describe('render cache', () => {
     expect(cache.has(a2.key)).toBe(false);
     cache.clear();
   });
+
+  test('trimmed, it keeps what is on screen and the pictures from real Outlook', () => {
+    const cache = new SessionRenderCache();
+    const add = (key: string, hidden: boolean) => {
+      const slot = document.body.appendChild(document.createElement('div'));
+      slot.hidden = hidden;
+      cache.set({ kind: 'emulated', key, fileId: key, clientId: 'gmail', dark: false, slot, frame: null, findings: {} as any, summary: {} as any, usedAt: 0 });
+      return slot;
+    };
+    const [shown, hidden] = [add('shown', false), add('hidden', true)];
+    cache.set({ kind: 'real', key: 'real', fileId: 'real', clientId: 'outlook', dark: false, render: {} as any, summary: {} as any, usedAt: 0 });
+    cache.trim();
+    expect(['shown', 'hidden', 'real'].map((k) => cache.has(k))).toEqual([true, false, true]);
+    expect([shown.isConnected, hidden.isConnected]).toEqual([true, false]);
+    cache.clear();
+  });
 });
 
 describe('Studio', () => {

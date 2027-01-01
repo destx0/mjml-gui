@@ -4,7 +4,7 @@
  * of white. Corners are tight and lines end square.
  */
 import { type IconHue, toneOf } from './colors';
-import type { UiIconName } from './duotone';
+import type { UiIconName } from './names';
 import { box, disc, moving } from './draw';
 import { type Ink, type Pen, type Ridge, GEAR, LENS, MIDDLE, drawScenes } from './scenes';
 

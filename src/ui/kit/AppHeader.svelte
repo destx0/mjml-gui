@@ -12,8 +12,7 @@
   import type { Snippet } from 'svelte';
   import { paletteButton } from '../paletteButton';
   import type { UiIconName } from '../../icons';
-  import { getActiveViewController, onViewControllerChange } from '../views/bridge';
-  import { mountViewStrip, type MountedViewStrip } from '../views/ViewStrip';
+  import { getActiveViewController, mountActiveViewStrip, type MountedViewStrip, onViewControllerChange } from '../views/bridge';
   import Icon from './Icon.svelte';
   import IconButton from './IconButton.svelte';
   import Wordmark from './Wordmark.svelte';
@@ -58,17 +57,15 @@
     let mounted: MountedViewStrip | null = null;
     const attach = () => {
       mounted?.destroy();
-      mounted = null;
-      const ctrl = getActiveViewController();
-      if (!ctrl) {
-        hasMultiViews = false;
-        return;
-      }
-      mounted = mountViewStrip(ctrl, {
+      mounted = mountActiveViewStrip({
         onMultiChange: (multi) => (hasMultiViews = multi),
         // The strip is as wide as its tabs: more room is seen from the bar.
         around: [host.closest('header') ?? undefined],
       });
+      if (!mounted) {
+        hasMultiViews = false;
+        return;
+      }
       host.append(mounted.el);
       requestAnimationFrame(() => mounted?.paint());
     };

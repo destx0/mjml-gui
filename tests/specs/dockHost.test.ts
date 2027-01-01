@@ -5,7 +5,7 @@
  */
 import grapesjs, { type Editor } from 'grapesjs';
 import mahmail from '../../src';
-import { applyIconPack, DEFAULT_ICON_PACK } from '../../src/icons';
+import { applyIconPack, DEFAULT_ICON_PACK, ICON_PACKS, loadIconPack } from '../../src/icons';
 import { createCodeViewsBridge } from '../../src/ui/dock/codeBridge';
 import { createDockHost, getDockHost, reparentPreserve } from '../../src/ui/dock/host';
 import { CENTER_MIN, type DockSide, type RailSide, createDockState } from '../../src/ui/dock/model';
@@ -13,6 +13,9 @@ import { DOCK_PRESETS } from '../../src/ui/dock/presets';
 import { layoutKey, saveLayout } from '../../src/ui/dock/store';
 import { getLayout } from '../../src/ui/layout';
 import { mountShell, type Shell } from '../../src/ui/shell';
+
+// A pack is fetched when it is first used: here they are all there.
+beforeAll(() => Promise.all(ICON_PACKS.map((p) => loadIconPack(p.id))));
 
 const flush = () => new Promise((r) => setTimeout(r, 20));
 

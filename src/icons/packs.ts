@@ -8,19 +8,17 @@
  *      hover motion, classes, dimensions, and attributes; skipping Svelte icons).
  *   2. Reactive Svelte `<Icon />` instances via `onIconPackChange`.
  *   3. Early-captured icon strings (panels, toolbar, blocks) via subscription.
+ *
+ * The default pack (cute) is part of the app; each other one is a file of its
+ * own, loaded when it is first used. Until it is there the icons stay as they
+ * are, and a picture of it (the theme picker) is drawn in the default one.
  */
-import { COLORFUL } from './colorful';
+import { lazy } from '../core/lazy';
 import { ensureIconColours } from './colors';
 import { CUTE, ensureCuteMotion } from './cute';
-import { DUOTONE, DUOTONE_TONES, type UiIconName } from './duotone';
-import { JEWEL } from './jewel';
-import { LINE } from './line';
-import { PASTEL } from './pastel';
-import { SHARP } from './sharp';
-import { SOLID } from './solid';
-import { SQUIRCLE } from './squircle';
-import { WARM } from './warm';
+import { UI_ICON_NAMES, type UiIconName } from './names';
 
+export { UI_ICON_NAMES };
 export type { UiIconName };
 export type IconPackId = 'duotone' | 'line' | 'solid' | 'sharp' | 'colorful' | 'pastel' | 'warm' | 'squircle' | 'jewel' | 'cute';
 
@@ -168,7 +166,6 @@ const PACK_ATTRS: Record<IconPackId, PackSvgAttrs> = {
   cute: COLOURED,
 };
 
-export const UI_ICON_NAMES = Object.keys(DUOTONE) as UiIconName[];
 const ICON_NAME_SET = new Set<string>(UI_ICON_NAMES);
 
 export function isIconPackId(value: unknown): value is IconPackId {
@@ -215,7 +212,7 @@ export function currentIconPack(): IconPackId {
 }
 
 export function packSvgAttrs(pack: IconPackId = currentIconPack()): PackSvgAttrs {
-  return PACK_ATTRS[isIconPackId(pack) ? pack : DEFAULT_ICON_PACK];
+  return PACK_ATTRS[drawnPack(pack)];
 }
 
 /** What an unknown name shows. */
@@ -224,52 +221,93 @@ const FALLBACK_ICON: UiIconName = 'info';
 const knownIcon = (name: UiIconName): UiIconName => (isUiIconName(name) ? name : FALLBACK_ICON);
 const escapeAttr = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function duotoneBody(name: UiIconName): string {
-  const tone = DUOTONE_TONES[name];
-  const track = name === 'spinner' ? '<circle cx="12" cy="12" r="8.5" opacity=".25"/>' : '';
-  return `${tone ? `<g class="mj-tone" fill="currentColor" stroke="none" opacity=".2">${tone}</g>` : track}${DUOTONE[name]}`;
+type Draw = (name: UiIconName) => string;
+const coloured = (bodies: Record<UiIconName, string>): Draw => (name) => {
+  ensureIconColours();
+  return bodies[name];
+};
+const DISC = '<circle cx="12" cy="12" r="8.5" opacity=".25"/>';
+
+const PACK_FILES: Record<Exclude<IconPackId, 'cute'>, () => Promise<Draw>> = {
+  duotone: async () => {
+    const { DUOTONE, DUOTONE_TONES } = await import('./duotone');
+    return (name) => {
+      const tone = DUOTONE_TONES[name];
+      return `${tone ? `<g class="mj-tone" fill="currentColor" stroke="none" opacity=".2">${tone}</g>` : name === 'spinner' ? DISC : ''}${DUOTONE[name]}`;
+    };
+  },
+  line: async () => {
+    const { LINE } = await import('./line');
+    return (name) => `${name === 'spinner' ? DISC : ''}${LINE[name]}`;
+  },
+  solid: async () => {
+    const { SOLID } = await import('./solid');
+    return (name) => SOLID[name];
+  },
+  sharp: async () => {
+    const { SHARP } = await import('./sharp');
+    return (name) => SHARP[name];
+  },
+  colorful: async () => coloured((await import('./colorful')).COLORFUL),
+  pastel: async () => coloured((await import('./pastel')).PASTEL),
+  warm: async () => coloured((await import('./warm')).WARM),
+  squircle: async () => coloured((await import('./squircle')).SQUIRCLE),
+  jewel: async () => coloured((await import('./jewel')).JEWEL),
+};
+
+const drawings = new Map<IconPackId, Draw>([
+  [
+    'cute',
+    (name) => {
+      ensureIconColours();
+      ensureCuteMotion(name);
+      return CUTE[name];
+    },
+  ],
+]);
+const loaded = new Set<() => void>();
+
+const loaders = Object.fromEntries(
+  Object.entries(PACK_FILES).map(([id, load]) => [
+    id,
+    lazy(async () => {
+      drawings.set(id as IconPackId, await load());
+      loaded.forEach((fn) => fn());
+    }),
+  ]),
+) as Partial<Record<IconPackId, () => Promise<void>>>;
+
+/** Fetches what draws `pack`. False: it can't be had now (offline, replaced by a newer build); the next use asks again. */
+export async function loadIconPack(pack: IconPackId): Promise<boolean> {
+  if (drawings.has(pack)) return true;
+  return (loaders[pack]?.() ?? Promise.reject()).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** Told whenever another pack can be drawn. */
+export function onIconPackLoad(fn: () => void): () => void {
+  loaded.add(fn);
+  return () => loaded.delete(fn);
+}
+
+/** The pack that `pack` is drawn in now: itself, or the default while it loads. */
+export function drawnPack(pack: IconPackId): IconPackId {
+  if (drawings.has(pack)) return pack;
+  if (isIconPackId(pack)) void loadIconPack(pack);
+  return DEFAULT_ICON_PACK;
 }
 
 /** Inner SVG markup for `name` in `pack` (defaults to the active pack). */
 export function iconBody(icon: UiIconName, pack: IconPackId = currentIconPack()): string {
-  const name = knownIcon(icon);
-  const resolved = isIconPackId(pack) ? pack : DEFAULT_ICON_PACK;
-  switch (resolved) {
-    case 'line':
-      return name === 'spinner' ? `<circle cx="12" cy="12" r="8.5" opacity=".25"/>${LINE[name]}` : LINE[name];
-    case 'solid':
-      return SOLID[name];
-    case 'sharp':
-      return SHARP[name];
-    case 'colorful':
-      ensureIconColours();
-      return COLORFUL[name];
-    case 'pastel':
-      ensureIconColours();
-      return PASTEL[name];
-    case 'warm':
-      ensureIconColours();
-      return WARM[name];
-    case 'squircle':
-      ensureIconColours();
-      return SQUIRCLE[name];
-    case 'jewel':
-      ensureIconColours();
-      return JEWEL[name];
-    case 'cute':
-      ensureIconColours();
-      ensureCuteMotion(name);
-      return CUTE[name];
-    case 'duotone':
-    default:
-      return duotoneBody(name);
-  }
+  return drawings.get(drawnPack(pack))!(knownIcon(icon));
 }
 
 /** Inline `<svg>` string for a UI icon; sized by surrounding CSS. */
 export function uiIcon(icon: UiIconName, className = '', pack: IconPackId = currentIconPack()): string {
   const name = knownIcon(icon);
-  const resolved = isIconPackId(pack) ? pack : DEFAULT_ICON_PACK;
+  const resolved = drawnPack(pack);
   const a = PACK_ATTRS[resolved];
   return (
     `<svg data-i="${name}" data-pack="${resolved}"${className ? ` class="${escapeAttr(className)}"` : ''} viewBox="0 0 24 24" ` +
@@ -285,7 +323,7 @@ export function uiIcon(icon: UiIconName, className = '', pack: IconPackId = curr
  */
 export function refreshDomIcons(pack: IconPackId = currentIconPack(), root: ParentNode | null = typeof document !== 'undefined' ? document : null): number {
   if (!root) return 0;
-  const resolved = isIconPackId(pack) ? pack : DEFAULT_ICON_PACK;
+  const resolved = drawnPack(pack);
   const a = PACK_ATTRS[resolved];
   let updated = 0;
   const svgs = root.querySelectorAll<SVGSVGElement>('svg[data-i]');
@@ -326,16 +364,30 @@ function bindStorageSync() {
   });
 }
 
-/** Apply an icon pack live across the whole document and optionally persist it. */
+/** What was asked for last: a slower one before it comes too late. */
+let wanted: IconPackId | null = null;
+
+function show(pack: IconPackId) {
+  activePack = pack;
+  if (typeof document !== 'undefined') {
+    ensureIconColours();
+    document.documentElement.setAttribute('data-mah-icons', pack);
+    refreshDomIcons(pack, document);
+  }
+  listeners.forEach((fn) => {
+    try {
+      fn(pack);
+    } catch {
+      // listener errors never break pack switching
+    }
+  });
+}
+
+/** Apply an icon pack live across the whole document and optionally persist it. One not loaded yet follows once it is. */
 export function applyIconPack(pack: IconPackId, persist = false): IconPackId {
   bindStorageSync();
   const resolved = isIconPackId(pack) ? pack : DEFAULT_ICON_PACK;
-  activePack = resolved;
-  if (typeof document !== 'undefined') {
-    ensureIconColours();
-    document.documentElement.setAttribute('data-mah-icons', resolved);
-    refreshDomIcons(resolved, document);
-  }
+  wanted = resolved;
   if (persist) {
     try {
       globalThis.localStorage?.setItem(ICON_PACK_KEY, resolved);
@@ -343,17 +395,12 @@ export function applyIconPack(pack: IconPackId, persist = false): IconPackId {
       // storage unavailable
     }
   }
-  listeners.forEach((fn) => {
-    try {
-      fn(resolved);
-    } catch {
-      // listener errors never break pack switching
-    }
-  });
+  if (drawings.has(resolved)) show(resolved);
+  else void loadIconPack(resolved).then((ok) => ok && wanted === resolved && show(resolved));
   return resolved;
 }
 
 /** Internal test helper to reset cached module state between test cases. */
 export function _resetIconPackState() {
-  activePack = null;
+  activePack = wanted = null;
 }

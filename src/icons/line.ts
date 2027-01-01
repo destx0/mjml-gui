@@ -3,7 +3,8 @@
  * with. Glyphs that are lines already (arrows, alignment, text) keep the
  * common drawing (duotone.ts) in this pack's weight; every object is redrawn.
  */
-import { DUOTONE, type UiIconName } from './duotone';
+import { DUOTONE } from './duotone';
+import { UI_ICON_NAMES, type UiIconName } from './names';
 import { moving } from './draw';
 
 const p = (...ds: string[]) => ds.map((d) => `<path d="${d}"/>`).join('');
@@ -140,4 +141,4 @@ const DRAWN: Partial<Record<UiIconName, string>> = {
 /** Weights and see-through parts of the common drawing would break this pack's one weight. */
 const plain = (body: string) => body.replace(/ (?:stroke-width|opacity)="[^"]*"/g, '');
 
-export const LINE = Object.fromEntries((Object.keys(DUOTONE) as UiIconName[]).map((name) => [name, DRAWN[name] ?? plain(DUOTONE[name])])) as Record<UiIconName, string>;
+export const LINE = Object.fromEntries(UI_ICON_NAMES.map((name) => [name, DRAWN[name] ?? plain(DUOTONE[name])])) as Record<UiIconName, string>;

@@ -8,6 +8,7 @@ import './styles';
 import grapesjs from 'grapesjs';
 import plugin from '../src';
 import workspace from '../src/workspace';
+import { loadIconPack, readIconPack } from '../src/icons';
 import { registerServiceWorker, reportMissingParts } from '../src/workspace/serviceWorker';
 
 declare global {
@@ -21,6 +22,8 @@ declare global {
 // `plugins: ['<id>']` looks ids up on `window`.
 (window as any).mahmail = plugin;
 (window as any)['mahmail-workspace'] = workspace;
+/** index.html starts the app after it: no flash of the default icons before the chosen ones. */
+(window as any).mahmailReady = loadIconPack(readIconPack());
 
 reportMissingParts();
 if (import.meta.env.PROD) registerServiceWorker();

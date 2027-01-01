@@ -3,7 +3,8 @@
  * behind the icon shows through). Glyphs that are lines and nothing else
  * (chevrons, brackets, letters) are drawn 2.5px thick, to weigh the same.
  */
-import { DUOTONE, type UiIconName } from './duotone';
+import { DUOTONE } from './duotone';
+import { UI_ICON_NAMES, type UiIconName } from './names';
 import { box, cross, disc, moving, ribbon } from './draw';
 
 /** One shape less the others. */
@@ -172,4 +173,4 @@ const DRAWN: Partial<Record<UiIconName, string>> = {
 /** Letters, brackets and dashes: the common drawing at this pack's weight. */
 const thick = (body: string) => `<g fill="none" stroke="currentColor" stroke-width="2.5">${body.replace(/ (?:stroke-width|opacity)="[^"]*"/g, '')}</g>`;
 
-export const SOLID = Object.fromEntries((Object.keys(DUOTONE) as UiIconName[]).map((name) => [name, DRAWN[name] ?? thick(DUOTONE[name])])) as Record<UiIconName, string>;
+export const SOLID = Object.fromEntries(UI_ICON_NAMES.map((name) => [name, DRAWN[name] ?? thick(DUOTONE[name])])) as Record<UiIconName, string>;

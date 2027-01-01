@@ -48,6 +48,8 @@ export interface Email {
   numbers: Map<string, number>;
   sections: Section[];
   views: Map<string, Promise<Drawn>>;
+  /** Made for its pictures (`blob:`): they stay in memory until `dispose`. */
+  blobs: string[];
 }
 
 export interface Drawn extends View {
@@ -104,11 +106,17 @@ export async function prepare(id: string, input: EmailInput): Promise<Email> {
   if (VELOCITY_SYNTAX_RE.test(code)) html = fill(html, code, input, notes);
   for (const [ref, url] of Object.entries(input.images ?? {})) for (const q of ['"', "'"]) html = html.split(`${q}${ref}${q}`).join(`${q}${url}${q}`);
   for (const [ref, url] of Object.entries(input.images ?? {})) html = html.split(`url(${ref})`).join(`url(${url})`);
-  html = lightImages(standInImages(resolveAssets(html)), code);
+  const blobs: string[] = [];
+  html = lightImages(standInImages(resolveAssets(html)), code, blobs);
   if (!/<html[\s>]/i.test(html)) html = `<!doctype html><html><head><meta charset="utf-8"></head><body>${html}</body></html>`;
   const marked = unmark(html);
-  const email: Email = { id, input, ...marked, index, linesOf, notes, numbers: new Map(), sections: [], views: new Map() };
-  await number(email);
+  const email: Email = { id, input, ...marked, index, linesOf, notes, numbers: new Map(), sections: [], views: new Map(), blobs };
+  try {
+    await number(email);
+  } catch (err) {
+    dispose(email);
+    throw err;
+  }
   return email;
 }
 
@@ -141,7 +149,7 @@ export function unmark(html: string): Pick<Email, 'html' | 'mark'> {
 }
 
 /** Pictures put in here (files, stand-ins) by a short address: their bytes are not the email's. */
-function lightImages(html: string, code: string): string {
+function lightImages(html: string, code: string, blobs: string[]): string {
   const made = new Map<string, string>();
   return html.replace(/data:image\/([a-z+]+)(;base64|;[a-z=-]+)?,[^"'\s)]+/gi, (url, type: string, how = '') => {
     if (code.includes(url.slice(0, 120))) return url;
@@ -151,6 +159,7 @@ function lightImages(html: string, code: string): string {
       try {
         const bytes = how === ';base64' ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : decodeURIComponent(body);
         at = URL.createObjectURL(new Blob([bytes], { type: `image/${type}` }));
+        blobs.push(at);
       } catch {
         at = url;
       }
@@ -307,6 +316,9 @@ function nameBoxes(items: Item[]) {
 }
 
 export function dispose(email: Email): void {
-  email.views.forEach((v) => v.then((d) => d.frame.closest('.xray-host')?.remove(), () => undefined));
+  const views = [...email.views.values()].map((v) => v.then((d) => d.frame.closest('.xray-host')?.remove(), () => undefined));
   email.views.clear();
+  // One still being drawn needs its pictures.
+  const blobs = email.blobs.splice(0);
+  if (blobs.length) void Promise.all(views).then(() => blobs.forEach((url) => URL.revokeObjectURL(url)));
 }

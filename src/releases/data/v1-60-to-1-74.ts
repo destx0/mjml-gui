@@ -6,6 +6,22 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.97.1',
+      date: '2027-01-01',
+      title: 'Lighter',
+      summary: 'mahMail loads less, holds less memory with several tabs open, and is quicker with long emails.',
+      improvements: [
+        'Only the icon pack you use is loaded. The others are fetched when you choose one, or look at them in Themes, and are kept for offline use.',
+        'Long emails: dragging a block over the canvas, undo and redo take about half the time.',
+        'Several Studio tabs share the same two background workers, and a tab you haven’t looked at for a while gives back the memory of its hidden previews.',
+        'The install page loads a fifth of what it did.',
+      ],
+      fixes: [
+        'The install page shows your own icon pack, the cute one included.',
+        'X-ray for agents gives back the memory of an email’s pictures when it is done with it.',
+      ],
+    },
+    {
       version: '1.97.0',
       date: '2026-12-31',
       title: 'An Inspector for emails',

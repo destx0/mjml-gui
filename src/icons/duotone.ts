@@ -1,10 +1,12 @@
 /**
  * Duotone: 1.8px rounded lines over a soft fill
  * of the same colour (`DUOTONE_TONES`), on a 24×24 grid. Its names are the
- * app's icon names: every other pack draws the same ones (packs.ts).
+ * app's icon names (names.ts): every other pack draws the same ones (packs.ts).
  * `mj-m` marks the part that moves on hover (ui/feel.ts), in every pack.
  */
-export const DUOTONE = {
+import type { UiIconName } from './names';
+
+export const DUOTONE: Record<UiIconName, string> = {
   // Devices / viewport
   alert: '<path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.1"/>',
   commit: '<circle cx="12" cy="12" r="3.5"/><path d="M3 12h5.5M15.5 12H21"/>',
@@ -194,8 +196,6 @@ export const DUOTONE = {
   look: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M12 9v11M15 13h3M15 16h2"/>',
   shapes: '<path d="M7.5 3.5 11.5 10h-8z"/><circle cx="17" cy="7" r="3.5"/><rect x="4" y="14" width="7" height="6.5" rx="1.5"/><path d="M17 13.5l3.5 3.5-3.5 3.5-3.5-3.5z"/>',
 };
-
-export type UiIconName = keyof typeof DUOTONE;
 
 const R = (x: number, y: number, w: number, h: number, rx = 1.5) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;
 const C = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;

@@ -191,7 +191,7 @@ export function createCaseExport(deps: CaseExportDeps) {
     if (!list.length) return;
     say(`${minify ? 'Minifying' : 'Exporting'} ${plural(list.length, 'email')}…`);
     await ensureRead(list);
-    const runner = createToolsRunner();
+    const runner = createToolsRunner({ background: true });
     const enc = new TextEncoder();
     const used = new Set<string>();
     const entries = [];

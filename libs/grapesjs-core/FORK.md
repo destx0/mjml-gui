@@ -14,8 +14,7 @@ code in the repo.
 
 - `src/`: the TypeScript and SCSS source (one locale, English: component names and frame titles).
 - `package.json`, `README.upstream.md`: upstream's, for reference. This folder
-  isn't installed; its one runtime dependency (`mobx-keystone`) is in the root
-  `package.json`.
+  isn't installed, and the code needs no package at runtime.
 
 ## Our changes
 
@@ -30,7 +29,7 @@ Mark changes in the code with a `mahMail` comment, and list them here.
 | `commands/view/SelectComponent.ts` | `canvas:pick` before a click selects: with `done` set, the app has selected something itself (Ctrl+click on a part of a component) |
 | `canvas/view/FrameWrapView.ts` | Live frame resize while `html.mjml-dragging` (no 350 ms animation) |
 | `undo_manager/config.ts` | `trackSelection` off by default: selecting isn't an undo step |
-| `undo_manager/document.ts`, `undo_manager/history.ts`, `undo_manager/index.ts` | The email is a mobx-keystone document: components (settings, classes, children), CSS rules, selectors, pages. Models write to it, and undo, previews and versions change it and bring the models up to date. New: `group()`, `tryOut()`, `getVersion()`, `compareVersions()`, `restoreVersion()`, `extend()` (changes that follow from the last step), `isReplaying()` |
+| `undo_manager/document.ts`, `undo_manager/history.ts`, `undo_manager/index.ts` | The email is one document, a tree of plain nodes with immutable snapshots (no state library): components (settings, classes, children), CSS rules, selectors, pages. Models write to it, and undo, previews and versions change it and bring the models up to date. New: `group()`, `tryOut()`, `getVersion()`, `compareVersions()`, `restoreVersion()`, `extend()` (changes that follow from the last step), `isReplaying()` |
 | `utils/textEntry.ts`, `canvas/index.ts` (`isInputFocused`, `takesPlainKey`), `keymaps/index.ts`, `canvas/view/CanvasView.ts` | Shortcuts stop only where one types (text fields, selects, editables, Monaco), inside web components too. Upstream took any focused element but a button for a field, so Ctrl+Z was dead after a click on a panel's heading. Keys without Ctrl, ⌘ or Alt (Esc aside) are for the canvas or a list marked `data-canvas-keys`: Delete with the focus in a side panel removes nothing |
 | `utils/keymaster.ts` | Shortcuts ignore text fields, contenteditable and Monaco (not checkboxes), and Enter on a focused button, link or menu item of the app |
 | `keymaps/config.ts` | Ctrl+Y redoes too |

@@ -111,7 +111,7 @@ export function createPrefetcher(deps: PrefetchDeps) {
     const key = `${hashString(d.text)}|${toolsKey()}`;
     const hit = runs.get(d.id);
     if (hit && hit.key === key) return hit.run.html;
-    bgRunner ||= createToolsRunner();
+    bgRunner ||= createToolsRunner({ background: true });
     const r = await bgRunner.run(d.text, settings.tools, settings.chars);
     if (!r) return null;
     runs.set(d.id, { key, run: r });

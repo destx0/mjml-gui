@@ -1,5 +1,5 @@
 /**
- * mahMail: the email as a mobx-keystone document.
+ * mahMail: the email as one document: a tree of plain nodes with immutable snapshots.
  *
  * The models everyone talks to (`get`, `set`, `components()`…) write here
  * first and tell their listeners after (`state/`):
@@ -12,42 +12,31 @@
  *   selector, data source…) is one.
  * - `lists`: the order of the other lists, as ids.
  *
+ * A node keeps its snapshot until something in it changes (`outdate`), so a
+ * snapshot is cheap, and two that are the same object are the same email.
+ *
  * Nodes are found by the model's `cid`, never by position: the app also
  * changes the tree outside undo (drawn previews, includes), which moves them.
  */
 import { isEqual, isFunction } from '../utils/helpers';
-import {
-  Frozen,
-  FrozenCheckMode,
-  Model as KeystoneModel,
-  ModelAutoTypeCheckingMode,
-  fromSnapshot,
-  frozen,
-  getParent,
-  getSnapshot,
-  model as keystoneModel,
-  prop,
-  runUnprotected,
-  setGlobalConfig,
-} from 'mobx-keystone';
 import type { Store } from '../state';
-
-setGlobalConfig({ modelAutoTypeChecking: ModelAutoTypeCheckingMode.AlwaysOff });
 
 export type Props = Record<string, unknown>;
 
-/**
- * A model's settings: only those that differ from its type's defaults, as one
- * value (cheaper to create than one observable each). Not frozen for real:
- * models hand out these objects.
- */
-const wrap = (props: Props): Frozen<Props> => frozen(props, FrozenCheckMode.Off);
-
+/** A model in the document. `classes` and `props` are replaced, never changed in place: snapshots have them too. */
 export interface DocNode {
   id: string;
-  props: Frozen<Props>;
+  /**
+   * The model's settings: only those that differ from its type's defaults.
+   * Not frozen for real: models hand out these objects.
+   */
+  props: Props;
   classes: string[];
   children: DocNode[];
+  /** The component it is in; none for a root, or one taken out. */
+  parent?: DocNode;
+  /** As plain data, while nothing in it changed since. */
+  snap?: NodeSnapshot;
 }
 
 /** A node as plain data. Never changed in place: unchanged parts are shared between snapshots. */
@@ -65,25 +54,44 @@ export interface DocSnapshot {
   lists: Record<string, string[]>;
 }
 
-const NodeModel = keystoneModel('mah/Node')(
-  class extends KeystoneModel({
-    id: prop<string>(),
-    props: prop<Frozen<Props>>(),
-    classes: prop<string[]>(() => []),
-    children: prop<DocNode[]>(() => []),
-  }) {},
-);
+/** `node` is about to change: its snapshot, and those of what it is in, are of the past. */
+function outdate(node: DocNode) {
+  // One without a snapshot is in none either.
+  for (let n: DocNode | undefined = node; n?.snap; n = n.parent) n.snap = undefined;
+}
 
-const RootModel = keystoneModel('mah/Document')(
-  class extends KeystoneModel({
-    records: prop<Record<string, DocNode>>(() => ({})),
-    lists: prop<Record<string, string[]>>(() => ({})),
-  }) {},
-);
+function createNode(id: string, props: Props, classes: string[], children: DocNode[]): DocNode {
+  const node: DocNode = { id, props, classes, children };
+  children.forEach((c) => (c.parent = node));
+  return node;
+}
 
-const createNode = (data: DocNode) => new NodeModel(data) as DocNode;
-const snapshotOf = (node: DocNode) => getSnapshot(node) as unknown as NodeSnapshot;
-const nodeFrom = (snap: NodeSnapshot) => fromSnapshot(snap as any) as unknown as DocNode;
+const snapshotOf = (node: DocNode): NodeSnapshot =>
+  (node.snap ??= { id: node.id, props: { data: node.props }, classes: node.classes, children: node.children.map(snapshotOf) });
+
+function nodeFrom(snap: NodeSnapshot): DocNode {
+  const node = createNode(snap.id, snap.props.data, snap.classes, snap.children.map(nodeFrom));
+  node.snap = snap;
+  return node;
+}
+
+function setProps(node: DocNode, props: Props) {
+  outdate(node);
+  node.props = props;
+}
+
+function insertChild(parent: DocNode, node: DocNode, at: number) {
+  outdate(parent);
+  parent.children.splice(at, 0, node);
+  node.parent = parent;
+}
+
+function removeChild(parent: DocNode, at: number): DocNode {
+  outdate(parent);
+  const [node] = parent.children.splice(at, 1);
+  node.parent = undefined;
+  return node;
+}
 
 /** The settings of one model that changed. A key missing from a side has its default there. */
 export interface PropsOp {
@@ -149,7 +157,10 @@ function reorder(current: () => string[], target: string[], insert: (id: string,
 }
 
 export class EmailDocument {
-  readonly root = new RootModel({});
+  /** The models that are in no component: root components, and all that aren't one. */
+  private records: Record<string, DocNode> = {};
+  /** The order of the lists that are no component's, as ids. Replaced, never changed in place. */
+  private orders: Record<string, string[]> = {};
   /** Nodes in the document, by id. */
   private nodes = new Map<string, DocNode>();
   /** Models by id: also the removed ones, which undo puts back as they were. */
@@ -234,16 +245,18 @@ export class EmailDocument {
       this.models.set(cid, model);
       this.newcomers.push(cid);
     }
-    const data: DocNode = { id: cid, props: wrap(this.readProps(model)), classes: [], children: [] };
+    const props = this.readProps(model);
+    let classList: string[] = [];
+    let kids: DocNode[] = [];
     if (isComponent(model)) {
       const children = model.components();
       this.bind(children, cid);
-      data.children = children.models.map((c: any) => this.build(c));
+      kids = children.models.map((c: any) => this.build(c));
       const { classes } = model.attributes;
       if (isList(classes)) this.bind(classes, cid + CLASSES);
-      data.classes = this.classIds(model);
+      classList = this.classIds(model);
     }
-    const node = createNode(data);
+    const node = createNode(cid, props, classList, kids);
     this.nodes.set(cid, node);
     return node;
   }
@@ -251,9 +264,7 @@ export class EmailDocument {
   /** Follow a model. Components come with their tree, so only a root one needs it. */
   trackModel(model: any) {
     if (this.nodes.has(model.cid)) return;
-    runUnprotected(() => {
-      this.root.records[model.cid] = this.build(model);
-    });
+    this.records[model.cid] = this.build(model);
     // The page's <head> is a tree of its own, kept as a setting of the wrapper.
     const head = isComponent(model) && model.get('head');
     if (isComponent(head)) this.trackModel(head);
@@ -265,9 +276,7 @@ export class EmailDocument {
     this.bind(list, id);
     this.lists.set(id, list);
     list.models.forEach((m: any) => this.trackModel(m));
-    runUnprotected(() => {
-      this.root.lists[id] = idsIn(list);
-    });
+    this.orders[id] = idsIn(list);
   }
 
   untrackList(list: any) {
@@ -275,7 +284,7 @@ export class EmailDocument {
     if (!id || !this.lists.has(id)) return;
     this.listIds.delete(list);
     this.lists.delete(id);
-    runUnprotected(() => delete this.root.lists[id]);
+    delete this.orders[id];
   }
 
   has(id: string) {
@@ -289,7 +298,7 @@ export class EmailDocument {
 
   /** The current value of `keys` (without those that have their default). */
   valuesOf(id: string, keys: string[]): Props {
-    const data = this.nodes.get(id)!.props.data;
+    const data = this.nodes.get(id)!.props;
     const out: Props = {};
     keys.forEach((key) => key in data && (out[key] = data[key]));
     return out;
@@ -298,7 +307,7 @@ export class EmailDocument {
   listOf(id: string): string[] {
     if (isClasses(id)) return this.nodes.get(ownerId(id))?.classes.slice() || [];
     const node = this.lists.has(id) ? undefined : this.nodes.get(id);
-    return node ? node.children.map((n) => n.id) : (this.root.lists[id] || []).slice();
+    return node ? node.children.map((n) => n.id) : (this.orders[id] || []).slice();
   }
 
   /* ---------- models write to it ---------- */
@@ -307,7 +316,7 @@ export class EmailDocument {
   writeProps(model: any, keys: string[]): PropsOp | undefined {
     const node = this.nodes.get(model.cid);
     if (!node) return void this.misses++;
-    const data = node.props.data;
+    const data = node.props;
     const tree = isComponent(model);
     const now: Props = tree ? model.attributes : this.readProps(model);
     const defaults = tree ? this.defaultsOf(model) : {};
@@ -328,7 +337,7 @@ export class EmailDocument {
       else delete next[key];
     });
     if (!op.keys.length) return;
-    runUnprotected(() => (node.props = wrap(next)));
+    setProps(node, next);
     return op;
   }
 
@@ -370,10 +379,9 @@ export class EmailDocument {
   /** Out of the component each is in: this node, and all in it, is about to go somewhere else. */
   private detach({ id, children }: NodeSnapshot) {
     const node = this.nodes.get(id);
-    const list = node && (getParent(node as any) as DocNode[] | undefined);
-    if (node && Array.isArray(list)) {
+    if (node?.parent) {
       this.forget(node);
-      list.splice(list.indexOf(node), 1);
+      removeChild(node.parent, node.parent.children.indexOf(node));
     }
     children.forEach((c) => this.detach(c));
   }
@@ -384,37 +392,35 @@ export class EmailDocument {
   }
 
   private putList(id: string, target: string[], nodes: Record<string, NodeSnapshot>, make: (id: string, taken?: NodeSnapshot) => DocNode | undefined) {
-    runUnprotected(() => {
-      if (isClasses(id)) {
-        this.nodes.get(ownerId(id))!.classes = target.slice();
-        return;
-      }
-      if (this.lists.has(id)) {
-        this.root.lists[id] = target.slice();
-        return;
-      }
-      const list = this.nodes.get(id)!.children;
-      const taken = new Set<string>();
-      reorder(
-        () => list.map((n) => n.id),
-        target,
-        (cid, at) => {
-          const node = make(cid, taken.has(cid) ? nodes[cid] : undefined);
-          if (!node) return;
-          list.splice(at, 0, node);
-          nodes[cid] = snapshotOf(node);
-        },
-        (cid) => {
-          const at = list.findIndex((n) => n.id === cid);
-          const node = list[at];
-          nodes[cid] = snapshotOf(node);
-          taken.add(cid);
-          this.forget(node);
-          list.splice(at, 1);
-          this.parked.set(cid, { node, misses: this.misses });
-        },
-      );
-    });
+    if (isClasses(id)) {
+      const owner = this.nodes.get(ownerId(id))!;
+      outdate(owner);
+      owner.classes = target.slice();
+      return;
+    }
+    if (this.lists.has(id)) {
+      this.orders[id] = target.slice();
+      return;
+    }
+    const parent = this.nodes.get(id)!;
+    const taken = new Set<string>();
+    reorder(
+      () => parent.children.map((n) => n.id),
+      target,
+      (cid, at) => {
+        const node = make(cid, taken.has(cid) ? nodes[cid] : undefined);
+        if (!node) return;
+        insertChild(parent, node, at);
+        nodes[cid] = snapshotOf(node);
+      },
+      (cid) => {
+        const node = removeChild(parent, parent.children.findIndex((n) => n.id === cid));
+        nodes[cid] = snapshotOf(node);
+        taken.add(cid);
+        this.forget(node);
+        this.parked.set(cid, { node, misses: this.misses });
+      },
+    );
   }
 
   /** Apply one change to the document, back or forth. False: what it's about is gone. */
@@ -423,9 +429,9 @@ export class EmailDocument {
       const node = this.nodes.get(op.id);
       if (!node) return false;
       const to = back ? op.before : op.after;
-      const props = { ...node.props.data };
+      const props = { ...node.props };
       op.keys.forEach((key) => (key in to ? (props[key] = to[key]) : delete props[key]));
-      runUnprotected(() => (node.props = wrap(props)));
+      setProps(node, props);
       return true;
     }
     if (!this.lists.has(op.id) && !this.nodes.has(ownerId(op.id))) return false;
@@ -475,7 +481,7 @@ export class EmailDocument {
     };
     dated.forEach((id) => collect(this.nodes.get(id)));
     this.projectLists(lists);
-    inside.forEach(({ id, props: { data } }) => {
+    inside.forEach(({ id, props: data }) => {
       const now = this.readProps(this.models.get(id));
       const keys = Object.keys({ ...data, ...now }).filter((key) => key in data !== key in now || !isEqual(data[key], now[key]));
       if (keys.length) props.set(id, new Set([...(props.get(id) || []), ...keys]));
@@ -543,7 +549,7 @@ export class EmailDocument {
     const node = this.nodes.get(id);
     const model = this.models.get(id);
     if (!node || !model) return;
-    const props = node.props.data;
+    const { props } = node;
     const defaults = this.freshDefaults(model);
     const values: Props = {};
     const unset: Props = {};
@@ -567,9 +573,9 @@ export class EmailDocument {
 
   /** Everything, now. Cheap: unchanged parts are shared with earlier snapshots. */
   snapshot(): DocSnapshot {
-    const out: DocSnapshot = { trees: {}, records: {}, lists: { ...(getSnapshot(this.root.lists) as any) } };
-    Object.keys(this.root.records).forEach((id) => {
-      (isComponent(this.models.get(id)) ? out.trees : out.records)[id] = snapshotOf(this.root.records[id]);
+    const out: DocSnapshot = { trees: {}, records: {}, lists: { ...this.orders } };
+    Object.keys(this.records).forEach((id) => {
+      (isComponent(this.models.get(id)) ? out.trees : out.records)[id] = snapshotOf(this.records[id]);
     });
     return out;
   }
@@ -639,10 +645,8 @@ export class EmailDocument {
   }
 
   clear() {
-    runUnprotected(() => {
-      Object.keys(this.root.records).forEach((id) => delete this.root.records[id]);
-      Object.keys(this.root.lists).forEach((id) => delete this.root.lists[id]);
-    });
+    this.records = {};
+    this.orders = {};
     this.listIds = new WeakMap();
     [this.nodes, this.models, this.lists, this.parked].forEach((m) => m.clear());
   }

@@ -3,7 +3,7 @@
  * Nothing is solid but the smallest dots, so a full toolbar stays calm.
  */
 import { type IconHue, toneOf } from './colors';
-import type { UiIconName } from './duotone';
+import type { UiIconName } from './names';
 import { box, disc } from './draw';
 import { type Ink, type Pen, FOLDER, LENS, drawScenes } from './scenes';
 

@@ -20,7 +20,8 @@ import { BRAND_MARK, appMenuButton, setAppMenuContext } from './appMenu';
 import { modeSwitch } from './modeSwitch';
 import type { ProjectVersions } from './projectVersions';
 import type { ViewController } from '../views/types';
-import { type BarRoom, mountViewStrip, placeInBar } from '../../ui/views/ViewStrip';
+import type { BarRoom } from '../../ui/views/bridge';
+import { mountViewStrip, placeInBar } from '../../ui/views/ViewStrip';
 
 export { BRAND_MARK } from './appMenu';
 

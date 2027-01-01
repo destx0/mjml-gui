@@ -1,7 +1,7 @@
 /**
  * mahMail: the base of every list of models (replaces Backbone.Collection,
  * same API). A list that belongs to the email (`_store` is set) hands each
- * change to the Keystone document first, then tells its listeners.
+ * change to the document (`undo_manager/document.ts`) first, then tells its listeners.
  */
 import { Emitter } from './events';
 import { extendClass } from './extend';

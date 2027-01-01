@@ -755,7 +755,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
   };
   eventsCtrl.searchPanel.el.hidden = false;
   eventsCtrl.mountInspector();
-  const bridge = createStudioInstanceBridge({ ui, code, layoutCtrl, outlineCtrl, folderCtrl, eventsCtrl, persistPrefs: folderCtrl.persistPrefs });
+  const bridge = createStudioInstanceBridge({ ui, code, layoutCtrl, outlineCtrl, folderCtrl, eventsCtrl, persistPrefs: folderCtrl.persistPrefs, trimPreviews: () => cache.trim() });
 
   const close = () => {
     if (closed) return;

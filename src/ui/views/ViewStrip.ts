@@ -31,28 +31,10 @@ import {
   partitionOverflow,
 } from '../../workspace/views/model';
 import { openWorkspaceSwitcher } from './SwitcherPanel';
+import { type BarRoom, type MountedViewStrip, type ViewStripOptions, provideViewStrip } from './bridge';
 import { ensureViewsCss } from './viewsCss';
 
-export interface ViewStripOptions {
-  /** Positioned in the center slot of the GrapesJS editor topbar. */
-  inTopbar?: boolean;
-  /** The room the strip has in the bar, between what stands before and after it (screen pixels). */
-  room?: () => BarRoom;
-  /** What stands there: the room changes when they do. */
-  around?: (Element | undefined)[];
-  /** Called whenever tab count changes between compact (<=1) and multi-tab (>=2). */
-  onMultiChange?: (multi: boolean) => void;
-}
-
-export interface MountedViewStrip {
-  el: HTMLElement;
-  paint(): void;
-  destroy(): void;
-}
-
 const colorSwatch = (id: string | undefined) => WORKSPACE_COLORS.find((c) => c.id === id)?.swatch || 'var(--mj-accent)';
-
-export type BarRoom = { left: number; right: number } | null;
 
 /**
  * Puts `node` in the middle of its bar where that leaves it `wanted` px (or all
@@ -491,3 +473,5 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
     },
   };
 }
+
+provideViewStrip(mountViewStrip);

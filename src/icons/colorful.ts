@@ -6,7 +6,7 @@
  * what only carries the rest (axes, trays, chevrons). The colours: colors.ts.
  */
 import { type IconColour, iconColour } from './colors';
-import type { UiIconName } from './duotone';
+import type { UiIconName } from './names';
 import { box, cross, disc, moving, ribbon } from './draw';
 import { BACK_SHEET, CORNERS, DOWN, GEAR, SHEET, TRAY, UP } from './solid';
 

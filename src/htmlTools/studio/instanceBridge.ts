@@ -22,10 +22,15 @@ export interface StudioInstanceBridgeDeps {
   folderCtrl: ReturnType<typeof createFolderController>;
   eventsCtrl: ReturnType<typeof createEventsController>;
   persistPrefs: () => void;
+  /** Gives back the memory of previews that aren't on screen. */
+  trimPreviews: () => void;
 }
 
+/** Out of sight this long: going back and forth between two tabs stays instant. */
+const TRIM_AFTER_MS = 20_000;
+
 export function createStudioInstanceBridge(deps: StudioInstanceBridgeDeps) {
-  const { ui, code, layoutCtrl, outlineCtrl, folderCtrl, eventsCtrl, persistPrefs } = deps;
+  const { ui, code, layoutCtrl, outlineCtrl, folderCtrl, eventsCtrl, persistPrefs, trimPreviews } = deps;
   const { prefs } = ui;
 
   const adapter = {
@@ -90,7 +95,11 @@ export function createStudioInstanceBridge(deps: StudioInstanceBridgeDeps) {
 
   let unregister: (() => void) | null = registerStudioLayoutAdapter(adapter);
 
+  let trimTimer: ReturnType<typeof setTimeout> | undefined;
+
   const setVisible = (visible: boolean) => {
+    clearTimeout(trimTimer);
+    if (!visible) trimTimer = setTimeout(trimPreviews, TRIM_AFTER_MS);
     const root = ui.els.root;
     if (root) {
       root.hidden = !visible;
@@ -112,6 +121,7 @@ export function createStudioInstanceBridge(deps: StudioInstanceBridgeDeps) {
   });
 
   const dispose = () => {
+    clearTimeout(trimTimer);
     unregister?.();
     unregister = null;
   };

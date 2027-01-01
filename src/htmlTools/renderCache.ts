@@ -150,6 +150,15 @@ export class SessionRenderCache {
     this.entries.delete(key);
   }
 
+  /** Its Studio is out of sight: every drawn email but the one on screen goes (each is a page or two in memory), back at the next look. */
+  trim(): void {
+    for (const [k, entry] of Array.from(this.entries)) {
+      if (entry.kind !== 'emulated' || !entry.slot.hidden) continue;
+      entry.slot.remove();
+      this.entries.delete(k);
+    }
+  }
+
   /** Hide every mounted emulated slot without removing it from the DOM. */
   hideAllSlots(): void {
     for (const entry of Array.from(this.entries.values())) {

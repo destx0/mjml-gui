@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cidMode, setCidMode } from '../../src/exportImages';
-import { currentIconPack, applyIconPack } from '../../src/icons';
+import { ICON_PACKS, applyIconPack, currentIconPack, loadIconPack } from '../../src/icons';
 import { resetKeys } from '../../src/palette/clash';
 import { keysFor, onKeys, setKeys } from '../../src/palette/keys';
 import { appPreferences } from '../../src/settings/preferences';
@@ -13,6 +13,9 @@ import { applyUiPrefs } from '../../src/ui/uiPrefs';
 import { fontMode, setFontMode } from '../../src/webFonts';
 import { createViewsStore } from '../../src/workspace/views/store';
 import { createInitialState } from '../../src/workspace/views/model';
+
+// A pack is fetched when it is first used: here they are all there.
+beforeAll(() => Promise.all(ICON_PACKS.map((p) => loadIconPack(p.id))));
 
 vi.mock('../../src/workspace/ui/kit', async (load) => ({ ...(await load<object>()), confirm: async () => true }));
 

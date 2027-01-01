@@ -3,7 +3,8 @@
  * no curves: circles are octagons or squares. The part that carries the
  * meaning is a hard, filled facet.
  */
-import { DUOTONE, type UiIconName } from './duotone';
+import { DUOTONE } from './duotone';
+import { UI_ICON_NAMES, type UiIconName } from './names';
 import { moving, squared } from './draw';
 
 const p = (...ds: string[]) => ds.map((d) => `<path d="${d}"/>`).join('');
@@ -159,4 +160,4 @@ const DRAWN: Partial<Record<UiIconName, string>> = {
 /** The rest is straight already: the common drawing, its corners squared. */
 const straight = (body: string) => squared(body).replace(/ (?:stroke-width|opacity)="[^"]*"/g, '');
 
-export const SHARP = Object.fromEntries((Object.keys(DUOTONE) as UiIconName[]).map((name) => [name, DRAWN[name] ?? straight(DUOTONE[name])])) as Record<UiIconName, string>;
+export const SHARP = Object.fromEntries(UI_ICON_NAMES.map((name) => [name, DRAWN[name] ?? straight(DUOTONE[name])])) as Record<UiIconName, string>;

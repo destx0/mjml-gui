@@ -2,7 +2,7 @@
  * mahMail: the base of every model (replaces Backbone.Model, same API).
  *
  * A model that belongs to the email (`_store` is set) hands each write to the
- * Keystone document first, then tells its listeners.
+ * document (`undo_manager/document.ts`) first, then tells its listeners.
  */
 import { has, isEmpty, isEqual, isFunction, result, uniqueId } from '../utils/helpers';
 import { Emitter } from './events';

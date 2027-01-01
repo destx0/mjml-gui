@@ -1,6 +1,6 @@
 <!-- One UI icon from the app's active icon pack (src/icons/): reactive to live pack switches. -->
 <script lang="ts">
-  import { currentIconPack, iconBody, onIconPackChange, packSvgAttrs, type IconPackId, type UiIconName } from '../../icons';
+  import { currentIconPack, drawnPack, iconBody, onIconPackChange, onIconPackLoad, packSvgAttrs, type IconPackId, type UiIconName } from '../../icons';
   import { fromStore } from './store';
 
   let {
@@ -11,7 +11,9 @@
   }: { name: UiIconName; size?: number; class?: string; pack?: IconPackId } = $props();
 
   const livePack = fromStore(currentIconPack, onIconPackChange);
-  const resolved = $derived(forcedPack ?? livePack.current);
+  /** The default pack stands in for a forced one until that is loaded. */
+  const forced = fromStore(() => forcedPack && drawnPack(forcedPack), onIconPackLoad);
+  const resolved = $derived(forcedPack ? forced.current! : livePack.current);
   const attrs = $derived(packSvgAttrs(resolved));
 </script>
 

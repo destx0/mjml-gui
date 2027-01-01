@@ -5,7 +5,7 @@
  * line, with one colour where it says something.
  */
 import { type IconHue, toneOf } from './colors';
-import type { UiIconName } from './duotone';
+import type { UiIconName } from './names';
 import { box, cross, disc, moving } from './draw';
 import { type Ink, type Pen, drawScenes } from './scenes';
 import { SOLID } from './solid';

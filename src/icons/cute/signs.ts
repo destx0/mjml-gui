@@ -1,5 +1,5 @@
 /** Cute: arrows, what steers, and how text and boxes are set. No faces here. */
-import type { UiIconName } from '../duotone';
+import type { UiIconName } from '../names';
 import { draw, flash, growX, growY, hop, march, nudge, pop, through, turn, wobble } from './moves';
 import { A, C, DL, H, L, P, R, type Scene, T, bar, dashes, k, n, poly, ring, spark } from './pen';
 

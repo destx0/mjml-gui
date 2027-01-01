@@ -3,10 +3,13 @@ import { ensureStudioCss } from '../../src/htmlTools/studioCss';
 import { folderIconVars, treeSprite } from '../../src/htmlTools/studioIcons';
 import { openStudio } from '../../src/htmlTools/studio';
 import { ICON_COLOURS, PACK_TONES, TONED_PACKS, type TonedPack } from '../../src/icons/colors';
-import { DEFAULT_ICON_PACK, ICON_PACKS, _resetIconPackState, applyIconPack, type IconPackId } from '../../src/icons/packs';
+import { DEFAULT_ICON_PACK, ICON_PACKS, _resetIconPackState, applyIconPack, loadIconPack, type IconPackId } from '../../src/icons/packs';
 import { LOOK_CSS, LOOK_IDS } from '../../src/ui/looks';
 import { applyTheme, listThemes } from '../../src/ui/theme';
 import { contrastRatio } from '../../src/ui/themeTokens';
+
+// A pack is fetched when it is first used: here they are all there.
+beforeAll(() => Promise.all(ICON_PACKS.map((p) => loadIconPack(p.id))));
 
 const PACKS = ICON_PACKS.map((p) => p.id);
 const isToned = (pack: IconPackId): pack is TonedPack => (TONED_PACKS as string[]).includes(pack);

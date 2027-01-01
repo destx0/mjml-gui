@@ -211,6 +211,28 @@ function buildExtras() {
   };
 }
 
+/**
+ * What /install needs of the app's own code (theme, icons, menus, controls), as one small file both load.
+ * Left to the bundler it lands in the app's largest chunk, and /install loads most of the app.
+ */
+function sharedWithInstall() {
+  const entry = path.resolve(ROOT, 'install');
+  const dir = entry + path.sep;
+  let ids;
+  return (id, graph) => {
+    if (!ids) {
+      ids = new Set();
+      const todo = [path.join(entry, 'main.ts')];
+      for (let next = todo.pop(); next; next = todo.pop()) {
+        if (ids.has(next)) continue;
+        ids.add(next);
+        todo.push(...(graph.getModuleInfo(next)?.importedIds ?? []));
+      }
+    }
+    return ids.has(id) && !id.startsWith(dir) ? 'base' : null;
+  };
+}
+
 /** Hex hashes after a dot: tools/serve.js and the service worker keep `name.<hex>.ext` files for good. */
 const HASHED_NAMES = {
   hashCharacters: 'hex',
@@ -271,6 +293,7 @@ export default defineConfig({
       input: { main: path.resolve(ROOT, 'index.html'), install: path.resolve(ROOT, 'install', 'index.html'), xray: path.resolve(ROOT, 'xray', 'index.html') },
       output: {
         ...HASHED_NAMES,
+        codeSplitting: { includeDependenciesRecursively: false, groups: [{ debugName: 'base', name: sharedWithInstall() }] },
         entryFileNames: (chunk) => (chunk.name === 'install' || chunk.name === 'xray' ? `assets/${chunk.name}.[hash].js` : 'assets/app.[hash].js'),
       },
       onLog(level, log, handler) {

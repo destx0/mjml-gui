@@ -1,5 +1,5 @@
 /** Cute: things, places and pages. What has a calm, empty front has a face. */
-import type { UiIconName } from '../duotone';
+import type { UiIconName } from '../names';
 import { flash, growX, growY, hop, nudge, pop, turn, wobble } from './moves';
 import { A, C, DL, E, H, L, O, P, R, type Scene, T, around, bar, face, gear, k, poly, ring, spark, star } from './pen';
 

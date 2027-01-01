@@ -4,24 +4,23 @@
  * cute/pen.ts: `THINGS` are objects and pages, `SIGNS` arrows, text and boxes.
  * Each icon's keyframes come into the page with the icon (`ensureCuteMotion`).
  */
-import { DUOTONE, type UiIconName } from './duotone';
+import { MOVING, UI_ICON_NAMES, type UiIconName } from './names';
 import { MOVES, PARTS } from '../ui/feel';
 import { type CuteIcon, icon } from './cute/pen';
 import { SIGNS } from './cute/signs';
 import { THINGS } from './cute/things';
 
 const SCENES = { ...SIGNS, ...THINGS } as Record<UiIconName, NonNullable<(typeof SIGNS)[UiIconName]>>;
-const NAMES = Object.keys(DUOTONE) as UiIconName[];
 
 const made = new Map<UiIconName, CuteIcon>();
 export function cuteIcon(name: UiIconName): CuteIcon {
   let it = made.get(name);
-  if (!it) made.set(name, (it = icon(name, SCENES[name], DUOTONE[name].includes('mj-m'))));
+  if (!it) made.set(name, (it = icon(name, SCENES[name], MOVING.has(name))));
   return it;
 }
 
 /** Drawn when asked for: most icons of a page are never on screen. */
-export const CUTE = Object.defineProperties({}, Object.fromEntries(NAMES.map((name) => [name, { enumerable: true, get: () => cuteIcon(name).body }]))) as Record<UiIconName, string>;
+export const CUTE = Object.defineProperties({}, Object.fromEntries(UI_ICON_NAMES.map((name) => [name, { enumerable: true, get: () => cuteIcon(name).body }]))) as Record<UiIconName, string>;
 
 /** What is pointed at when its icon plays. */
 const HOST = ':is(button, a, summary, label, [role="option"], [role="menuitem"], [role="tab"], [role="radio"], .gjs-block):not(:disabled, [aria-disabled="true"], .gjs-disabled):hover';

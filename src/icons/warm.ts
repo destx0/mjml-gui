@@ -4,7 +4,7 @@
  * light. Small marks (chevrons, dots) are ink or pigment alone.
  */
 import { type IconHue, toneOf } from './colors';
-import type { UiIconName } from './duotone';
+import type { UiIconName } from './names';
 import { box, disc } from './draw';
 import { type Ink, type Pen, FOLDER, drawScenes } from './scenes';
 

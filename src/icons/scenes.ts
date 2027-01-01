@@ -5,7 +5,7 @@
  * has its own.
  */
 import type { IconHue } from './colors';
-import type { UiIconName } from './duotone';
+import type { UiIconName } from './names';
 import { disc, moving } from './draw';
 
 /** Where light and shade meet on a shape: from (x1, y1) up to (x2, y2). The upper left is lit. */

@@ -9,6 +9,7 @@ import {
   applyIconPack,
   currentIconPack,
   iconBody,
+  loadIconPack,
   onIconPackChange,
   packSvgAttrs,
   readIconPack,
@@ -26,6 +27,9 @@ import '../../src/ui/themePicker/ThemePicker.svelte';
 import { CATALOG } from '../../src/palette/catalog';
 import { listThemes } from '../../src/ui/theme';
 import { contrastRatio } from '../../src/ui/themeTokens';
+
+// A pack is fetched when it is first used: here they are all there.
+beforeAll(() => Promise.all(ICON_PACKS.map((p) => loadIconPack(p.id))));
 
 const PACK_IDS: IconPackId[] = ['duotone', 'line', 'solid', 'sharp', 'colorful', 'pastel', 'warm', 'squircle', 'jewel', 'cute'];
 

@@ -12,6 +12,7 @@
  * again, which costs more on a slow computer than letting a short run finish.
  */
 import { lazy } from '../core/lazy';
+import { canUseWorker } from '../core/workerClient';
 import type { CharOptions, ToolProgress, ToolRun, ToolState } from './toolsInfo';
 import type { WorkerRunRequest, WorkerRunResponse } from './tools.worker';
 
@@ -35,11 +36,6 @@ let tools: typeof import('./tools') | null = null;
 const loadTools = lazy(() => import('./tools').then((mod) => (tools = mod)));
 type RunArgs = [html: string, state: ToolState, chars: CharOptions, onProgress?: (p: ToolProgress) => void];
 const runHere = (...args: RunArgs): Promise<ToolRun | null> => (tools ? Promise.resolve(tools.runTools(...args)) : loadTools().then((mod) => mod.runTools(...args)));
-
-const canUseWorker = () =>
-  typeof Worker === 'function' &&
-  typeof navigator !== 'undefined' &&
-  !/happy-dom|jsdom/i.test(navigator.userAgent || '');
 
 /* ---------------- the shared workers ---------------- */
 

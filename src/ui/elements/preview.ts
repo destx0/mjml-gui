@@ -10,19 +10,18 @@
 import type { Editor } from 'grapesjs';
 import { resolveAssets } from '../../library/context';
 import { MahAttr, MahElement, MahNode, el, isBlankText, isComponentUse, text } from '../../mah/ast';
-import { compileMahSource } from '../../mah/compile';
+import { compileEmail, prepareStyles } from '../../mah/compiler';
 import { CssItem, parseCss, printCss } from '../../mah/css';
 import { printMah } from '../../mah/format';
 import { componentLists, componentPropSpecs, componentTarget } from '../../mah/include';
-import { ensureSassFor } from '../../mah/editor';
-import { ensureSass } from '../../mah/sass';
+import { prepareDocStyles } from '../../mah/editor';
 import { documentCss } from '../../mah/editor/canvas';
 import { componentUse } from '../../mah/editor/extract';
 import { starterItems } from '../../mah/editor/propFields';
-import { getMahState, hostOf } from '../../mah/editor/state';
+import { getMahState } from '../../mah/editor/state';
 import type { MahDocState } from '../../mah/editor/state';
 import { parseMah } from '../../mah/parse';
-import { compileStylesheet, hasSass, stylesheetCached } from '../../mah/styles';
+import { compileStylesheet } from '../../mah/styles';
 import { isPlaceholderImage, pastelFor } from '../../placeholder';
 import { projectSettings } from '../../library/projectSettings';
 import { projectStyleClasses } from '../../mah/editor/tokens';
@@ -218,12 +217,12 @@ export function createPreviews(editor: Editor): Previews {
     const { component } = item;
     const example = component ? undefined : EXAMPLES[item.key]?.mah;
     if (!state || (!component && !example)) return null;
-    await ensureSassFor(state);
+    await prepareDocStyles(state);
     const files = { ...component?.files, ...state.files };
     const host = { readFile: (p: string) => files[p] };
     // A ready-made one brings its stylesheets; the email's own styles win over them.
     const own = Object.keys(component?.files || {}).filter((p) => /^styles\/[^_/]+\.(s[ac]ss|css)$/.test(p));
-    if (!hasSass() && own.some((p) => !stylesheetCached(p, host))) await ensureSass();
+    await prepareStyles(own, files);
     await new Promise<void>((done) => {
       queue.push(done);
       pump();
@@ -235,7 +234,7 @@ export function createPreviews(editor: Editor): Previews {
       el('head', [], [el('style', [], [text(css)])]),
       el('body', [...body, { name: 'width', value: String(PAPER) }, { name: 'stack-at', value: '1' }], component ? [exampleOf(state, files, component.path)] : inUse(editor, example!)),
     ]);
-    const { html } = compileMahSource(source, { path: state.path, host: hostOf({ ...state, files }) });
+    const { html } = await compileEmail(source, files, { path: state.path });
     return draw(html, editor, component ? component.kind === 'cards' : /^<box/.test(example!));
   }
 

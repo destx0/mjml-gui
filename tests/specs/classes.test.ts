@@ -1,7 +1,8 @@
 /** The project's classes: what is unused, what has no rule, and deleting. */
 import grapesjs, { type Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
-import { ensureSass, loadMahSource, readMah } from '../../src/mah/editor';
+import { loadMahSource, readMah } from '../../src/mah/editor';
+import { ensureSass } from '../../src/mah/sass';
 import { getMahState } from '../../src/mah/editor/state';
 import { blocksWith } from '../../src/ui/classes/light';
 import { canDelete, deleteClasses, listClasses } from '../../src/ui/classes/model';

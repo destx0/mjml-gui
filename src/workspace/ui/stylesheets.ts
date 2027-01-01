@@ -8,8 +8,8 @@ import type { Editor } from 'grapesjs';
 import type { StylesheetDiagnostic } from '../../codeEditor/dock';
 import { cmdCodeDock, ensureCodeDock, getCodeDock } from '../../codeEditor/codeMode';
 import type { MahDiagnostic } from '../../mah/ast';
-import { ensureSass } from '../../mah/sass';
-import { compileStylesheet, stylesheetCached } from '../../mah/styles';
+import { prepareStyles } from '../../mah/compiler';
+import { compileStylesheet } from '../../mah/styles';
 import type { Session } from '../session';
 import { confirm, dialog, el, toast, W } from './kit';
 
@@ -18,10 +18,9 @@ export type StylesheetScope = 'project' | 'library';
 /** Compile `text` as `path` against the project files; resolves with errors and warnings. */
 export async function checkStylesheet(files: Record<string, string>, path: string, text: string): Promise<MahDiagnostic[]> {
   const all = { ...files, [path]: text };
-  const host = { readFile: (p: string) => all[p] };
-  if (!stylesheetCached(path, host)) await ensureSass();
+  await prepareStyles([path], all);
   const diagnostics: MahDiagnostic[] = [];
-  compileStylesheet(path, host, diagnostics);
+  compileStylesheet(path, { readFile: (p) => all[p] }, diagnostics);
   return diagnostics;
 }
 

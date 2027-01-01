@@ -308,7 +308,7 @@ scenario, and the existing tests pass.
     bodies and adds those scenarios (`src/templating/coverage.ts`).
   - Delivery audit: `javascript:`, empty/`#`, `http://` and raw-space links.
   - Compiled Sass is cached by the content of every file it read (memory +
-    localStorage); an unchanged project opens without loading Sass.
+    IndexedDB); an unchanged project opens without loading Sass.
   - Benchmark: link parity, and `MAHMAIL_BENCHMARK_HTML=<file>` compares
     against the production template (numbers only in `production.json`).
 - Remaining manual verification: real test sends to Gmail (web, iOS,

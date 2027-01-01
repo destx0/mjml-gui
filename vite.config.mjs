@@ -270,7 +270,8 @@ export default defineConfig({
   css: { postcss: { plugins: [spacingCss()] } },
   worker: {
     format: 'es',
-    rolldownOptions: { output: HASHED_NAMES },
+    // `w-`: what only the workers load, told from the page's own copy of it (tools/vite-offline.mjs).
+    rolldownOptions: { output: { ...HASHED_NAMES, chunkFileNames: 'assets/w-[name].[hash].js' } },
   },
   server: { port: 8080, open: true },
   // Vitest: the same pipeline as the app (aliases, TypeScript, SCSS), in happy-dom.

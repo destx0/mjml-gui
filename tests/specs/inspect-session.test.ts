@@ -136,17 +136,20 @@ describe('on the canvas', () => {
     c.getEl = () => el as never;
     c.components().models.forEach(draw);
   };
-  const open = () => {
+  /** With its stylesheets compiled. */
+  const open = async () => {
     loadMahSource(editor, { path: 'emails/T.mah', src: MAH, files: { ...FILES } });
     draw(editor.getWrapper()!);
-    const s = new InspectSession(canvasHost(editor, { again: () => undefined, choose: () => undefined }));
-    s.refresh();
+    const s: InspectSession = await new Promise((done) => {
+      const session = new InspectSession(canvasHost(editor, { again: () => (session.refresh(), done(session)), choose: () => undefined }));
+      session.refresh();
+    });
     return s;
   };
   const file = () => getMahState(editor)!.files['styles/a.scss'];
 
   test('the project’s own stylesheet, with its variables', async () => {
-    const s = open();
+    const s = await open();
     s.pick(named(s, 'Hello'));
     expect(decl(s, '.lead', 'color')).toMatchObject({ value: '$navy', final: '#303940' });
     expect(s.host.colors('styles/a.scss')[0]).toEqual({ name: '$navy', value: '#303940' });
@@ -154,7 +157,7 @@ describe('on the canvas', () => {
     expect(file()).toContain('.lead { color: $navy; margin: 8px; }');
   });
   test('only this one: a variable becomes what it stands for', async () => {
-    const s = open();
+    const s = await open();
     inspectPrefs.set({ only: true });
     s.pick(named(s, 'Again'));
     await s.change(rule(s, '.lead'), decl(s, '.lead', 'color'), {}, true);
@@ -162,7 +165,7 @@ describe('on the canvas', () => {
     expect(file()).toBe(FILES['styles/a.scss']);
   });
   test('attributes keep their quotes', async () => {
-    const s = open();
+    const s = await open();
     s.pick(s.doc!.nodes.find((n) => n.tag === 'img')!);
     await s.setAttr('alt', `It's 5" wide`);
     expect(readMah(editor)).toContain(`alt="It's 5&quot; wide"`);

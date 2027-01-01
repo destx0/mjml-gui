@@ -4,9 +4,9 @@
  * code works on disk (tests) and in the editor's in-memory project.
  *
  * Compiled Sass is cached by the contents of every file the compile read
- * (and every import candidate it found missing), in memory and, in the
- * browser, in localStorage: an unchanged project compiles without loading
- * Dart Sass at all (`stylesheetCached`).
+ * (and every import candidate it found missing), what doesn't compile too. In
+ * the browser a worker compiles it and keeps it in IndexedDB (`compiler.ts`):
+ * an unchanged project never loads Dart Sass (`stylesheetCached`).
  */
 import type * as SassApi from 'sass';
 import { MahDiagnostic } from './ast';
@@ -43,18 +43,17 @@ export const hasSass = () => !!sassImpl;
 
 // ---------------------------------------------------------------- cache
 
-/** Bump when the compile options or the output format change. */
-const CACHE_VERSION = 1;
-const STORE_KEY = 'mahmail-sass-cache';
-const MAX_ENTRIES = 40;
-const MAX_STORE_CHARS = 1_500_000;
+const MAX_ENTRIES = 80;
 
-interface CacheEntry {
+/** One stylesheet as it was compiled. */
+export interface CacheEntry {
   path: string;
   /** Every file read, with its hash ('-': looked for, missing). */
   deps: [string, string][];
   css: string;
   warnings: string[];
+  /** Why it doesn't compile. */
+  error?: string;
 }
 
 /** 64-bit-ish content hash (two 32-bit FNV-1a variants) and the length. */
@@ -70,57 +69,43 @@ function hashOf(text: string | undefined): string {
   return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}.${text.length}`;
 }
 
-let entries: CacheEntry[] | null = null;
-const storage = (): Storage | null => {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null;
-  }
-};
-function cacheEntries(): CacheEntry[] {
-  if (entries) return entries;
-  entries = [];
-  try {
-    const saved = JSON.parse(storage()?.getItem(STORE_KEY) || 'null');
-    if (saved?.v === CACHE_VERSION && Array.isArray(saved.entries)) entries = saved.entries;
-  } catch {
-    // unreadable: start empty
-  }
-  return entries!;
-}
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
-function persist(): void {
-  const store = storage();
-  if (!store || saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    let list = cacheEntries().slice(-MAX_ENTRIES);
-    let text = JSON.stringify({ v: CACHE_VERSION, entries: list });
-    while (text.length > MAX_STORE_CHARS && list.length > 1) {
-      list = list.slice(1);
-      text = JSON.stringify({ v: CACHE_VERSION, entries: list });
-    }
-    try {
-      store.setItem(STORE_KEY, text);
-    } catch {
-      // quota: memory cache only
-    }
-  }, 300);
+/** The one used last comes last. */
+let entries: CacheEntry[] = [];
+let onCompiled: ((entry: CacheEntry) => void) | null = null;
+
+/** Called with everything compiled here from now on. */
+export const watchStyles = (fn: typeof onCompiled) => void (onCompiled = fn);
+
+/** Puts in what was compiled elsewhere, or kept. */
+export function addStyles(list: CacheEntry[]): void {
+  const sameDeps = (a: CacheEntry, b: CacheEntry) => a.deps.length === b.deps.length && a.deps.every(([p, h], i) => b.deps[i][0] === p && b.deps[i][1] === h);
+  const fresh = list.filter((e) => !entries.some((had) => had.path === e.path && sameDeps(had, e)));
+  entries = [...entries, ...fresh].slice(-MAX_ENTRIES);
 }
 
-const findEntry = (path: string, host: MahHost) =>
-  cacheEntries().find((e) => e.path === path && e.deps.every(([p, h]) => hashOf(host.readFile(p)) === h));
+/** What is worth keeping for the next visit: each stylesheet as it last compiled. */
+export function stylesToKeep(): CacheEntry[] {
+  const kept = new Map<string, CacheEntry>();
+  entries.forEach((e) => {
+    if (e.error !== undefined) return;
+    const key = [e.path, ...e.deps.map(([p]) => p).sort()].join('\n');
+    kept.delete(key);
+    kept.set(key, e);
+  });
+  return [...kept.values()];
+}
+
+/** The entry of `path` for the files as they are. */
+export const styleOf = (path: string, host: MahHost) => entries.find((e) => e.path === path && e.deps.every(([p, h]) => hashOf(host.readFile(p)) === h));
 
 /** Whether `path` compiles without Sass now: plain CSS, missing, or cached for the current files. */
 export function stylesheetCached(path: string, host: MahHost): boolean {
-  return syntaxOf(path) === 'css' || host.readFile(path) === undefined || !!findEntry(path, host);
+  return syntaxOf(path) === 'css' || host.readFile(path) === undefined || !!styleOf(path, host);
 }
 
-/** Forget cached CSS (tests; a Sass upgrade). */
+/** Forget cached CSS. */
 export function clearStylesheetCache(): void {
   entries = [];
-  storage()?.removeItem(STORE_KEY);
 }
 
 /** Every `@use`/`@import`/`@forward` from `path`, read through `read`. */
@@ -205,6 +190,13 @@ export function compileWithOrigins(path: string, host: MahHost): CssOrigins | nu
   }
 }
 
+/** A compiled stylesheet's CSS, with what Sass said about it. */
+function said({ path, css, warnings, error }: CacheEntry, diagnostics: MahDiagnostic[]): string {
+  warnings.forEach((message) => diagnostics.push({ level: 'warning', code: 'mah/sass', message, file: path }));
+  if (error !== undefined) diagnostics.push({ level: 'error', code: 'mah/sass', message: error, file: path });
+  return css;
+}
+
 /** Compile one stylesheet file to CSS. Errors become diagnostics and yield ''. */
 export function compileStylesheet(path: string, host: MahHost, diagnostics: MahDiagnostic[]): string {
   const src = host.readFile(path);
@@ -213,14 +205,11 @@ export function compileStylesheet(path: string, host: MahHost, diagnostics: MahD
     return '';
   }
   if (syntaxOf(path) === 'css') return src;
-  const hit = findEntry(path, host);
+  const hit = styleOf(path, host);
   if (hit) {
-    // Most recently used last (the store keeps the newest).
-    const list = cacheEntries();
-    list.splice(list.indexOf(hit), 1);
-    list.push(hit);
-    hit.warnings.forEach((message) => diagnostics.push({ level: 'warning', code: 'mah/sass', message, file: path }));
-    return hit.css;
+    entries.splice(entries.indexOf(hit), 1);
+    entries.push(hit);
+    return said(hit, diagnostics);
   }
   const sass = sassImpl;
   if (!sass) {
@@ -233,30 +222,20 @@ export function compileStylesheet(path: string, host: MahHost, diagnostics: MahD
     deps.set(p, hashOf(text));
     return text;
   };
-  const warnings: string[] = [];
+  const made: CacheEntry = { path, deps: [], css: '', warnings: [] };
   try {
-    const out = sass.compileString(src, {
+    made.css = sass.compileString(src, {
       syntax: syntaxOf(path),
       url: toUrl(path),
       style: 'expanded',
       importers: importersFor(path, read),
-      logger: {
-        warn(message: string) {
-          warnings.push(message);
-          diagnostics.push({ level: 'warning', code: 'mah/sass', message, file: path });
-        },
-        debug() {},
-      },
-    } as any);
-    const list = cacheEntries();
-    const stale = list.findIndex((e) => e.path === path && e.deps.length === deps.size && e.deps.every(([p]) => deps.has(p)));
-    stale >= 0 && list.splice(stale, 1);
-    list.push({ path, deps: Array.from(deps.entries()), css: out.css, warnings });
-    list.length > MAX_ENTRIES * 2 && list.splice(0, list.length - MAX_ENTRIES);
-    persist();
-    return out.css;
+      logger: { warn: (message: string) => void made.warnings.push(message), debug() {} },
+    } as any).css;
   } catch (err: any) {
-    diagnostics.push({ level: 'error', code: 'mah/sass', message: String(err?.message || err), file: path });
-    return '';
+    made.error = String(err?.message || err);
   }
+  made.deps = Array.from(deps.entries());
+  entries = [...entries, made].slice(-MAX_ENTRIES);
+  onCompiled?.(made);
+  return said(made, diagnostics);
 }

@@ -48,12 +48,15 @@ export function keepReplacedAssets(out, now = Date.now()) {
   }
 }
 
+/** Not kept for offline use ahead of time: other pages' files, and what the page only loads when a worker can't start (`w-` is the worker's own). */
+const RARE = /^assets\/(install|xray|sass\.default|gitLib|gitRepo)\./;
+
 /** Writes `out/sw.js`. Its version changes when any served file does. */
 export function writeServiceWorker(out, template) {
   const files = served(out).filter((file) => file !== 'sw.js');
   const hash = crypto.createHash('sha256').update(fs.readFileSync(template));
   for (const file of files) hash.update(`\0${file}\0`).update(fs.readFileSync(path.join(out, file)));
-  const precache = files.filter((file) => (file.startsWith('assets/') && !/^assets\/(install|xray)\./.test(file)) || SHELL.test(file)).map((file) => `/${file}`);
+  const precache = files.filter((file) => (file.startsWith('assets/') && !RARE.test(file)) || SHELL.test(file)).map((file) => `/${file}`);
   const source = fs
     .readFileSync(template, 'utf8')
     .replace("'__VERSION__'", () => JSON.stringify(hash.digest('hex').slice(0, 16)))

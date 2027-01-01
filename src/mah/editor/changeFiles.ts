@@ -2,7 +2,7 @@
 import type { Editor } from 'grapesjs';
 import { type Files, isStyles } from '../../codeEditor/nameUses';
 import { getLibraryActions } from '../../library/context';
-import { ensureSass, loadMahSource, updateMahFiles } from '.';
+import { loadMahSource, prepareDocStyles, updateMahFiles } from '.';
 import { saveFiles } from './fileSteps';
 import { readMah } from './source';
 import { getMahState } from './state';
@@ -21,7 +21,9 @@ export function projectFiles(editor: Editor): Files {
 /** `files`: what `changes` was made from. Resolves with why it can't be done; undefined when it is done. */
 export async function changeFiles(editor: Editor, files: Files, changes: Record<string, string | undefined>): Promise<string | undefined> {
   const lib = getLibraryActions(editor);
-  if (Object.keys(changes).some(isStyles)) await ensureSass();
+  const open = getMahState(editor);
+  const defined = Object.fromEntries(Object.entries(changes).filter((c): c is [string, string] => c[1] !== undefined));
+  if (open && Object.keys(changes).some(isStyles)) await prepareDocStyles({ ...open, files: { ...open.files, ...defined } });
   const state = getMahState(editor);
   // Asked for a while ago: the email may be another one by now.
   if (!state || files[state.path] === undefined || readMah(editor) !== files[state.path]) return 'The email changed meanwhile: try again';

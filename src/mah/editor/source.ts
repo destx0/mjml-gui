@@ -4,7 +4,6 @@ import { MahAttr, MahNode, el, isBlankText, text } from '../ast';
 import { printMah } from '../format';
 import { expandIncludes } from '../include';
 import { parseMah } from '../parse';
-import { hasSass } from '../styles';
 import { documentCss, stylesCached } from './canvas';
 import { astOf } from './convert';
 import { getMahState, hostOf, isMahActive } from './state';
@@ -49,7 +48,7 @@ export function mahAuditSource(editor: Editor): string {
     const nodes = expandIncludes(parseMah(src).doc.children, { host: hostOf({ ...state, files }), file: state.path, diagnostics: [] }, src);
     let css = '';
     try {
-      css = hasSass() || stylesCached(state) ? documentCss(state) : '';
+      css = documentCss(state);
     } catch {
       // stylesheet errors show in the code view
     }
@@ -57,7 +56,7 @@ export function mahAuditSource(editor: Editor): string {
   } catch {
     // unparseable mid-edit: the raw source
   }
-  auditCache = { src, files: state.files, out };
+  if (stylesCached(state)) auditCache = { src, files: state.files, out };
   return out;
 }
 

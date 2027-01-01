@@ -6,17 +6,16 @@
  */
 import type { Editor } from 'grapesjs';
 import { MahDiagnostic, MahNode } from '../ast';
-import { CompileOptions, compileMahSource } from '../compile';
+import { CompileOptions, CompileResult, compileMahSource } from '../compile';
 import type { ValidationError } from '../../codeEditor/diagnostics';
 import { isRuleOff } from '../../compat/lintConfig';
 import { mahQuality } from '../../compat/sourceQuality';
 import { formatMah } from '../format';
 import { parseMah } from '../parse';
-import { ensureSass } from '../sass';
-import { hasSass } from '../styles';
+import { compileEmail, prepareStyles } from '../compiler';
 import { resolveAssets } from '../../library/context';
 import { lockBoard } from '../../ui/variants/lockBoard';
-import { applyCanvasCss, setSassRequester, stylesCached } from './canvas';
+import { applyCanvasCss, documentStylePaths, onStylesMissing } from './canvas';
 import { componentDefs, refreshInclude, T } from './convert';
 import loadEmailSettings, { recordSettings } from './emailSettings';
 import { MAH_STYLE_PROP, readEmailStyleText, writeEmailStyleToHead } from './responsive';
@@ -42,26 +41,21 @@ import loadMahDrag from './drag';
 import loadOpacityKeys from './opacityKeys';
 import loadSpacingDrag from './drag/spacing';
 
-export { ensureSass };
 export { isMahActive, getMahState } from './state';
 export { mahAuditSource, readMah, templateSource } from './source';
 
-/** Load Sass only if one of the document's stylesheets isn't in the compile cache. */
-export async function ensureSassFor(state: Pick<MahDocState, 'path' | 'files' | 'prefix'> | undefined): Promise<void> {
-  if (hasSass() || (state && stylesCached(state as MahDocState))) return;
-  await ensureSass();
-}
+/** The document's stylesheets compiled, for the canvas to read at once. */
+export const prepareDocStyles = (state: Pick<MahDocState, 'path' | 'files' | 'prefix'>): Promise<void> => prepareStyles(documentStylePaths(state as MahDocState), state.files);
 
-/** `ensureSassFor` a file about to open. */
-export async function ensureSassForSource({ path, src, files }: OpenMahOptions): Promise<void> {
-  if (hasSass()) return;
+/** `prepareDocStyles` for a file about to open. */
+export async function prepareSource({ path, src, files }: OpenMahOptions): Promise<void> {
   let prefix: MahNode[] = [];
   try {
     prefix = splitDocument(parseMah(src, { file: path }).doc.children).prefix;
   } catch {
     // unparseable: the project's styles decide
   }
-  await ensureSassFor({ path, files: { ...files, [path]: src }, prefix });
+  await prepareDocStyles({ path, files: { ...files, [path]: src }, prefix });
 }
 
 export interface OpenMahOptions {
@@ -83,11 +77,11 @@ const MAH_BODY_NAME = blockName('body');
 
 /** Put a .mah file on the canvas. */
 export async function openMah(editor: Editor, opts: OpenMahOptions): Promise<void> {
-  await ensureSassForSource(opts);
+  await prepareSource(opts);
   loadMahSource(editor, opts);
 }
 
-/** Synchronous part of `openMah` (Sass must be registered). */
+/** Synchronous part of `openMah` (its stylesheets are compiled: `prepareSource`). */
 export function loadMahSource(editor: Editor, { path, src, files, again, doc: key }: OpenMahOptions): void {
   const { doc } = parseMah(src, { file: path });
   const split = splitDocument(doc.children);
@@ -147,24 +141,26 @@ export const mahErrors = (diagnostics: MahDiagnostic[]) =>
     formattedMessage: `${d.line ? `Line ${d.line}: ` : ''}${d.message}`,
   }));
 
-/** Compile .mah source as the open file (its includes and stylesheets from the project). */
+/** Compile .mah source as the open file (its includes and stylesheets from the project), on this thread. */
 export function compileOpenMah(editor: Editor, src?: string, opts: CompileOptions = {}) {
   const state = getMahState(editor)!;
   const source = src ?? readMah(editor);
   const host = hostOf({ ...state, files: { ...state.files, [state.path]: source } });
   const res = compileMahSource(source, { ...opts, path: state.path, host });
-  return { ...res, errors: mahErrors(res.diagnostics.filter((d) => d.level === 'error')), warnings: mahErrors(res.diagnostics.filter((d) => d.level === 'warning')) };
+  return withProblems(res);
 }
 
-/** `compileOpenMah`, loading Sass first only when a stylesheet isn't cached. */
+const withProblems = (res: CompileResult) => ({
+  ...res,
+  errors: mahErrors(res.diagnostics.filter((d) => d.level === 'error')),
+  warnings: mahErrors(res.diagnostics.filter((d) => d.level === 'warning')),
+});
+
+/** `compileOpenMah` off this thread: what the app uses. */
 export async function compileOpenMahAsync(editor: Editor, src?: string, opts: CompileOptions = {}) {
-  await ensureSassFor(getMahState(editor));
-  let res = compileOpenMah(editor, src, opts);
-  if (!hasSass() && res.diagnostics.some((d) => d.code === 'mah/sass-unavailable')) {
-    await ensureSass();
-    res = compileOpenMah(editor, src, opts);
-  }
-  return res;
+  const { path, files } = getMahState(editor)!;
+  const source = src ?? readMah(editor);
+  return withProblems(await compileEmail(source, { ...files, [path]: source }, { ...opts, path }));
 }
 
 /** Everything the code view reports about the open file but links and entities: compile problems, and contrast, headings, sizes… on their lines. */
@@ -176,8 +172,18 @@ export async function validateMah(editor: Editor, src: string): Promise<Validati
 }
 
 export default function loadMahEditor(editor: Editor) {
-  // A stylesheet missed the compile cache before Sass loaded: load it, repaint.
-  setSassRequester(() => void ensureSass().then(() => isMahActive(editor) && applyCanvasCss(editor)));
+  // A stylesheet changed and isn't compiled yet: once it is, repaint, and the panels read it again.
+  onStylesMissing((missing) => {
+    prepareDocStyles(missing).then(
+      () => {
+        const state = getMahState(editor);
+        if (!state) return;
+        applyCanvasCss(editor);
+        editor.trigger(evMahState, state);
+      },
+      () => undefined,
+    );
+  });
   // Project images (`assets/…`, or `cid:name` matching an asset) on the canvas.
   const resolve = (path: string) => {
     const html = `<img src="${path.replace(/"/g, '&quot;')}">`;

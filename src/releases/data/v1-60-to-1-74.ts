@@ -6,6 +6,17 @@ export const precision: Era = {
   summary: 'Quicker editing on the canvas, code that explains and checks itself, and one place for every class, component and variant.',
   releases: [
     {
+      version: '1.99.2',
+      date: '2027-01-01',
+      title: 'Emails compile off the main thread',
+      summary: 'Compiling an email, and the Sass stylesheets it uses, no longer holds up the page.',
+      improvements: [
+        '**Compiling runs in the background**: for the preview, the code view’s checks, exports, the pictures in Elements and on Projects. The Sass compiler (5 MB) never loads in the page any more.',
+        '**Compiled stylesheets are kept in the browser’s database**, with more room than before, and going back to an earlier version of a stylesheet shows it at once.',
+        '**A stylesheet that is being compiled keeps the look it had**: the canvas doesn’t lose its styles for a moment.',
+      ],
+    },
+    {
       version: '1.99.1',
       date: '2027-01-01',
       title: 'Versions off the main thread',

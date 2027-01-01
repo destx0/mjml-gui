@@ -1,12 +1,12 @@
 /** Files on the canvas of the email editor, for the session (`canvasBridge.ts`). */
-import { closeMah, ensureSassForSource, loadMahSource, updateMahFiles } from '../mah/editor';
+import { closeMah, loadMahSource, prepareSource, updateMahFiles } from '../mah/editor';
 import { boardSource } from '../ui/variants/source';
 import { provideCanvasDocs } from './canvasBridge';
 import { evictParkedMah, parkCurrentMah, renameParkedMah, tryAdoptMah } from './views/mahPark';
 
 provideCanvasDocs({
   async load(editor, file) {
-    await ensureSassForSource(file);
+    await prepareSource(file);
     loadMahSource(editor, file);
   },
   clear(editor) {

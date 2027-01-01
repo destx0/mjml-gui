@@ -11,16 +11,16 @@ import type { INode, INodeAttr, InspectDoc, InspectHost, SourceEdit } from '../.
 import { getShell } from '../../../ui/shellRef';
 import { fontStack, getWebFonts } from '../../../webFonts';
 import { toast } from '../../../workspace/ui/kit';
-import { compileWithOrigins } from '../../styles';
+import { styleOrigins } from '../../compiler';
+import type { CssOrigins } from '../../styles';
 import { getAttrs, readAttr, setAttrs } from '../attrs';
 import { documentSheets } from '../canvas';
 import { changeFiles, projectFiles } from '../changeFiles';
 import { MAH_TYPES, T, decodeEntities } from '../convert';
 import { directiveKind } from '../directives';
-import { ensureSass } from '../../sass';
 import { readMah } from '../source';
 import { rangeOfComponent } from '../sourceMap';
-import { type MahDocState, getMahState, hostOf } from '../state';
+import { type MahDocState, getMahState } from '../state';
 import { mahTokens } from '../tokens';
 import { blockOf, createCanvasWriter, lockedWhy, modelOf } from './writer';
 
@@ -123,8 +123,8 @@ function useName(c: Component): string {
   return src ? src.replace(/^.*\//, '').replace(/\.mah$/, '') : tag;
 }
 
-/** The project's stylesheets as rules; `later` when Sass has to be loaded first. */
-function sheetsOf(state: MahDocState, src: string, later: () => void): Sheet[] {
+/** The project's stylesheets as rules. `origins`: a Sass one compiled (`null`: it doesn't). */
+function sheetsOf(state: MahDocState, src: string, origins: (path: string) => CssOrigins | null): Sheet[] {
   return documentSheets(state).flatMap(({ path, css }): Sheet[] => {
     if (css !== undefined) {
       const at = src.indexOf(css);
@@ -133,28 +133,41 @@ function sheetsOf(state: MahDocState, src: string, later: () => void): Sheet[] {
     const text = path && state.files[path];
     if (!path || text === undefined || text === '') return [];
     if (/\.css$/i.test(path)) return [plainSheet(path, text)];
-    const made = compileWithOrigins(path, hostOf(state));
-    if (!made) {
-      later();
-      return [];
-    }
-    return [sassSheet(path, made, (p) => state.files[p])];
+    const made = origins(path);
+    return made ? [sassSheet(path, made, (p) => state.files[p])] : [];
   });
 }
+
+/** The project's style files, as one value to compare. */
+const stylesKey = (files: Record<string, string>) => JSON.stringify(Object.keys(files).filter((p) => /\.(s[ac]ss|css)$/i.test(p)).map((p) => [p, files[p]]));
+const sassPaths = (state: MahDocState, files = state.files) => documentSheets(state).flatMap(({ path }) => (path && files[path] && /\.s[ac]ss$/i.test(path) ? [path] : []));
 
 const FONTS = ['Arial, Helvetica, sans-serif', 'Georgia, serif', 'Verdana, Geneva, sans-serif', "'Trebuchet MS', sans-serif"];
 
 export function canvasHost(editor: Editor, on: { again(): void; choose(c: Component | null): void }): InspectHost {
   const writer = createCanvasWriter(editor);
-  let rules: { key: string; rules: InspectDoc['rules'] } | null = null;
+  /** `old`: the style files changed, and what they compile to isn't there yet. */
+  let rules: { key: string; path: string; rules: InspectDoc['rules']; old?: boolean } | null = null;
   let doc: CanvasDoc | null = null;
   let src = '';
-  let asked = false;
-  /** Sass is loaded once somebody looks. */
-  const later = () => {
-    if (asked) return;
-    asked = true;
-    void ensureSass().then(on.again, () => undefined);
+  /** Where the Sass stylesheets' rules are written, for the style files as they are (`key`). */
+  let made: { key: string; origins: Map<string, CssOrigins | null> } = { key: '', origins: new Map() };
+  let asked = '';
+  const compileSheets = async (state: MahDocState, files = state.files) => {
+    const key = stylesKey(files);
+    if (key === made.key) return;
+    const all = { ...files };
+    const origins = await Promise.all(sassPaths(state, files).map(async (path): Promise<[string, CssOrigins | null]> => [path, await styleOrigins(path, all).catch(() => null)]));
+    made = { key, origins: new Map(origins) };
+  };
+  const later = (state: MahDocState, key: string) => {
+    if (asked === key) return;
+    asked = key;
+    void compileSheets(state).then(() => {
+      if (asked !== key) return;
+      asked = '';
+      on.again();
+    });
   };
   const elOf = (n: INode): Element | null => {
     const { c, way } = refOf(n);
@@ -187,12 +200,14 @@ export function canvasHost(editor: Editor, on: { again(): void; choose(c: Compon
       const state = getMahState(editor);
       if (!state) return (doc = null);
       src = readMah(editor);
-      const key = JSON.stringify([state.path, documentSheets(state), Object.keys(state.files).filter((p) => /\.(s[ac]ss|css)$/i.test(p)).map((p) => [p, state.files[p]])]);
-      let missing = false;
-      if (rules?.key !== key || documentSheets(state).some((s) => s.css !== undefined)) {
-        const sheets = sheetsOf(state, src, () => ((missing = true), later()));
-        rules = { key: missing ? '' : key, rules: readRules(sheets, fileOf) };
-      }
+      const styles = stylesKey(state.files);
+      const key = JSON.stringify([state.path, documentSheets(state), styles]);
+      const compiled = made.key === styles || !sassPaths(state).length;
+      if (!compiled) later(state, styles);
+      // The rules from before stay meanwhile, to look at.
+      if (!compiled && rules?.path === state.path) rules.old = true;
+      else if (rules?.key !== key || documentSheets(state).some((s) => s.css !== undefined))
+        rules = { key: compiled ? key : '', path: state.path, rules: readRules(sheetsOf(state, src, (path) => (compiled ? made.origins.get(path) : null) ?? null), fileOf) };
       const tree = canvasTree(editor);
       doc = {
         ...tree,
@@ -244,8 +259,11 @@ export function canvasHost(editor: Editor, on: { again(): void; choose(c: Compon
       const files = projectFiles(editor);
       const was = files[path];
       if (was === undefined) return 'Not written: this stylesheet is shared by several projects. Change it in the code';
-      if (was !== fileOf(path)) return 'Not written: the file changed meanwhile';
+      if (was !== fileOf(path) || rules?.old) return 'Not written: the file changed meanwhile';
       const now = [...edits].sort((a, b) => b.start - a.start).reduce((t, e) => t.slice(0, e.start) + e.text + t.slice(e.end), was);
+      // Ready when the change is read: the rule stays under the pointer.
+      const state = getMahState(editor);
+      if (state) await compileSheets(state, { ...state.files, [path]: now });
       return changeFiles(editor, files, { [path]: now });
     },
     textOf(n) {

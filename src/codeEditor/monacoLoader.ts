@@ -20,10 +20,10 @@ const runWaiting = () => loaded && waiting.splice(0).forEach((fn) => fn(loaded))
 async function loadBundledMonaco(): Promise<any> {
   const [monaco, editorWorker, cssWorker, htmlWorker, jsonWorker] = await Promise.all([
     import('monaco-editor'),
-    import('monaco-editor/esm/vs/editor/editor.worker.js?worker'),
-    import('monaco-editor/esm/vs/language/css/css.worker.js?worker'),
-    import('monaco-editor/esm/vs/language/html/html.worker.js?worker'),
-    import('monaco-editor/esm/vs/language/json/json.worker.js?worker'),
+    import('monaco-editor/editor/editor.worker.js?worker'),
+    import('monaco-editor/languages/features/css/css.worker.js?worker'),
+    import('monaco-editor/languages/features/html/html.worker.js?worker'),
+    import('monaco-editor/languages/features/json/json.worker.js?worker'),
   ]);
   (self as any).MonacoEnvironment = {
     getWorker(_id: string, label: string) {

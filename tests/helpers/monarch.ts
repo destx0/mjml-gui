@@ -2,9 +2,9 @@
  * Our grammars run by Monaco's own Monarch, without an editor: what each piece
  * of a source is called.
  */
-import { compile } from 'monaco-editor/esm/vs/editor/standalone/common/monarch/monarchCompile.js';
-import { MonarchTokenizer } from 'monaco-editor/esm/vs/editor/standalone/common/monarch/monarchLexer.js';
-import { TokenizationRegistry } from 'monaco-editor/esm/vs/editor/common/languages.js';
+import { compile } from 'monaco-editor/editor/standalone/common/monarch/monarchCompile.js';
+import { MonarchTokenizer } from 'monaco-editor/editor/standalone/common/monarch/monarchLexer.js';
+import { TokenizationRegistry } from 'monaco-editor/editor/common/languages.js';
 import { stylesheetGrammar } from '../../src/codeEditor/grammar/css';
 import { markupGrammar } from '../../src/codeEditor/grammar/markup';
 

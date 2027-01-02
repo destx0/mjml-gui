@@ -16,7 +16,7 @@ const KEEP_MONACO_LANGS = new Set(['css', 'html', 'javascript', 'markdown', 'typ
  * providers for or explicitly hides (palette/sources/monaco.ts).
  */
 const DROP_MONACO_MODULES = new Set([
-  'language/typescript/monaco.contribution.js',
+  'languages/features/typescript/register.js',
   'editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.js',
   'editor/contrib/suggest/browser/suggestInlineCompletions.js',
   'editor/contrib/floatingMenu/browser/floatingMenu.contribution.js',
@@ -52,6 +52,12 @@ export function slimDeps() {
     name: 'mahmail:slim-deps',
     apply: 'build',
     enforce: 'pre',
+    configResolved({ root }) {
+      // A Monaco update that moved a file would bring it all back, unnoticed: better a failed build.
+      const vs = path.join(root, MONACO_ESM, 'vs');
+      const gone = [...DROP_MONACO_MODULES, ...[...KEEP_MONACO_LANGS].map((l) => `languages/definitions/${l}/register.js`)].filter((f) => !fs.existsSync(path.join(vs, f)));
+      if (gone.length) throw new Error(`Monaco moved what tools/vite-slim.mjs names: ${gone.join(', ')}`);
+    },
     resolveId(source, importer) {
       if (!importer || !source.startsWith('.')) return null;
       const imp = posix(importer);
@@ -64,7 +70,7 @@ export function slimDeps() {
       if (rel.startsWith('vs/')) {
         const vsRel = rel.slice(3);
         if (DROP_MONACO_MODULES.has(vsRel)) return EMPTY;
-        const lang = /^basic-languages\/([^/]+)\/[^/]+\.contribution\.js$/.exec(vsRel);
+        const lang = /^languages\/definitions\/([^/]+)\/register\.js$/.exec(vsRel);
         if (lang && !KEEP_MONACO_LANGS.has(lang[1])) return EMPTY;
       }
       return null;

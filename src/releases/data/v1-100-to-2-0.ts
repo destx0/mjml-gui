@@ -7,6 +7,16 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.20.1',
+      date: '2027-01-02',
+      title: 'Newer parts under the hood',
+      summary: 'The libraries mahMail is built with are up to date. 470 outputs of the tools, exports and Velocity were compared with the version before: not one letter changed.',
+      improvements: [
+        'Inbox previews draw closer to the real inboxes: Classic Outlook, Outlook.com, Gmail on iPhone, Apple Mail, Yahoo and AOL all have newer models.',
+        'The code editor, Velocity, Git and the Codsen email tools are on their newest versions.',
+      ],
+    },
+    {
       version: '2.20.0',
       date: '2027-01-02',
       title: 'Inspector, tested against the browser itself',

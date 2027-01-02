@@ -134,6 +134,8 @@
   skill goes in its `SKILLS` too. `mahmail` is how to write .mah: a change of the format goes there too.
   X-ray (`src/xray/`) changed: `npm run bench:xray` (`tools/xray-bench/`: long emails with known answers, every miss is a bug
   there or here; `real.mjs` holds an email of your own against the browser's words and a screenshot's pixels).
+  Inspector (`src/inspect/`) changed: `npm run bench:inspect` (`tools/inspect-bench/`: hard emails, the browser's own DevTools
+  as the judge; `--quick`, `--file <email>`, `--size 4000`).
   A tool that changes: change its skill too. The user has Antigravity on another PC: a call there
   ends after 180 seconds, and its skills are in `~/.gemini/config/skills`.
 

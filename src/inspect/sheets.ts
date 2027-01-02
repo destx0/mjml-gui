@@ -47,15 +47,14 @@ export function readRules(sheets: Sheet[], file: (path: string) => string, final
   for (const { path, css, base, media = [] } of sheets)
     for (const r of scanCssRules(css)) {
       const selector = r.selector.replace(/\s+/g, ' ');
-      const medias = [...media, ...r.media];
+      const medias = [...media, ...r.when, ...r.media];
       const id = `${path}|${medias.join('|')}|${r.selector}`;
       const nth = seen.get(id) || 0;
       seen.set(id, nth + 1);
       const block = { start: base + r.declStart, end: base + r.declEnd, path };
-      const head = Math.max(0, css.slice(0, r.declStart - 1).lastIndexOf(r.selector.split('\n')[0]));
       const decls = readDecls(css.slice(r.declStart, r.declEnd), block.start);
       decls.forEach((d) => d.off || (d.final = final(d.value)));
-      out.push({ key: `${id}|${nth}`, selector, media: medias, decls, order: out.length, block, place: place(path, base + head, block.end + 1) });
+      out.push({ key: `${id}|${nth}`, selector, media: medias, decls, order: out.length, block, place: place(path, base + r.selectorStart, block.end + 1) });
     }
   return out;
 }

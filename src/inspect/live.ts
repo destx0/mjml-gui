@@ -10,7 +10,8 @@ export function tryOn(els: Element[], values: Record<string, string>): () => voi
   kept.forEach(([el]) => Object.entries(values).forEach(([name, value]) => el.style?.setProperty(name, value, 'important')));
   return () =>
     kept.forEach(([el, style]) => {
-      if (style === null) el.removeAttribute('style');
+      // Chromium keeps an empty one of a style it hasn't written down yet.
+      if (style === null) (el.setAttribute('style', ''), el.removeAttribute('style'));
       else el.setAttribute('style', style);
     });
 }

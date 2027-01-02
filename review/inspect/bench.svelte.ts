@@ -46,7 +46,7 @@ export class Bench {
 
   #shows: Shows | null = null;
   #input: EmailInput | null = null;
-  #on: { frame: HTMLIFrameElement; index: SourceIndex } | null = null;
+  #on: { frame: HTMLIFrameElement; index: SourceIndex; html: string } | null = null;
   #at = '';
   #host: HTMLElement | null = null;
   #job = 0;
@@ -149,13 +149,13 @@ export class Bench {
       const old = this.#on?.frame;
       if (old && this.#at === at && old.isConnected && updateInPlace(old, frame)) {
         stage.remove();
-        this.#on = { frame: old, index: filled.index };
+        this.#on = { frame: old, index: filled.index, html: filled.mark(filled.html) };
       } else {
         for (const c of [...host.children]) if (c !== stage) c.remove();
         stage.removeAttribute('style');
         frame.style.display = 'block';
         frame.style.border = '0';
-        this.#on = { frame, index: filled.index };
+        this.#on = { frame, index: filled.index, html: filled.mark(filled.html) };
       }
       this.#at = at;
       // As tall as the email, not as the window it was drawn in.

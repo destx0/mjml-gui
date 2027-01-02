@@ -353,6 +353,7 @@ function specOf(tokens: ReturnType<typeof parseSelector>[number]): Spec {
   for (const t of tokens as any[]) {
     if (t.type === 'attribute') t.name === 'id' && t.action === 'equals' ? s[0]++ : s[1]++;
     else if (t.type === 'pseudo') {
+      if (t.name === 'where') continue;
       if (Array.isArray(t.data)) {
         // :not(x), :is(x): the most specific argument.
         const inner = t.data.map(specOf).sort(cmpSpec).pop();

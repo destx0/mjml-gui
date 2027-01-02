@@ -78,6 +78,20 @@ export interface IRule {
   order: number;
 }
 
+/** The email as a browser builds it (pageTree.ts). */
+export interface PageTree {
+  /** The `nth` element of a node (a loop makes several). */
+  of(n: INode, nth?: number): Element | null;
+  nodeOf(el: Element): INode | undefined;
+  /** Every node `selector` is for; undefined: it can't be read. */
+  named(selector: string): Set<INode | undefined> | undefined;
+  /** Every element `selector` is for; undefined: it can't be read. */
+  all(selector: string): Set<Element> | undefined;
+  has(n: INode): boolean;
+  /** A stylesheet of the page has this rule: the condition around it let it through. */
+  writes(selector: string, body: string): boolean;
+}
+
 export interface InspectDoc {
   roots: INode[];
   /** In reading order. */
@@ -86,8 +100,10 @@ export interface InspectDoc {
   rules: IRule[];
   /** A rule in `@media` wins over an element's own style (.mah says so when it compiles). */
   mediaWins: boolean;
-  /** Whether `selector` (one, no list) is for a node. */
-  test(selector: string): (n: INode) => boolean;
+  /** Whether `selector` (one, no list) is for a node; `at`: for that element of it in `page`. */
+  test(selector: string): (n: INode, at?: Element | null) => boolean;
+  /** As a browser builds it. */
+  page?: PageTree;
   /** What was open or picked in the reading before, by its key there. */
   carry?(before: InspectDoc): (key: string) => string | undefined;
   /** A file of `rules`, as it was read. */

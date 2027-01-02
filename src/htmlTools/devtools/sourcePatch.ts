@@ -97,6 +97,18 @@ function skipString(text: string, i: number): number {
   return text.length;
 }
 
+/** `color: #if($vip)red#{else}blue#end`: the condition begins and ends in the value. */
+function wholeIn(body: string): boolean {
+  const first = body.search(/#\{?(if|foreach)\b/);
+  if (first < 0 || body.includes('##') || body.includes('#*') || !/^[-\w]+\s*:/.test(body.slice(0, first))) return false;
+  let open = 0;
+  for (const [, word] of body.matchAll(/#\{?(if|foreach|end|set|macro|define|elseif|else|parse|include|evaluate)\b/g)) {
+    if (word === 'if' || word === 'foreach') open++;
+    else if (word === 'end' ? --open < 0 : !/^else/.test(word)) return false;
+  }
+  return open === 0;
+}
+
 /** The declarations of a style attribute or rule body, with their offsets. */
 export function parseDecls(text: string): Decl[] {
   const out: Decl[] = [];
@@ -113,7 +125,7 @@ export function parseDecls(text: string): Decl[] {
     while (e > a && /\s/.test(text[e - 1])) e--;
     if (!hasSemicolon) b = e;
     const body = text.slice(a, e);
-    const m = !opaque && DECL_RE.exec(body);
+    const m = (!opaque || wholeIn(body)) && DECL_RE.exec(body);
     if (!m) {
       out.push({ name: '', value: '', important: false, disabled: false, opaque: true, start: a, end: b, hasSemicolon, valueStart: a, valueEnd: e });
       return;
@@ -386,7 +398,7 @@ function attrInsertAt(source: string, rec: SourceTagRecord): number {
 }
 
 /** Removing `attr`: from the whitespace before it to its end. */
-function attrCutStart(source: string, start: number): number {
+export function attrCutStart(source: string, start: number): number {
   let a = start;
   while (a > 0 && /\s/.test(source[a - 1])) a--;
   return a;
@@ -635,6 +647,10 @@ export function patchOuterHTML(source: string, index: SourceIndex, tagId: string
 export interface SourceCssRule {
   /** As written. */
   selector: string;
+  /** Where that begins (absolute, as the body). */
+  selectorStart: number;
+  /** The Velocity conditions and loops around it, outermost first (`#if($vip)`). */
+  when: string[];
   /** The enclosing at-rules' preludes, outermost first (`@media screen and (max-width:600px)`). */
   media: string[];
   /** The body between `{` and `}` (absolute offsets in the source). */
@@ -642,14 +658,25 @@ export interface SourceCssRule {
   declEnd: number;
 }
 
+/** What stands before a selector and is no part of it. */
+const NOTES = /\/\*[\s\S]*?\*\/|<!--|-->|##[^\n]*|#\*[\s\S]*?\*#/g;
+const BEFORE = /^(?:\s|\/\*[\s\S]*?\*\/|<!--|-->|##[^\n]*|#\*[\s\S]*?\*#|#\{?(?:else|end)\}?)*/;
+
 /** Every style rule in `css` (at `base` in the source), inside @media/@supports too. */
 export function scanCssRules(css: string, base = 0): SourceCssRule[] {
   const out: SourceCssRule[] = [];
   const context: string[] = [];
+  const when: string[] = [];
   let start = 0;
   let i = 0;
   while (i < css.length) {
     const c = css[i];
+    // A note in Velocity: nothing in it is a rule.
+    if (c === '#' && (css[i + 1] === '#' || css[i + 1] === '*')) {
+      const close = css[i + 1] === '#' ? css.indexOf('\n', i) : css.indexOf('*#', i + 2);
+      i = close < 0 ? css.length : close + (css[i + 1] === '#' ? 1 : 2);
+      continue;
+    }
     if (c === '/' && css[i + 1] === '*') {
       const close = css.indexOf('*/', i + 2);
       i = close < 0 ? css.length : close + 2;
@@ -663,8 +690,15 @@ export function scanCssRules(css: string, base = 0): SourceCssRule[] {
       i = skipBalanced(css, css.indexOf('{', i));
       continue;
     }
-    if (c === '#' && /^#\{?(if|elseif|foreach|set|macro)\s*\(/.test(css.slice(i, i + 14))) {
-      i = skipBalanced(css, css.indexOf('(', i));
+    const code = c === '#' && /^#\{?(if|elseif|else|end|foreach|set|macro)\b\}?\s*(\(?)/.exec(css.slice(i, i + 24));
+    if (code && (code[2] || /^(else|end)$/.test(code[1]))) {
+      const end = code[2] && !/^(else|end)$/.test(code[1]) ? skipBalanced(css, css.indexOf('(', i)) : i + code[0].trimEnd().length - (code[2] ? 1 : 0);
+      if (/^(if|foreach|macro)$/.test(code[1])) when.push(css.slice(i, end));
+      else if (code[1] === 'end') when.pop();
+      else if (code[1] !== 'set') when[when.length - 1] = css.slice(i, end).trim();
+      // Between rules, not in a selector.
+      if (!css.slice(start, i).replace(NOTES, '').trim()) start = end;
+      i = end;
       continue;
     }
     if (c === ';') {
@@ -687,7 +721,7 @@ export function scanCssRules(css: string, base = 0): SourceCssRule[] {
         continue;
       }
       const end = skipBalanced(css, i);
-      if (!/^@/.test(prelude) && prelude) out.push({ selector: prelude, media: context.slice(), declStart: base + i + 1, declEnd: base + end - 1 });
+      if (!/^@/.test(prelude) && prelude) out.push({ selector: prelude, when: when.slice(), selectorStart: base + start + BEFORE.exec(css.slice(start, i))![0].length, media: context.slice(), declStart: base + i + 1, declEnd: base + end - 1 });
       start = end;
       i = end;
       continue;
@@ -702,6 +736,7 @@ function cleanPrelude(text: string): string {
   return text
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/<!--|-->/g, ' ')
+    .replace(/#\*[\s\S]*?\*#/g, ' ')
     .replace(/##[^\n]*/g, ' ')
     .replace(/#\{?(?:else|end)\}?/g, ' ')
     .trim();

@@ -78,7 +78,8 @@ export interface Inspector {
   /** Inspect mode on or off (opens the drawer). */
   inspect(): void;
   /** The frame now shown (null: nothing inspectable), with the index its ids were made with. */
-  show(state: InspectState, frame: HTMLIFrameElement | null, index: SourceIndex | null): void;
+  /** `html`: the page it was drawn from, before its inbox changed it. */
+  show(state: InspectState, frame: HTMLIFrameElement | null, index: SourceIndex | null, html?: string): void;
   /** Edits written from DevTools, not yet drawn again: the frame on screen is the live one. */
   holding(): boolean;
   /** An edit made outside DevTools (typing in the code): redraws go ahead. */
@@ -178,7 +179,7 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
 
   let devtools = inspectPrefs.get().devtools;
   /** The frame on screen, and what it was drawn from. */
-  let onScreen: { frame: HTMLIFrameElement; index: SourceIndex } | null = null;
+  let onScreen: { frame: HTMLIFrameElement; index: SourceIndex; html?: string } | null = null;
   let mounted: Mounted | null = null;
   const ownBody = document.createElement('div');
   ownBody.className = 'mhw-insp-body';
@@ -261,11 +262,11 @@ export function createInspector(host: InspectorHost, initial: { open: boolean; h
     paintCrumb();
   };
 
-  const show = (next: InspectState, f: HTMLIFrameElement | null, index: SourceIndex | null) => {
+  const show = (next: InspectState, f: HTMLIFrameElement | null, index: SourceIndex | null, html?: string) => {
     state = next;
     shownIndex = index;
     paint();
-    onScreen = f && index && next === 'ok' ? { frame: f, index } : null;
+    onScreen = f && index && next === 'ok' ? { frame: f, index, html } : null;
     if (!open) return;
     if (!devtools) return showOwn();
     if (!f || !index || next !== 'ok') {

@@ -140,6 +140,7 @@ describe('the tree and why', () => {
   it('shows what is only for :hover, without counting it', () => {
     const look = lookOf(doc, find((n) => n.tag === 'a'), styleOf, () => false);
     expect(look.applied.some((a) => a.state === ':hover')).toBe(true);
-    expect(look.props.get('color')![0].decl.value).toBe('red');
+    // A link is the browser's blue, whatever is around it.
+    expect(look.props.get('color')!.map((s) => s.browser || s.decl.value)).toEqual([true, 'red']);
   });
 });

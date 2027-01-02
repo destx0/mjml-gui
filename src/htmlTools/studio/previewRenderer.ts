@@ -58,6 +58,7 @@ export interface PreviewRendererDeps {
   latest: Map<string, string>;
   reals: Map<string, { hash: string; render: RealRender; slot: HTMLElement }>;
   slotIndex: WeakMap<HTMLElement, SourceIndex>;
+  slotHtml: WeakMap<HTMLElement, string>;
   editedSlots: WeakSet<HTMLElement>;
   inspectDrawOpts: DrawOptions;
   isClosed: () => boolean;
@@ -107,6 +108,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     latest,
     reals,
     slotIndex,
+    slotHtml,
     editedSlots,
     inspectDrawOpts,
     isClosed,
@@ -314,7 +316,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     if (hit && hit.kind === 'emulated' && !editedSlots.has(hit.slot)) {
       latest.set(base, key);
       // Drawn the same from other code (a comment, spaces): its tags have moved in it.
-      if (ip) slotIndex.set(hit.slot, ip.index);
+      if (ip) (slotIndex.set(hit.slot, ip.index), slotHtml.set(hit.slot, ip.html));
       showSlot(hit.slot);
       paintStatus();
       return;
@@ -354,7 +356,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
           grow(liveFrame!);
         }
         const now = kept ? live! : slot;
-        if (ip) slotIndex.set(now, ip.index);
+        if (ip) (slotIndex.set(now, ip.index), slotHtml.set(now, ip.html));
         const sum = summarize(drawn.findings);
         const entry = {
           kind: 'emulated' as const,

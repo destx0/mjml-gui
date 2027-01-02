@@ -94,6 +94,15 @@ function reads(el: Element, name: string, value: string): string {
   return out;
 }
 
+/** `1em 5%` of an element with letters of 14px: `14px 5%`. The page's own letters are measured from the browser's 16px. */
+function inPx(el: Element, name: string, value: string): string {
+  const win = el.ownerDocument.defaultView!;
+  const top = el.ownerDocument.documentElement;
+  const size = (at: Element) => parseFloat(win.getComputedStyle(at).fontSize) || 16;
+  const of: Record<string, number> = { em: size(el), rem: name === 'font-size' && el === top ? 16 : size(top), vw: win.innerWidth / 100, vh: win.innerHeight / 100 };
+  return value.replace(/(-?(?:\d+\.?\d*|\.\d+))(rem|em|vw|vh)\b/g, (_, n: string, by: string) => `${Math.round(Number(n) * of[by] * 10) / 10}px`);
+}
+
 /** Only what looks the same afterwards. */
 export function fixFor(d: IDecl, all: IDecl[], el: Element | undefined): Fix | undefined {
   const value = d.final ?? d.value;
@@ -102,10 +111,10 @@ export function fixFor(d: IDecl, all: IDecl[], el: Element | undefined): Fix | u
   if (d.name === 'display' && value === 'none' && !has('mso-hide')) return { label: 'Hide it in Outlook too', add: [{ name: 'mso-hide', value: 'all' }] };
   if (d.name === 'line-height' && /px$/.test(value) && !has('mso-line-height-rule')) return { label: 'Keep it exact in Outlook', add: [{ name: 'mso-line-height-rule', value: 'exactly' }] };
   if (!el) return undefined;
-  const unit = /(^|[\s(,])-?[\d.]+(rem|em|vw|vh|ch|ex)\b/.test(value) && /^(font-size|width|height|(max|min)-(width|height)|(margin|padding)(-\w+)?|letter-spacing|border-radius)$/.test(d.name);
+  const unit = /(^|[\s(,+*/-])-?[\d.]+(rem|em|vw|vh)\b/.test(value) && /^(font-size|width|height|(max|min)-(width|height)|(margin|padding)(-\w+)?|letter-spacing|border-radius)$/.test(d.name);
   if (unit && !(d.name === 'font-size' && /em$/.test(value) && !/rem$/.test(value))) {
-    const px = reads(el, d.name === 'border-radius' ? 'border-top-left-radius' : d.name, value).replace(/[\d.]+(?=px)/g, (n) => String(Math.round(Number(n) * 10) / 10));
-    if (/^(-?[\d.]+px\s*)+$/.test(px)) return { label: `Write it as ${px}`, value: px };
+    const px = inPx(el, d.name, value);
+    if (px !== value) return { label: `Write it as ${px}`, value: px };
   }
   if (/^(color|background-color|border(-\w+)?-color)$/.test(d.name) && (/^(rgb|hsl)a?\(/i.test(value) || /^#([0-9a-f]{4}|[0-9a-f]{8})$/i.test(value))) {
     const hex = toHex(reads(el, 'color', value), behind(el));

@@ -199,6 +199,8 @@ export function createDataController(deps: DataControllerDeps) {
   let inspRunner: ToolsRunner | null = null;
   let ipv: PreviewOf | null = null;
   const slotIndex = new WeakMap<HTMLElement, SourceIndex>();
+  /** The page each was drawn from, before its inbox changed it. */
+  const slotHtml = new WeakMap<HTMLElement, string>();
   const editedSlots = new WeakSet<HTMLElement>();
   const INSPECT_DRAW = { inspect: { sandbox: INSPECT_SANDBOX, prepare: (html: string) => inspectableHtml(html) } };
 
@@ -525,6 +527,7 @@ export function createDataController(deps: DataControllerDeps) {
     variableNames,
     parsedBy,
     slotIndex,
+    slotHtml,
     editedSlots,
     INSPECT_DRAW,
     tagging,

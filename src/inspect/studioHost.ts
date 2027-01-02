@@ -1,10 +1,11 @@
 /** The Inspector on Studio's email: its one file, edited where it is written; the preview draws itself again after. */
 import { EL_PATH_ATTR, type SourceIndex, movedOffset, recordFor, scanSource } from '../htmlTools/devtools/sourceTag';
-import { type SourceEdit, patchAttribute, patchRemoveNode } from '../htmlTools/devtools/sourcePatch';
+import { type SourceEdit, attrCutStart, patchAttribute, patchRemoveNode } from '../htmlTools/devtools/sourcePatch';
 import { decodeWithMap } from '../htmlTools/devtools/sourcePatch';
 import { toHexColor } from '../inspector/fields';
 import { attrOf } from './tree';
 import { plainSheet, readRules } from './sheets';
+import { pageTree } from './pageTree';
 import { refOf, sourceTree, treeTest } from './sourceTree';
 import type { INode, InspectDoc, InspectHost } from './types';
 
@@ -16,8 +17,8 @@ export interface StudioHostParts {
   undo(): void;
   redo(): void;
   inbox(): string;
-  /** The frame on screen, and what its elements are named after. */
-  frame(): { frame: HTMLIFrameElement; index: SourceIndex } | null;
+  /** The frame on screen, what its elements are named after, and the page it was drawn from, named alike. */
+  frame(): { frame: HTMLIFrameElement; index: SourceIndex; html?: string } | null;
   picked(el: Element | null): void;
 }
 
@@ -33,21 +34,42 @@ function common(text: string, re: RegExp, most: number): string[] {
   return [...count].sort((a, b) => b[1] - a[1]).slice(0, most).map(([v]) => v);
 }
 
-export function studioDoc(source: string, known?: SourceIndex | null): InspectDoc & { index: SourceIndex } {
+/** The Outlook condition a stylesheet is in: browsers see a comment there. */
+function onlyIn(source: string, at: number): string[] {
+  const open = source.lastIndexOf('<!--[if', at);
+  const m = open < 0 ? null : /^<!--(\[if[^\]]*\])>(?!<!-->|-->)/i.exec(source.slice(open, at));
+  return m && !/<!\[endif\]/i.test(source.slice(open, at)) ? [m[1]] : [];
+}
+
+type StudioDoc = InspectDoc & { index: SourceIndex; html?: string };
+/** `html`: the page drawn from it, if it is there already. */
+export function studioDoc(source: string, known?: SourceIndex | null, html?: string): StudioDoc {
   const index = known?.source === source ? known : scanSource(source);
   const { roots, nodes } = sourceTree(index);
+  const byKey = new Map(nodes.map((n) => [n.key, n]));
+  const written = treeTest(roots);
+  const page = html === undefined || typeof DOMParser === 'undefined' ? undefined : pageTree(html, byKey);
   const rules = readRules(
-    index.styles.map((s) => plainSheet('', source.slice(s.start, s.end), s.start)),
+    index.styles.map((s) => plainSheet('', source.slice(s.start, s.end), s.start, onlyIn(source, s.openStart))),
     () => source,
   );
   return {
     index,
+    html,
+    page,
     roots,
     nodes,
-    byKey: new Map(nodes.map((n) => [n.key, n])),
+    byKey,
     rules,
     mediaWins: false,
-    test: treeTest(roots),
+    test(selector) {
+      const all = page?.all(selector);
+      const tree = written(selector);
+      if (!page || !all) return tree;
+      let named: ReturnType<typeof page.named>;
+      // What isn't on the page (Outlook's own, a branch not taken) is asked as it is written.
+      return (n, at) => (at ? all.has(at) : page.has(n) ? (named ??= page.named(selector))!.has(n) : tree(n));
+    },
     file: () => source,
     carry(before) {
       const old = (before as { index?: SourceIndex }).index;
@@ -97,6 +119,8 @@ function shortest(start: number, was: string, now: string): SourceEdit {
 /** One attribute's text changed as little as can be: Velocity and entities around it stay as written. */
 export function attrEdit(source: string, index: SourceIndex, id: string, name: string, value: string | null): { edit: SourceEdit | null; why?: string } {
   const attr = recordFor(index, id)?.attrs[name.toLowerCase()];
+  // All of it was taken out, one by one.
+  if (attr && name === 'style' && !value) return { edit: { start: attrCutStart(source, attr.start), end: attr.end, text: '' } };
   if (attr && !attr.bare && attr.quote && value !== null) {
     const raw = attr.rawValue;
     const quote = attr.quote;
@@ -106,7 +130,7 @@ export function attrEdit(source: string, index: SourceIndex, id: string, name: s
       return { edit: shortest(attr.valueStart, raw, value.split(quote).join(other)) };
     }
   }
-  const { edit, skipped } = patchAttribute(source, index, id, name, value === '' && name === 'style' ? null : value);
+  const { edit, skipped } = patchAttribute(source, index, id, name, value === '' && name === 'style' ? null : value && decodeWithMap(value).text);
   return { edit, why: edit ? undefined : skipped };
 }
 
@@ -115,7 +139,11 @@ export function studioHost(parts: StudioHostParts): InspectHost {
   const read = () => {
     const source = parts.source();
     if (source === null) return (doc = null);
-    if (doc?.index.source !== source) doc = studioDoc(source, parts.frame()?.index);
+    const shown = parts.frame();
+    const index = [doc?.index, shown?.index].find((x) => x?.source === source) ?? scanSource(source);
+    // Drawn from an email with other tags: its names are of other elements.
+    const html = shown && shown.index.tags.length === index.tags.length ? shown.html : undefined;
+    if (doc?.index !== index || doc.html !== html) doc = studioDoc(source, index, html);
     return doc;
   };
   const write = async (edits: (SourceEdit | null)[], why?: string): Promise<string | void> => {
@@ -144,7 +172,7 @@ export function studioHost(parts: StudioHostParts): InspectHost {
     els(n) {
       const shown = parts.frame();
       const d = shown?.frame.contentDocument;
-      const { rec } = refOf(n);
+      const rec = refOf(n)?.rec;
       if (!d || !rec || !doc) return [];
       let id: string | undefined = n.key;
       if (shown.index.source !== doc.index.source && shown.index.tags.length !== doc.index.tags.length) {
@@ -189,6 +217,8 @@ export function studioHost(parts: StudioHostParts): InspectHost {
     undo: parts.undo,
     redo: parts.redo,
     openNode(n) {
+      // One the browser made isn't written.
+      if (!n.ref) return;
       const { rec, start, end } = refOf(n);
       parts.reveal(start, rec ? rec.openEnd : Math.min(end, start + n.tag.length));
     },

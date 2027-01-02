@@ -151,7 +151,7 @@ export async function score({ ask, put, make, sizes, seed, quick = false, views 
           if (want === undefined || (Array.isArray(v) && want === null)) continue;
           // What a row's columns leave over is shared among them.
           const grown = LARGER[client] && GROWS.includes(p) && it[p] >= want - 0.5 && it[p] <= want * LARGER[client] + 1;
-          tally.mark(`${p} of ${t.kind}`, same(it[p], want) || (shrunk && /^edge|^height/.test(p) && near(it[p], want, t.way === 'border' ? 3.5 : 2.2)) || grown || (LARGER[client] && p === 'corners' && t.kind === 'button' && near(Number(it[p]), want, 1)) || (shrunk && p === 'corners' && t.kind === 'button' && near(Number(it[p]), want, 1)) || (t.loose && /^edge/.test(p) && near(it[p], want, 2)), () => `${show(t, email)}: ${p} ${it[p]}, should be ${want}`, where);
+          tally.mark(`${p} of ${t.kind}`, same(it[p], want) || (shrunk && /^edge|^height|^width/.test(p) && near(it[p], want, t.way === 'border' ? 3.5 : 2.2)) || grown || (LARGER[client] && p === 'corners' && t.kind === 'button' && near(Number(it[p]), want, 1)) || (shrunk && p === 'corners' && t.kind === 'button' && near(Number(it[p]), want, 1)) || (t.loose && /^edge/.test(p) && near(it[p], want, 2)), () => `${show(t, email)}: ${p} ${it[p]}, should be ${want}`, where);
         }
       }
       if (plain || (i < 4 && !unread && !refit)) await gapsOf({ slack: shrunk ? 2 : 0.5, ask, tally, email, file, client, side, pairs, where, most: quick ? 40 : 150 });

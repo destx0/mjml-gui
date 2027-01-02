@@ -26,7 +26,7 @@ const FLAGS = ['--headless=new', '--remote-debugging-pipe', '--no-first-run', '-
 /**
  * Opens it. `page()` is one more page on `url`, which works beside the others:
  * `run(expression)` evaluates there, `shot(w, h)` is a PNG of its top left,
- * or from `y` down.
+ * or from `y` down; `send` and `on` are its DevTools protocol (the Inspector's benchmark).
  */
 async function openHidden(url, { timeout = 45000 } = {}) {
   const bin = browsers().find((b) => fs.existsSync(b));
@@ -122,7 +122,7 @@ async function openHidden(url, { timeout = 45000 } = {}) {
         return r.result.value;
       };
       const shot = async (width, height, y = 0) => Buffer.from((await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y, width, height, scale: 1 } })).data, 'base64');
-      return { run, shot, close: closePage };
+      return { run, shot, send: page, on: (fn) => void events.push((m) => m.sessionId === sessionId && fn(m)), close: closePage };
     } catch (err) {
       await closePage();
       throw err;

@@ -27,6 +27,7 @@ export interface EventsControllerDeps {
   getCurrent: () => Doc | null;
   getPane: () => Pane;
   getSlotIndex: () => WeakMap<HTMLElement, SourceIndex>;
+  getSlotHtml: () => WeakMap<HTMLElement, string>;
   getEditedSlots: () => WeakSet<HTMLElement>;
   getInspectSandbox: () => string;
   getConflicts: () => Doc[];
@@ -75,6 +76,7 @@ export function createEventsController(deps: EventsControllerDeps) {
     getCurrent,
     getPane,
     getSlotIndex,
+    getSlotHtml,
     getEditedSlots,
     getInspectSandbox,
     getConflicts,
@@ -219,7 +221,7 @@ export function createEventsController(deps: EventsControllerDeps) {
     const frame = slot?.querySelector('.mjcp-layer:not(.is-pending) iframe:not([data-baseline])') as HTMLIFrameElement | null;
     const index = slot ? getSlotIndex().get(slot) : undefined;
     if (frame && index && frame.getAttribute('sandbox') === getInspectSandbox()) {
-      inspector.show('ok', frame, index);
+      inspector.show('ok', frame, index, getSlotHtml().get(slot!));
       if (!inspector.pickedElement()) {
         const el = measurePicked();
         if (el && el.ownerDocument === frame.contentDocument) inspector.pick(el);

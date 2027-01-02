@@ -7,6 +7,29 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.20.0',
+      date: '2027-01-02',
+      title: 'Inspector, tested against the browser itself',
+      summary: 'A benchmark builds long, awkward emails, opens them in the Inspector, and compares every style, line and change with what the browser says. What it found is fixed.',
+      features: [
+        'A style that comes from the browser, such as a link’s blue or a heading’s bold, is named “The browser” in Why.',
+        'Old HTML attributes that set a look are shown as styles: cellpadding, font size and face, dir, type and more.',
+      ],
+      improvements: [
+        'Rules are matched on the email as it is drawn: with your test data filled in, and each row of a loop on its own.',
+        'Stylesheets only for Outlook, rules in an #if that isn’t taken, and @supports say so and no longer count.',
+      ],
+      fixes: [
+        'In tables and after tags that were never closed, some rules were missing and others shown that don’t apply.',
+        'Links, headings and bold words were shown with the colour or weight of the text around them.',
+        'The line of a rule was wrong when its selector was there more than once.',
+        'A value with Velocity in it was cut short, or marked as wrong.',
+        'A repair for an inbox no longer changes how the email looks, or other elements that share the rule.',
+        'Outlook.com was said to drop media rules that it keeps.',
+        'Trying a value and taking it back left an empty style behind.',
+      ],
+    },
+    {
       version: '2.19.0',
       date: '2027-01-02',
       title: 'X-ray, tested on very long emails',

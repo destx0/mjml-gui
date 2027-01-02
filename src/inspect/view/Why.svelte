@@ -25,7 +25,7 @@
     void s.seen;
     return (s.el && computed(s.el, name)) || s.look?.props.get(name)?.[0].decl.final || '';
   };
-  const who = (x: Said) => (x.attr ? `${x.attr}="${x.decl.value}"` : x.by.rule.selector || (x.by.inherited ? labelOf(x.by.node) : 'This element'));
+  const who = (x: Said) => (x.browser ? 'The browser' : x.attr ? `${x.attr}="${x.raw ?? x.decl.value}"` : x.by.rule.selector || (x.by.inherited ? labelOf(x.by.node) : 'This element'));
   const where = (x: Said) => (x.by.rule.place ? `${x.by.rule.place.path.replace(/^.*\//, '') || 'line'}${x.by.rule.place.path ? ':' : ' '}${x.by.rule.place.line}` : '');
   const show = (x: Said) => {
     const { place } = x.by.rule;

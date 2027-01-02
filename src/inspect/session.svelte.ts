@@ -4,6 +4,7 @@
  * its host.
  */
 import { plural } from '../core/dom';
+import { normSelector, unprefixSelectorPart } from '../htmlTools/devtools/sourcePatch';
 import { isScrubbing } from '../core/scrub';
 import { type Applied, type Look, lookOf, nodesOf, sideSaid, splitSelectors } from './cascade';
 import { type NewDecl, type Side, add, remove, setName, setValue, toggle, withSide } from './edits';
@@ -15,7 +16,8 @@ import { type Row, labelOf, openAtFirst, pathTo, rowsOf, wordsOf } from './tree'
 import type { IDecl, INode, IRule, InspectDoc, InspectHost, SourceEdit } from './types';
 import { keep } from '../core/fuzzy';
 
-const plainSelector = (s: string) => s.replace(/\s*([>+~])\s*/g, '$1').replace(/\s+/g, ' ').toLowerCase();
+/** A selector as it is written and as an inbox's page has it (`.rps_1 .x_cta`), made alike. */
+const plainSelector = (part: string) => normSelector(unprefixSelectorPart(part));
 
 /** Where new declarations go. */
 export type Home = Applied;
@@ -89,20 +91,25 @@ export class InspectSession {
     if (!this.#el?.isConnected || !all.includes(this.#el)) this.#el = all[this.#nth] || all[0] || null;
     else this.#nth = all.indexOf(this.#el);
     this.#readMedia();
-    this.look = doc && node?.kind === 'element' ? lookOf(doc, node, (n) => this.host.styleOf(n), (q, rule) => this.#media(q, rule)) : null;
+    this.look = doc && node?.kind === 'element' ? lookOf(doc, node, (n) => this.host.styleOf(n), (q, rule) => this.#media(q, rule), this.#nth) : null;
     this.seen++;
   }
 
-  /** The selectors the page has in any `@media`: an inbox may have dropped some. */
-  #kept: Set<string> | null = null;
+  /** The selectors the page has: an inbox may have dropped some. `inside`: in an `@media`. */
+  #kept: { inside: Set<string>; all: Map<string, number>; outside: Map<string, number> } | null = null;
   #readMedia() {
     this.#kept = null;
     if (!this.doc || this.doc.mediaWins || !this.host.inbox()) return;
-    const kept = new Set<string>();
-    const walk = (rules: CSSRuleList, inside: boolean) => {
+    const [inside, all, outside] = [new Set<string>(), new Map<string, number>(), new Map<string, number>()];
+    const count = (into: Map<string, number>, x: string) => into.set(x, (into.get(x) ?? 0) + 1);
+    const walk = (rules: CSSRuleList, within: boolean) => {
       for (const r of rules as unknown as Iterable<CSSRule & { cssRules?: CSSRuleList; selectorText?: string; media?: MediaList }>) {
-        if (inside && r.selectorText) splitSelectors(r.selectorText).forEach((x) => kept.add(plainSelector(x)));
-        if (r.cssRules?.length) walk(r.cssRules, inside || !!r.media);
+        if (r.selectorText)
+          splitSelectors(r.selectorText).forEach((x) => {
+            count(all, plainSelector(x));
+            if (within) inside.add(plainSelector(x));
+          });
+        if (r.cssRules?.length) walk(r.cssRules, within || !!r.media);
       }
     };
     for (const sheet of this.host.win()?.document.styleSheets ?? []) {
@@ -112,17 +119,21 @@ export class InspectSession {
         // From another place: not ours to read.
       }
     }
-    this.#kept = kept;
+    this.doc.rules.forEach((r) => r.media.length || splitSelectors(r.selector).forEach((x) => count(outside, plainSelector(x))));
+    this.#kept = { inside, all, outside };
   }
 
   #media(query: string, rule: IRule): boolean | 'skipped' {
     try {
       const win = this.host.win();
       if (!win?.matchMedia(query).matches) return false;
-      if (!this.#kept || splitSelectors(rule.selector).some((x) => this.#kept!.has(plainSelector(x)))) return true;
+      const kept = this.#kept;
+      if (!kept) return true;
+      // Some inboxes take a rule out of its `@media` (Outlook.com and `screen`).
+      if (splitSelectors(rule.selector).map(plainSelector).some((x) => kept.inside.has(x) || (kept.all.get(x) ?? 0) > (kept.outside.get(x) ?? 0))) return true;
       // Its classes may have been given shorter names on the way.
-      const names = rule.selector.match(/\.[\w-]+/g) ?? [];
-      return names.every((c) => win.document.querySelector(c)) ? 'skipped' : true;
+      const names = (rule.selector.match(/\.(?:\\.|[\w-])+/g) ?? []).map((c) => c.slice(1).replace(/\\/g, ''));
+      return names.every((c) => win.document.querySelector(`[class*="${CSS.escape(c)}"]`)) ? 'skipped' : true;
     } catch {
       return false;
     }
@@ -136,6 +147,8 @@ export class InspectSession {
   /* ---------- picking ---------- */
 
   pick(n: INode | null, el?: Element | null, quiet = false) {
+    // One the browser made isn't in the code: what it is in.
+    while (n && !n.ref) n = n.parent;
     if (n && this.doc) {
       const closed = pathTo(n).filter((k) => !this.open.has(k));
       if (closed.length) this.open = new Set([...this.open, ...closed]);
@@ -402,7 +415,12 @@ export class InspectSession {
     return declTroubles(a.node, d, { mah: this.host.mah, sheet: !!a.rule.selector });
   }
   fixOf(a: Applied, d: IDecl): Fix | undefined {
-    return d.at && !this.canEdit(a) ? fixFor(d, a.rule.decls, a.node === this.node ? (this.#el ?? undefined) : this.host.els(a.node)[0]) : undefined;
+    if (!d.at || this.canEdit(a) || !this.doc) return undefined;
+    const fix = fixFor(d, a.rule.decls, a.node === this.node ? (this.#el ?? undefined) : this.host.els(a.node)[0]);
+    if (fix?.value === undefined || !a.rule.selector || a.uses < 2) return fix;
+    // `1em` and a see-through colour are something else in each place: one value for all of them only where it is the same.
+    const all = nodesOf(this.doc, a.rule).flatMap((n) => this.host.els(n));
+    return all.every((el) => (fixFor(d, a.rule.decls, el) ?? fix).value === fix.value) ? fix : undefined;
   }
   /** What the inbox on screen shows instead of what is written, by the declaration that would count. */
   changed: Map<IDecl, string> = $derived.by(() => {

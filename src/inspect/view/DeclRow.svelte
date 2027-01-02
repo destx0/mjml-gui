@@ -91,7 +91,7 @@
       value={full}
       label={`Value of ${d.name}`}
       readonly={!!why}
-      title={beaten ? `Overruled by ${beaten.attr ? `${beaten.attr}=` : `${beaten.by.rule.selector || 'the element’s own style'}: `}${beaten.decl.value}` : (why ?? (d.final !== undefined && d.final !== d.value ? d.final : undefined))}
+      title={beaten ? `Overruled by ${beaten.browser ? 'the browser: ' : beaten.attr ? `${beaten.attr}=` : `${beaten.by.rule.selector || 'the element’s own style'}: `}${beaten.decl.value}` : (why ?? (d.final !== undefined && d.final !== d.value ? d.final : undefined))}
       numbers
       ends=";"
       offers={(t) => valueOffers(d.name, t, { colors: colors(), fonts: s.host.fonts() })}

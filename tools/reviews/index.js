@@ -826,8 +826,8 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     const u = roundOf(rv, n)?.units[`${t},${c}`];
     // `width:390`: the email as written, as wide as one of the inboxes: what Gmail cuts off is shown from it.
     if (!u || !(rv.clients.includes(client) || rv.inboxes.some((b) => client === `width:${b.width}`))) throw new Refused('No such screen.');
-    // 3: what the map of a picture has in it. Another number, and those kept are made again.
-    const key = JSON.stringify([3, u.base, u.extra, u.case, u.values, client, dark]);
+    // 4: what the map of a picture has in it. Another number, and those kept are made again.
+    const key = JSON.stringify([4, u.base, u.extra, u.case, u.values, client, dark]);
     const [png, json] = ['png', 'json'].map((e) => store.pictureFile(rv.id, key, e));
     // Once more when the one who asked first has left, and the job with them.
     while (!fs.existsSync(png) || !fs.existsSync(json)) {

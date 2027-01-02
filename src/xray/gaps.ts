@@ -28,9 +28,18 @@ export function apart(a: Box, b: Box): Axis | null {
   return null;
 }
 
+/** `b` comes under `a`, though a short line of it may not reach so far. */
+const under = (a: Item, b: Item) => b.box.t - a.box.b >= -0.6 && (overlap(a.box, b.box, 'x') > 0.5 || (!!b.lane && overlap(a.box, { ...b.box, ...b.lane }, 'x') > 0.5));
+
+/** From where to where a gap down is drawn: what the two have in common, or all of the upper one. */
+export function sharedX(a: Box, b: Box): [number, number] {
+  const [l, r] = [Math.max(a.l, b.l), Math.min(a.r, b.r)];
+  return r > l ? [l, r] : a.t <= b.t ? [a.l, a.r] : [b.l, b.r];
+}
+
 /** The gap from `a` to `b` (whichever way round they are), explained. Null when they overlap or one holds the other. */
 export function gapBetween(r: Reader, one: Item, other: Item, items: Item[]): Gap | null {
-  const axis = apart(one.box, other.box);
+  const axis = under(one, other) || under(other, one) ? 'y' : apart(one.box, other.box);
   if (!axis) return null;
   const [a, b] = one.box[START[axis]] <= other.box[START[axis]] ? [one, other] : [other, one];
   return spanOf(r, axis, a.box[END[axis]], b.box[START[axis]], a, b, items);
@@ -176,8 +185,8 @@ export function neighbours(items: Item[]): Near {
     const next: { below?: Item; right?: Item } = {};
     for (const o of inBox.get(it.parent)!) {
       if (o === it) continue;
-      const [dy, dx] = [o.box.t - it.box.b, o.box.l - it.box.r];
-      if (dy >= -0.6 && overlap(it.box, o.box, 'x') > 0.5 && (!next.below || o.box.t < next.below.box.t - 0.5)) next.below = o;
+      const dx = o.box.l - it.box.r;
+      if (under(it, o) && (!next.below || o.box.t < next.below.box.t - 0.5)) next.below = o;
       if (dx >= -0.6 && overlap(it.box, o.box, 'y') > 0.5 && (!next.right || o.box.l < next.right.box.l - 0.5)) next.right = o;
     }
     out.set(it, next);

@@ -514,8 +514,26 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
       if (!best || width(h.box) * height(h.box) < width(best.box) * height(best.box)) best = h;
     }
     it.parent = best;
+    it.lane = laneOf(r, it);
   }
   return { items, page, height: docHeight };
+}
+
+/** From side to side of the cell or block it stands in; only its own width where something may stand beside it. */
+function laneOf(r: Reader, it: Item): { l: number; r: number } {
+  let e = it.el;
+  const wide = (x: Element) => width(r.rect(x));
+  const aside = (x: Element) => r.css(x).cssFloat !== 'none' || r.css(x).display === 'inline-table';
+  if (r.css(e).display === 'table-cell') {
+    // The only cell of its row, as a button often is: what the table stands in.
+    const table = e.closest('table');
+    if (!table || wide(table) - wide(e) > 4) return r.rect(e);
+    e = table;
+  }
+  if (aside(e) || (it.kind === 'box' && r.css(e).display === 'inline-block')) return r.rect(e);
+  let up = e.parentElement;
+  while (up && up !== r.doc.body && inline(r.css(up).display)) up = up.parentElement;
+  return up ? contentBox(r, up) : it.box;
 }
 
 function parseColorHex(h: string): Rgba {

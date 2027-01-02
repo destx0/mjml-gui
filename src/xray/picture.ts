@@ -6,7 +6,7 @@
 import type { Drawn } from './engine';
 import { cornersText, height, parseColor, round, unionAll, width } from './facts';
 import { bodyOf, edgeRuns } from './edges';
-import { gapBetween, neighbours, ragged } from './gaps';
+import { gapBetween, neighbours, ragged, sharedX } from './gaps';
 import { type Layer, fontText } from './sheet';
 import type { Box, Corners, Gap, Item, PartKind } from './types';
 
@@ -183,8 +183,8 @@ function panel(view: Drawn, items: Item[], between: { gap: Gap; a: Item; b: Item
   const taken: { x: number; y: number; w: number; h: number }[] = items.map(badge);
   for (const { gap, a, b } of gaps) {
     const down = gap.axis === 'y';
-    const [lo, hi] = down ? [Math.max(a.box.l, b.box.l), Math.min(a.box.r, b.box.r)] : [Math.max(a.box.t, b.box.t), Math.min(a.box.b, b.box.b)];
-    const [s, e] = hi > lo ? [lo, hi] : down ? [Math.min(a.box.l, b.box.l), Math.max(a.box.r, b.box.r)] : [Math.min(a.box.t, b.box.t), Math.max(a.box.b, b.box.b)];
+    const [lo, hi] = down ? sharedX(a.box, b.box) : [Math.max(a.box.t, b.box.t), Math.min(a.box.b, b.box.b)];
+    const [s, e] = hi > lo ? [lo, hi] : [Math.min(a.box.t, b.box.t), Math.max(a.box.b, b.box.b)];
     for (const p of gap.parts) {
       const [px, py, pw, ph] = down ? [X(s), Y(p.from), (e - s) * k, (p.to - p.from) * k] : [X(p.from), Y(s), (p.to - p.from) * k, (e - s) * k];
       out.push(`<rect data-c="${p.kind}" x="${f(px)}" y="${f(py)}" width="${f(pw)}" height="${f(ph)}" fill="${CAUSE[p.kind]}" fill-opacity=".22" stroke="${CAUSE[p.kind]}" stroke-width=".6"/>`);

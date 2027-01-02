@@ -7,6 +7,15 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.11.1',
+      date: '2027-01-02',
+      title: 'X-ray: no more skipped headings',
+      summary: 'The distance below a button, image or text goes to what really comes next.',
+      fixes: [
+        'A short heading at the left, below a button in the middle, was skipped: the X-ray measured from the button to the text after it. It now measures to the heading, for agents, in Studio and in Review. Columns side by side are still kept apart.',
+      ],
+    },
+    {
       version: '2.11.0',
       date: '2027-01-02',
       title: 'X-ray: how far everything is from the edges',

@@ -45,6 +45,8 @@ export interface Item {
   box: Box;
   /** The space a line of text has above and below its letters. */
   leading: { t: number; b: number };
+  /** The width kept for it: a short heading has its whole line, a button in the middle the room beside it too. */
+  lane?: { l: number; r: number };
   /** Behind a text; a button's, box's or line's own. */
   fill: Paint;
   /** As drawn. */

@@ -82,6 +82,28 @@ describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', 
     expect(data.edges.every((e: any) => e.sides.length === 2)).toBe(true);
   });
 
+  test('a short heading under a button in the middle is not skipped', async () => {
+    const body = (button: string) => `<body style="margin:0;font-family:Arial"><div style="padding:30px">${button}<h2 style="margin:24px 0 8px;font-size:20px;line-height:26px">Steps</h2><p style="margin:0">${'Read all of this. '.repeat(12)}</p></div></body>`;
+    const link = `<a href="https://x.test" style="display:inline-block;background:#0a6;color:#fff;padding:12px 24px">Go</a>`;
+    for (const button of [`<div style="text-align:center">${link}</div>`, `<table align="center" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td bgcolor="#00aa66" style="padding:12px 24px"><a href="https://x.test" style="color:#fff">Go</a></td></tr></table>`]) {
+      const { data } = await ask('xray', body(button));
+      expect(data[0].items.map((i: any) => [i.kind, i['gap-below']])).toEqual([['button', 24], ['text', 8], ['text', null]]);
+      expect((await ask('gap', body(button), { from: 'button', to: 'Steps' })).data[0]).toMatchObject({ gap: 24, axis: 'y' });
+    }
+  });
+
+  test('what stands lower in the column beside it is not below it', async () => {
+    const two = (a: string, b: string) => [
+      `<table width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top">${a}</td><td valign="top">${b}</td></tr></table>`,
+      `<div style="font-size:0"><div style="display:inline-block;width:260px;vertical-align:top;font-size:16px">${a}</div><div style="display:inline-block;width:260px;vertical-align:top;font-size:16px">${b}</div></div>`,
+      `<table align="left" width="260" cellpadding="0" cellspacing="0"><tr><td>${a}</td></tr></table><table align="left" width="260" cellpadding="0" cellspacing="0"><tr><td>${b}</td></tr></table>`,
+    ];
+    for (const cols of two('<p style="margin:0">One</p>', '<p style="margin:0">Two</p><p style="margin:20px 0 0">Three</p>')) {
+      const { data } = await ask('xray', `<body style="margin:0;font-family:Arial">${cols}</body>`);
+      expect(data[0].items.map((i: any) => [i.name, i['gap-below']])).toEqual([['One', null], ['Two', 20], ['Three', null]]);
+    }
+  });
+
   test('an email in the middle of a wider screen: from its own sides', async () => {
     const mid = `<body style="margin:0;font-family:Arial"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table width="600" cellpadding="0" cellspacing="0"><tr><td style="padding:0 32px"><p style="margin:0">Hello there</p></td></tr><tr><td style="padding:0 24px"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Logo" width="100" height="40" style="display:block"></td></tr></table></td></tr></table></body>`;
     const { data, text } = await ask('xray', mid, { clients: ['width:820'] });

@@ -8,7 +8,7 @@ import { parseDataXml } from '../testData/dataSet';
 import { AskError, type Drawn, type Email, clientIds, draw } from './engine';
 import { bodyOf, edgeRuns } from './edges';
 import { height, width } from './facts';
-import { gapBetween, neighbours, ragged } from './gaps';
+import { gapBetween, neighbours, ragged, sharedX } from './gaps';
 import type { Picture } from './picture';
 import { type Props, pick, propsOf } from './refs';
 import { gapText, itemText, ref, warnings } from './sheet';
@@ -88,8 +88,8 @@ function gapsOf(view: Drawn): SceneGap[] {
       if (!g || g.px < 1 || ragged(g)) continue;
       const [a, b]: [Box, Box] = [it.box, o.box];
       const down = g.axis === 'y';
-      const from = Math.max(down ? a.l : a.t, down ? b.l : b.t);
-      const to = Math.max(from + 1, Math.min(down ? a.r : a.b, down ? b.r : b.b));
+      const [from, end] = down ? sharedX(a, b) : [Math.max(a.t, b.t), Math.min(a.b, b.b)];
+      const to = Math.max(from + 1, end);
       const box = (down ? [from, g.from, to - from, g.to - g.from] : [g.from, from, g.to - g.from, to - from]).map((v) => r1(v * k)) as SceneGap['box'];
       out.push({ from: it.n, to: o.n, px: g.px, axis: g.axis, box, why: gapText(g) });
     }

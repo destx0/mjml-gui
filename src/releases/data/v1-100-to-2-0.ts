@@ -7,6 +7,16 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.21.1',
+      date: '2027-01-02',
+      title: 'Compile-strategy benchmark for .mah',
+      summary: 'A new benchmark (npm run bench:compile) compares 10 .mah compaction strategies across 18 templates—including visually rebuilt Nest Retirement and Little Wren samples—verified pixel-for-pixel in Chromium across desktop, tablet, mobile, dark mode, Classic Outlook, and stripped-<style> inboxes.',
+      features: [
+        '18-template corpus covering real Velocity samples, visually rebuilt templates with 3-tier editor overrides, 20-product catalogs, editorial digests, invoices, dark-mode-heavy layouts, RTL Arabic, CJK/German long-word overflow, full-bleed VML heroes with zig-zag rows, and nested hide-on blocks.',
+        '10 compile and compaction strategies from baseline and full-inline compaction through single-class desktop bundles, tag-default hoisting, and atomic CSS, plus an automatic invariant gate (MSO balance, Gmail 16 KB <style> limit, zero compiler leaks) and --compare scorecard diffs.',
+      ],
+    },
+    {
       version: '2.21.0',
       date: '2027-01-02',
       title: 'Dark mode in Gmail and Outlook, images off',

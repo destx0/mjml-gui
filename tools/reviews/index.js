@@ -27,7 +27,7 @@ const { createStore } = require('./store.js');
 const { createQueue } = require('./queue.js');
 const example = require('./example.js');
 const { createTalk } = require('./talk.js');
-const { addTasks, takeBack, partOf, isFree, isOpen } = require('./session.js');
+const { casesOf: taggedCases, caseNames, onlyIn, addTasks, takeBack, partOf, isFree, isOpen } = require('./session.js');
 const { createShow, MIME, SHOW } = require('./show.js');
 const { agentName, briefOf, isReplacedBy, rootOf } = require('./group.js');
 const { addProblem, fineKey, firstRound, inScope, nextRound, plural, screenOf, settle, tell } = require('./problems.js');
@@ -185,7 +185,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   /* ---------- measuring a round ---------- */
 
   const askedOf = (rv, t, c) =>
-    rv.findings.flatMap((f, i) => (f.off || (f.path && f.path !== rv.templates[t].path) || (f.case && f.case !== rv.templates[t].cases[c].label) ? [] : [{ i, element: f.element, check: f.check, clients: f.clients }]));
+    rv.findings.flatMap((f, i) => (f.off || (f.path && f.path !== rv.templates[t].path) || (taggedCases(f) && !taggedCases(f).includes(rv.templates[t].cases[c].label)) ? [] : [{ i, element: f.element, check: f.check, clients: f.clients }]));
 
   /** Draws and measures every screen behind the page; `done`: what the agent says it did, per problem. */
   function draw(rv, base, done) {
@@ -287,6 +287,13 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
 
   /* ---------- what an agent calls ---------- */
 
+  const named = (rv, asked, file, whose) => {
+    try {
+      return caseNames(rv, asked, file, whose);
+    } catch (err) {
+      throw new Refused(err.message);
+    }
+  };
   function findingsOf(asked, rv) {
     const all = list(asked).filter((f) => f && typeof f === 'object');
     if (all.length > MOST.findings) throw new Refused(`At most ${MOST.findings} findings: put the same problem in one, it is looked for on every screen.`);
@@ -299,6 +306,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       const first = shown?.marks[0];
       const element = f.element !== undefined && f.element !== '' ? f.element : (first?.element ?? first?.gap?.[1]);
       const only = element === undefined ? first : undefined;
+      const cases = named(rv, f.cases ?? f.case ?? only?.case, file, `The finding "${f.title}"`);
       return {
         title: text(f.title, 200),
         detail: text(f.detail, 2000),
@@ -306,7 +314,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
         severity: ['high', 'medium', 'low'].includes(f.severity) ? f.severity : 'medium',
         ...(element !== undefined ? { element } : {}),
         ...(file || only?.path ? { path: file ?? only.path } : {}),
-        ...(f.case || only?.case ? { case: String(f.case ?? only.case) } : {}),
+        ...(cases ? { cases } : {}),
         ...(f.clients ? { clients: list(f.clients).map(String) } : only?.client ? { clients: [only.client] } : {}),
         ...(shown ? { show: shown } : {}),
         ...(f.check && typeof f.check === 'object' ? { check: { ...f.check, ...(f.check.item === undefined && !f.check.gap && f.element !== undefined ? { item: f.element } : {}) } } : {}),
@@ -417,9 +425,11 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       const key = file ? path.resolve(String(file)) : '';
       groups.set(key, [...(groups.get(key) ?? []), { ...f, ...(file ? { path: file } : {}) }]);
     }
-    const out = { added: [], removed: [], not_found: [] };
+    const out = { added: [], removed: [], not_found: [], in_every_case: [] };
     const say = (rv, all, given) => {
-      out.added.push(...all.map((p) => ({ review: rv.id, id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size, link: `${linkOf(rv, base)}#v=problem&p=${p.id}` })));
+      out.added.push(...all.map((p) => ({ review: rv.id, id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size, ...caseTag(rv, p), link: `${linkOf(rv, base)}#v=problem&p=${p.id}` })));
+      const wide = untagged(rv);
+      out.in_every_case.push(...all.filter((p) => wide.includes(p.id)).map((p) => `${p.id}: if it is only in some test cases, say which: email_review_update with "review": "${rv.id}" and "say": [{ "id": "${p.id}", "cases": […] }]`));
       const names = new Set(all.map((p) => p.title));
       out.not_found.push(...given.filter((f) => !names.has(text(f.title, 200))).map((f) => text(f.title, 200)));
     };
@@ -465,8 +475,11 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       const p = byId(s?.id);
       if (!p) throw new Refused(`No problem "${s?.id}" in this review.`);
       const shown = show.parse(rv, s.show);
-      if (!shown && !text(s.text)) throw new Refused('Each "say" needs a "text", something to "show", or both.');
-      return { p, said: text(s.text), shown };
+      const cases = named(rv, s.cases, undefined, `"say" for ${p.id}`);
+      if (!shown && !text(s.text) && !cases) throw new Refused('Each "say" needs a "text", something to "show", or "cases".');
+      if (cases && (p.who !== 'agent' || p.finding === undefined)) throw new Refused(`${p.id} isn't a problem an agent found: its test cases are where it was measured.`);
+      if (cases && !cases.some((c) => casesIn(rv, p).includes(c))) throw new Refused(`${p.id} isn't in ${cases.map((c) => `"${c}"`).join(', ')}: it is in ${casesIn(rv, p).map((c) => `"${c}"`).join(', ')}. To look for it elsewhere, take it back and add it again (email_review_tasks).`);
+      return { p, said: text(s.text), shown, cases };
     });
     const working = list(args.working);
     for (const id of working) {
@@ -475,9 +488,16 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       if (['sent', 'queued'].includes(p.state)) p.state = 'working';
     }
     const jobs = [];
-    for (const { p, said, shown } of says) {
+    for (const { p, said, shown, cases } of says) {
+      if (cases) {
+        const round = roundOf(rv, rv.round);
+        onlyIn(rv, p, cases, round.units);
+        store.saveRound(rv.id, rv.round, round);
+        // What it points at may have stood in another case.
+        for (const old of [p.show, ...p.thread.map((m) => m.show)]) if (old?.round === rv.round) jobs.push({ p, show: old });
+      }
       const one = shown && { round: rv.round, ...shown };
-      tell(p, 'agent', said, rv.round, one ? { show: one } : undefined);
+      if (said || one) tell(p, 'agent', said, rv.round, one ? { show: one } : undefined);
       if (one) jobs.push({ p, show: one });
     }
     const [said, shown] = [text(args.message, 8000), show.parse(rv, args.message_show)];
@@ -535,6 +555,12 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     return { rv };
   }
 
+  /** The names of the test cases a problem is in. */
+  const casesIn = (rv, p) => [...new Set(p.at.map((a) => rv.templates[a[0]].cases[a[1]].label))];
+  const isEverywhere = (rv, p) => new Set(p.at.map((a) => `${a[0]},${a[1]}`)).size === [...new Set(p.at.map((a) => a[0]))].reduce((n, t) => n + rv.templates[t].cases.length, 0);
+  const caseTag = (rv, p) => (isEverywhere(rv, p) ? {} : { cases: casesIn(rv, p) });
+  /** Found by an agent that didn't say in which cases, and nothing measures it: it counts for all of them. */
+  const untagged = (rv) => rv.problems.filter((p) => p.who === 'agent' && p.state === 'new' && p.finding !== undefined && !rv.findings[p.finding].check && !taggedCases(rv.findings[p.finding]) && p.at.some((a) => rv.templates[a[0]].cases.length > 1) && isEverywhere(rv, p)).map((p) => p.id);
   const clientName = (rv, id) => rv.inboxes.find((b) => b.id === id)?.id ?? id;
   /** Where a problem is, short enough to read: per template, its cases, inboxes and lines. */
   function whereOf(rv, p) {
@@ -627,7 +653,9 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   const wordsOnly = (rv) => rv.problems.filter((p) => p.who === 'agent' && p.state !== 'settled' && !p.show && !p.thread.some((m) => m.show) && p.at.every((a) => a[3] === null)).map((p) => p.id);
   const seenOf = (rv) => {
     const blind = rv.drawing ? [] : wordsOnly(rv);
+    const wide = rv.drawing ? [] : untagged(rv);
     return {
+      ...(wide.length ? { in_every_case: `${wide.join(', ')}: shown as a problem of every test case, as you named none. If one is only in some, say which, and it opens there: email_review_update with "say": [{ "id": "${wide[0]}", "cases": ["${rv.templates[rv.problems.find((p) => p.id === wide[0]).at[0][0]].cases.at(-1).label.replace(/"/g, '')}"] }].` } : {}),
       ...(blind.length ? { only_words: `The user can't see where ${blind.join(', ')} ${blind.length === 1 ? 'is' : 'are'}: point at it with email_review_update and "say": [{ "id": "${blind[0]}", "show": [{ "element": …, "label": … }] }].` } : {}),
       ...(rv.notShown?.length && !rv.drawing ? { not_shown: rv.notShown } : {}),
       ...(talk.unheard(rv).length ? { new_messages: 'The user wrote to you meanwhile: read them with email_review_read.' } : {}),
@@ -642,7 +670,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       status: rv.drawing ? 'drawing' : rv.status,
       ...(screens ? { screens } : {}),
       ...(rv.progress ? { progress: `${rv.progress.done} of ${rv.progress.total} emails drawn` } : {}),
-      problems: rv.problems.filter((p) => p.state !== 'settled' && !p.change).slice(0, 60).map((p) => ({ id: p.id, title: p.title, found_by: p.who === 'you' ? 'the user' : p.who, screens: new Set(p.at.map(screenOf)).size, state: p.state, link: `${url}#v=problem&p=${p.id}`, ...(p.verdict ? { check: p.verdict } : {}) })),
+      problems: rv.problems.filter((p) => p.state !== 'settled' && !p.change).slice(0, 60).map((p) => ({ id: p.id, title: p.title, found_by: p.who === 'you' ? 'the user' : p.who, screens: new Set(p.at.map(screenOf)).size, ...caseTag(rv, p), state: p.state, link: `${url}#v=problem&p=${p.id}`, ...(p.verdict ? { check: p.verdict } : {}) })),
       ...(rv.round > 1 ? { also_changed: rv.problems.filter((p) => p.change && p.round === rv.round).slice(0, 20).map((p) => ({ id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size })) } : {}),
       ...(lost.length && !rv.drawing ? { not_found: lost.map((f) => `${f.title}: ${f.problem ?? (f.check ? 'the check holds everywhere, or the element isn’t there' : 'no such element in these inboxes')}`) } : {}),
       ...seenOf(rv),
@@ -999,7 +1027,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
 const CHECK = { type: 'object', description: 'How mahMail can tell it is right: a rule of email_check, such as { "gap": ["Your plan is ready", "button"], "equals": 24 } or { "item": "button", "property": "corners", "equals": 8 }. With it the page says "fixed on 238 of 240 screens"; without it, only whether it changed.' };
 const FINDINGS = {
   type: 'array',
-  description: 'What you found yourself. One per problem: it is looked for on every screen. Always say where, with "element" or "show": the user looks at the email, not at a description. mahMail adds its own (clipped by Gmail, missing alt text, tiny text, corners that don’t show, leftover Velocity, odd ones out).',
+  description: 'What you found yourself. One per problem: it is looked for on every screen, or only in the "cases" you name. Always say where, with "element" or "show": the user looks at the email, not at a description. mahMail adds its own (clipped by Gmail, missing alt text, tiny text, corners that don’t show, leftover Velocity, odd ones out).',
   items: {
     type: 'object',
     properties: {
@@ -1010,7 +1038,7 @@ const FINDINGS = {
       check: CHECK,
       severity: { type: 'string', enum: ['high', 'medium', 'low'] },
       path: { type: 'string', description: 'Only in this template.' },
-      case: { type: 'string', description: 'Only in this test case.' },
+      cases: { type: 'array', items: { type: 'string' }, description: 'The test cases it is in, by name. Always say them when it isn’t in all: the user sees them on the problem, and it opens in the first of them. Left out: it counts for every case.' },
       clients: { type: 'array', items: { type: 'string' }, description: 'Only in these inboxes.' },
       rule: { type: 'string', description: 'A short name that stays the same, so that "Fine" is remembered.' },
     },
@@ -1068,7 +1096,7 @@ const SPECS = (clients) => [
     props: {
       review: { type: 'string' },
       done: { type: 'array', description: 'Each with the id from email_review_read and a reply for the user: [{ "id": "P1", "reply": "24 px on phones, 40 on desktop", "check": {…} }]. Left out: everything you were sent.', items: { type: 'object', properties: { id: { type: 'string' }, reply: { type: 'string' }, show: SHOW, check: CHECK }, required: ['id'] } },
-      say: { type: 'array', description: 'To explain or point something out on a problem without drawing anything again: [{ "id": "P3", "text": "It is this line", "show": [{ "element": "Retirement age", "label": "This one" }] }].', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, show: SHOW }, required: ['id'] } },
+      say: { type: 'array', description: 'To explain or point something out on a problem without drawing anything again: [{ "id": "P3", "text": "It is this line", "show": [{ "element": "Retirement age", "label": "This one" }] }]. "cases" says which test cases a problem of yours is in, if not all.', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, show: SHOW, cases: { type: 'array', items: { type: 'string' } } }, required: ['id'] } },
       working: { type: 'array', items: { type: 'string' }, description: 'Ids you have begun with. Alone (without "done") nothing is drawn: the user only sees that you are on them.' },
       findings: FINDINGS,
       summary: { type: 'string', description: 'One or two sentences about this round.' },

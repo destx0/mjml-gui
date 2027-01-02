@@ -12,7 +12,7 @@ import { labelsOf, linesFor, stylesOf } from '../../review/xray';
 import { diff, without } from '../../review/inspect/changes';
 import { studioDoc } from '../../src/inspect/studioHost';
 import { clock, entriesOf, timeline } from '../../review/timeline';
-import { badgeOf, between, folderOf, isSmall, marksFor, showFor, shownOn, standOf, together } from '../../review/logic';
+import { badgeOf, between, folderOf, isSmall, marksFor, onlyCases, opensAt, showFor, shownOn, standOf, together } from '../../review/logic';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createXrayApi } = require('../../tools/xray-api.js');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -114,6 +114,58 @@ const begin = async (more: object = {}) => {
   const made = await tool('review_create', { templates: [{ path: file('a.html') }, { path: file('b.html') }], clients: ['gmail', 'phone'], ...more });
   return { made, id: made.review as string };
 };
+
+describe('a problem that is only in some test cases', () => {
+  const cases = ['Standard', 'No savings', 'Gold', 'Overdue'].map((name, i) => ({ name, values: { i } }));
+  const has = (p: any) => [...new Set(p.at.map((a: any) => a[1]))];
+  const first = { t: 0, c: 0, client: 'gmail' };
+
+  it('is tagged with them by the agent, and opens in the first of them', async () => {
+    const { made, id } = await begin({ templates: [{ path: file('a.html') }], cases, auto: false, findings: [{ title: 'Too close', element: 'Hi', cases: ['gold', '4'], show: [{ element: 'Hi', label: 'Here' }] }, { title: 'Old way', element: 'Hi', case: 'Gold' }] });
+    expect(made.problems).toMatchObject([{ id: 'P1', screens: 4, cases: ['Gold', 'Overdue'] }, { id: 'P2', screens: 2, cases: ['Gold'] }]);
+    expect(made.in_every_case).toBeUndefined();
+    const rv = await page(id);
+    const p = rv.problems[0];
+    expect([has(p), onlyCases(rv, p, 0)]).toEqual([[2, 3], [2, 3]]);
+    expect(opensAt(p, 1, first, null)).toMatchObject({ t: 0, c: 2 });
+    // Without a mark: where one is, if it is there too, else the first that has it.
+    expect(opensAt(rv.problems[1], 1, first, null)).toEqual({ t: 0, c: 2, client: 'gmail' });
+    expect(opensAt({ ...p, show: undefined }, 1, { t: 0, c: 3, client: 'phone' }, null)).toEqual({ t: 0, c: 3, client: 'phone' });
+    // Fixed in the one it was shown in: on to where it still is.
+    expect(opensAt({ ...p, state: 'check', verdict: { kind: 'partly' }, left: [[0, 3, 'gmail', 2, 3, 0]] } as any, 1, first, null)).toMatchObject({ c: 3 });
+  });
+
+  it('a name that isn’t there is said, with those that are', async () => {
+    const made = await tool('review_create', { path: file('a.html'), cases, findings: [{ title: 'Too close', element: 'Hi', cases: ['Silver'] }] });
+    expect(made.error).toMatch(/names the test case "Silver".*"Standard", "No savings", "Gold", "Overdue"/);
+  });
+
+  it('without a tag it is in all, the agent is told, and can still say which', async () => {
+    const { made, id } = await begin({ templates: [{ path: file('a.html') }], cases, findings: [{ title: 'Too close', element: 'Hi', show: [{ element: 'Hi', label: 'Here' }] }] });
+    const mine = made.problems.find((p: any) => p.title === 'Too close');
+    expect(mine.cases).toBeUndefined();
+    expect(made.in_every_case).toContain(mine.id);
+    const before = (await page(id)).problems.find((p: any) => p.id === mine.id);
+    expect(before.show.marks[0].at.c).toBe(0);
+
+    expect((await tool('review_update', { review: id, say: [{ id: mine.id, cases: ['Silver'] }] })).error).toMatch(/Silver/);
+    const other = made.problems.find((p: any) => p.found_by === 'mahmail');
+    expect((await tool('review_update', { review: id, say: [{ id: other.id, cases: ['Gold'] }] })).error).toMatch(/isn't a problem an agent found/);
+    const said = await tool('review_update', { review: id, say: [{ id: mine.id, cases: ['Overdue'] }] });
+    expect(said.in_every_case).toBeUndefined();
+    const rv = await page(id);
+    const p = rv.problems.find((q: any) => q.id === mine.id);
+    expect([has(p), p.show.marks[0].at.c, p.thread.length, rv.round]).toEqual([[3], 3, before.thread.length, 1]);
+    // It stays so in the next round.
+    write('a.html', 12);
+    await tool('review_update', { review: id, done: [] });
+    expect(has((await page(id)).problems.find((q: any) => q.id === mine.id))).toEqual([3]);
+
+    const more = await tool('review_tasks', { review: id, add: [{ title: 'Another', element: 'Hi' }, { title: 'One', element: 'Hi', cases: ['Gold'] }] });
+    expect(more.added).toMatchObject([{ title: 'Another' }, { title: 'One', cases: ['Gold'] }]);
+    expect(more.in_every_case).toHaveLength(1);
+  });
+});
 
 describe('a round', () => {
   it('lists a problem once, sends it, and checks the fix on every screen', async () => {

@@ -45,6 +45,44 @@ async function addTasks(rv, findings, { units, askedOf, measure, fine, by }) {
   return added;
 }
 
+/** The test cases a finding is about, by name; null: all of them. (Kept before v2.12.0: one, as `case`.) */
+const casesOf = (f) => f.cases ?? (f.case ? [f.case] : null);
+
+/** The names of test cases as an agent writes them: in any case of letters, or by number from 1. */
+function caseNames(rv, asked, file, whose) {
+  const there = [...new Set(rv.templates.filter((t) => !file || t.path === file).flatMap((t) => t.cases.map((c) => c.label)))];
+  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const names = (Array.isArray(asked) ? asked : [asked]).filter((c) => c !== undefined && c !== null && String(c).trim()).map(String);
+  // Every one of them is no tag.
+  if (names.some((n) => same(n, 'all')) && !there.some((l) => same(l, 'all'))) return null;
+  const out = names.map((name) => {
+    const label = there.find((l) => l === name) ?? there.find((l) => same(l, name)) ?? (/^\d+$/.test(name) ? there[Number(name) - 1] : undefined);
+    if (label === undefined) throw new Error(`${whose} names the test case "${name}", which isn't in this review. It has ${there.slice(0, 60).map((l) => `"${l}"`).join(', ')}.`);
+    return label;
+  });
+  return out.length ? [...new Set(out)] : null;
+}
+
+/** Said afterwards: it is only in these cases. False when it is in none of them. */
+function onlyIn(rv, p, cases, units) {
+  const has = (key) => {
+    const [t, c] = key.split(',').map(Number);
+    return cases.includes(rv.templates[t].cases[c].label);
+  };
+  const at = p.at.filter((a) => has(`${a[0]},${a[1]}`));
+  if (!at.length) return false;
+  const f = rv.findings[p.finding];
+  delete f.case;
+  Object.assign(f, { cases });
+  Object.assign(p, { at, ...(p.before ? { before: p.before.filter((a) => has(`${a[0]},${a[1]}`)) } : {}), ...(p.left ? { left: p.left.filter((a) => has(`${a[0]},${a[1]}`)) } : {}) });
+  for (const [key, u] of Object.entries(units)) {
+    if (has(key)) continue;
+    if (u.asked) u.asked = u.asked.filter((a) => a.i !== p.finding);
+    for (const s of u.screens ?? []) s.asked = s.asked.filter((a) => a.i !== p.finding);
+  }
+  return true;
+}
+
 /** An agent takes back what it found. What the user asked for stays. */
 function takeBack(rv, p, why, units) {
   p.finding !== undefined && (rv.findings[p.finding].off = true);
@@ -63,4 +101,4 @@ function partOf(all, rv) {
   return all.find((r) => isOpen(r) && !r.example && !r.drawing && has(r) === mine && rv.clients.every((c) => r.clients.includes(c)));
 }
 
-module.exports = { addTasks, takeBack, partOf, isFree, isOpen };
+module.exports = { casesOf, caseNames, onlyIn, addTasks, takeBack, partOf, isFree, isOpen };

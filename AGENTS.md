@@ -81,6 +81,8 @@
   `email_review_*` tools (`tools/reviews/`, mounted by `tools/xray-api.js`), on
   this computer only. What is kept is in `data/reviews/`. Screens are measured
   through a bounded queue (`queue.js`) that always leaves a hidden page free.
+- A finding names its test cases (`cases`; none: all of them, and the agent is asked about it).
+  Where a problem opens is `opensAt` in `review/logic.ts`: always a case it is in.
 - What an agent points at (`show`: marks in the email, its own screenshots) is in
   `tools/reviews/show.js`; the page finds the same thing on other screens by name.
 - Reviews of one project are one group: `tools/reviews/group.js` says which project,

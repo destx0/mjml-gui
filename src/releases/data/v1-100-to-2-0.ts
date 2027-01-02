@@ -7,6 +7,20 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.12.0',
+      date: '2027-01-02',
+      title: 'Review: a problem opens in the test case it is in',
+      summary: 'Agents say which test cases a problem is in, and you land in one of those instead of the first.',
+      features: [
+        'Agents tag a problem with every test case it is in ("cases"), not just one. If they leave it out they are asked whether it is really in all, and can say which afterwards.',
+        'A problem that isn’t in every case shows its cases under the title. Click one to see it there; the arrows in the status bar go through the same ones.',
+      ],
+      fixes: [
+        'After a fix that worked in some cases only, the problem opened in a case where it was fixed. It now opens where it still is.',
+        'A test case an agent spelled wrong made its problem disappear. The agent is now told, with the names there are.',
+      ],
+    },
+    {
       version: '2.11.1',
       date: '2027-01-02',
       title: 'X-ray: no more skipped headings',

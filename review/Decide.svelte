@@ -13,7 +13,7 @@
   import Composer from './Composer.svelte';
   import Said from './Said.svelte';
   import Shown from './Shown.svelte';
-  import { type NumberedMark, numbered, plural, screensOf, showFor } from './logic';
+  import { type NumberedMark, numbered, onlyCases, plural, screensOf, showFor } from './logic';
   import type { Prefs } from './prefs';
   import type { At, Edit, Problem, Review, Scope, Tag } from './types';
   import { TONE, WHO, statusOf } from './words';
@@ -34,9 +34,11 @@
     /** To the place in the email the agent points at. */
     onmark: (m: NumberedMark) => void;
     ontag: (g: Tag) => void;
+    /** The same problem in another test case. */
+    oncase: (c: number) => void;
     children?: Snippet;
   };
-  let { rv, p, screen, prefs, beside, act, ondone, lit, tried, oninspect, onmark, ontag, children }: Props = $props();
+  let { rv, p, screen, prefs, beside, act, ondone, lit, tried, oninspect, onmark, ontag, oncase, children }: Props = $props();
 
   // Another problem is another instance (a {#key} around it): what it starts with is read once.
   // svelte-ignore state_referenced_locally
@@ -63,6 +65,10 @@
   /** What is wrong in full: the agent's words, or what mahMail measured. */
   const about = $derived(p.detail || [...new Set(p.details)].filter((d) => d && d !== p.title).slice(0, 3).join('\n'));
   const show = $derived(showFor(p, rv.round));
+  /** It isn't in every case: which, each a click away. */
+  const only = $derived(onlyCases(rv, p, screen.t));
+  const FEW = 4;
+  let more = $state(false);
 
   const decide = async (decision: 'fix' | 'fine' | null, next = true) => (await act('decide', { id: p.id, decision, note: note.text, tags: $state.snapshot(note.tags), pictures: $state.snapshot(note.pictures), scope, sync, ...(decision === 'fix' && tried.length ? { edits: tried } : {}), from: { t: screen.t, c: screen.c } })) && next && ondone();
   const settle = async () => (await act('settle', { id: p.id })) && ondone();
@@ -74,6 +80,14 @@
   <!-- What is wrong comes first, and is the easiest to read of all that is here. -->
   <h2 class="title font-semibold text-fg [overflow-wrap:anywhere]">{p.title}</h2>
   {#if about && about !== st.text && !p.change}<p class="issue mt-1 whitespace-pre-line text-fg [overflow-wrap:anywhere]">{about}</p>{/if}
+  {#if only.length}
+    <ul class="m-0 mt-2 flex list-none flex-wrap gap-1 p-0" aria-label="Test cases it is in">
+      {#each more ? only : only.slice(0, only.length > FEW + 1 ? FEW : FEW + 1) as c (c)}
+        <li class="flex min-w-0"><button type="button" class="truncate-1 h-5.5 max-w-full rounded-sm bg-hover px-1.5 text-2xs text-fg-2 hover:text-fg aria-[current]:bg-active aria-[current]:text-fg" aria-current={c === screen.c ? 'true' : undefined} title="Only in this test case{only.length > 1 ? ` and ${only.length - 1} more` : ''}: show it" onclick={() => oncase(c)}>{rv.templates[screen.t].cases[c]}</button></li>
+      {/each}
+      {#if !more && only.length > FEW + 1}<li><button type="button" class="h-5.5 px-1 text-2xs text-fg-3 hover:text-fg" onclick={() => (more = true)}>+{only.length - FEW}</button></li>{/if}
+    </ul>
+  {/if}
   {#if st.tone !== 'none' || !open || p.thread.length > said.length || all !== undefined}<p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-2xs text-fg-3">
     {#if st.icon === 'spinner'}<Icon name="spinner" size={12} class="animate-spin" />{/if}<span class={TONE[st.tone]} title={p.change ? 'Nobody asked for it' : undefined}>{st.text}</span>
     {#if p.thread.length > 1 && (all !== undefined || p.thread.length > said.length)}<button type="button" class="underline-offset-2 hover:text-fg hover:underline" onclick={() => (all = !wholeThread)}>{wholeThread ? 'Less' : 'Earlier'}</button>{/if}

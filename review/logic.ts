@@ -44,6 +44,21 @@ export function sorted(list: Problem[], by: Prefs['sort']): Problem[] {
 /** Also those fixed there. */
 export const touches = (p: Problem, t: number | null) => t === null || placesOf(p).some((a) => a[T] === t) || !!p.before?.some((a) => a[T] === t);
 
+/** The test cases of this template it is in, when it isn't in all of them. */
+export function onlyCases(rv: Review, p: Problem, t: number): number[] {
+  const has = new Set(placesOf(p).filter((a) => a[T] === t).map((a) => a[C]));
+  return has.size < rv.templates[t].cases.length ? [...has].sort((a, b) => a - b) : [];
+}
+
+/** Where to open it: where the agent points, if it is (still) there; else the screen one is on; else the first that has it. */
+export function opensAt(p: Problem, round: number, screen: At, template: number | null): At | null {
+  const places = placesOf(p).filter((a) => template === null || a[T] === template);
+  const said = showFor(p, round)?.marks.find((m) => (template === null || m.at.t === template) && (!places.length || places.some((a) => a[T] === m.at.t && a[C] === m.at.c)))?.at;
+  if (said) return said;
+  const at = places.find((a) => keyOf(a) === keyOf(screen)) ?? places[0] ?? p.at[0];
+  return at ? { t: at[T], c: at[C], client: at[B] } : null;
+}
+
 /** Where it is, in a few words. */
 export function whereText(rv: Review, p: Problem): string {
   const places = placesOf(p);

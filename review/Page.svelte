@@ -24,7 +24,7 @@
   import Timeline from './Timeline.svelte';
   import { desk } from './desk.svelte';
   import { follow, post } from './api';
-  import { B, C, FOLDERS, type Folder, T, folderOf, isSmall, placesOf, plural, showFor, shown, sorted, touches } from './logic';
+  import { B, C, FOLDERS, type Folder, T, folderOf, isSmall, opensAt, placesOf, plural, shown, sorted, touches } from './logic';
   import { DEFAULTS, type Prefs, WIDTHS, prefs as store } from './prefs';
   import type { At, Problem, Review, Tag } from './types';
 
@@ -123,14 +123,10 @@
   function open(pid: string) {
     const p = rv?.problems.find((q) => q.id === pid);
     if (!p) return;
-    const places = placesOf(p).filter((a) => template === null || a[T] === template);
-    // Where the agent points is the best place to see it.
-    const said = showFor(p, rv!.round)?.marks.find((m) => template === null || m.at.t === template)?.at;
-    const at = places.find((a) => a[T] === screen.t && a[C] === screen.c && a[B] === screen.client) ?? places[0] ?? p.at[0];
+    const at = opensAt(p, rv!.round, screen, template);
     selected = pid;
     old = false;
-    if (said) screen = said;
-    else if (at) screen = { t: at[T], c: at[C], client: at[B] };
+    if (at) screen = at;
     if (rv!.round > 1) every = prefs.check === 'all';
     view = 'problem';
     inboxOpen = false;

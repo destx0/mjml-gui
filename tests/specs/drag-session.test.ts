@@ -95,6 +95,75 @@ describe('where the pointer is', () => {
     expect(say(s, at(390), true, aim)).toBe('on Two');
     expect(say(s, at(390), false, aim)).toBe('nothing');
   });
+
+  /** Lines of text, 18 px high and 16 px apart, one under the other. */
+  const lines = (items: Component[], over: Partial<Scene> = {}) => {
+    const s = scene(items, over);
+    const top = by('box');
+    const kids = top.components().models as Component[];
+    const rects = new Map<Component, Rect>([[editor.getWrapper()!, { left: 0, top: 0, width: 600, height: 900 }], [top, { left: 0, top: 0, width: 600, height: 16 + kids.length * 34 }]]);
+    kids.forEach((c, i) => rects.set(c, { left: 0, top: 16 + i * 34, width: 600, height: 18 }));
+    return { ...s, rectOf: (c: Component) => rects.get(c), rects };
+  };
+  const fresh = [{ type: 'mahl-text', mahTag: 'p', content: 'New' } as any];
+
+  test('one line of text: its upper and lower third are above and below it', () => {
+    const s = lines(fresh);
+    expect([17, 21, 25, 29, 33].map((y) => say(s, at(y), true))).toEqual(['before One', 'before One', 'on One', 'after One', 'after One']);
+  });
+
+  test('from the middle of a block to its side is another answer', () => {
+    const spot = spotAt(scene(fresh), at(150), true)!;
+    expect(spot.mode).toBe('on');
+    expect(spot.zone!.left).toBeGreaterThan(160);
+    expect(spot.zone!.left + spot.zone!.width).toBeLessThan(440);
+    // A line of code is never combined with.
+    open('<p>One</p>#if($a)<p>Two</p>#end');
+    expect(say(lines(fresh), at(118 + 9), true)).toMatch(/^after/);
+  });
+
+  test('just under what a condition shows is after its #end, also where the section ends with it', () => {
+    open('<p>One</p>#if($a)<p>Two</p>#end');
+    const s = lines(fresh);
+    const [, , two, end] = by('box').components().models as Component[];
+    // The line takes no room: it is where the text before it ends.
+    s.rects.set(end, { left: 0, top: 102, width: 600, height: 0 });
+    s.rects.set(two, { left: 0, top: 84, width: 600, height: 18 });
+    const mode = (y: number) => {
+      const spot = spotAt(s, at(y), false)!;
+      return [spot.mode, spot.target === end ? '#end' : spot.target === two ? 'Two' : spot.target.get('mahTag')];
+    };
+    expect(mode(98)).toEqual(['after', 'Two']);
+    expect(mode(108)).toEqual(['after', '#end']);
+    s.rects.set(by('box'), { left: 0, top: 0, width: 600, height: 102 });
+    expect(mode(112)).toEqual(['after', '#end']);
+    expect(mode(140)).toEqual(['after', 'box']);
+  });
+
+  test('where a block was before the preview pushed it away still means it', () => {
+    const preview = {} as Component;
+    const blocks = new Map(by('box').components().models.map((c: Component, i: number) => [c, { left: 100, top: 100 + i * 120, width: 400, height: 100 }]));
+    const s = scene([by('p', 2)], { blocks, isMoving: (c) => c === preview || c === by('p', 2), rectOf: () => undefined });
+    const all = by('box').components().models as Component[];
+    // The dragged block's own hole is over One: only above or below it, never on it.
+    const rects = new Map<Component, Rect>([[editor.getWrapper()!, { left: 0, top: 0, width: 600, height: 1000 }], [by('box'), { left: 80, top: 80, width: 440, height: 400 }], [all[2], { left: 100, top: 100, width: 400, height: 100 }]]);
+    s.rectOf = (c) => rects.get(c);
+    expect(say(s, at(130), false)).toBe('before One');
+    expect(say(s, at(150), true)).toBe('before One');
+    expect(say(s, at(180), true)).toBe('after One');
+  });
+
+  test('a section that got shorter: where it was is still in it', () => {
+    const box = by('box');
+    const s = scene([by('p', 0)], { sections: new Map([[box, { left: 80, top: 80, width: 440, height: 400 }]]) });
+    const { rectOf } = s;
+    s.rectOf = (c) => (c === box ? { left: 80, top: 80, width: 440, height: 300 } : rectOf(c));
+    const spot = spotAt(s, at(470), false)!;
+    expect([spot.mode, spot.target.get('content')]).toEqual(['after', 'Three']);
+    expect(spotAt(s, at(600), false)!.target).toBe(box);
+    // A box goes between sections.
+    expect(spotAt({ ...s, items: [{ type: 'mahl-box', mahTag: 'box' } as any] }, at(470), false)!.target).toBe(box);
+  });
 });
 
 describe('cards in a row', () => {

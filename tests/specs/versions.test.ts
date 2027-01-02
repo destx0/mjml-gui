@@ -75,6 +75,8 @@ describe('a project', () => {
   });
   afterAll(() => {
     views.destroy();
+    // Messages go by a timer, which would outlive the page.
+    document.querySelectorAll<HTMLElement>('.mjws-toast button[aria-label]').forEach((b) => b.click());
     editor.destroy();
   });
 
@@ -127,6 +129,47 @@ describe('a project', () => {
     await confirmDialog('Discard');
     await until(() => !versions.state.changes.length);
     expect(session.readCanvas()).toContain('Hello');
+  });
+
+  test('merging what both branches changed: each file side by side, and one of the two is kept', async () => {
+    const { project } = session.state;
+    const write = async (word: string, css: string) => {
+      await project!.writeEmail('One.mah', `<body>\n  <box>\n    <p>${word}</p>\n  </box>\n</body>\n`);
+      await project!.writeStylesheet('styles/extra.css', css);
+      await project!.repo.commitAll(word);
+    };
+    const { repo } = project!;
+    const main = await repo.currentBranch();
+    await repo.createBranch('redesign');
+    await write('Theirs', '.a { color: blue; }\n');
+    await repo.switchBranch(main);
+    await write('Ours', '.a { color: green; }\n');
+    await versions.moved({ files: true });
+
+    const open = async () => {
+      const done = versions.branches.merge('redesign');
+      await until(() => document.querySelector('[data-version-overlay]'));
+      return { done, overlay: document.querySelector<HTMLElement>('[data-version-overlay]')! };
+    };
+    const first = await open();
+    expect([...first.overlay.querySelectorAll<HTMLElement>('[data-file]')].map((n) => n.dataset.file)).toEqual(['emails/One.mah', 'styles/extra.css']);
+    button(first.overlay, 'Email').click();
+    await until(() => first.overlay.querySelectorAll('iframe').length === 2);
+    expect([...first.overlay.querySelectorAll('iframe')].map((f) => /Ours|Theirs/.exec(f.getAttribute('srcdoc')!)?.[0])).toEqual(['Ours', 'Theirs']);
+    // Closed: nothing is merged.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await first.done;
+    expect((await repo.log())[0].message).toBe('Ours');
+
+    const { done, overlay } = await open();
+    button(overlay, 'Take “redesign”').click();
+    flushSync();
+    expect(overlay.querySelector('[data-file="emails/One.mah"]')!.textContent).toContain('redesign');
+    button(overlay, 'Merge').click();
+    await done;
+    expect((await repo.log())[0].parents).toHaveLength(2);
+    expect(await project!.readEmail('One.mah')).toContain('Theirs');
+    expect(await repo.readAt((await repo.head())!, 'styles/extra.css')).toContain('green');
   });
 });
 

@@ -71,6 +71,11 @@
 - `<grid mobile-cols>`: on phones all table parts are plain blocks and the cells float. Spacing is on a div in each, never on what has the width.
 - `stack-reverse` turns the columns round in the email itself, with `dir` the other way; on the canvas only CSS does.
 
+## Dragging
+- `src/mah/editor/drag/`: `spots.ts` says what a point means, `session.ts` when it counts. Changed: `npm run bench:drag`
+  (`tools/drag-bench/`, real mouse; `--full` for numbers to keep, then `--seed 500` for points you didn't tune to) with nothing else
+  running: a busy computer changes the result. What was shown is what a drop gives, and one undo takes it back.
+
 ## Local daemon
 - On `localhost` the app's server (`tools/daemon/`, mounted by `tools/serve.js`
   and Vite's dev server alike) opens, reads, writes and watches folders. The

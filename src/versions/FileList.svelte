@@ -2,7 +2,7 @@
 <script lang="ts">
   import { LETTER, LETTER_CLASS, LETTER_TITLE } from './types';
 
-  type Props = { files: { path: string; state?: string }[]; active?: string; label: string; onpick: (path: string) => void; class?: string };
+  type Props = { files: { path: string; state?: string; /** In short, after its name. */ note?: string }[]; active?: string; label: string; onpick: (path: string) => void; class?: string };
   let { files, active, label, onpick, class: cls = '' }: Props = $props();
 </script>
 
@@ -20,6 +20,7 @@
         {#if f.state}<span class={['w-3 flex-none text-center font-mono text-2xs font-semibold', LETTER_CLASS[f.state]]}>{LETTER[f.state]}</span>{/if}
         <!-- The name matters most: a long path is cut at its start. -->
         <span class="truncate-1 min-w-0 flex-1 font-mono text-2xs [direction:rtl]"><bdi>{f.path}</bdi></span>
+        {#if f.note}<span class="truncate-1 max-w-[45%] flex-none text-2xs text-fg-3">{f.note}</span>{/if}
       </button>
     </li>
   {/each}

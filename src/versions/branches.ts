@@ -1,33 +1,8 @@
 /** Branches: switch, create, merge and delete, with their questions. Shared by projects and Studio. */
 import type { MergeConflict, Repo } from '../workspace/git';
-import { confirm, dialog, el, menu, prompt, toast, W } from '../workspace/ui/kit';
+import { confirm, dialog, el, menu, prompt, toast } from '../workspace/ui/kit';
 import type { VersionsState } from './state.svelte';
-import type { VersionsHost } from './types';
-
-type Sides = Record<string, 'ours' | 'theirs'>;
-
-async function chooseSides(conflicts: MergeConflict[], theirs: string, ours: string): Promise<Sides | null> {
-  const body = el('div', { class: `${W}-form` });
-  body.append(el('p', {}, 'Changed on both branches. Pick a side for each file; everything else merges.'));
-  const picks: Sides = {};
-  conflicts.forEach((c) => {
-    picks[c.path] = 'ours';
-    const row = el('div', { class: `${W}-conflict` }, el('span', { class: `${W}-conflict-path` }, c.path));
-    const seg = el('div', { class: `${W}-seg`, role: 'radiogroup', 'aria-label': c.path });
-    (['ours', 'theirs'] as const).forEach((side) => {
-      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': side === 'ours' ? 'true' : 'false' }, side === 'ours' ? `Keep “${ours}”` : `Take “${theirs}”`);
-      b.addEventListener('click', () => {
-        picks[c.path] = side;
-        seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
-      });
-      seg.append(b);
-    });
-    row.append(seg);
-    body.append(row);
-  });
-  const ok = await dialog({ title: `Merge “${theirs}”`, body, wide: true, buttons: [{ label: 'Cancel', value: '' }, { label: 'Merge', value: 'ok', primary: true }] });
-  return ok === 'ok' ? picks : null;
-}
+import type { DiffView, Side, VersionsHost } from './types';
 
 export interface BranchDeps {
   host: VersionsHost;
@@ -36,11 +11,12 @@ export interface BranchDeps {
   repo: () => Repo | null;
   saveVersion: (all?: boolean) => Promise<unknown>;
   showChanges: () => void;
+  openDiff: (view: Omit<DiffView, 'isVisual'>) => void;
   /** The files or branches are other ones now. */
   moved: (opts?: { files?: boolean; committed?: boolean }) => Promise<unknown>;
 }
 
-export function createBranches({ host, state: s, repo, saveVersion, showChanges, moved }: BranchDeps) {
+export function createBranches({ host, state: s, repo, saveVersion, showChanges, openDiff, moved }: BranchDeps) {
   const fail = (what: string) => (err: any) => toast(`${what}${err?.message || err}`, { kind: 'error' });
 
   /** Branch operations need a clean folder: offer to save or discard first. */
@@ -96,6 +72,26 @@ export function createBranches({ host, state: s, repo, saveVersion, showChanges,
     }
   }
 
+  /** Files changed on both, side by side: which one is kept. `null`: closed without merging. */
+  async function chooseSides(r: Repo, conflicts: MergeConflict[], theirs: string, ours: string): Promise<Record<string, Side> | null> {
+    const oids = new Map((await r.branchRefs()).map((b) => [b.name, b.oid]));
+    const isBinary = (text: string) => text === '(binary file)';
+    return new Promise((resolve) =>
+      openDiff({
+        title: `Merge “${theirs}” into “${ours}”`,
+        sub: conflicts.length === 1 ? `${conflicts[0].path}, changed on both` : '',
+        // Nothing of it on one side: it isn't there.
+        diffs: conflicts.map((c) => ({ path: c.path, state: 'modified', before: c.ours || null, after: c.theirs || null, binary: isBinary(c.ours) || isBinary(c.theirs) })),
+        pair: async (path) => {
+          const [before, after] = await Promise.all([ours, theirs].map((name) => host.render(oids.get(name) ?? null, path)));
+          return { before: { label: ours, html: before }, after: { label: theirs, html: after } };
+        },
+        choice: { ours, theirs, label: 'Merge', done: resolve },
+        closed: () => resolve(null),
+      }),
+    );
+  }
+
   async function merge(theirs: string) {
     const r = repo();
     if (!r) return;
@@ -103,7 +99,7 @@ export function createBranches({ host, state: s, repo, saveVersion, showChanges,
       if (!(await ensureClean(r, 'merge'))) return;
       const ours = await r.currentBranch();
       const conflicts = await r.mergeConflicts(theirs);
-      const picks = conflicts.length ? await chooseSides(conflicts, theirs, ours) : {};
+      const picks = conflicts.length ? await chooseSides(r, conflicts, theirs, ours) : {};
       if (!picks) return;
       const done = await r.merge(theirs, picks);
       if (done.alreadyMerged) return toast(`“${ours}” already has everything in “${theirs}”`);

@@ -33,7 +33,6 @@ const SEG = ['var(--ds-sheen), var(--ds-seg-on)', 'var(--ds-seg-on-shadow)', 'va
 const SLIDERS: [string, string, string, string, string][] = [
   ['.mjf-tablist', '.mjf-tab[aria-selected="true"]', ...SEG],
   ['.mjws-mode', 'button[aria-checked="true"]', 'var(--mj-bar-on)', 'var(--mj-bar-on-shadow)', 'var(--mj-bar-r)'],
-  ['.mjws-seg', 'button[aria-checked="true"]', ...SEG],
   ['.mjf-seg[role="radiogroup"]', '.mjf-seg-btn[aria-checked="true"]', ...SEG],
   ['.mjc-seg', 'button.is-on', ...SEG],
   // A page's own strip of choices, or its list of pages.

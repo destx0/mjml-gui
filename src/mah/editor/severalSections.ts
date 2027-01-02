@@ -101,15 +101,20 @@ function styleRows(editor: Editor, list: Component[], to: Sheet): void {
   });
   rows((c) => !line(c) && !['row', 'tr', 'table'].includes(kindOf(c)), (add, to) => add('Align', segmentedField(to((c, b) => placeBinding(editor, c, b)), { attr: 'style:text-align', segments: TEXT_ALIGN, toggle: true, title: 'Texts, and where buttons and pictures stand' })));
 
-  const kinds = new Set(list.map(kindOf));
-  if (kinds.size === 1) {
-    rows((c) => kindOf(c) === 'button' || tag(c) === 'box', (add, to) => add('Width', numberField(to(), { attr: 'width', label: 'W', title: 'Fixed width (px)', placeholder: kinds.has('button') ? 'fit' : 'fill' })));
-    rows((c) => kindOf(c) === 'image', (add, to) => add('Width', numberField(to((c, b) => imageSizeBinding(editor, c, b)), { attr: 'width', label: 'W', unit: '', title: 'Width (px): the height follows', placeholder: 'auto' })));
-    rows((c) => kindOf(c) === 'row', (add, to) => {
-      const b = to();
-      add('Gap', withSpacingTokens(editor, numberField(b, { attr: 'gap', label: 'G', title: 'Space between columns (px)', placeholder: '0' }), () => b.get('gap').value, (v) => b.set({ gap: v })));
-    });
-  }
+  const isButton = (c: Component) => kindOf(c) === 'button';
+  const isPicture = (c: Component) => kindOf(c) === 'image';
+  const sized = (c: Component) => isButton(c) || isPicture(c) || tag(c) === 'box';
+  rows(sized, (add, to, of) => {
+    const [empty, title] = of.every(isPicture) ? ['auto', 'Width (px): the height follows'] : of.every(isButton) ? ['fit', 'Fixed width (px)'] : ['fill', 'Fixed width (px)'];
+    add('Width', numberField(to((c, b) => (isPicture(c) ? imageSizeBinding(editor, c, b) : b)), { attr: 'width', label: 'W', title: of.some(isPicture) && !of.every(isPicture) ? `${title}: a picture’s height follows` : title, placeholder: of.every((c) => kindOf(c) === kindOf(of[0])) ? empty : '' }));
+  });
+  rows((c) => isButton(c) || isPicture(c), (add, to) => add('Full below', numberField(to(), { attr: 'full-at', label: 'px', title: 'Full width below this screen width', placeholder: '—' })));
+  rows((c) => ['row', 'grid'].includes(kindOf(c)) || tag(c) === 'box', (add, to, of) => {
+    const b = to();
+    const title = of.every((c) => kindOf(c) === 'row') ? 'Space between columns (px)' : 'Space between what is in them (px)';
+    add('Gap', withSpacingTokens(editor, numberField(b, { attr: 'gap', label: 'G', title, placeholder: of.some((c) => tag(c) === 'box') ? '—' : '0' }), () => b.get('gap').value, (v) => b.set({ gap: v })));
+  });
+  if (list.every((c) => kindOf(c) === 'grid')) rows(() => true, (add, to) => add('On phones', numberField(to(), { attr: 'mobile-cols', label: '#', title: 'Cells a row where the grid would stack', placeholder: '1', unit: '' })));
   if (list.every(isSpacer)) rows(isSpacer, (add, to) => add('Height', numberField(to(), { attr: 'style:height', label: 'H', title: 'How much space (px)', min: 1, values: (v) => ({ 'style:height': v, 'style:line-height': v }) })));
 
   rows((c) => !line(c) && type(c) !== T.row, (add, to) => {

@@ -71,6 +71,9 @@ export class DragSession {
   private hold?: Rect;
   private aim?: Aim;
   private wasAt = new Map<Component, Rect>();
+  /** The sections, where they were when the drag began. */
+  private sections = new Map<Component, Rect>();
+  private blocks = new Map<Component, Rect>();
   /** The empty branches, where they were when the drag began: what one goes to until the first stop. */
   private empty = new Map<Component, Rect>();
   private stopped = false;
@@ -87,6 +90,9 @@ export class DragSession {
   private rest?: ReturnType<typeof setTimeout>;
   private raf = 0;
   private roll = 0;
+  private rolling = false;
+  /** It scrolled: with the block back where it came from, out of sight, all that one sees would jump. */
+  private far = false;
   private over = false;
   /** A block picked up near the top or bottom: how deep in the edge (px), until the pointer leaves it. */
   private edge?: number;
@@ -120,8 +126,14 @@ export class DragSession {
     this.base.forEach((_, c) => {
       const r = isShort(c) && this.stage.rectOf(c);
       if (r && r.width) this.wasAt.set(c, r);
+      const own = ['heading', 'text', 'image', 'button'].includes(kindOf(c)) && !c.get('mahFrozen') && this.stage.rectOf(c);
+      if (own && own.height) this.blocks.set(c, own);
       const space = isEmptyBranch(c) && !this.moving.has(c) && this.stage.rectOf(c);
       if (space && space.height) this.empty.set(c, space);
+    });
+    root && this.listOf(root).forEach((c) => {
+      const r = holdsBlocks(c) && this.stage.rectOf(c);
+      r && this.sections.set(c, r);
     });
     this.left = this.emptied();
     this.start = start && this.stage.toPage(start);
@@ -190,6 +202,8 @@ export class DragSession {
       root: this.editor.getWrapper()!,
       items: source.items,
       wasAt: this.wasAt,
+      // After scrolling one goes by what one sees now.
+      ...(this.far ? {} : { sections: this.sections, blocks: this.blocks }),
       rectOf: stage.rectOf,
       isMoving: (c) => this.moving.has(c),
       parentOf: this.parentOf,
@@ -227,7 +241,7 @@ export class DragSession {
         this.raf = 0;
         // Out of the email it always counts: letting go there changes nothing.
         if (!this.fast || !this.p || !this.inEmail(this.p)) this.update();
-        else if (this.trial) {
+        else if (this.trial && !this.far) {
           this.back();
           this.changedAt = this.aim = undefined;
         }
@@ -306,17 +320,18 @@ export class DragSession {
     const page = stage.toPage(p);
     if (!page) return;
     if (this.hold && contains(this.hold, page)) return;
+    const out = !!this.hold;
     const scene = this.scene();
     if (this.aim && !contains(this.aim.rect, page, 40)) this.aim = undefined;
     const { part } = this.source;
-    const spot = this.asPart(this.inBranch(scene, page) || this.inEmpty(scene, page) || spotAt(scene, page, this.slow && !part, this.aim));
+    const spot = this.asPart(this.inBranch(scene, page) || this.inEmpty(scene, page) || spotAt(scene, page, this.slow && !part && !this.rolling, this.aim));
     if (!spot) return;
     const key = this.keyOf(spot);
     if (key === this.key) return;
     // Blocks moved under a pointer that didn't: only slowing down may change the result.
     const moved = this.changedAt ? Math.hypot(page.x - this.changedAt.x, page.y - this.changedAt.y) : Infinity;
     const chosen = spot.mode === 'on' || spot.mode === 'left' || spot.mode === 'right';
-    if (moved < 6 && !(chosen && this.plan?.pick === undefined && !/^(on|left|right):/.test(this.key))) return;
+    if (moved < 3 && !out && !(chosen && this.plan?.pick === undefined && !/^(on|left|right):/.test(this.key))) return;
     this.changedAt = page;
     const { near } = spot;
     const rect = near && stage.rectOf(near);
@@ -487,12 +502,16 @@ export class DragSession {
       const was = win.scrollY;
       win.scrollBy(0, (by / EDGE) * 16);
       if (win.scrollY === was) return;
+      this.far = true;
       stage.settle();
       stage.measure();
       stage.reframe();
       this.changedAt = undefined;
       this.hold = this.aim = undefined;
+      // Blocks go by under a pointer that rests: it means none of them.
+      this.rolling = true;
       this.update();
+      this.rolling = false;
       this.roll = requestAnimationFrame(step);
     };
     this.roll = requestAnimationFrame(step);
@@ -500,6 +519,7 @@ export class DragSession {
   /** The wheel, or the frame scrolled otherwise. */
   scrolled(): void {
     if (this.done || this.roll) return;
+    this.far = true;
     this.stage.measure();
     this.stage.reframe();
     this.update();
@@ -522,9 +542,9 @@ export class DragSession {
 
   /** Make it real. `items`: what is dropped when that wasn't known before (files). */
   drop(items?: Item[], natural?: number): Dropped | undefined {
-    // Let go on the way: where the pointer is.
-    if (this.fast) {
-      this.fast = false;
+    // Let go on the way, or before anything was shown: where the pointer is. Never on or beside a block: nobody saw that.
+    if (this.fast || !this.plan) {
+      this.fast = this.slow = false;
       this.update();
     }
     const { plan, editor, stage } = this;

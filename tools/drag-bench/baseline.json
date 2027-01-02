@@ -1,0 +1,217 @@
+{
+ "version": "2.24.0",
+ "drags": 306,
+ "totals": {
+  "Right on the first try, %": 99.7,
+  "Combined by mistake, %": 0,
+  "Target moved on the way, px on average": 10.9,
+  "Drop is not what was shown": 0,
+  "Undo is not one step back": 0
+ },
+ "tasks": {
+  "New text under a text": [
+   6,
+   6
+  ],
+  "New picture above a title": [
+   6,
+   6
+  ],
+  "New button under the last text of a section": [
+   6,
+   6
+  ],
+  "Move a text up two places": [
+   6,
+   6
+  ],
+  "Move a text down two places": [
+   6,
+   6
+  ],
+  "Move a text to another section": [
+   6,
+   6
+  ],
+  "New text above a text": [
+   6,
+   6
+  ],
+  "New text under a title": [
+   6,
+   6
+  ],
+  "New text under a button": [
+   6,
+   6
+  ],
+  "Move a text above a button": [
+   6,
+   6
+  ],
+  "New text beside a small picture": [
+   6,
+   6
+  ],
+  "New picture right of a title": [
+   6,
+   6
+  ],
+  "New picture left of a text": [
+   6,
+   6
+  ],
+  "Move a picture right of a text": [
+   6,
+   6
+  ],
+  "New picture beside a picture": [
+   6,
+   6
+  ],
+  "New picture after the last icon": [
+   6,
+   6
+  ],
+  "On a tablet: new text beside a picture": [
+   6,
+   6
+  ],
+  "On a phone: new text beside a picture": [
+   6,
+   6
+  ],
+  "On a phone: new text under a text": [
+   6,
+   6
+  ],
+  "On a phone: new text into the lower of two columns": [
+   6,
+   6
+  ],
+  "New text into a card, under its texts": [
+   6,
+   6
+  ],
+  "New text into a card, on top": [
+   6,
+   6
+  ],
+  "New text below a card, not in it": [
+   6,
+   6
+  ],
+  "Move a picture into a card": [
+   6,
+   6
+  ],
+  "Move a text out of a card": [
+   6,
+   6
+  ],
+  "New text into the second column": [
+   6,
+   6
+  ],
+  "New text below the columns": [
+   6,
+   6
+  ],
+  "New text below the last card of a section": [
+   5,
+   6
+  ],
+  "Columns change places": [
+   6,
+   6
+  ],
+  "New text into the inner of two cards": [
+   6,
+   6
+  ],
+  "New text under the inner card, in the outer one": [
+   6,
+   6
+  ],
+  "New text into the #if": [
+   6,
+   6
+  ],
+  "New text into the #else": [
+   6,
+   6
+  ],
+  "New text after #end": [
+   6,
+   6
+  ],
+  "New text after an #end at the very end": [
+   6,
+   6
+  ],
+  "Move the whole #if … #end up": [
+   6,
+   6
+  ],
+  "Move the whole #if … #end down": [
+   6,
+   6
+  ],
+  "Move a text into the #if": [
+   6,
+   6
+  ],
+  "New text after an #end above the padding of its section": [
+   6,
+   6
+  ],
+  "New text into an empty #else": [
+   6,
+   6
+  ],
+  "Move the #else over its #if": [
+   6,
+   6
+  ],
+  "Move a text out of the #if": [
+   6,
+   6
+  ],
+  "New box between two sections": [
+   6,
+   6
+  ],
+  "To the end of a long email, which scrolls": [
+   6,
+   6
+  ],
+  "Two texts at once": [
+   6,
+   6
+  ],
+  "A copy, with Alt": [
+   6,
+   6
+  ],
+  "Taken back with Escape": [
+   6,
+   6
+  ],
+  "New text on the middle of a text": [
+   6,
+   6
+  ],
+  "New picture on the middle of a text": [
+   6,
+   6
+  ],
+  "New button on the middle of a picture": [
+   6,
+   6
+  ],
+  "Move a picture onto the middle of a text": [
+   6,
+   6
+  ]
+ }
+}

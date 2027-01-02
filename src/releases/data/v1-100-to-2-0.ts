@@ -7,6 +7,27 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.24.0',
+      date: '2027-01-02',
+      title: 'Blocks land where you let go',
+      summary: 'Dragging was right on the first try 74% of the time in 306 measured drags. It is 98 to 99% now, and two blocks no longer become one by accident.',
+      features: [
+        'Merging branches: a file changed on both opens side by side, as code or as the drawn email, with Keep and Take beside it.',
+        'Several blocks: Width for buttons, pictures and boxes together, Gap for boxes, grids and columns together, and Full below and On phones.',
+        'Export checks have a new window, which fits a small screen and doesn’t save a pattern that can’t work.',
+        'npm run bench:drag: 51 drags with a real mouse, on desktop, tablet and phone, scored by where the block ends up.',
+      ],
+      fixes: [
+        'A block let go of quickly is no longer lost.',
+        'One line of text has room above and below it: only its middle combines.',
+        'Just under an #end is after the condition, also at the very end of a section.',
+        'A block the preview pushed away can still be aimed at where it was.',
+        'From the middle of a block to its side, while dragging, puts them side by side.',
+        'Dragging to the end of a long email lands there: the email no longer jumps back once it has scrolled.',
+        'Blocks that scroll by under a resting pointer are not combined with.',
+      ],
+    },
+    {
       version: '2.23.2',
       date: '2027-01-02',
       title: 'Even columns, clean gaps, dark logos on iPhone',

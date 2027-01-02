@@ -277,15 +277,16 @@ export function createVersions(host: VersionsHost) {
   }
 
   /* ---------------- full-screen diffs and previews ---------------- */
-  const overlay = (mount: (close: () => void) => { destroy: () => void }) => {
+  const overlay = (mount: (close: () => void) => { destroy: () => void }, closed?: () => void) => {
     const close = () => {
       overlays.delete(close);
       mounted.destroy();
+      closed?.();
     };
     overlays.add(close);
     const mounted = mount(close);
   };
-  const openDiff = (view: Omit<DiffView, 'isVisual'>) => overlay((close) => mountComponent(DiffOverlay, { view: { ...view, isVisual: host.isVisual }, close }, document.body));
+  const openDiff = (view: Omit<DiffView, 'isVisual'>) => overlay((close) => mountComponent(DiffOverlay, { view: { ...view, isVisual: host.isVisual }, close }, document.body), view.closed);
   const openPreviewOf = (view: PreviewView) => overlay((close) => mountComponent(PreviewOverlay, { view, close }, document.body));
   const pair = (from: string | null, fromLabel: string, to: string | null, toLabel: string) => async (path: string) => {
     const [before, after] = await Promise.all([from ? host.render(from, path) : null, host.render(to, path)]);
@@ -359,7 +360,7 @@ export function createVersions(host: VersionsHost) {
       });
     });
 
-  const branches = createBranches({ host, state: s, repo, saveVersion, moved, showChanges: () => void openWorkingDiff() });
+  const branches = createBranches({ host, state: s, openDiff, repo, saveVersion, moved, showChanges: () => void openWorkingDiff() });
   changed();
 
   return {

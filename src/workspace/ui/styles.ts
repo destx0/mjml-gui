@@ -37,8 +37,6 @@ export const WORKSPACE_CSS = `
 .${W}-form, .${W}-field { display: grid; gap: 2px; }
 .${W}-form > .${W}-label:not(:first-child) { margin-top: 10px; }
 .${W}-settings-head { margin: 18px 0 2px; padding-top: 14px; border-top: 1px solid var(--mj-line); font-size: 12px; font-weight: 600; color: var(--mj-fg); }
-.${W}-seg { display: inline-flex; box-sizing: border-box; height: var(--ds-ctl); }
-.${W}-seg button { height: 100%; padding: 0 10px; cursor: pointer; font-weight: 500; }
 
 /* change marks: added / modified / deleted */
 .${W}-dot { width: 6px; height: 6px; border-radius: var(--ds-round); flex: none; background: var(--mj-warn); }
@@ -69,8 +67,6 @@ export const WORKSPACE_CSS = `
 .${W}-changes input { margin: 0; flex: none; }
 .${W}-changes li .${W}-dot + span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .${W}-change-kind { color: var(--mj-fg-3); }
-.${W}-conflict { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--mj-line); }
-.${W}-conflict-path { font-family: var(--mj-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 
 
 /* ---------- menus ---------- */

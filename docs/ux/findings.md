@@ -143,7 +143,7 @@ One person per round, and the runner got better too (before round 3: false "wron
 
 Left open:
 
-- Several blocks at once: no size, gap or colour for all of them.
+- Several blocks at once: no size, gap or colour for all of them. (Since v1.60: size, colour, spacing. Since v2.24: width and gap for different kinds together.)
 - Conditions with "and" and "or" have no brackets. Building a long one took three tries (partly the runner: it can't tell several "and" or "is true" apart).
 - Space below labels and values in cards and rows is still removed by hand.
 
@@ -152,6 +152,31 @@ Left open:
 The people who use mahMail know if and else: conditions are written as code everywhere (`#if`, `&&`, `!$x`), not in words as the beginner tests suggested. On the canvas they are brackets beside the email; their lines take no room in it.
 
 Since v1.51.1: the preview reads `&&` before `||` as Java does (`javaOrder` in `velocity.ts`), and `#if($flag)` on a flag that is text in the data gets a warning with a fix (`textFlags.ts`). The letter of the last loop, conditions fixed that way, gives the same text as the original in Java for 224 of 224 members.
+
+## Dragging in v2.24.0 (`npm run bench:drag`, 2027-01-02)
+
+The 26 drags below were still right 122 of 156 times (78%) in v2.23.0, as in v1.51.1. The benchmark is a tool in the repo now (`tools/drag-bench/`), with 51 drags: also quick ones without a pause, from above and below, on a tablet and a phone, in nested cards, with auto-scroll, two blocks, a copy, and Escape. Six times each, 306 drags, a real mouse at 1280×552.
+
+| | v2.23.0 | v2.24.0 | v2.24.0, aim points not used while fixing (`--seed 2500`) |
+|---|---|---|---|
+| Right on the first try | 73.9% | 99.7% | 97.7% |
+| Combined by mistake | 6.2% | 0% | 0% |
+| Target moved on the way, on average | 8.5px | 10.9px | 14.5px |
+| Drop differs from what was shown | 0 | 0 | 0 |
+| Undo isn't one step back | 0 | 0 | 0 |
+
+What was wrong:
+
+- A quick drop was lost when the button went up before the next frame: nothing had been shown yet. The old benchmark always paused, so it never saw this one.
+- One line of text (18px) combined on all but the outer 5px. Above, on and below it are a third each now.
+- The preview pushes a block away from under the pointer, and the place it was then meant nothing. It means that block now.
+- Just under an `#end`, also where the section ends with it, was before it or outside the section.
+
+- After auto-scroll the block's old place is out of sight, and putting it back while the pointer moved fast made all that shows jump.
+
+Still wrong now and then, in quick drops mostly: a new box right between two sections, right after a long email scrolled to its end, and just under an `#end` above its section's padding. The target moves a little more than before: an answer changes after 3px of pointer now, not 6.
+
+The number differs by a percent or two from run to run, and more on a busy computer. Scripted drags, not people, and small test emails.
 
 ## Dragging, before and after (benchmark, 2026-12-24)
 

@@ -209,7 +209,9 @@ ${E} .gjs-btn-prim:hover, .gjs-mdl-dialog .gjs-btn-prim:hover { background: var(
 /* Export: as tall as the window allows, its rows scroll under its title. */
 .mjml-export-modal { display: grid; place-items: center; overflow: hidden; }
 .mjml-export-modal .gjs-mdl-dialog { display: flex; flex-direction: column; width: min(480px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); margin: 0; }
+.mah-rules-modal .gjs-mdl-dialog { width: min(760px, calc(100vw - 32px)); }
 .mjml-export-modal .gjs-mdl-content { min-height: 0; overflow-y: auto; }
+.mah-rules-modal .gjs-mdl-content { padding-bottom: 0; }
 
 /* ---------- rich text toolbar ---------- */
 ${E} .gjs-rte-toolbar { background: var(--ds-pop) !important; border: 0; padding: 2px; }

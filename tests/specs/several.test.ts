@@ -61,4 +61,34 @@ describe('several blocks at once', () => {
     panel.destroy();
     host.remove();
   });
+  test('width and space between, for blocks of different kinds', async () => {
+    loadMahSource(editor, { path: 'emails/T.mah', src: '<body><box gap="8px"><btn href="https://a.b">Go</btn><img src="https://a.b/c.png" width="100" height="50"></box><row gap="4px"><col><p>A</p></col></row></body>', files: {} });
+    editor.UndoManager.clear();
+    const host = document.body.appendChild(document.createElement('div'));
+    const panel = createDesignPanel(editor, host);
+    const pick = async (...tags: string[]) => {
+      const out: Component[] = [];
+      editor.getWrapper()!.onAll((c) => void (tags.includes(String(c.get('mahTag'))) && out.push(c)));
+      editor.select(out);
+      await tick(80);
+    };
+    const set = async (attr: string, value: string) => {
+      const input = host.querySelector<HTMLInputElement>(`[data-attr="${attr}"] input`)!;
+      input.focus();
+      input.value = value;
+      ['input', 'change'].forEach((name) => input.dispatchEvent(new Event(name, { bubbles: true })));
+      await tick(50);
+    };
+    await pick('btn', 'img');
+    await set('width', '200');
+    expect(source()).toMatch(/<btn[^>]* width="200px"/);
+    expect(source()).toMatch(/<img[^>]* width="200" height="100"/);
+    await pick('box', 'row');
+    await set('gap', '12');
+    expect(source().match(/gap="12px"/g)).toHaveLength(2);
+    editor.UndoManager.undo();
+    expect(source().match(/gap="12px"/g)).toBe(null);
+    panel.destroy();
+    host.remove();
+  });
 });

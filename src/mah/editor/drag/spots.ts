@@ -5,7 +5,7 @@
  */
 import type { Component } from 'grapesjs';
 import { T, includeSlotsOf } from '../convert';
-import { isEmptyBranch } from '../directives';
+import { directiveKind, isEmptyBranch } from '../directives';
 import { Item, attrOf, holdsBlocks, isComponent, isNewLogic, isTextual, kids, kindOf, typeOf } from './kinds';
 import { accepts, canBeside } from './place';
 
@@ -55,11 +55,16 @@ export interface Scene {
   isBase(c: Component): boolean;
   /** The block a preview's result stands for. */
   standsFor(c: Component): Component | undefined;
+  /** Where the sections were when the drag began, and the blocks that hold no others. */
+  sections?: Map<Component, Rect>;
+  blocks?: Map<Component, Rect>;
   /** The pointer went this far sideways since the drag began (none: from outside the email). */
   sideways?: number;
 }
 
 export const contains = (r: Rect, p: Point, by = 0) => p.x >= r.left - by && p.x <= r.left + r.width + by && p.y >= r.top - by && p.y <= r.top + r.height + by;
+
+const NOWHERE: Rect = { left: 0, top: 0, width: -1, height: -1 };
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
@@ -70,6 +75,8 @@ function parts(c: Component): Component[] {
   if (typeOf(c) === T.prim || typeOf(c) === T.text || typeOf(c) === T.btn || kind === 'image') return [];
   return kids(c).filter((k) => typeOf(k) !== 'textnode' && typeOf(k) !== T.comment);
 }
+
+const isEnd = (c: Component) => typeOf(c) === T.directive && directiveKind(String(c.get('mahValue') || '')) === 'end';
 
 const isAcross = (c: Component) => ['row', 'tr'].includes(kindOf(c));
 
@@ -101,7 +108,9 @@ function find(scene: Scene, c: Component, p: Point): Hit | typeof STAY {
   others.forEach(({ k, r }) => {
     const [from, to, at] = across ? [r.left, r.left + r.width, p.x] : [r.top, r.top + r.height, p.y];
     const d = at < from ? from - at : at > to ? at - to : 0;
-    if (!best || d < best.d) best = { k: scene.standsFor(k) || k, d, after: at > (from + to) / 2 };
+    // A condition's lines take no room: just under what it shows is after its `#end`.
+    const ends = !across && best && d === best.d && at > to && isEnd(k);
+    if (!best || d < best.d || ends) best = { k: scene.standsFor(k) || k, d, after: at > (from + to) / 2 };
   });
   if (!scene.isBase(c)) {
     // A wrapper of the preview: the block in it is what counts.
@@ -189,17 +198,25 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
     const far = (r: Rect) => Math.abs(p.x - r.left - r.width / 2);
     const all = Array.from(scene.wasAt || []).sort((a, b) => far(a[1]) - far(b[1]));
     for (const [c, r] of all) {
-      const spot = !scene.isMoving(c) && (hit === STAY || hit.near === c || inLine(c)) && nextTo(scene, p, c, r);
+      const spot = !scene.isMoving(c) && (hit === STAY || hit.near === c || inLine(c) || !isShort(hit.near!)) && nextTo(scene, p, c, r);
       if (spot) return spot;
     }
   }
-  if (hit === STAY) return undefined;
+  if (hit === STAY || hit.near) {
+    const spot = whereItWas(scene, p, slow && hit !== STAY);
+    if (spot) return spot;
+  }
+  if (hit === STAY) {
+    // On the preview of a drop outside the sections, back where one was.
+    const outside = kids(root).some((c) => scene.isMoving(c) && contains(scene.rectOf(c) ?? NOWHERE, p));
+    return outside ? stillIn(scene, p) : undefined;
+  }
   const { leaf } = hit;
   const half = (c: Component): Mode => {
     const r = scene.rectOf(c)!;
     // The space of an empty branch is part of its line: all of it but its edge is in the branch.
     const line = isComponent(c) && isEmptyBranch(c) ? Math.min(r.height, 10) : r.height;
-    return p.y > r.top + line / 2 ? 'after' : 'before';
+    return isEnd(c) || p.y > r.top + line / 2 ? 'after' : 'before';
   };
   const next = (c: Component, near = c): Spot | undefined => {
     const b = placeable(scene, c);
@@ -208,6 +225,8 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
 
   if (leaf === root) {
     if (!hit.near) return { mode: 'inside', target: root };
+    const inIt = (hit.after && underEnd(scene, p, hit.near)) || stillIn(scene, p, hit.near);
+    if (inIt) return inIt;
     return accepts(root, scene.items) ? { mode: hit.after ? 'after' : 'before', target: hit.near, near: hit.near } : next(hit.near);
   }
   const r = scene.rectOf(leaf);
@@ -223,10 +242,11 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
     // A box's own padding is wide enough to aim at: under a card is not in it.
     // But the half of it next to what's in it is in it, or nothing could go under its last row.
     const most = kindOf(leaf) === 'box' ? Math.min(16, r.height * 0.2) : Math.min(10, r.height * 0.15);
-    const last = hit.near && scene.rectOf(hit.near);
-    const above = last ? Math.min(most, Math.max(0, last.top - r.top) / 2) : most;
-    const below = last ? Math.min(most, Math.max(0, r.top + r.height - last.top - last.height) / 2) : most;
-    const outer = p.y < r.top + (hit.after ? most : above) || p.y > r.top + r.height - (hit.after ? below : most);
+    // The preview, when it is in here, is part of it.
+    const all = hit.near ? (parts(leaf).map(scene.rectOf).filter((x) => x && x.height > 0) as Rect[]) : [];
+    const above = Math.min(most, ...all.map((x) => Math.max(0, x.top - r.top) / 2));
+    const below = Math.min(most, ...all.map((x) => Math.max(0, r.top + r.height - x.top - x.height) / 2));
+    const outer = p.y < r.top + above || p.y > r.top + r.height - below;
     if (kindOf(leaf) === 'row' && hit.near) return { mode: hit.after ? 'right' : 'left', target: hit.near, near: leaf };
     if (!outer && accepts(leaf, scene.items)) {
       return hit.near ? { mode: hit.after ? 'after' : 'before', target: hit.near, near: hit.near } : { mode: 'inside', target: leaf, near: leaf };
@@ -235,6 +255,48 @@ export function spotAt(scene: Scene, p: Point, slow: boolean, aim?: Aim): Spot |
     return next(leaf, hit.near ?? leaf);
   }
   return next(leaf);
+}
+
+/** Goes between sections as it is. */
+const isOwnSection = (i: Item) => ['box', 'use'].includes(kindOf(i));
+
+/** A section got shorter, or moved up, when the dragged block left it: where it was still counts as in it. */
+function stillIn(scene: Scene, p: Point, near?: Component): Spot | undefined {
+  const all = scene.listOf(scene.root);
+  const section = all.find((c) => contains(scene.sections?.get(c) ?? NOWHERE, p));
+  if (!section || scene.isMoving(section) || scene.items.some(isOwnSection) || !accepts(section, scene.items)) return undefined;
+  const list = scene.listOf(section).filter((c) => !scene.isMoving(c));
+  const first = (!!near && all.indexOf(near) < all.indexOf(section)) || (near === section && p.y < (scene.rectOf(section)?.top ?? 0));
+  const target = first ? list[0] : list[list.length - 1];
+  return target && { mode: first ? 'before' : 'after', target, near: target };
+}
+
+/**
+ * On no block, but on where one was when the drag began: the preview pushed it
+ * away from under the pointer, or what is dragged left a hole above it. On the
+ * preview itself only above or below it: that is what one sees there.
+ */
+function whereItWas(scene: Scene, p: Point, slow: boolean): Spot | undefined {
+  for (const [c, r] of scene.blocks || []) {
+    if (!contains(r, p) || scene.isMoving(c)) continue;
+    const on = slow ? onBlock(scene, p, c, r) : undefined;
+    if (on) return on;
+    return placeable(scene, c) === c ? { mode: p.y > r.top + r.height / 2 ? 'after' : 'before', target: c, near: c } : undefined;
+  }
+  return undefined;
+}
+
+/** So far under a section still counts as its end. */
+const UNDER_END = 18;
+/**
+ * Just under a section that ends with an `#end`, a line that takes no room in
+ * it to aim at; or under the last one, where nothing else is.
+ */
+function underEnd(scene: Scene, p: Point, section: Component): Spot | undefined {
+  const r = scene.rectOf(section);
+  const last = scene.listOf(section).filter((c) => !scene.isMoving(c)).pop();
+  if (!r || !last || !(isEnd(last) || section === scene.listOf(scene.root).filter((c) => !scene.isMoving(c)).pop()) || p.y > r.top + r.height + UNDER_END || scene.items.some(isOwnSection) || !accepts(section, scene.items)) return undefined;
+  return { mode: 'after', target: last, near: last };
 }
 
 /** The very top and bottom of a row, whatever column it's over: before and after the row. */
@@ -250,7 +312,7 @@ function rowEdge(scene: Scene, p: Point, leaf: Component): Spot | undefined {
 }
 
 /** So far from a small picture or button is still next to it. */
-const NEXT_TO = 120;
+const NEXT_TO = 140;
 /** Can leave its line partly empty. */
 export const isShort = (c: Component) => ['image', 'button'].includes(kindOf(c));
 /** In the empty space at the side of a block that doesn't fill its line (a small picture, a button). */
@@ -268,12 +330,14 @@ function nextTo(scene: Scene, p: Point, near: Component, r?: Rect): Spot | undef
   return { mode: side, target, near, zone: { left: side === 'left' ? r.left - NEXT_TO : r.left + r.width, top: r.top, width: NEXT_TO, height: r.height } };
 }
 
+const sideWidth = (r: Rect) => clamp(r.width * 0.18, 10, 96);
+
 /** On the left or right edge of a block, when the pointer went that way on purpose. */
 function beside(scene: Scene, p: Point, leaf: Component, own: Rect, width?: number): Spot | undefined {
   const target = besideable(scene, leaf);
   const r = target && (target === leaf ? own : scene.rectOf(target));
   if (!target || !r || !contains(r, p)) return undefined;
-  const w = width ?? clamp(r.width * 0.18, 10, 96);
+  const w = width ?? sideWidth(r);
   const { sideways } = scene;
   const zone = { top: r.top, height: r.height, width: w };
   if (p.x < r.left + w && (sideways === undefined || sideways < -24)) return { mode: 'left', target, near: leaf, zone: { ...zone, left: r.left } };
@@ -283,12 +347,17 @@ function beside(scene: Scene, p: Point, leaf: Component, own: Rect, width?: numb
 
 /** Beside a block, or on its middle. */
 function onBlock(scene: Scene, p: Point, leaf: Component, r: Rect): Spot | undefined {
+  if (typeOf(leaf) === T.directive) return undefined;
   const side = beside(scene, p, leaf, r);
   if (side) return side;
   // A new condition mostly goes above or below: around a block only from its very middle.
-  const edge = isNewLogic(scene.items) ? r.height * 0.36 : r.height < 40 ? r.height * 0.28 : clamp(r.height * 0.25, 10, 28);
+  // One line of text: a third each for above, on and below, or its edges are too thin to aim at.
+  const edge = isNewLogic(scene.items) ? r.height * 0.36 : Math.min(r.height * 0.35, 28);
   const zone = { left: r.left, top: r.top + edge, width: r.width, height: r.height - 2 * edge };
-  return contains(zone, p) ? { mode: 'on', target: leaf, near: leaf, zone } : undefined;
+  if (!contains(zone, p)) return undefined;
+  // On to one of its sides is a new answer.
+  const strip = besideable(scene, leaf) ? sideWidth(r) : 0;
+  return { mode: 'on', target: leaf, near: leaf, zone: { ...zone, left: r.left + strip, width: r.width - 2 * strip } };
 }
 
 /** Texts go into lists as items: worth saying. */

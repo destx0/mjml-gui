@@ -1,6 +1,6 @@
 {
   "name": "mahmail",
-  "version": "2.23.2",
+  "version": "2.24.0",
   "private": true,
   "description": "mahMail: email builder, Studio and Velocity templates for HTML email",
   "bin": {
@@ -22,6 +22,7 @@
     "test": "vitest run",
     "bench:xray": "node tools/xray-bench/run.mjs",
     "bench:inspect": "node tools/inspect-bench/run.mjs",
+    "bench:drag": "node tools/drag-bench/run.mjs",
     "bench:compile": "node tools/compile-bench/run.mjs",
     "bench:render": "node tools/render-bench/run.mjs",
     "test:java": "sh tools/java-velocity/fetch.sh && vitest run tests/specs/mah-java.test.ts",

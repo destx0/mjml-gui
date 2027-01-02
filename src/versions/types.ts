@@ -49,6 +49,15 @@ export interface VisualPair {
   after: { label: string; html: string | null };
 }
 
+export type Side = 'ours' | 'theirs';
+/** Files both branches changed: one side of each is kept. On the left ours, on the right theirs. */
+export interface SideChoice {
+  ours: string;
+  theirs: string;
+  label: string;
+  done: (picks: Record<string, Side>) => void;
+}
+
 export interface DiffView {
   title: string;
   sub: string;
@@ -57,6 +66,9 @@ export interface DiffView {
   isVisual: (path: string) => boolean;
   pair: (path: string) => Promise<VisualPair>;
   action?: { label: string; primary?: boolean; run: (close: () => void) => void };
+  choice?: SideChoice;
+  /** It went, by whatever way. */
+  closed?: () => void;
 }
 
 export interface PreviewView {

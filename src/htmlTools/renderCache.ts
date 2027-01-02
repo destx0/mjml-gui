@@ -61,8 +61,8 @@ export function hashString(str: string): string {
   return `${str.length.toString(36)}:${(h1 >>> 0).toString(36)}:${(h2 >>> 0).toString(36)}`;
 }
 
-export function renderCacheKey(fileId: string, htmlHash: string, clientId: string, dark: boolean): string {
-  return `${fileId}|${htmlHash}|${clientId}|${dark ? 'd' : 'l'}`;
+export function renderCacheKey(fileId: string, htmlHash: string, clientId: string, dark: boolean, noPictures = false): string {
+  return `${fileId}|${htmlHash}|${clientId}|${dark ? 'd' : 'l'}${noPictures ? 'n' : ''}`;
 }
 
 export class SessionRenderCache {

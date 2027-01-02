@@ -67,14 +67,15 @@ export const LEFT_OVER = /\$!?\{?[A-Za-z_][\w.]*(?:\([^)]*\))?\}?|#(?:if|else|en
 /** Classic Outlook draws with Word: its model is left out here. */
 export const CLIENTS: readonly ClientVariant[] = CLIENT_VARIANTS.filter((v) => v.id !== 'outlook');
 export const DEFAULT_CLIENTS = ['gmail', 'gmail-app.iphone'];
-/** Gmail's dark mode isn't known: asked for it without an inbox, these are measured. */
-const DARK_CLIENTS = ['apple-mail', 'apple-mail.iphone'];
+/** Gmail on the web leaves emails light: asked for dark without an inbox, these are measured. */
+const DARK_CLIENTS = ['gmail-app.iphone', 'apple-mail.iphone'];
 
 export function clientIds(asked: unknown, fallback: string[] = DEFAULT_CLIENTS, dark = false): string[] {
   const list = (Array.isArray(asked) ? asked : typeof asked === 'string' ? asked.split(',') : []).map((s) => String(s).trim()).filter(Boolean);
   if (!list.length) {
-    const known = dark ? fallback.filter((id) => variantById(id)?.dark) : fallback;
-    return known.length ? known : DARK_CLIENTS;
+    if (!dark) return fallback;
+    const known = fallback.filter((id) => variantById(id)?.dark);
+    return known.length && fallback !== DEFAULT_CLIENTS ? known : DARK_CLIENTS;
   }
   const out = list.flatMap((id) => {
     if (id === 'all') return CLIENTS.map((c) => c.id);
@@ -269,7 +270,7 @@ async function drawNow(email: Email, client: string, dark: boolean): Promise<Dra
   } else {
     const variant = variantById(client)!;
     ({ width } = variant);
-    label = `${variant.name}${dark && variant.dark ? ', dark' : ''}`;
+    label = `${variant.name}${dark && variant.dark ? (variant.simulated ? ', dark (simulated)' : ', dark') : ''}`;
     light = dark && !variant.dark;
     const drawn = await drawEmail(await (models ??= loadModels()), at, email.html, variant, dark, undefined, { mark: email.mark });
     if (!drawn.frame || drawn.findings.ready === 'error') {

@@ -27,7 +27,7 @@ describe('emulators: order and visibility', () => {
     expect(ids(arrange(VARIANTS)).slice(0, 2)).toEqual(['gmail-app', 'gmail']);
     // One the order doesn't know stays beside its neighbour.
     orderEmulators(['outlook-mac', 'outlook-com', 'outlook']);
-    expect(emulatorGroups(VARIANTS)[1].items.map((v) => v.id)).toEqual(['outlook-mac', 'outlook-com', 'outlook-com.mac', 'outlook-com.wide', 'outlook', 'outlook.word', 'outlook.real']);
+    expect(emulatorGroups(VARIANTS)[1].items.map((v) => v.id)).toEqual(['outlook-mac', 'outlook-com', 'outlook-com.pane', 'outlook-com.mac', 'outlook-com.wide', 'outlook', 'outlook.word', 'outlook.real']);
   });
 
   test('hidden ones leave every list; the last one can’t go', () => {

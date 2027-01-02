@@ -2,6 +2,7 @@
 import type { Editor } from 'grapesjs';
 import { evCanvasFit, getCanvasScale, getCurrentCanvasWidth, getFitScale } from '../canvasResize';
 import { evClientFindings, evClientPreview, getClientPreview } from '../clientPreview';
+import { onPicturesOff, picturesOff } from '../clientPreview/pictures';
 import { evDarkChange, getDarkSettings, isDarkPreview } from '../darkMode';
 import { getMahOverrides } from '../mah/editor/responsive';
 import { getResponsive } from '../responsive';
@@ -26,6 +27,7 @@ const read = (editor: Editor) => {
     /** The inbox drawn over the canvas. */
     client: getClientPreview(editor),
     dark: isDarkPreview(editor),
+    noPictures: picturesOff(),
     scheme: getDarkSettings(editor)?.scheme,
   };
 };
@@ -36,7 +38,9 @@ export const viewportOf = (editor: Editor) =>
     (tell) => {
       editor.on(EVENTS, tell);
       window.addEventListener('resize', tell);
+      const offPictures = onPicturesOff(tell);
       return () => {
+        offPictures();
         editor.off(EVENTS, tell);
         window.removeEventListener('resize', tell);
       };

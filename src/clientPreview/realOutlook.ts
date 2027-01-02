@@ -453,14 +453,18 @@ export function realFindings(variant: ClientVariant, dark: boolean): Findings {
 }
 
 /** One line about a real render (status line, Design panel). */
-export function realStatusLine(r: Pick<RealRender, 'mode' | 'ms' | 'cached' | 'fallback' | 'missing'> & { backend?: RealBackend; slot?: number }): { level: 'ok' | 'warn'; text: string; title: string } {
+export function realStatusLine(r: Pick<RealRender, 'mode' | 'ms' | 'cached' | 'fallback' | 'missing'> & Partial<Pick<RealRender, 'scale'>> & { backend?: RealBackend; slot?: number }): { level: 'ok' | 'warn'; text: string; title: string } {
   const engine = r.mode === 'outlook' ? 'Outlook' : 'Word';
   const wine = r.backend === 'wine';
   const parts = [`Real ${engine}${wine ? ' (Wine)' : ''}`, r.cached ? 'cached' : `${(r.ms / 1000).toFixed(1)} s`];
+  // Outlook's own window: as large as that screen is set to. Word's is a print, the same at any.
+  const scaled = r.mode === 'outlook' && r.scale && r.scale !== 1 ? Math.round(r.scale * 100) : 0;
+  if (scaled) parts.push(`${scaled}% screen`);
   if (r.missing) parts.push(`${r.missing} image${r.missing === 1 ? '' : 's'} missing`);
   const where = wine ? `under Wine on the mahMail server${r.slot ? ` (slot ${r.slot})` : ''}` : 'on this PC (mahMail worker)';
   const title = [
     r.mode === 'outlook' ? `Drawn by Classic Outlook ${where}.` : `Drawn by Word, Classic Outlook’s HTML engine, ${where}.`,
+    scaled ? `Windows’ display scaling is ${scaled}% there, so tables and images may come out at other sizes than at 100%.` : '',
     r.fallback ? 'Outlook’s window could not be captured, so its message body was printed instead.' : '',
     r.missing ? 'Some images could not be loaded and show as broken.' : '',
   ].filter(Boolean).join(' ');

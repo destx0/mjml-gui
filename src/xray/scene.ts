@@ -127,7 +127,7 @@ export async function scene(email: Email, args: Args & { rest?: boolean }): Prom
     tag: i.el.tagName,
     props: propsOf(view.reader, view, i),
   }));
-  const data: Scene = { client, label: view.label, width: view.width, height: tall, ...(tall > PART ? { part: PART } : {}), scale: k, items, gaps: gapsOf(view), edges: edgesIn(view), notes: [...(view.light ? ['Its dark mode is not known: drawn light.'] : []), ...view.notes] };
+  const data: Scene = { client, label: view.label, width: view.width, height: tall, ...(tall > PART ? { part: PART } : {}), scale: k, items, gaps: gapsOf(view), edges: edgesIn(view), notes: [...(view.light ? [/^gmail(\.|$)/.test(client) ? 'It leaves emails light in its dark theme.' : 'Its dark mode is not known: drawn light.'] : []), ...view.notes] };
   if (view.height * k > TALLEST) data.notes.push(`Very long: the picture stops after ${TALLEST} px.`);
   if (view.clip) data.clip = { ...view.clip, rest: view.clip.cut === null ? undefined : await restFrom(email, view) };
   const whole: Box = { l: 0, t: 0, r: view.width / k, b: tall / k };

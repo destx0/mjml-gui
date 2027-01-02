@@ -7,6 +7,7 @@
 import { untrack } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
 import type { Findings } from '../../clientPreview/draw';
+import { picturesOff } from '../../clientPreview/pictures';
 import type { CodePaneMode } from '../../codeEditor/codePane';
 import type { SummaryInfo } from '../renderCache';
 import type { PageSettings } from '../store';
@@ -47,6 +48,7 @@ export interface StudioActs {
   view: (view: PageSettings['view']) => void;
   rerender: () => void;
   toggleDark: () => void;
+  toggleImages: () => void;
   /** One: this client. All: shown or not. */
   client: (id: string) => void;
   emulatorSettings: (setting?: string) => void;
@@ -207,6 +209,8 @@ export class StudioUi {
   message = $state.raw<{ text: string; state: '' | 'ok' | 'error' }>({ text: '', state: '' });
   /** The case shown; 'add': Velocity in the email, and no data for it yet. */
   case = $state.raw<{ name: string; at: number; of: number; title: string; failed: boolean } | 'add' | null>(null);
+  /** The web's images are blocked in every preview (clientPreview/pictures.ts). */
+  noPictures = $state(picturesOff());
   client = $state.raw<{ text: string; media: string; title: string; own: number | null }>({ text: '', media: '', title: '', own: null });
   gripsOn = $state(false);
   /** The Inspector is open: the code and the preview stay where they are, until Sync is clicked or it closes. */

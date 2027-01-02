@@ -53,3 +53,39 @@ test('a tooltip waits for the pointer to rest, and stays away from what is being
   expect(shown()).toBe(false);
   btn.remove();
 });
+
+describe('a click is for typing', () => {
+  const field = (value: string) => {
+    const handle = document.body.appendChild(document.createElement('div'));
+    const input = handle.appendChild(document.createElement('input'));
+    input.value = value;
+    return { handle, input, stop: scrubInput(input, { handle, min: 0 }) };
+  };
+  const press = (on: Element, ...xs: number[]) => {
+    on.dispatchEvent(at('pointerdown', 100));
+    for (const x of xs) window.dispatchEvent(at('pointermove', x));
+    window.dispatchEvent(at('pointerup', xs.at(-1) ?? 100));
+  };
+
+  test('on the number or beside it, with a steady hand or not: the whole number is selected', () => {
+    for (const xs of [[], [101], [103]]) {
+      const { handle, input, stop } = field('24');
+      press(xs.length ? input : handle, ...xs);
+      expect(document.activeElement, String(xs)).toBe(input);
+      expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(['24', 0, 2]);
+      stop();
+      handle.remove();
+    }
+  });
+
+  test('not after a drag; in an empty field either way', () => {
+    const a = field('24');
+    press(a.input, 120);
+    expect(a.input.value).not.toBe('24');
+    expect(document.activeElement).not.toBe(a.input);
+    const b = field('');
+    press(b.input, 120);
+    expect(document.activeElement).toBe(b.input);
+    for (const f of [a, b]) (f.stop(), f.handle.remove());
+  });
+});

@@ -22,7 +22,7 @@ test('pictures are given back once, and only when nothing draws them any more', 
 });
 
 test('dark mode without an inbox named: those whose dark mode is known', () => {
-  expect(clientIds(undefined, undefined, true)).toEqual(['apple-mail', 'apple-mail.iphone']);
+  expect(clientIds(undefined, undefined, true)).toEqual(['gmail-app.iphone', 'apple-mail.iphone']);
   expect(clientIds(undefined, ['gmail', 'yahoo'], true)).toEqual(['yahoo']);
   expect(clientIds(['gmail'], undefined, true)).toEqual(['gmail']);
   expect(clientIds(undefined)).toEqual(['gmail', 'gmail-app.iphone']);

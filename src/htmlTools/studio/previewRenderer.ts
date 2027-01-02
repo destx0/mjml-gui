@@ -5,11 +5,12 @@
 import { commandItems } from '../../contextMenu/commands';
 import { STUDIO_PREVIEW } from '../../contextMenu/places';
 import { SEP, setContext, tidy, titled } from '../../core/contextMenu';
-import { ClientVariant } from '../../clientPreview/clients';
+import { ClientVariant, darkWord } from '../../clientPreview/clients';
 import { clientIcon } from '../../clientPreview/clientIcons';
 import { arrange } from '../../clientPreview/emulators';
 import { DrawOptions, Drawn, Findings, WINDOW, drawEmail, grow } from '../../clientPreview/draw';
 import { updateInPlace } from '../../clientPreview/updateInPlace';
+import { picturesOff } from '../../clientPreview/pictures';
 import { Models, loadModels } from '../../clientPreview/models';
 import {
   OutlookOfflineError,
@@ -297,7 +298,8 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
   };
 
   const renderOneEmulated = (d: Doc, v: ClientVariant, fresh: boolean) => {
-    const base = `${d.id}|${v.id}|${settings.dark}`;
+    const noPictures = picturesOff();
+    const base = `${d.id}|${v.id}|${settings.dark}|${noPictures}`;
     const inspected = inspectedView();
     const onScreen = visibleSlot()?.dataset.base === base;
     if (inspected && onScreen && getInspector()?.holding()) return syncInspector();
@@ -307,7 +309,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     const html = ip ? ip.html : previewHtml();
     const hash = ip ? ip.hash : outHash();
     const fid = viewId(d);
-    const key = renderCacheKey(fid, hash, v.id, settings.dark);
+    const key = renderCacheKey(fid, hash, v.id, settings.dark, noPictures);
     if (fresh) {
       cache.delete(key);
       summaries.delete(key);
@@ -334,7 +336,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     }
     setSummary(key, DRAWING);
     const stale = () => isClosed() || latest.get(base) !== key || !slot.isConnected;
-    const job = drawInto(sheet, previewAssets(html), v, dark, stale, ip ? inspectDrawOpts : undefined)
+    const job = drawInto(sheet, previewAssets(html), v, dark, stale, { ...(ip ? inspectDrawOpts : {}), noPictures })
       .then((drawn) => {
         const busy = sheet.querySelector(`.${CLS}-busy-card`);
         busy?.remove();
@@ -344,7 +346,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
           return null;
         }
         const nowHash = (inspectedView() && inspectedPreview(false)?.hash) || outHash();
-        const shows = getCurrent() === d && settings.view === 'one' && settings.current === v.id && settings.dark === dark && nowHash === hash;
+        const shows = getCurrent() === d && settings.view === 'one' && settings.current === v.id && settings.dark === dark && picturesOff() === noPictures && nowHash === hash;
         const live = visibleSlot();
         const liveFrame = shows && live && live !== slot && live.dataset.base === base ? frameOf(live) : null;
         const kept = !!liveFrame && updateInPlace(liveFrame, drawn.frame);
@@ -505,9 +507,10 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
     const hash = outHash();
     const fid = viewId(d);
     const ids = shownIds();
+    const noPictures = picturesOff();
     const clientKey = `all:${ids.join(',')}`;
-    const key = renderCacheKey(fid, hash, clientKey, settings.dark);
-    const base = `${d.id}|${clientKey}|${settings.dark}`;
+    const key = renderCacheKey(fid, hash, clientKey, settings.dark, noPictures);
+    const base = `${d.id}|${clientKey}|${settings.dark}|${noPictures}`;
     if (fresh) cache.delete(key);
     const hit = cache.get(key);
     if (hit && hit.kind === 'emulated') {
@@ -538,7 +541,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
       ]);
       const head = h('span', `${CLS}-card-head`);
       const name = h('span', `${CLS}-card-name`, clientIcon(v, `${CLS}-cicon`));
-      name.append(document.createTextNode(v.short));
+      name.append(document.createTextNode(dark && !REAL_IDS[v.id] && (!v.dark || v.simulated) ? `${v.short} · ${darkWord(v).toLowerCase()}` : v.short));
       const meta = h('span', `${CLS}-card-meta`, 'Waiting…');
       head.append(name, meta);
       const well = h('span', `${CLS}-card-well`);
@@ -549,7 +552,7 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
         meta.textContent = sum.text;
         meta.title = sum.title;
         meta.dataset.level = sum.level;
-        if (!REAL_IDS[v.id]) summaries.set(renderCacheKey(fid, hash, v.id, dark), sum);
+        if (!REAL_IDS[v.id]) summaries.set(renderCacheKey(fid, hash, v.id, dark, noPictures), sum);
         if (getCurrent() === d) paintClients();
       };
       return async () => {
@@ -584,11 +587,11 @@ export function createPreviewRenderer(deps: PreviewRendererDeps) {
         }
         showSum(DRAWING);
         try {
-          const drawn = await drawInto(well, preview, v, dark, stale);
+          const drawn = await drawInto(well, preview, v, dark, stale, { noPictures });
           if (!drawn) return;
           (well.querySelector('.mjcp-layer') as HTMLElement).style.transform = `scale(${GRID_SCALE})`;
           well.style.height = `${Math.max(100, Math.round((drawn.frame?.offsetHeight || 0) * GRID_SCALE))}px`;
-          findingsBy.set(renderCacheKey(fid, hash, v.id, dark), drawn.findings);
+          findingsBy.set(renderCacheKey(fid, hash, v.id, dark, noPictures), drawn.findings);
           showSum(summarize(drawn.findings));
         } catch (err) {
           !stale() && showSum(failed(err instanceof Error ? err.message : String(err)));

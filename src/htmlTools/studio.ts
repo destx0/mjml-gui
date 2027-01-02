@@ -7,6 +7,7 @@
 import type { Editor } from 'grapesjs';
 import { DEFAULT_VARIANT } from '../clientPreview/clients';
 import { Findings } from '../clientPreview/draw';
+import { onPicturesOff, picturesOff, setPicturesOff } from '../clientPreview/pictures';
 import { RealRender } from '../clientPreview/realOutlook';
 import { ensureClientPreviewStyles } from '../clientPreview/ui';
 import { onEmulators, shownId } from '../clientPreview/emulators';
@@ -137,6 +138,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     view: (view) => clientsCtrl.setView(view),
     rerender: () => prefetcher.rerenderAll(folderCtrl.getCurrent()),
     toggleDark: () => clientsCtrl.toggleDark(),
+    toggleImages: () => setPicturesOff(!picturesOff()),
     client: (id) => (settings.view === 'one' ? clientsCtrl.pickClient(id) : clientsCtrl.toggleShown(id)),
     emulatorSettings: (setting) => openEmulators(setting),
     checkWorker: () => void workerCtrl.checkWorker(),
@@ -544,7 +546,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     const current = folderCtrl.getCurrent();
     if (!current) return '';
     const hash = clientId === settings.current && dataCtrl.inspectedView() ? dataCtrl.inspectedPreview(false)?.hash ?? outHash() : outHash();
-    return renderCacheKey(dataCtrl.viewId(current), hash, clientId, settings.dark);
+    return renderCacheKey(dataCtrl.viewId(current), hash, clientId, settings.dark, picturesOff());
   };
 
   const clientsCtrl = createClientsController({
@@ -561,6 +563,11 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     renderPreview: () => previewRen.renderPreview(),
   });
   const offEmulators = onEmulators(clientsCtrl.followEmulators);
+  const offPictures = onPicturesOff(() => {
+    ui.noPictures = picturesOff();
+    clientsCtrl.paintClients();
+    previewRen.renderPreview();
+  });
 
   const statusPainter = createStatusPainter({
     ui,
@@ -768,7 +775,7 @@ export function openStudio(editor: Editor, opts: StudioOptions = {}, onClose: ()
     if (folderCtrl.hasDirtyOrPending()) void folderCtrl.flushSaves();
     closed = true;
     clearTimeout(msgTimer);
-    bridge.dispose(); editPipe.dispose(); offEmulators(); place?.off(); eventsCtrl.dispose(); previewSync.dispose();
+    bridge.dispose(); editPipe.dispose(); offEmulators(); offPictures(); place?.off(); eventsCtrl.dispose(); previewSync.dispose();
     pinsCtrl.dispose(); outlineCtrl.dispose(); dataCtrl.dispose(); folderCtrl.dispose(); caseExp.dispose();
     testData.dispose(); versionsCtrl.dispose(); treeCtrl.dispose(); workerCtrl.dispose(); prefetcher.dispose();
     zoomCtrl.dispose(); xray.dispose(); previewRen.dispose(); reals.forEach((r) => URL.revokeObjectURL(r.render.url));

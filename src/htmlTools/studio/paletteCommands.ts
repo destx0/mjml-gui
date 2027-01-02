@@ -32,6 +32,7 @@ import type { createOutlineController } from './outlineController';
 import type { createPinsController } from './pinsController';
 import type { createPrefetcher } from './prefetch';
 import { DRAWER_RAILS, Doc, DrawerView, GRID_STEPS, Prefs, REAL_IDS, VARIANTS, XraySet, ZOOM_STEPS, isDirty, variantOf } from './types';
+import { picturesOff, setPicturesOff } from '../../clientPreview/pictures';
 import { leaf } from '../../versions/types';
 import type { createStudioVersions } from './versionsController';
 import type { StudioSend } from './send.svelte';
@@ -303,6 +304,7 @@ export function provideStudioPlace(s: StudioParts): { note: () => void; off: () 
       'studio.clients': { value: `${clients.shownIds().length} of ${arrange(VARIANTS).length}`, step: shownStep },
       'studio.all': flip(settings.view === 'all', () => (layout.showPreview(), clients.setView(settings.view === 'all' ? 'one' : 'all'))),
       'studio.dark': flip(settings.dark, () => clients.toggleDark()),
+      'studio.images': flip(picturesOff(), () => setPicturesOff(!picturesOff())),
       'studio.findings': !!d && settings.view === 'one' && (() => (layout.showPreview(), clients.toggleFindings())),
       'studio.zoom': !!d && { value: percent(s.zoom.currentZoom()), step: zoomStep },
       'studio.zoomIn': !!d && { keep: true, run: () => s.zoom.stepZoom(1) },

@@ -7,6 +7,7 @@
   import { onPref } from '../../settings/preferences';
   import Button from '../../ui/kit/Button.svelte';
   import IconButton from '../../ui/kit/IconButton.svelte';
+  import { onPicturesOff } from '../pictures';
   import type { Drawing } from '../drawing.svelte';
   import Engine from './Engine.svelte';
   import Sheet from './Sheet.svelte';
@@ -32,12 +33,14 @@
     editor.on('update', edited);
     editor.on(evDarkChange, lit);
     const offStyle = onPref(['placeholderStyle'], edited);
+    const offPictures = onPicturesOff(lit);
     const ask = setInterval(() => drawing.mode && void drawing.askWorker(), ASK_WORKER);
     redraw(true);
     return () => {
       clearTimeout(timer);
       clearInterval(ask);
       offStyle();
+      offPictures();
       editor.off('update', edited);
       editor.off(evDarkChange, lit);
     };

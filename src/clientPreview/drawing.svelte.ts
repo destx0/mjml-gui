@@ -5,9 +5,10 @@
  */
 import type { Editor } from 'grapesjs';
 import { isDarkPreview } from '../darkMode';
-import type { ClientVariant } from './clients';
+import { type ClientVariant, darkWord } from './clients';
 import { type Drawn, drawEmail, type Findings } from './draw';
 import { type CapturedCheck, loadModels } from './models';
+import { picturesOff } from './pictures';
 import {
   fetchOutlookStatus, isAbort, type OutlookEngine, outlookEngine, OutlookOfflineError, type OutlookStatus, realFindings, type RealMode, type RealRender, realStatusLine,
   renderRealOutlook, setOutlookEngine, showRender,
@@ -28,7 +29,7 @@ export async function drawModel(sheet: HTMLElement, html: string, variant: Clien
   layer.className = 'mjcp-layer is-pending';
   layer.style.width = `${variant.width}px`;
   sheet.append(layer);
-  const [drawn, checks] = await Promise.all([drawEmail(models, layer, html, variant, dark, isStale), checksOf(html, variant)]);
+  const [drawn, checks] = await Promise.all([drawEmail(models, layer, html, variant, dark, isStale, { noPictures: picturesOff() }), checksOf(html, variant)]);
   if (isStale()) {
     layer.remove();
     return null;
@@ -60,14 +61,15 @@ export class Drawing {
   offline = $state(false);
   busy = $state(false);
   dark = $state(false);
+  noPictures = $state(false);
 
   readonly isOutlook = $derived(this.variant.id === 'outlook');
   readonly line = $derived(this.status === 'done' && this.real ? realStatusLine(this.real) : statusOf(this.status, this.findings, this.error));
   /** Its width, and what became of dark mode. */
   readonly meta = $derived.by(() => {
     const real = this.status === 'done' ? this.real : null;
-    const light = real ? (real.mode === 'outlook' ? 'Light (the worker’s Office theme)' : 'Light (Word has no dark mode)') : 'Light (dark not modeled)';
-    return [`${this.variant.width}px`, this.dark && ((real ? real.dark === 'on' : this.variant.dark) ? 'Dark' : light)].filter(Boolean).join(' · ');
+    const light = real ? (real.mode === 'outlook' ? 'Light (the worker’s Office theme)' : 'Light (Word has no dark mode)') : darkWord(this.variant);
+    return [`${this.variant.width}px`, this.dark && (real?.dark === 'on' ? 'Dark' : light), !real && this.noPictures && 'Images off'].filter(Boolean).join(' · ');
   });
 
   #gen = 0;
@@ -132,6 +134,7 @@ export class Drawing {
     const abort = (this.#abort = new AbortController());
     this.engine = outlookEngine();
     this.dark = isDarkPreview(this.editor);
+    this.noPictures = picturesOff();
     this.busy = true;
     if (this.status !== 'loading') this.status = 'drawing';
     const { mode } = this;

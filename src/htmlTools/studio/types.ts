@@ -47,8 +47,8 @@ export const VARIANTS: ClientVariant[] = CLIENT_VARIANTS.flatMap((v) =>
     ? [v]
     : [
         { ...v, name: 'Classic Outlook (emulated)', short: 'Classic (emulated)' },
-        { ...v, id: 'outlook.word', name: 'Classic Outlook (Windows · Word)', short: 'Classic (Windows · Word)' },
-        { ...v, id: 'outlook.real', name: 'Classic Outlook (Windows · Outlook)', short: 'Classic (Windows · Outlook)' },
+        { ...v, dark: false, id: 'outlook.word', name: 'Classic Outlook (Windows · Word)', short: 'Classic (Windows · Word)' },
+        { ...v, dark: false, id: 'outlook.real', name: 'Classic Outlook (Windows · Outlook)', short: 'Classic (Windows · Outlook)' },
       ],
 );
 
@@ -57,7 +57,7 @@ export const DEFAULT_SHOWN = VARIANTS.filter((v) => !REAL_IDS[v.id]).map((v) => 
 export const variantTitle = (v: ClientVariant) =>
   REAL_IDS[v.id]
     ? `${v.name}, ${v.width}px · drawn by ${REAL_IDS[v.id].mode === 'word' ? 'Word' : 'Classic Outlook'} on this Windows PC (mahMail worker). Rendered when picked or on Re-render, not on every edit.`
-    : `${v.name}, ${v.width}px${v.dark ? ' · dark mode modeled' : ''}`;
+    : `${v.name}, ${v.width}px${v.dark ? (v.simulated ? ' · dark mode simulated' : ' · dark mode modeled') : ''}`;
 
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 

@@ -6,7 +6,7 @@ import grapesjs, { Editor } from 'grapesjs';
 import grapesJSMJML from '../../src';
 import { MAH_CANVAS_DARK, darkModeCss, darkPreviewCss, isDarkPreview, parseDarkCss, setDarkPreview, setDarkSettings } from '../../src/darkMode';
 import { getClientPreview, isClientPreview, setClientPreview } from '../../src/clientPreview';
-import { CLIENT_VARIANTS, isApproximate, unnamedFamilies, variantById } from '../../src/clientPreview/clients';
+import { CLIENT_VARIANTS, darkWord, isApproximate, unnamedFamilies, variantById } from '../../src/clientPreview/clients';
 import { fitScale } from '../../src/clientPreview/ui';
 import { loadMahSource } from '../../src/mah/editor';
 import { velocity } from '../../src/templating/velocity';
@@ -83,12 +83,17 @@ describe('architecture', () => {
 
     test('Email clients: variants, widths, dark support, approximate models and named-only fonts', () => {
       expect(CLIENT_VARIANTS.map((v) => v.id)).toEqual([
-        'outlook', 'outlook-com', 'outlook-com.mac', 'outlook-com.wide', 'outlook-mac', 'gmail', 'gmail.mac', 'gmail.wide', 'gmail-app', 'gmail-app.iphone', 'gmail-app-other',
+        'outlook', 'outlook-com', 'outlook-com.pane', 'outlook-com.mac', 'outlook-com.wide', 'outlook-mac', 'gmail', 'gmail.mac', 'gmail.wide', 'gmail-app', 'gmail-app.iphone', 'gmail-app-other',
         'apple-mail', 'apple-mail.iphone', 'yahoo', 'yahoo.mac', 'yahoo.wide', 'aol', 'aol.mac', 'aol.wide',
       ]);
       expect(variantById('apple-mail.iphone')).toMatchObject({ model: 'apple-mail-ios', width: 393, device: 'phone', dark: true });
       expect(variantById('gmail.mac')).toMatchObject({ computer: 'mac', width: 820 });
       expect(variantById('gmail.wide')).toMatchObject({ client: 'gmail', model: 'gmail', computer: 'windows', width: 1440, device: 'desktop' });
+      expect(variantById('outlook-com.pane')).toMatchObject({ model: 'outlook-com', width: 540, device: 'desktop' });
+      expect(CLIENT_VARIANTS.filter((v) => !v.dark).map((v) => v.id)).toEqual(['gmail', 'gmail.mac', 'gmail.wide', 'gmail-app-other']);
+      // Ours, not a model's: never shown as anything but a simulation.
+      expect(CLIENT_VARIANTS.filter((v) => v.simulated).map((v) => v.id)).toEqual(['outlook-com', 'outlook-com.pane', 'outlook-com.mac', 'outlook-com.wide']);
+      for (const v of CLIENT_VARIANTS.filter((c) => c.simulated)) expect([isApproximate(v, true), darkWord(v)]).toEqual([true, 'Simulated dark']);
       expect(isApproximate(variantById('gmail.wide')!, false)).toBe(false);
       expect(isApproximate(variantById('yahoo.wide')!, true)).toBe(true);
       expect(isApproximate(variantById('outlook-com')!, false)).toBe(false);

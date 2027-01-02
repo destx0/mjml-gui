@@ -1,6 +1,6 @@
 <!--
   A number field. Drag it or scroll over it to change the value (core/scrub.ts);
-  ↑ ↓ step it (Shift: ×10). Sums work: 24*2, or *2 on what it is.
+  click it to type. ↑ ↓ step it (Shift: ×10), Esc takes back what was typed. Sums work: 24*2, or *2 on what it is.
 -->
 <script lang="ts">
   import { type Snippet, tick } from 'svelte';
@@ -80,6 +80,12 @@
     onchange={(e) => typed(e.currentTarget.value)}
     onkeydown={(e) => {
       if (e.key === 'Enter') input?.blur();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        input!.value = draft = value == null ? '' : String(value);
+        input!.blur();
+      }
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();
       e.stopPropagation();

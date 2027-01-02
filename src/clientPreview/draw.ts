@@ -8,13 +8,18 @@
  * 2. Two sandboxed frames at the client's width (no scripts, forms or
  *    navigation run in them): the client's version, and the email as written
  *    (the baseline the models compare against), both with the client's fonts.
- * 3. Fonts and images settle (a missing image is drawn as a gray box).
- * 4. The models' frame step runs (classic Outlook's line breaks), then their
- *    findings, the system fonts check and Gmail's clip.
+ * 3. Fonts and images settle.
+ * 4. The models' frame step runs (classic Outlook's line breaks, and how the
+ *    client sizes an image that failed); then those images become gray boxes.
+ * 5. The models' findings, the system fonts check and Gmail's clip; then what
+ *    the models don't know: ownChecks.ts, and Outlook.com in the dark.
  */
 import type { ClientVariant } from './clients';
 import { CLIENT_FILES, isApproximate, unnamedFamilies } from './clients';
 import { DrawnFinding, Models, fontUrl } from './models';
+import { darkenOutlook } from './outlookDark';
+import { detectionOff, linkDetected, ownChecks } from './ownChecks';
+import { withoutPictures } from './pictures';
 
 /** How long a preview may take to draw (ms). */
 const DEADLINE = 10_000;
@@ -86,8 +91,8 @@ async function loadFaces(doc: Document, faces: readonly string[], deadline: numb
   await until(Promise.all(faces.map((face) => doc.fonts.load(face).catch(() => []))), deadline, []);
 }
 
-/** Waits for every image; one that failed (or is still loading) becomes a gray box of its size. */
-export async function settleImages(doc: Document, deadline: number): Promise<string[]> {
+/** Waits for every image, loaded or failed. */
+async function imagesDone(doc: Document, deadline: number): Promise<void> {
   const images = Array.from(doc.images);
   for (const img of images) if (img.loading === 'lazy') img.loading = 'eager';
   const done = (img: HTMLImageElement) =>
@@ -97,21 +102,39 @@ export async function settleImages(doc: Document, deadline: number): Promise<str
       img.addEventListener('error', () => resolve(), { once: true });
     });
   await until(Promise.all(images.map(done)), deadline, []);
-  const missing: string[] = [];
-  const replaced: HTMLImageElement[] = [];
-  for (const img of images) {
-    if (img.complete && img.naturalWidth > 0) continue;
-    missing.push(img.getAttribute('src') ?? '');
-    const rect = img.getBoundingClientRect();
-    const width = Number(img.getAttribute('width')) || Math.round(rect.width) || 1;
-    const height = Number(img.getAttribute('height')) || Math.round(rect.height) || 1;
+}
+
+const failedIn = (doc: Document) => Array.from(doc.images).filter((img) => !(img.complete && img.naturalWidth > 0));
+
+/** Every image that failed (or still loads) becomes a gray box, as large as the client made it. Their addresses. */
+async function grayOut(doc: Document, deadline: number): Promise<string[]> {
+  const failed = failedIn(doc);
+  const boxes = failed.map((img) => [img.offsetWidth, img.offsetHeight] as const);
+  const missing = failed.map((img) => img.getAttribute('src') ?? '');
+  failed.forEach((img, i) => {
+    img.setAttribute('data-email-client-missing', missing[i]);
+    const [width, height] = boxes[i];
+    // No room at all (hidden, or nothing says its size): none for a box either.
+    if (!width || !height) return;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#d0d7de"/></svg>`;
-    img.setAttribute('data-email-client-missing', img.getAttribute('src') ?? '');
+    img.removeAttribute('srcset');
     img.setAttribute('src', `data:image/svg+xml,${encodeURIComponent(svg)}`);
-    replaced.push(img);
-  }
-  await until(Promise.all(replaced.map((img) => img.decode().catch(() => undefined))), deadline, []);
+  });
+  const swapped = failed.filter((_, i) => boxes[i][0] && boxes[i][1]);
+  await until(Promise.all(swapped.map((img) => img.decode().catch(() => undefined))), deadline, []);
+  failed.forEach((img, i) => {
+    const [width, height] = boxes[i];
+    if (!width || !height || (Math.abs(img.offsetWidth - width) <= 1 && Math.abs(img.offsetHeight - height) <= 1)) return;
+    const fixed = { 'box-sizing': 'border-box', width: `${width}px`, height: `${height}px`, 'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none' };
+    for (const [name, value] of Object.entries(fixed)) img.style.setProperty(name, value, 'important');
+  });
   return missing;
+}
+
+/** Waits for every image; one that failed (or is still loading) becomes a gray box of its size. */
+export async function settleImages(doc: Document, deadline: number): Promise<string[]> {
+  await imagesDone(doc, deadline);
+  return grayOut(doc, deadline);
 }
 
 function* fontFaces(doc: Document): Generator<{ family: string; style: CSSFontFaceRule['style'] }> {
@@ -203,6 +226,8 @@ export interface DrawOptions {
    * the names don't count: `html` as given, up to `limit` where it is cut.
    */
   mark?: (html: string, limit?: number) => string;
+  /** Pictures from the web are blocked (pictures.ts): their text and room show. */
+  noPictures?: boolean;
 }
 
 /**
@@ -242,7 +267,10 @@ export async function drawEmail(models: Models, host: HTMLElement, html: string,
     const standInList = pkg.standIns(model, computer).filter((family) => !isFallback(family));
     // HTML from the editor names no blocks: nothing to mark (Studio's Inspector ids, data-el-path, pass through as they are).
     const mark = opts.mark ?? ((text: string) => text);
-    const processed = browser.process(model, html, { mark, dark: useDark, fonts: fontSources, computer });
+    // A dark mode no model knows is put on at the end, over the light one.
+    const modelDark = useDark && !variant.simulated;
+    const lens = opts.noPictures ? withoutPictures : (text: string) => text;
+    const processed = browser.process(model, html, { mark, dark: modelDark, fonts: fontSources, computer });
     findings.removed = Object.entries(processed.removed).map(([what, count]) => ({ what, count }));
     const fontCss = withoutFaces(browser.fontCss(model, fontSources), skip.families);
     // Outlook.com's version carries its web font from the model itself.
@@ -251,15 +279,17 @@ export async function drawEmail(models: Models, host: HTMLElement, html: string,
     const inspect = opts.inspect;
     [shown, baseline] = await Promise.all([
       inspect
-        ? frame(host, inspect.prepare(clientHtml), variant.width, height, `${variant.name}: the email as it draws`, deadline, inspect.sandbox)
-        : frame(host, clientHtml, variant.width, height, `${variant.name}: the email as it draws`, deadline),
-      frame(host, withCss(html, fontCss), variant.width, height, 'The email as written', deadline),
+        ? frame(host, lens(inspect.prepare(clientHtml)), variant.width, height, `${variant.name}: the email as it draws`, deadline, inspect.sandbox)
+        : frame(host, lens(clientHtml), variant.width, height, `${variant.name}: the email as it draws`, deadline),
+      frame(host, lens(withCss(html, fontCss)), variant.width, height, 'The email as written', deadline),
     ]);
     baseline.setAttribute('data-baseline', '');
     if (isStale()) throw new Error('stale');
     const docs = [shown.contentDocument!, baseline.contentDocument!];
     await Promise.all(docs.map((doc) => loadFaces(doc, faces, deadline)));
-    const [images] = await Promise.all(docs.map((doc) => settleImages(doc, deadline)));
+    await Promise.all(docs.map((doc) => imagesDone(doc, deadline)));
+    // Blocked on purpose: not missing. Read now: Classic Outlook's step puts its own notice where they were.
+    const images = opts.noPictures ? [] : failedIn(docs[0]).map((img) => img.getAttribute('src') ?? '');
     const standIns = new Set(standInList);
     const author = await missingAuthorFonts(docs[0], standIns, deadline);
     const allFaces = Array.from(docs[0].fonts as unknown as Iterable<FontFace>);
@@ -269,6 +299,7 @@ export async function drawEmail(models: Models, host: HTMLElement, html: string,
     const used = usedFamilies(docs[0]);
     const standInsMissing = standInList.filter((family) => !loaded.has(family) && used.has(family) && allFaces.some((face) => unquote(face.family) === family));
     const report = processed.frameStep(shown.contentWindow!);
+    if (!opts.noPictures) await Promise.all(docs.map((doc) => grayOut(doc, deadline)));
     await until(docs[0].fonts.ready.then(() => undefined), deadline, undefined);
     const system = browser.checkSystemFonts(docs[0], { loaded: [...Array.from(loaded), ...standInsMissing], standIns, webFonts: webFontFamilies(docs[1], standIns) });
     findings.missing = [
@@ -278,7 +309,7 @@ export async function drawEmail(models: Models, host: HTMLElement, html: string,
       ...images.map((src) => ({ kind: 'image' as const, src })),
     ];
     findings.fonts = system.fonts;
-    findings.diagnostics.push(...browser.findings(model, { shown: docs[0], baseline: docs[1], report, types: new Map(), dark: useDark }));
+    findings.diagnostics.push(...browser.findings(model, { shown: docs[0], baseline: docs[1], report, types: new Map(), dark: modelDark }), ...ownChecks(variant, html));
     if (/^gmail/.test(variant.client)) findings.clip = { size: processed.size ?? 0, cut: processed.cut };
     if (processed.cut !== null && (variant.client === 'gmail' || variant.client === 'gmail-app' || variant.client === 'gmail-app-other')) {
       const size = processed.size ?? 0;
@@ -290,6 +321,11 @@ export async function drawEmail(models: Models, host: HTMLElement, html: string,
         clients: [variant.client],
       });
     }
+    if (model === 'apple-mail-ios') {
+      const links = linkDetected(docs[0], detectionOff(docs[1]), useDark, !opts.mark);
+      if (links) findings.diagnostics.push(links);
+    }
+    if (useDark && variant.simulated) darkenOutlook(docs[0]);
     grow(shown);
     // A preview, not a browser: links don't navigate the frame.
     docs[0].addEventListener('click', (ev) => (ev.target as Element | null)?.closest?.('a[href]') && ev.preventDefault(), true);

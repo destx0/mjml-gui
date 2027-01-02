@@ -1,6 +1,7 @@
 <!-- The inboxes and the tools: one inbox or all of them, and which ones. In a card over the preview (ClientsCard) or a panel at its right (ClientsDock). -->
 <script lang="ts">
   import { type MenuItem, SEP, context, tidy, titled } from '../../../core/contextMenu';
+  import { DARK_TIP, IMAGES_TIP } from '../../../clientPreview/clients';
   import { clientGroupIcon } from '../../../clientPreview/clientIcons';
   import Icon from '../../../ui/kit/Icon.svelte';
   import IconButton from '../../../ui/kit/IconButton.svelte';
@@ -41,6 +42,7 @@
       SEP,
       { label: 'Render again', icon: 'reset', disabled: !ui.ready, run: act.rerender },
       { label: 'Dark mode', icon: 'moon', checked: settings.dark || undefined, run: act.toggleDark },
+      { label: 'Images off', icon: 'tImage', checked: ui.noPictures || undefined, run: act.toggleImages },
       SEP,
       { label: prefs.clientsPlace === 'right' ? 'Undock to pop-up' : 'Dock to right', icon: prefs.clientsPlace === 'right' ? 'external' : 'panelRight', hint: keys || undefined, run: () => act.toggleClientsPlace() },
       { label: 'Order and hide inboxes…', icon: 'settings', run: () => act.emulatorSettings() },
@@ -69,7 +71,8 @@
     onchange={act.view} />
   <span class="flex-1"></span>
   <IconButton size="sm" icon="reset" label="Render again (real renders skip their cache). With test data: this case now, then every other case" disabled={!ui.ready} onclick={act.rerender} />
-  <IconButton size="sm" icon="moon" label="Dark mode, where the inbox’s dark mode is modeled" aria-pressed={settings.dark} data-dark onclick={act.toggleDark} />
+  <IconButton size="sm" icon="moon" label={DARK_TIP} aria-pressed={settings.dark} data-dark onclick={act.toggleDark} />
+  <IconButton size="sm" icon="tImage" label={IMAGES_TIP} aria-pressed={ui.noPictures} data-images onclick={act.toggleImages} />
   <IconButton size="sm" icon={prefs.clientsPlace === 'right' ? 'external' : 'panelRight'} label={placeLabel} data-clients-place onclick={act.toggleClientsPlace} />
 </div>
 

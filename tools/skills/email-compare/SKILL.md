@@ -11,7 +11,7 @@ Tools of the MCP server `mahmail`. Never compare two screenshots by eye.
 | what did my edit change | `email_compare` with `before`: the id in the first line of any answer from before the edit |
 | Gmail or Outlook, phone or desktop | `email_compare` with `clients`: the first one is what the others are compared with |
 | only one part | `section: "S4"` too |
-| light or dark | `email_xray` with `dark: true`, and once without. Apple Mail, Outlook for Mac, Yahoo and AOL only: the others say LIGHT |
+| light or dark | `email_xray` with `dark: true`, and once without. Gmail on the web stays light (it says LIGHT); Outlook.com’s is a simulation: say so |
 | two test cases | `email_batch`: `email_map` with each `case`, the same `data` |
 | two templates | `email_batch`: `email_find` with the same `text` or `where` for each `path` |
 | what it looked like yesterday | `git show` the old file into a temporary one, `email_map` it, its id is `before` |

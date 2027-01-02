@@ -162,4 +162,4 @@ export function ranges(list: number[]): string {
   return out.join(', ');
 }
 
-export const viewHead = (v: Drawn) => `${v.label} [${v.client}] · ${v.width} wide${v.light ? ' · LIGHT: how it does dark mode is not known' : ''}${v.scale < 0.995 || v.scale > 1.005 ? ` · shown at ${Math.round(v.scale * 100)}%: on screen every length is ×${v.scale}` : ''}`;
+export const viewHead = (v: Drawn) => `${v.label} [${v.client}] · ${v.width} wide${v.light ? ` · LIGHT: ${/^gmail(\.|$)/.test(v.client) ? 'it leaves emails light in its dark theme' : 'how it does dark mode is not known'}` : ''}${v.scale < 0.995 || v.scale > 1.005 ? ` · shown at ${Math.round(v.scale * 100)}%: on screen every length is ×${v.scale}` : ''}`;

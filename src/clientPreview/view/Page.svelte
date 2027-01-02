@@ -8,8 +8,9 @@
   import IconButton from '../../ui/kit/IconButton.svelte';
   import { floatingLayerOpen } from '../../ui/kit/layers';
   import Segmented from '../../ui/kit/Segmented.svelte';
-  import type { ClientVariant } from '../clients';
+  import { type ClientVariant, DARK_TIP, IMAGES_TIP } from '../clients';
   import { Drawing } from '../drawing.svelte';
+  import { onPicturesOff, picturesOff, setPicturesOff } from '../pictures';
   import { previewHtml } from '../source';
   import Engine from './Engine.svelte';
   import Grid from './Grid.svelte';
@@ -31,14 +32,17 @@
   const drawing = untrack(() => new Drawing(editor, start.variant, html));
   let layout = $state(untrack(() => start.layout));
   let dark = $state(untrack(() => isDarkPreview(editor)));
+  let noPictures = $state(picturesOff());
 
   $effect(() => {
     const lit = () => {
       dark = isDarkPreview(editor);
+      noPictures = picturesOff();
       if (layout === 'one') void drawing.draw();
     };
     editor.on(evDarkChange, lit);
-    return () => editor.off(evDarkChange, lit);
+    const offPictures = onPicturesOff(lit);
+    return () => (editor.off(evDarkChange, lit), offPictures());
   });
   onDestroy(() => drawing.destroy());
 
@@ -71,7 +75,8 @@
       {#if layout === 'one' && drawing.isOutlook}
         <Engine engine={drawing.engine} worker={drawing.worker} onpick={(e) => drawing.pick(e) && void drawing.draw()} onrefresh={() => void drawing.draw(true)} />
       {/if}
-      <IconButton icon="moon" label={dark ? 'Dark mode is on, where the inbox’s is modeled' : 'Dark mode, where the inbox’s is modeled'} aria-pressed={dark} onclick={() => setDarkPreview(editor, !dark)} data-act="dark" />
+      <IconButton icon="moon" label={DARK_TIP} aria-pressed={dark} onclick={() => setDarkPreview(editor, !dark)} data-act="dark" />
+      <IconButton icon="tImage" label={IMAGES_TIP} aria-pressed={noPictures} onclick={() => setPicturesOff(!noPictures)} data-act="images" />
       {#if layout === 'one' && oncanvas}<Button size="sm" icon="eye" title="Show this inbox over the canvas, redrawn as you edit" onclick={() => (onclose(), oncanvas(drawing.variant.id))} data-act="canvas">On canvas</Button>{/if}
     {/snippet}
   </AppHeader>
@@ -79,7 +84,7 @@
     {#if layout === 'one'}
       <One {editor} {drawing} />
     {:else}
-      {#key dark}<Grid {editor} {html} onopen={open} />{/key}
+      {#key `${dark}${noPictures}`}<Grid {editor} {html} onopen={open} />{/key}
     {/if}
   </div>
 </div>

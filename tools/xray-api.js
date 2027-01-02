@@ -58,7 +58,7 @@ const EMAIL = {
 };
 const CLIENTS = {
   clients: { type: 'array', items: { type: 'string' }, description: 'gmail, gmail-app, gmail-app.iphone, apple-mail, apple-mail.iphone, outlook-com, outlook-mac, yahoo, aol; "all", "phones", "desktops", "widescreen"; "width:600". A wrong one is answered with the full list.' },
-  dark: { type: 'boolean', description: 'Dark mode: known of apple-mail, outlook-mac, yahoo and aol.' },
+  dark: { type: 'boolean', description: 'Dark mode. gmail stays light; outlook-com is simulated.' },
 };
 const REF = 'A thing is its number (12), kind and words (button "Review plan"), words alone, a section (S4) or css:.class.';
 const PICTURE = { picture: { type: 'boolean', description: 'false: text only, saves context.' } };

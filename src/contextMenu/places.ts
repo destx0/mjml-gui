@@ -62,7 +62,7 @@ const XRAY_LIST: Entry[] = ['studio.xray', '-', 'studio.xray.all', 'studio.xray.
 const STUDIO_XRAY: Entry = { sub: 'X-ray', icon: 'sides', list: XRAY_LIST };
 
 /** The whole email in Studio's preview, not one element of it. */
-export const STUDIO_PREVIEW: Entry[] = ['studio.client', 'studio.dark', 'studio.zoom', STUDIO_XRAY, 'studio.all', 'studio.rerender', '-', 'studio.findings', 'studio.send'];
+export const STUDIO_PREVIEW: Entry[] = ['studio.client', 'studio.dark', 'studio.images', 'studio.zoom', STUDIO_XRAY, 'studio.all', 'studio.rerender', '-', 'studio.findings', 'studio.send'];
 
 const VIEWS: Record<string, [string, Entry[]]> = {
   files: ['Files', ['file.newEmail', 'file.newComponent', 'file.newStylesheet', 'file.newShared', '-', 'file.import', 'file.paste', '-', 'project.vscode']],
@@ -209,7 +209,7 @@ const STUDIO: Part[] = [
   { at: '.mhw-insp', name: 'Inspector', icon: 'inspect', list: ['studio.pick', '-', ...INSPECT, '-', ['studio.inspector', 'Inspector open']] },
   { at: '.mhw-wg-grip', name: 'Preview width', icon: 'ruler', list: ['studio.ruler', '-', ...STUDIO_ZOOM] },
   { at: '.mhw [data-empty]', name: 'No email open', icon: 'mail', list: () => ['studio.folder', 'studio.add', 'studio.new', '-', footArtItem()] },
-  { at: '.mhw-stage', name: 'Preview', icon: 'eye', list: () => ['studio.client', 'studio.all', 'studio.dark', '-', { sub: 'Zoom', icon: 'search', list: STUDIO_ZOOM }, STUDIO_XRAY, 'studio.ruler', '-', 'studio.findings', 'studio.rerender', 'studio.pick', '-', footArtItem()] },
+  { at: '.mhw-stage', name: 'Preview', icon: 'eye', list: () => ['studio.client', 'studio.all', 'studio.dark', 'studio.images', '-', { sub: 'Zoom', icon: 'search', list: STUDIO_ZOOM }, STUDIO_XRAY, 'studio.ruler', '-', 'studio.findings', 'studio.rerender', 'studio.pick', '-', footArtItem()] },
   { at: '[data-worker]', name: 'Outlook worker', icon: 'desktop', list: ['studio.worker', 'studio.engine', '-', 'emu.workerStart', 'emu.workerStop', 'emu.workerRestart', 'emu.worker'] },
   {
     at: '[data-tool]',
@@ -224,7 +224,7 @@ const STUDIO: Part[] = [
   { at: '[data-xray]', name: 'X-ray', icon: 'sides', list: XRAY_LIST },
   { at: '[data-tools]', name: 'Tools', icon: 'settings', list: ['studio.tools', '-', 'studio.output', 'studio.copy', 'studio.download'] },
   { at: '[data-clients-card] [role="tab"]', name: nameOf, icon: 'inbox', list: ['emu.shown', 'emu.order', 'emu.reset'] },
-  { at: '[data-clients-card]', name: 'Inboxes', icon: 'inbox', list: ['studio.all', 'studio.clients', 'studio.dark', 'studio.rerender', '-', 'emu.shown', 'emu.order', 'emu.reset', '-', 'studio.clientsPlace', ['studio.right', 'Panel open']] },
+  { at: '[data-clients-card]', name: 'Inboxes', icon: 'inbox', list: ['studio.all', 'studio.clients', 'studio.dark', 'studio.images', 'studio.rerender', '-', 'emu.shown', 'emu.order', 'emu.reset', '-', 'studio.clientsPlace', ['studio.right', 'Panel open']] },
 ];
 
 const SEND: Part[] = [

@@ -12,6 +12,7 @@ import { cmdCopyHtml, cmdDownloadHtml, cmdDownloadSource, cmdDownloadVm } from '
 import { openLintRules } from '../../compat/lintRules';
 import { cmdClasses, cmdExportCases, cmdExportEml, cmdExportMenu, cmdImportCases, cmdPreview, cmdInspectPick, cmdShareReview } from '../../core/contracts';
 import { PaletteItem, PaletteStep, providePlace } from '../../core/palette';
+import { picturesOff, setPicturesOff } from '../../clientPreview/pictures';
 import { isDarkPreview, setDarkPreview } from '../../darkMode';
 import { WIDTH_PRESETS } from '../../deviceBar/presets';
 import { UiIconName, uiIcon } from '../../icons';
@@ -462,6 +463,7 @@ export function provideEmail(editor: Editor, session: Session, open: Openers): (
       'view.preview': flip(alone, () => (alone ? editor.stopCommand(cmdPreview) : editor.runCommand(cmdPreview))),
       'view.outlines': flip(outlines, () => (outlines ? editor.stopCommand('sw-visibility') : editor.runCommand('sw-visibility'))),
       'view.dark': flip(isDarkPreview(editor), () => setDarkPreview(editor, !isDarkPreview(editor))),
+      'view.images': !!getClientPreview(editor) && flip(picturesOff(), () => setPicturesOff(!picturesOff())),
       'view.data': flip(dataOn, () => (dataOn ? editor.stopCommand('mjml-template-preview') : editor.runCommand('mjml-template-preview'))),
       'view.scenario': { step: scenarioStep },
       'view.scenarioNext': () => editor.runCommand('mjml-template-preview', { step: 1, force: true }),

@@ -1,5 +1,5 @@
 /** What Studio's header, code header and status bar say (written to ui.svelte.ts), and the grips that set the preview's width. */
-import { ClientVariant } from '../../clientPreview/clients';
+import { ClientVariant, darkWord, whyLight } from '../../clientPreview/clients';
 import { CodePaneHandle } from '../../codeEditor/codePane';
 import { cssIndex } from '../../codeEditor/cssClasses';
 import { VELOCITY_SYNTAX_RE } from '../../templating/velocity';
@@ -123,13 +123,17 @@ export function createStatusPainter(deps: StatusPainterDeps) {
   const clientStat = (v: ClientVariant): StudioUi['client'] => {
     if (settings.view !== 'one') return { text: `${shownIds().length} inboxes`, media: '', title: '', own: null };
     const w = overWidth();
-    if (w === null) return { text: `${v.name} · ${v.width}px`, media: '', title: '', own: null };
+    const real = !!REAL_IDS[v.id];
+    // Dark is only said where it isn't simply that.
+    const lens = !real && settings.dark && (!v.dark || v.simulated) ? ` · ${darkWord(v).toLowerCase()}` : '';
+    const text = `${v.name}${lens} · ${v.width}px${!real && ui.noPictures ? ' · images off' : ''}`;
+    if (w === null) return { text, media: '', title: lens && !v.dark ? whyLight(v) : lens ? text : '', own: null };
     const media = breakpointsOf(cssIndex(getCurrent()?.text ?? ''))
       .filter((b) => applies(b, w))
       .map((b) => `${b.kind === 'max' ? '≤' : '≥'}${b.px}`)
       .join(' ');
     return {
-      text: `${v.name} · ${w}px`,
+      text: `${v.name}${lens} · ${w}px`,
       media,
       title: `${w}px instead of the inbox’s ${v.width}px${media ? ` · @media ${media} apply` : ''} (the preview’s side grips; double-click one to go back)`,
       own: v.width,

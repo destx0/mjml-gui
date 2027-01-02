@@ -7,6 +7,27 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.21.0',
+      date: '2027-01-02',
+      title: 'Dark mode in Gmail and Outlook, images off',
+      summary: 'The inbox previews show more of what people really see: dark mode in more inboxes, an email before its images are loaded, and Outlook.com beside the list of messages.',
+      features: [
+        'Dark mode for the Gmail app on Android and iPhone, for Classic Outlook and for Outlook.com. Outlook.com’s says “Simulated dark”: it uses the colour formula of Microsoft’s own editor. Gmail on the web leaves emails light, and says so.',
+        'Images off, beside the moon: images from the web are blocked, so you see their alt text and the room they take.',
+        'Outlook.com reading pane: the message at 540px, as it is beside the list of messages.',
+        'Apple Mail on iPhone shows the dates, phone numbers and addresses it turns into blue links, with the line of CSS that stops it.',
+        'Classic Outlook says when an email lacks the setting that keeps its sizes right on a Windows screen at 125% or 150%.',
+      ],
+      improvements: [
+        'A real Outlook render names the display scaling of the PC that drew it.',
+        'Asked for dark mode without an inbox, agents get the Gmail app and Apple Mail on iPhone.',
+      ],
+      fixes: [
+        'Number fields can be typed in again: a click or a double-click selects the number, and dragging and scrolling work as before. It was broken in PNG fixer, Settings, the size of an image, and the canvas width and zoom.',
+        'An image that doesn’t load takes the room each inbox gives it. In Classic Outlook that is its own “cannot be displayed” box.',
+      ],
+    },
+    {
       version: '2.20.1',
       date: '2027-01-02',
       title: 'Newer parts under the hood',

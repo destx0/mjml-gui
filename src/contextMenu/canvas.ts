@@ -94,7 +94,7 @@ const inboxItems = (editor: Editor): MenuItem[] => {
     { label: 'Back to editing', icon: 'arrowLeft', run: () => setClientPreview(editor, null) },
     SEP,
     choicesOf('view.client', 'Another inbox'),
-    ...commandItems(['view.dark', ['emu.shown', 'Show or hide inboxes'], ['emu.order', 'Change their order']]),
+    ...commandItems(['view.dark', 'view.images', ['emu.shown', 'Show or hide inboxes'], ['emu.order', 'Change their order']]),
     SEP,
     choicesOf('view.scale', 'Zoom'),
     ...commandItems([['go.compat', 'What it supports'], ['go.send', 'Send test']]),

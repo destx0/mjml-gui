@@ -1,7 +1,7 @@
 /**
  * Changing a number without typing it, as in Photoshop: by dragging sideways on
  * it or on its label, and with the wheel. A few pixels first tell a drag from a
- * click. Shift (or Ctrl, ⌘) goes in tens, Alt finer, Esc puts back what was
+ * click: that puts the cursor in the field, to type. Shift (or Ctrl, ⌘) goes in tens, Alt finer, Esc puts back what was
  * there. At the edge of the screen a drag keeps going.
  *
  * The wheel belongs to the page where there is something to scroll: there the
@@ -93,7 +93,8 @@ function change(o: ScrubOptions, e: PointerEvent | WheelEvent) {
       drag.show?.(delta);
       return true;
     },
-    end(kept: boolean) {
+    /** False: it was never anything else. */
+    end(kept: boolean): boolean {
       // As it was, then the outcome: one step.
       drag.forget?.();
       back?.();
@@ -103,6 +104,7 @@ function change(o: ScrubOptions, e: PointerEvent | WheelEvent) {
         drag.show?.(0);
       }
       o.done?.();
+      return tried;
     },
   };
 }
@@ -126,6 +128,15 @@ function dragOn(handle: HTMLElement, o: ScrubOptions): () => void {
     const active = document.activeElement;
     // What was being typed elsewhere is meant.
     if (active instanceof HTMLElement && active !== document.body && !holdsFocus(handle)) active.blur();
+
+    /** It was a click: the cursor goes where pressing it would have put it, had it not been held back. */
+    const type = () => {
+      const field = handle instanceof HTMLInputElement ? handle : handle.querySelector('input');
+      if (!field || field.disabled || holdsFocus(field)) return;
+      field.focus();
+      // Typing takes the number's place.
+      if (field.type !== 'checkbox' && field.selectionStart === field.selectionEnd) field.select();
+    };
 
     let x = ev.clientX;
     let now: Change | undefined;
@@ -163,7 +174,7 @@ function dragOn(handle: HTMLElement, o: ScrubOptions): () => void {
       if (!now) {
         const by = e.clientX - x;
         if (Math.abs(by) < THRESHOLD) return;
-        if (!start(e)) return stop();
+        if (!start(e)) return (stop(), type());
         x += Math.sign(by) * THRESHOLD;
       }
       mods(e);
@@ -189,9 +200,10 @@ function dragOn(handle: HTMLElement, o: ScrubOptions): () => void {
       if (e.pointerId !== ev.pointerId) return;
       const did = now;
       stop();
-      if (!did) return;
+      if (!did) return type();
       swallowClick();
-      did.end(true);
+      // A hand that shook a little while it clicked.
+      if (!did.end(true)) type();
     };
     const key = (e: KeyboardEvent) => {
       if (!now) return;

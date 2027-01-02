@@ -2,6 +2,8 @@
 <script lang="ts">
   import type { Editor } from 'grapesjs';
   import { cmdClientPreview, lastClientId, setClientPreview } from '../../clientPreview';
+  import { IMAGES_TIP, whyLight } from '../../clientPreview/clients';
+  import { setPicturesOff } from '../../clientPreview/pictures';
   import Clients from '../../clientPreview/view/Clients.svelte';
   import { cmdSettings } from '../../core/contracts';
   import { setDarkPreview } from '../../darkMode';
@@ -25,8 +27,8 @@
   };
 
   const darkTip = $derived.by(() => {
-    if (client && !client.dark) return `${client.name}’s dark mode isn’t modeled: it draws light. Apple Mail, Outlook for Mac, Yahoo and AOL have dark mode.`;
-    if (client) return now.dark ? `${client.name} in dark mode. Click for light.` : `Draw ${client.name}’s dark mode`;
+    if (client && !client.dark) return `${whyLight(client)}.`;
+    if (client) return now.dark ? `${client.name} in dark mode${client.simulated ? ', simulated' : ''}. Click for light.` : `Draw ${client.name}’s dark mode${client.simulated ? ' (simulated)' : ''}`;
     if (now.dark) return 'Dark mode preview is on. Click to turn off.';
     if (now.scheme === 'light dark') return 'Preview dark mode (the email’s dark colors)';
     if (now.scheme === 'light') return 'Dark mode: this email asks inboxes to keep it light';
@@ -52,6 +54,9 @@
     <Icon name="mail" size={13} /><span class="max-w-[150px] truncate-1 max-[980px]:hidden">{client ? client.name : 'Inboxes'}</span>
   </button>
   <button type="button" class={toggle} data-viewport="dark" aria-label="Dark mode" aria-pressed={now.dark} title={darkTip} onclick={() => setDarkPreview(editor, !now.dark)}><Icon name="moon" size={13} /><span class={BAR_LABEL} aria-hidden="true">Dark</span></button>
+  {#if client}
+    <button type="button" class={toggle} data-viewport="images" aria-label="Images off" aria-pressed={now.noPictures} title={IMAGES_TIP} onclick={() => setPicturesOff(!now.noPictures)}><Icon name="tImage" size={13} /><span class={BAR_LABEL} aria-hidden="true">Images off</span></button>
+  {/if}
 </div>
 
 <Menu bind:open anchor={button} label="Inbox previews" class="w-57">

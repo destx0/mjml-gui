@@ -119,6 +119,12 @@
 - Everything one can do there is a command too (`rv.*` in `src/palette/catalog.ts`, bound in `review/palette.ts`).
   Addresses it writes need their path: the app's page has a `<base>`, a bare `#…` would go to `/`.
 
+## Inbox previews
+- `src/clientPreview/draw.ts` draws them from the models (never edit those, or copy their rules). What is ours on top:
+  `outlookDark.ts` (Outlook.com in the dark: always called simulated), `ownChecks.ts` (an iPhone's links, Outlook on a
+  scaled screen) and `pictures.ts` (images off, for every preview at once, not kept). An image that failed becomes a grey
+  box only after the model's `frameStep`, which sizes it. Word's renders are the same at any DPI: no switch for it.
+
 ## Final Touch
 - `/final-touch` (`src/finalTouch/`): input, output and the tools in one look. It is Studio's Split
   (`codePane.ts`), `ToolRows.svelte` and send window, with switches of its own (`mahmail.finalTouch`).

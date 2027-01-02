@@ -194,6 +194,8 @@ export const DUOTONE: Record<UiIconName, string> = {
   zip: '<path d="M3.5 8h17v10.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M3.5 8 5.8 4h12.4l2.3 4M12 11.5V17M9.5 14.5 12 17l2.5-2.5"/>',
   // How the app itself looks
   look: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M12 9v11M15 13h3M15 16h2"/>',
+  // A page, and what is said about it: the bubble has eyes.
+  review: '<path d="M7 20H5.500a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1M7 7.500h4.500"/><path d="M12.6 9H19a2.6 2.6 0 0 1 2.6 2.6v3.6a2.6 2.6 0 0 1-2.6 2.6h-.4v3l-3.4-3h-2.6a2.6 2.6 0 0 1-2.6-2.6v-3.6A2.6 2.6 0 0 1 12.6 9z"/><path d="M14.200 13.100v.6M17.600 13.100v.6"/>',
   shapes: '<path d="M7.5 3.5 11.5 10h-8z"/><circle cx="17" cy="7" r="3.5"/><rect x="4" y="14" width="7" height="6.5" rx="1.5"/><path d="M17 13.5l3.5 3.5-3.5 3.5-3.5-3.5z"/>',
 };
 
@@ -290,5 +292,6 @@ export const DUOTONE_TONES: Partial<Record<UiIconName, string>> = {
   zip: P('M3.5 8h17v10.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z'),
   devtools: P('M3 14h18v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z'),
   look: P('M3 9h9v11H5.5A2.5 2.5 0 0 1 3 17.5Z'),
+  review: P('M12.6 9H19a2.6 2.6 0 0 1 2.6 2.6v3.6a2.6 2.6 0 0 1-2.6 2.6h-.4v3l-3.4-3h-2.6a2.6 2.6 0 0 1-2.6-2.6v-3.6A2.6 2.6 0 0 1 12.6 9z'),
   shapes: C(17, 7, 3.5) + R(4, 14, 7, 6.5),
 };

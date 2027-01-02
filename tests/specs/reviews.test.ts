@@ -14,6 +14,11 @@ import { studioDoc } from '../../src/inspect/studioHost';
 import { clock, entriesOf, timeline } from '../../review/timeline';
 import { mapOf, mapText, templatesIn } from '../../review/map';
 import { snoozeTimes } from '../../review/snooze';
+import { groupsOf, inOrder, matesOf } from '../../review/groups';
+import { around, measured } from '../../review/measure';
+import { paneAt, paneMenu } from '../../review/panes.svelte';
+import { spacesOf } from '../../review/spaces';
+import { home } from '../../review/home.svelte';
 import { badgeOf, between, folderOf, isSmall, marksFor, opensAt, showFor, shownOn, standOf, together } from '../../review/logic';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createXrayApi } = require('../../tools/xray-api.js');
@@ -576,6 +581,81 @@ describe('messages', () => {
     expect(got.fixes[0]).toMatchObject({ about: [{ client: 'gmail' }], pictures: [expect.stringContaining(picture)] });
     expect(got.pins[0].pictures).toHaveLength(1);
     expect((await page(id)).problems[0].thread.at(-1)).toMatchObject({ tags: [{ kind: 'inbox' }], pictures: [picture] });
+  });
+});
+
+describe('alike problems', () => {
+  const lines = (all: any[]) => all.map((l) => `${l.of === one ? 1 : 2}${l.p.id}`);
+  let one: string;
+  let two: string;
+  const both = async () => {
+    const find = { auto: false, findings: [{ title: 'Square', element: 'Go', group: 'Corners' }, { title: 'Gap', element: 'Hi' }] };
+    one = (await begin({ templates: [{ path: file('a.html') }], session: 'Shop', ...find })).id;
+    two = (await begin({ templates: [{ path: file('b.html') }], session: 'Letters', ...find })).id;
+    home.list = (await call('GET', '/api/review')).body.reviews;
+    home.all = false;
+    return (await page(one)).problems;
+  };
+
+  it('of several reviews are grouped by their name, by the agent or the person, and taken apart again', async () => {
+    const own = await both();
+    expect(own.map((p: any) => p.group)).toEqual(['Corners', undefined]);
+    const done = await tool('review_tasks', { group: [{ name: 'Gaps', review: one, ids: ['p2'] }, { name: 'Gaps', review: two, ids: ['P2'] }] });
+    expect(done.grouped).toEqual([{ review: one, name: 'Gaps', ids: ['P2'] }, { review: two, name: 'Gaps', ids: ['P2'] }]);
+    const before = (await page(two)).status;
+    await act(two, 'group', { ids: ['P1', 'P2'], name: '' });
+    const rv = await page(two);
+    expect([rv.problems.map((p: any) => p.group), rv.status]).toEqual([[undefined, undefined], before]);
+  });
+
+  it('one that isn’t there is said, and nothing is moved', async () => {
+    await both();
+    const said = await tool('review_tasks', { group: [{ name: 'X', review: one, ids: ['P1'] }, { name: 'X', review: two, ids: ['P9'] }] });
+    expect(said.error).toMatch(/No problem "P9"/);
+    expect((await page(one)).problems[0].group).toBe('Corners');
+    expect((await tool('review_tasks', { group: [{ name: 'X', ids: ['P1'] }] })).error).toMatch(/which "review"/);
+  });
+
+  it('are gone through first, also into another session, and the list stays where it was', async () => {
+    const own = await both();
+    expect(groupsOf(one, own, 'you', DEFAULTS).map((g) => [g.name, lines(g.lines), g.total])).toEqual([['Corners', ['1P1', '2P1'], 2]]);
+    expect(lines(inOrder(one, own, 'you', DEFAULTS))).toEqual(['1P1', '2P1', '1P2']);
+    expect(lines(matesOf(one, own[0], own))).toEqual(['2P1']);
+    home.walk(one, two);
+    const there = (await page(two)).problems;
+    expect(lines(inOrder(two, there, 'you', DEFAULTS))).toEqual(['1P1', '2P1', '1P2']);
+    expect([home.base(two), home.base(one)]).toEqual([one, one]);
+    home.walk(two, null);
+    expect(lines(inOrder(two, there, 'you', DEFAULTS))).toEqual(['1P1', '2P1', '2P2']);
+  });
+
+  it('sessions have an icon each, and a chosen one stays', async () => {
+    await both();
+    const spaces = spacesOf(home.list!, {});
+    expect(spaces.map((s) => s.list[0].id)).toEqual([one, two]);
+    expect(new Set(spaces.map((s) => s.icon)).size).toBe(2);
+    expect(spacesOf(home.list!, { [spaces[1].key]: spaces[0].icon }).map((s) => s.icon)[1]).toBe(spaces[0].icon);
+    expect(home.beside(one, 1)).toBe(two);
+  });
+
+  it('beside an email: only what was chosen is different, the same case by its name', () => {
+    const rv: any = { id: 'r', inboxes: CLIENTS, templates: [{ name: 'A', cases: ['Ana', 'Bo'] }, { name: 'B', cases: ['Bo', 'Ana', 'Cy'] }] };
+    const main = { t: 0, c: 1, client: 'gmail' };
+    expect(paneAt({ key: 1, client: 'phone' }, rv, main)?.at).toEqual({ t: 0, c: 1, client: 'phone' });
+    expect(paneAt({ key: 1, t: 1 }, rv, main)?.at).toEqual({ t: 1, c: 0, client: 'gmail' });
+    expect(paneAt({ key: 1, c: 0 }, rv, { ...main, t: 1 })?.at).toEqual({ t: 1, c: 0, client: 'gmail' });
+    expect(paneAt({ key: 1, of: 'not here yet' }, rv, main)).toBeNull();
+    home.list = [];
+    expect(paneMenu(rv, main, null, () => undefined).map((i) => i.label)).toEqual(['Test case', 'Inbox', 'Template']);
+  });
+
+  it('Alt measures to the picked thing, or to what it is in', () => {
+    const item = (n: number, box: number[]) => ({ n, box, kind: 'text', name: '', facts: '' }) as any;
+    const [box, a, b] = [item(1, [10, 10, 200, 200]), item(2, [20, 30, 50, 20]), item(3, [20, 90, 50, 20])];
+    const scene: any = { width: 300, height: 400, items: [box, a, b] };
+    expect([around(scene, a), around(scene, box)]).toEqual([box.box, [0, 0, 300, 400]]);
+    expect(measured(scene, a, null).gaps.map((g) => g.px).sort((x, y) => x - y)).toEqual([10, 20, 140, 160]);
+    expect(measured(scene, b, a).gaps.map((g) => g.px)).toContain(40);
   });
 });
 

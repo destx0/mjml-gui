@@ -4,8 +4,10 @@
 -->
 <script lang="ts">
   import { floatingLayerOpen } from '../src/ui/kit/layers';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
+  import { menu } from '../src/workspace/ui/menu';
   import Button from '../src/ui/kit/Button.svelte';
+  import Icon from '../src/ui/kit/Icon.svelte';
   import IconButton from '../src/ui/kit/IconButton.svelte';
   import Select from '../src/ui/kit/Select.svelte';
   import PaneSplitter from '../src/ui/kit/PaneSplitter.svelte';
@@ -15,8 +17,10 @@
   import Decide from './Decide.svelte';
   import Screen from './Screen.svelte';
   import Side from './Side.svelte';
-  import { B, C, type Mark, STAND, T, alsoChanged, inboxName, marksFor, type NumberedMark, placesOf, plural, shownOn, marksOfShow, standOf, together } from './logic';
+  import { B, C, type Mark, STAND, T, alsoChanged, inboxName, keyOf, marksFor, type NumberedMark, placesOf, plural, shownOn, marksOfShow, standOf, together } from './logic';
   import { draftKey, drafts, triedIn } from './drafts.svelte';
+  import { MOST, type Pane, paneAt, paneMenu, panes } from './panes.svelte';
+  import { home } from './home.svelte';
   import { DEFAULTS, INSPECT_WIDTHS, type Prefs, XRAY } from './prefs';
   import Composer from './Composer.svelte';
   import { blank, desk, elementTag } from './desk.svelte';
@@ -40,7 +44,7 @@
     old: boolean;
     onold: (on: boolean) => void;
     act: (action: string, body: object) => Promise<boolean>;
-    ondone: () => void;
+    ondone: (all?: boolean) => void;
     onfail: (text: string) => void;
     ontag: (g: Tag) => void;
   };
@@ -53,16 +57,37 @@
   const before = $derived(chosen && chosen < rv.round ? chosen : rv.round - 1);
   let room = $state(900);
   /** What the X-ray's words need beside the email. */
-  const words = $derived(prefs.xray && hasLabels(prefs) ? LABELS : 0);
+  const words = $derived(prefs.xray && hasLabels(prefs) && !panes.list.length ? LABELS : 0);
+
+  let inspecting = $state(false);
+
+  /* ---------- something else beside it ---------- */
+
+  onMount(() => panes.arrive());
+  const besides = $derived(every || inspecting ? [] : panes.list.map((pane) => ({ pane, shows: paneAt(pane, rv, screen) })));
+  const boxOf = (b: NonNullable<ReturnType<typeof paneAt>>) => b.rv.inboxes.find((x) => x.id === b.at.client)!;
+  // Another review's emails as they are now: again when it has a new round, or is drawn.
+  const wanted = $derived([...new Set(panes.list.map((p) => p.of).filter((id): id is string => !!id && id !== rv.id))].map((id) => `${id}|${home.of(id)?.round}|${home.of(id)?.drawing}`));
+  $effect(() => {
+    for (const w of wanted) panes.load(w.split('|')[0]).catch((err: Error) => onfail(err.message));
+  });
+  let plus = $state<HTMLElement | null>();
+  const addPane = () => plus && menu(plus, paneMenu(rv, screen, null, (what) => panes.add(what)), { align: 'right' });
+  const changePane = (at: HTMLElement, pane: Pane) => menu(at, paneMenu(rv, screen, pane, (what) => panes.change(pane.key, what)));
+  const nameAt = (of: Review, at: At) => [of.templates[at.t].name, of.templates[at.t].cases[at.c], of.inboxes.find((b) => b.id === at.client)?.name].join(' · ');
+  /** In a pane only what is different about it, most of all. */
+  const nameOf = (of: Review, at: At) => {
+    const own = [...(of !== rv || at.t !== screen.t ? [of.templates[at.t].name] : []), ...(of.templates[at.t].cases[at.c] !== rv.templates[screen.t].cases[screen.c] ? [of.templates[at.t].cases[at.c]] : []), ...(at.client !== screen.client ? [of.inboxes.find((b) => b.id === at.client)!.name] : [])];
+    return own.join(' · ') || 'The same';
+  };
   /** Two beside each other and the words too: where that gets too small, they take turns. */
-  const how = $derived(!again ? 'after' : prefs.compare === 'side' && words && (room - 48 - words) / (inbox.width * 2) < 0.6 ? 'flick' : prefs.compare);
+  const how = $derived(!again ? 'after' : prefs.compare === 'side' && panes.list.length ? 'flick' : prefs.compare === 'side' && words && (room - 48 - words) / (inbox.width * 2) < 0.6 ? 'flick' : prefs.compare);
 
   /* ---------- the Inspector ---------- */
 
   type Kit = typeof import('./inspect');
   let kit = $state.raw<Kit>();
   let bench = $state.raw<InstanceType<Kit['Bench']>>();
-  let inspecting = $state(false);
   let word = $state('');
   const key = $derived(draftKey(rv.id, rv.round, screen.t, p?.id));
   const tried = $derived(triedIn(key));
@@ -117,26 +142,27 @@
 
   const stand = (client: string) => (p ? standOf(p, { ...screen, client }, problems) : 'same');
   const clipOf = (client: string) => rv.cells[`${screen.t},${screen.c}`]?.s?.[client];
-  const here = $derived(problems.filter((q) => q.state !== 'settled' && placesOf(q).some((a) => a[T] === screen.t && a[C] === screen.c && a[B] === screen.client)));
+  const hereIn = (at: At) => problems.filter((q) => q.state !== 'settled' && placesOf(q).some((a) => a[T] === at.t && a[C] === at.c && a[B] === at.client));
+  const here = $derived(hereIn(screen));
 
-  let draft = $state.raw<{ item: SceneItem | null; x: number; y: number; client: string } | null>(null);
+  let draft = $state.raw<{ item: SceneItem | null; x: number; y: number; at: At } | null>(null);
   let said = $state(blank());
   // svelte-ignore state_referenced_locally
   let scope = $state<Scope>(prefs.scope === 'all' ? 'template' : prefs.scope);
   // svelte-ignore state_referenced_locally
   let sync = $state(prefs.sync);
-  const pick = (client: string) => (item: SceneItem | null, x: number, y: number) => {
-    if (desk.want) return desk.want(elementTag({ ...screen, client }, rv.round, item, x, y));
-    draft = { item, x, y, client };
+  const pick = (at: At) => (item: SceneItem | null, x: number, y: number) => {
+    if (desk.want) return desk.want(elementTag(at, rv.round, item, x, y));
+    draft = { item, x, y, at };
   };
   /** Until something in it is clicked, what is written is about the whole email. */
-  const target = $derived(draft ?? { item: null, x: 0, y: 0, client: every ? inbox.id : screen.client });
+  const target = $derived(draft ?? { item: null, x: 0, y: 0, at: { ...screen, client: every ? inbox.id : screen.client } });
   const about = (d: NonNullable<typeof draft>) => (d.item ? `${d.item.kind} ${d.item.name ? `“${d.item.name.slice(0, 60)}”` : ''}`.trim() : 'the email');
   async function comment() {
     const given = $state.snapshot(said);
     if (!given.text.trim() && !given.pictures.length) return;
-    const { item, x, y, client } = target;
-    const ok = await act('pin', { ...screen, client, dark: prefs.dark && inbox.dark, x, y, ...given, scope, sync, ...(item ? { n: item.n, line: item.line, kind: item.kind, name: item.name.slice(0, 80), html_id: item.html_id, about: about(target) } : draft ? {} : { about: 'The whole email' }) });
+    const { item, x, y, at } = target;
+    const ok = await act('pin', { ...at, dark: prefs.dark && inbox.dark, x, y, ...given, scope, sync, ...(item ? { n: item.n, line: item.line, kind: item.kind, name: item.name.slice(0, 80), html_id: item.html_id, about: about(target) } : draft ? {} : { about: 'The whole email' }) });
     if (ok) ((draft = null), (said = blank()));
   }
   $effect(() => {
@@ -162,6 +188,10 @@
       return canInspect;
     },
     inspect: () => void inspect(),
+    compare: () => void (every ? onevery(false) : undefined, queueMicrotask(addPane)),
+    get comparing() {
+      return besides.length > 0;
+    },
     get before() {
       return before;
     },
@@ -216,27 +246,27 @@
     onevery(false);
   };
 
-  const marks = (client: string) => (scene: Scene, was: boolean): Mark[] => {
-    const at = { ...screen, client };
-    if (style && !every) {
+  const marks = (at: At) => (scene: Scene, was: boolean): Mark[] => {
+    const main = keyOf(at) === keyOf(screen);
+    if (style && main && !every) {
       const items = was ? [] : (stylesOf(scene).find((s) => s.says === style)?.items ?? []);
       return items.map((i, k): Mark => ({ box: i.box, tone: 'plan', lit: k === (spot ?? 0) }));
     }
-    const all = p ? [...marksFor(p, at, scene, was, standOf(p, at, problems))] : was ? [] : here.slice(0, 20).flatMap((q) => marksFor(q, at, scene, false, standOf(q, at, problems)));
+    const all = p ? [...marksFor(p, at, scene, was, standOf(p, at, problems))] : was ? [] : hereIn(at).slice(0, 20).flatMap((q) => marksFor(q, at, scene, false, standOf(q, at, problems)));
     const said = p ? shownOn(p, at, scene, was ? before : rv.round, lit) : [];
     if (said.length) all.splice(0, all.length, ...together(said, all, !!p?.verdict && !was));
     // Broken elsewhere by the same fixes: shown too, where it is.
     const other = p && !was ? alsoChanged(p, at, problems) : undefined;
     if (other && !p?.change) all.push(...marksFor(other, at, scene, false, 'changed'));
-    if (draft && draft.client === client && !was && draft.item) all.unshift({ box: draft.item.box, tone: 'plan' });
+    if (draft && keyOf(draft.at) === keyOf(at) && !was && draft.item) all.unshift({ box: draft.item.box, tone: 'plan' });
     if (!was && desk.open && desk.shown) all.splice(0, all.length, ...marksOfShow(desk.shown.show, at, scene, rv.round, desk.shown.i));
-    const tag = !was && desk.lit && desk.lit.t === at.t && desk.lit.c === at.c && desk.lit.client === client ? desk.lit : null;
+    const tag = !was && desk.lit && desk.lit.t === at.t && desk.lit.c === at.c && desk.lit.client === at.client ? desk.lit : null;
     if (tag) {
       // In a newer version the same thing may be elsewhere.
       const now = tag.round === rv.round ? undefined : (scene.items.find((i) => i.name === tag.name && i.kind === tag.what) ?? scene.items.find((i) => i.html_id && i.html_id === tag.html_id));
       return [{ box: now?.box ?? tag.box, tone: 'plan', lit: true }, ...all.map((m) => ({ ...m, lit: false }))];
     }
-    if (spot === null || was || every) return all;
+    if (spot === null || was || every || !main) return all;
     const list = [...all].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
     return list.map((m, i) => ({ ...m, lit: i === spot }));
   };
@@ -259,8 +289,12 @@
       return 0.28;
     }
     if (inspecting) return Math.max(0.2, Math.min(1, inner / inbox.width));
+    if (besides.length) {
+      const all = [inbox.width, ...besides.map((b) => (b.shows ? boxOf(b.shows).width : inbox.width))];
+      return Math.max(0.35, Math.min(1, (inner - 44 - 16 * (all.length - 1)) / all.reduce((n, w) => n + w, 0)));
+    }
     const two = how === 'side' ? 2 : 1;
-    return Math.max(words ? 0.45 : 0.2, Math.min(1, (inner - words - 16 * (two - 1)) / (inbox.width * two)));
+    return Math.max(words ? 0.45 : 0.2, Math.min(1, (inner - 72 - words - 16 * (two - 1)) / (inbox.width * two)));
   });
   /** Larger or smaller (the X-ray's words take room): what was in the middle stays there. */
   let scroller = $state<HTMLElement>();
@@ -287,10 +321,10 @@
 
 {#snippet composer(d: NonNullable<typeof draft>)}
   <form class={['flex-none text-xs', !beside && 'border-t border-line bg-chrome px-3 py-2']} onsubmit={(e) => (e.preventDefault(), comment())}>
-    <h2 class="line-clamp-2 font-semibold text-fg" title="{inboxName(rv, d.client)}{d.item?.line ? `, line ${d.item.line}` : ''}">{d.item ? about(d) : 'The whole email'}</h2>
+    <h2 class="line-clamp-2 font-semibold text-fg" title="{inboxName(rv, d.at.client)}{d.item?.line ? `, line ${d.item.line}` : ''}">{d.item ? about(d) : 'The whole email'}</h2>
     <div class={['mt-2 flex gap-2', beside ? 'flex-col' : 'flex-wrap items-center']}>
       <div class={beside ? 'w-full' : 'min-w-60 flex-1'}><Composer {rv} bind:draft={said} rows={beside ? 7 : 2} placeholder="What should change?" label="What should change?" focused={!!draft} onsend={comment} onescape={() => (draft = null)} /></div>
-      <Select label="Where" class={beside ? 'w-full' : 'w-52'} value={scope} onchange={(v) => (scope = v)} options={[{ value: 'template', label: `Every case of ${rv.templates[screen.t].name}` }, { value: 'all', label: `In all ${plural(rv.templates.length, 'template')}` }, { value: 'case', label: 'Only in this case' }]} />
+      <Select label="Where" class={beside ? 'w-full' : 'w-52'} value={scope} onchange={(v) => (scope = v)} options={[{ value: 'template', label: `Every case of ${rv.templates[d.at.t].name}` }, { value: 'all', label: `In all ${plural(rv.templates.length, 'template')}` }, { value: 'case', label: 'Only in this case' }]} />
       <label class="flex items-center gap-2 text-2xs whitespace-nowrap text-fg-2" title="Your agent makes the same change in templates that aren’t in this review"><input type="checkbox" class="accent-primary" bind:checked={sync} />Sync other templates</label>
       <div class={['flex gap-1.5', beside ? 'mt-0.5' : 'ml-auto']}>{#if draft}<Button class={beside ? 'flex-1' : ''} onclick={() => ((draft = null), (said = blank()))}>Cancel</Button>{/if}<Button class={beside ? 'flex-1' : ''} variant="primary" type="submit" disabled={!said.text.trim() && !said.pictures.length}>Add</Button></div>
     </div>
@@ -335,13 +369,29 @@
                 <button type="button" class="block max-w-full truncate-1 text-fg-2 hover:text-fg hover:underline" title="Only {b.name}, {b.width} px{cell?.[2] ? `, ${Math.round(cell[2] / 1024)} of 102 KB` : ''}{b.dark || !prefs.dark ? '' : '. It has no dark mode.'}" onclick={() => (onscreen({ ...screen, client: b.id }), onevery(false))}>{b.name}</button>
                 {#if p}<span class={['block truncate-1', tone(b.id).class]}>{tone(b.id).text}</span>{/if}
               </figcaption>
-              <Screen id={rv.id} round={old && again ? before : rv.round} screen={{ ...screen, client: b.id }} inbox={b} height={cell?.[1]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={(s) => marks(b.id)(s, old && again)} brief bare reveal={i === 0} onpick={old && again ? undefined : pick(b.id)} onmark={p ? undefined : onselect} />
+              <Screen id={rv.id} round={old && again ? before : rv.round} screen={{ ...screen, client: b.id }} inbox={b} height={cell?.[1]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={(s) => marks({ ...screen, client: b.id })(s, old && again)} brief bare reveal={i === 0} onpick={old && again ? undefined : pick({ ...screen, client: b.id })} onmark={p ? undefined : onselect} />
             </figure>
           {/each}
         {:else}
           {#key screen.client}
-            <Compare id={rv.id} {before} after={rv.round} {how} {screen} {inbox} heights={[clipOf(inbox.id)?.[1], clipOf(inbox.id)?.[1]]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={marks(inbox.id)} {old} {onold} {onready} status={p && again ? tone(inbox.id) : undefined} reveal onpick={pick(inbox.id)} onmark={p ? undefined : onselect} />
+            <div class="contents">{#if besides.length}<div class="grid flex-none"><div class="mb-1 flex h-6 min-w-0 items-center text-2xs font-semibold text-fg" style="width:{inbox.width * zoom}px" title={nameAt(rv, screen)}><span class="truncate-1">{nameAt(rv, screen)}</span></div>{@render main()}</div>{:else}{@render main()}{/if}</div>
           {/key}
+          {#each besides as { pane, shows } (pane.key)}
+            {const b = $derived(shows ? boxOf(shows) : inbox)}
+            <figure class="flex-none" style="width:{b.width * zoom}px">
+              <figcaption class="mb-1 flex h-6 items-center gap-0.5">
+                <button type="button" class="flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 -ml-1.5 text-2xs font-semibold text-fg hover:bg-hover" aria-haspopup="menu" title={shows ? `${nameAt(shows.rv, shows.at)}\nChoose what to compare with` : undefined} onclick={(e) => changePane(e.currentTarget, pane)}><span class="truncate-1">{shows ? nameOf(shows.rv, shows.at) : 'Loading'}</span><Icon name="chevron" size={11} class="flex-none" /></button>
+                <span class="flex-1"></span><IconButton size="sm" icon="close" label="Take it away" onclick={() => panes.remove(pane.key)} />
+              </figcaption>
+              <!-- As high as “After” beside it: the emails begin on one line. -->
+              {#if before >= 1}<div class="mb-1.5 h-5"></div>{/if}
+              {#if shows}{#key keyOf(shows.at)}<Screen id={shows.rv.id} round={old && again && shows.rv === rv ? before : shows.rv.round} screen={shows.at} inbox={b} height={shows.rv.cells[`${shows.at.t},${shows.at.c}`]?.s?.[b.id]?.[1]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} bare brief marks={shows.rv === rv ? (s) => marks(shows.at)(s, old && again) : undefined} onpick={shows.rv === rv && !(old && again) ? pick(shows.at) : undefined} />{/key}{/if}
+            </figure>
+          {/each}
+          {#snippet main()}
+            <Compare bare={besides.length > 0} named={besides.length > 0} id={rv.id} {before} after={rv.round} {how} {screen} {inbox} heights={[clipOf(inbox.id)?.[1], clipOf(inbox.id)?.[1]]} dark={prefs.dark} {zoom} {prefs} xray={prefs.xray} marks={marks({ ...screen, client: inbox.id })} {old} {onold} {onready} status={p && again ? tone(inbox.id) : undefined} reveal onpick={pick({ ...screen, client: inbox.id })} onmark={p ? undefined : onselect} />
+          {/snippet}
+          {#if besides.length < MOST}<IconButton bind:el={plus} icon="plus" label="Compare with another test case, inbox or template (C)" class="sticky top-3 flex-none border border-line bg-chrome" aria-haspopup="menu" onclick={addPane} />{/if}
         {/if}
       </div>
     </div>

@@ -24,6 +24,9 @@ export interface Shown {
   inspect: () => void;
   /** Which round is "before". */
   before: number;
+  /** Something else beside it: asks what. */
+  compare: () => void;
+  readonly comparing: boolean;
 }
 
 /** What can be done with the open problem now, as its buttons have it: with the note that is written. */
@@ -44,6 +47,10 @@ class Desk {
   want = $state.raw<((tag: ElementTag) => void) | null>(null);
   /** A tagged thing, marked in its email. */
   lit = $state.raw<ElementTag | null>(null);
+  /** Alt is held: the emails are measured. */
+  alt = $state(false);
+  /** Alt+click picked this one, in the picture with this address: distances are to it. */
+  picked = $state.raw<{ src: string; n: number } | null>(null);
   /** What the agent points at in the conversation. */
   shown = $state.raw<{ show: Show; i: number } | null>(null);
   /** Not sent yet, by review. */

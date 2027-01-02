@@ -55,7 +55,7 @@ function collect(rv, units, fine) {
         }
         const place = a.at[0];
         if (fines[fineKey(f.rule || f.title, place?.name)] || (f.check && !a.fails)) continue;
-        for (const at of a.at.length ? a.at : [{}]) add(key, { rule: f.rule || f.title, title: f.title, who: 'agent', severity: f.severity, kind: at.kind ?? '', detail: f.detail, finding: a.i }, [t, c, s.client, at.n ?? null, at.line ?? null], a.fails || '', at.name);
+        for (const at of a.at.length ? a.at : [{}]) add(key, { rule: f.rule || f.title, title: f.title, who: 'agent', severity: f.severity, kind: at.kind ?? '', detail: f.detail, finding: a.i, ...(f.group ? { group: f.group } : {}) }, [t, c, s.client, at.n ?? null, at.line ?? null], a.fails || '', at.name);
       }
     }
   }

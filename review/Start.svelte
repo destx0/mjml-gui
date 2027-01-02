@@ -108,7 +108,7 @@
 {/snippet}
 
 <div class="ui flex h-full flex-col bg-ground">
-  <AppHeader title="Review" icon="check" {...links} />
+  <AppHeader title="Review" icon="review" {...links} />
   <main class="min-h-0 flex-1 overflow-y-auto">
     <div class="mx-auto max-w-230 px-6 py-5 text-xs">
       {#if error || home.error}<p class="mb-3 text-danger" role="alert">{error || home.error}</p>{/if}

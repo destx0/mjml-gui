@@ -11,6 +11,7 @@ Tools of the MCP server `mahmail`. There is one session, shared by the user and 
 | open a review | `email_review_create`, give them the `url` |
 | read my review, go on | `email_review_read` (no `review`: the whole session and what nobody picked up) |
 | add this to the review | `email_review_tasks` with `add` |
+| group the similar ones | `email_review_tasks` with `group` |
 | take that back | `email_review_tasks` with `remove`: only tasks of agents |
 | delete these issues | `email_review_clear`, `what: "problems"`, with `review` and `ids` |
 | clear the history | `what: "history"` |
@@ -31,5 +32,6 @@ Clear only when the user asks for it, and no more than they asked.
 - One problem each, a short title with the number: "Gap above the button is 56 px".
 - Always `element` or `show`, so that the user sees the place.
 - `cases` and `clients` when it isn't in all of them: the page shows which, and opens there.
+- The same kind of problem in several templates or reviews, but not the very same one: give all of them one `group` name (skill `email-group`).
 - `check` when there is a number to meet: the page can then say "fixed on 238 of 240 screens".
-- Measure before you claim it (skill `email-xray`).
+- Measure before you claim it (skill `email-xray`). How to fix so that it holds: `email-fix`.

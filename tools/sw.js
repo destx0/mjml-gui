@@ -28,7 +28,7 @@ const INDEX = '/index.html';
 const HASHED = /^\/assets\/.+\.[0-9a-f]{8,}\.[a-z0-9]+$/;
 /** Files that change with the build (or never), so this build's cache can keep them. */
 const KEPT = /^\/(vendor|fonts|email-client-fonts|placeholders)\/|^\/(favicon(-local)?\.svg|theme-sync\.js)$/;
-const NOT_THE_APP = /^\/(api|install|install\.ps1|install\.js|get|mahmail\.tgz|why|outlook-worker|vendor|assets)(\/|$)/;
+const NOT_THE_APP = /^\/(api|install|install\.ps1|install\.js|get|mahmail\.tgz|skills|skills\.md|why|outlook-worker|vendor|assets)(\/|$)/;
 /** The same addresses tools/serve.js answers with the app's page. */
 const APP_PAGE = /^\/(projects|library|can-i-email)(\/|$)|\/[^./]*$/;
 const MATCH = { ignoreVary: true };

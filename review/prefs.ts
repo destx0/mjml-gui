@@ -9,8 +9,6 @@ export interface Prefs {
   inboxWidth: number;
   /** Sections: what waits fills it, the rest is folded below. */
   list: 'sections' | 'tabs' | 'list' | 'column';
-  /** The rest of the session in the list: all of it, this project, by name, or not. */
-  group: 'all' | 'project' | 'names' | 'off';
   /** The sidebar while the Inspector is in it. */
   inspectWidth: number;
   rows: 'full' | 'two' | 'one';
@@ -56,7 +54,6 @@ export const DEFAULTS: Prefs = {
   inbox: 'left',
   inboxWidth: 280,
   list: 'sections',
-  group: 'all',
   inspectWidth: 380,
   rows: 'two',
   side: true,
@@ -131,7 +128,6 @@ export const GROUPS: { title: string; options: Option[] }[] = [
     options: [
       { key: 'inbox', label: 'Place', choices: [['left', 'Left'], ['right', 'Right'], ['hidden', 'Hidden']] },
       { key: 'list', label: 'Folders', choices: [['sections', 'Sections'], ['tabs', 'Tabs'], ['list', 'List'], ['column', 'Column']], help: 'Folded below what waits for you, in one line, in a list above, or in a column of their own' },
-      { key: 'group', label: 'Other reviews', choices: [['all', 'All'], ['project', 'This project'], ['names', 'Names'], ['off', 'Hidden']] },
       { key: 'rows', label: 'Rows', choices: [['one', '1 line'], ['two', '2 lines'], ['full', 'All']] },
       { key: 'sort', label: 'Order', choices: [['severity', 'Worst first'], ['screens', 'Most screens first'], ['newest', 'Newest first'], ['template', 'By template']] },
       { key: 'small', label: 'Small changes', choices: [['closed', 'Folded'], ['open', 'Shown'], ['hidden', 'Hidden']], help: 'What changed a little and nobody asked for' },

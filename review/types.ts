@@ -80,6 +80,8 @@ export interface Problem {
   id: string;
   key: string;
   title: string;
+  /** Alike ones, in any template or review, have the same name here. */
+  group?: string;
   detail?: string;
   rule: string;
   who: 'mahmail' | 'agent' | 'you';
@@ -111,6 +113,8 @@ export interface Problem {
   pictures?: string[];
   /** In a list of reviews, which has no places: on how many it is. */
   screens?: number;
+  /** In such a list: the templates it is in, a few. */
+  on?: string[];
   /** With the finding itself. */
   show?: Show;
   verdict?: { kind: 'fixed' | 'partly' | 'not' | 'changed' | 'unchanged'; left: number; total: number };

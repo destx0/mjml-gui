@@ -103,9 +103,14 @@
 - The page says each fact once and explains only in tooltips: no extra lines of text,
   no icon beside words that say it already, no overview (removed on request).
 - Its list is a mailbox: bold is unread, what was decided leaves Pending (and so does a
-  review without anything that waits), Archive is the server's `close`. What was sent goes
+  review without anything that waits), Archive is the server's `close`; archived ones are the dots at the bottom. What was sent goes
   on in an archived review, and news from the agent brings it back. Snoozed (`p.snoozed`, a time
   or true) is for later: the server's alarm, news or a decision takes it away.
+- Alike problems share a `group` name, across templates and reviews (`email_review_tasks` `group`, the page's `group` action).
+  `review/groups.ts` puts them first and says what comes next. A group leads into other sessions while the list
+  stays (`home.walk`, `home.base`). Sessions are icons below the list (`Spaces.svelte`, `spaces.ts`).
+- Beside the email up to three others (`review/panes.svelte.ts`): a pane keeps only what is different about it and
+  follows the email in the rest. Alt measures in every one of them (`review/measure.ts`, as Studio's).
 - Which cases and inboxes have a problem is the map in the sidebar (`review/Map.svelte`, `map.ts`;
   folded: one line). `←` `→` and `[` `]` go only to places that have it.
 - `review/Bar.svelte` is its status bar, as Studio's: which email, which inbox, and how it
@@ -117,8 +122,10 @@
 ## Agents' tools and skills
 - What the MCP says (`tools/xray-api.js`, `SPECS` in `tools/reviews/index.js`) is in every conversation
   of every agent: short, nothing twice, and a test keeps it under a size. Answers too: no empty fields.
-- How to work with it is in four skills (`tools/skills/`), in the package and at `/api/xray/skills`; `/install` lists them
-  and has the line that installs them. `mahmail` is how to write .mah: a change of the format goes there too.
+- How to work with it is in the skills in `tools/skills/`, in the package and as text at `/skills`, `/skills/<name>/SKILL.md`
+  (`tools/skills.js`, on the public copy too: nothing private in them; `{{local}}` is the reader's own mahMail). `/install` has one
+  prompt, which sends an agent to `/skills/setup.md` (the skill `mahmail-setup`: MCP and skills in one go), and lists them: a new
+  skill goes in its `SKILLS` too. `mahmail` is how to write .mah: a change of the format goes there too.
   A tool that changes: change its skill too. The user has Antigravity on another PC: a call there
   ends after 180 seconds, and its skills are in `~/.gemini/config/skills`.
 

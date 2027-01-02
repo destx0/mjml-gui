@@ -15,8 +15,10 @@
     old: boolean;
     onold: (old: boolean) => void;
     status?: { text: string; class: string };
+    /** Its name is above it already. */
+    named?: boolean;
   };
-  let { before, after, how, marks, heights, old, onold, status, onpick, onready, ...rest }: Props = $props();
+  let { before, after, how, marks, heights, old, onold, status, onpick, onready, named = false, ...rest }: Props = $props();
 
   let at = $state(50);
   const w = $derived(rest.inbox.width * rest.zoom);
@@ -52,7 +54,7 @@
         <div class={[!old && 'invisible']}><Screen {...rest} reveal={false} round={before} height={heights[0]} marks={(s) => marks(s, true)} /></div>
       </div>
     {:else}
-      {@render cap(before < 1 ? rest.inbox.name : 'After', status)}<Screen {...rest} {onpick} {onready} round={after} height={heights[1]} marks={(s) => marks(s, false)} />
+      {#if before >= 1 || status || !named}{@render cap(before < 1 ? rest.inbox.name : 'After', status)}{/if}<Screen {...rest} {onpick} {onready} round={after} height={heights[1]} marks={(s) => marks(s, false)} />
     {/if}
   </figure>
 {/if}

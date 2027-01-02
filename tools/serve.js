@@ -114,6 +114,9 @@ try {
   console.warn(`mahMail: no X-ray for agents (${err.message})`);
 }
 
+// What agents read to learn mahMail (/skills): tools/skills.js.
+const { serveSkills } = require('./skills.js');
+
 /**
  * On Windows, the real Classic Outlook render worker (Word/Outlook over COM)
  * starts with the server: tools/outlook-worker-host.js, which also lets
@@ -338,6 +341,7 @@ const server = http.createServer((req, res) => {
   if (xrayApi && xrayApi(req, res)) return;
   if (serveUpdate(req, res)) return;
   if (serveInstall(req, res)) return;
+  if (serveSkills(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Method Not Allowed');

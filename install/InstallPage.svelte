@@ -32,41 +32,19 @@
 
   /** Where mahMail runs on the reader's PC (localhost, never 127.0.0.1: Zscaler and the like flag that one): agents connect to that one, never to the public address. */
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? `http://localhost:${location.port || 80}` : 'http://localhost:24817';
-  const MCP = `${local}/mcp`;
-  const AGENT_PROMPT = `Connect to mahMail's MCP server, so you can measure how an email looks in each inbox instead of guessing from screenshots.
-
-1. Check that it runs: GET ${local}/api/xray should answer with JSON. If it doesn't, ask me to start mahMail on this computer (how: ${origin}/install), then try again.
-2. Add an MCP server named "mahmail" to your own configuration, for all my projects. Transport: Streamable HTTP. URL: ${MCP}. No login or key.
-   - Claude Code: claude mcp add --transport http --scope user mahmail ${MCP}
-   - Antigravity: in ~/.gemini/config/mcp_config.json (on Windows %USERPROFILE%\\.gemini\\config\\mcp_config.json): {"mcpServers":{"mahmail":{"serverUrl":"${MCP}"}}}
-   - Codex: codex mcp add mahmail --url ${MCP}
-   - VS Code, in mcp.json: {"servers":{"mahmail":{"type":"http","url":"${MCP}"}}}
-   - Cursor, in ~/.cursor/mcp.json: {"mcpServers":{"mahmail":{"url":"${MCP}"}}}
-   - Anything else: add it the way its documentation says for an HTTP server.
-   Keep the servers that are already there.
-3. Install its skills: GET ${local}/api/xray/skills answers { name: text }. Save each text as <name>/SKILL.md in your own skills folder for all projects (Claude Code: ~/.claude/skills, Antigravity: ~/.gemini/config/skills, Codex and most others: ~/.agents/skills). Replace older copies of these, and nothing else.
-4. Reload your MCP servers, or tell me to restart you. No MCP support? The same tools answer plain requests: POST ${local}/api/xray/map with {"path":"/absolute/path/email.html"}.
-5. Then try email_map on an email file of mine (ask me for one) and tell me what you see.
-
-From then on, whenever you make or change an email, measure it with mahMail before you say it is done. When I want to look and decide myself, open a review and give me its link.`;
-
-  /** What to say to an agent, and where each keeps the skills for all projects. */
+  /** The steps are at /skills/setup.md (tools/skills/mahmail-setup): the agent does them, tools and skills in one go. */
+  const AGENT_PROMPT = `Set up mahMail for yourself, its MCP server and its skills: read ${local}/skills/setup.md and do every step. If you can't open that address, try curl, then ${origin}/skills/setup.md. Tell me when it is done, or what you need from me.`;
   const SKILLS = [
     { name: 'mahmail', does: 'Write and edit .mah emails, export .vm', say: 'make an email' },
-    { name: 'email-xray', does: 'Measure and compare inboxes', say: 'x-ray this email' },
+    { name: 'email-xray', does: 'Measure it in every inbox', say: 'x-ray this email' },
+    { name: 'email-compare', does: 'What differs, what an edit changed', say: 'what changed?' },
+    { name: 'email-fix', does: 'Fix it so that it holds, and prove it', say: 'do the fixes' },
     { name: 'email-review', does: 'Decide together on the Review page', say: 'open a review' },
+    { name: 'email-group', does: 'Many templates, alike problems together', say: 'check all my templates' },
+    { name: 'email-data', does: 'Sample values and test cases', say: 'make test cases' },
     { name: 'email-minify', does: 'Ready to send, or readable', say: 'minify' },
+    { name: 'mahmail-setup', does: 'All of this again, up to date', say: 'update the mahmail skills' },
   ];
-  const AGENTS = [
-    { value: '.gemini/config/skills', label: 'Antigravity' },
-    { value: '.claude/skills', label: 'Claude Code' },
-    { value: '.agents/skills', label: 'Codex and others' },
-  ];
-  let folder = $state(AGENTS[0].value);
-  /** Under the same rule as `nodeLine`: it has to read the same in every terminal. */
-  const skillLine = $derived(
-    `node -e "fetch('${local}/api/xray/skills').then(r=>r.json()).then(s=>Object.keys(s).forEach(n=>{const d=os.homedir()+'/${folder}/'+n;fs.mkdirSync(d,{recursive:true});fs.writeFileSync(d+'/SKILL.md',s[n]);console.log(d)}))"`,
-  );
 
   const themes = listThemes().map((t) => ({ value: t.id, label: t.name }));
   let theme = $state(currentThemeId());
@@ -158,36 +136,22 @@ From then on, whenever you make or change an email, measure it with mahMail befo
     </ul>
 
     <section aria-labelledby="agents">
-      <h2 id="agents" class="mb-3 mt-12 text-md font-semibold text-fg">Connect an AI agent (MCP)</h2>
+      <h2 id="agents" class="mb-3 mt-12 text-md font-semibold text-fg">Connect an AI agent</h2>
       <p class="mb-3 max-w-[66ch]">
-        Claude Code, Codex, Cursor and others can measure your emails in 18 inboxes: distances, colours, corners and fonts, as exact numbers. Paste this to
-        your agent and it connects itself:
+        Antigravity, Claude Code, Codex, Cursor and others. Paste this to your agent: it adds the tools (MCP) and the skills by itself. The same again
+        updates them.
       </p>
-      <CopyCommand command={AGENT_PROMPT} prose />
-      <p class="mb-2 mt-5 max-w-[66ch] text-sm">Or add it yourself, in Claude Code:</p>
-      <CopyCommand command={`claude mcp add --transport http --scope user mahmail ${MCP}`} />
+      <CopyCommand command={AGENT_PROMPT} large prose />
       <p class="mt-3 max-w-[66ch] text-sm">
-        Any other agent: an HTTP server at <code>{MCP}</code>. mahMail has to be running, with Chrome, Edge or Chromium on the PC. Only this PC can use it,
-        and it writes a file only when your agent asks it to minify or format one.
+        mahMail has to be running, with Chrome, Edge or Chromium on the PC. Only this PC can use the tools, and they write a file only when your agent asks
+        for it.
       </p>
-    </section>
-
-    <section aria-labelledby="skills">
-      <div class="mb-3 mt-12 flex items-center justify-between gap-4">
-        <h2 id="skills" class="text-md font-semibold text-fg">Add the skills</h2>
-        <Select label="Agent" value={folder} options={AGENTS} onchange={(v: string) => (folder = v)} class="w-44" />
-      </div>
-      <p class="mb-3 max-w-[66ch]">
-        With these your agent knows when and how to use mahMail. The prompt above adds them too. To add or update them yourself, run this while mahMail is
-        running, then restart the agent:
-      </p>
-      <CopyCommand command={skillLine} />
-      <dl class="mt-4 border-b border-border text-sm">
+      <dl id="skills" class="mt-5 border-b border-border text-sm">
         {#each SKILLS as skill (skill.name)}
-          <div class="grid grid-cols-[120px_1fr_auto] items-baseline gap-4 border-t border-border py-2">
-            <dt><code>{skill.name}</code></dt>
+          <div class="grid grid-cols-[120px_1fr_auto] items-baseline gap-4 border-t border-border py-2 max-sm:grid-cols-[120px_1fr]">
+            <dt><a href="/skills/{skill.name}/SKILL.md" title="Read this skill">{skill.name}</a></dt>
             <dd>{skill.does}</dd>
-            <dd class="text-fg-3">“{skill.say}”</dd>
+            <dd class="text-fg-3 max-sm:hidden">“{skill.say}”</dd>
           </div>
         {/each}
       </dl>

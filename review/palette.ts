@@ -42,6 +42,7 @@ export interface PageSide {
   send: () => unknown;
   stepCase: (by: number) => void;
   stepInbox: (by: number) => void;
+  stepSpace: (by: number) => void;
   chat: () => void;
   review: Open;
   all: () => void;
@@ -63,7 +64,7 @@ const tried = (job: Promise<unknown>) => job.catch((err: Error) => toast(err.mes
 const reviews = (prefs: Prefs, open: Open, now = ''): PaletteItem[] =>
   [...(home.list ?? [])]
     .sort((a, b) => Number(isOver(a)) - Number(isOver(b)))
-    .map((b) => ({ id: `rv:${b.id}`, title: b.title, detail: b.project, icon: 'check', group: isOver(b) ? 'Archived reviews' : 'Reviews', value: saysOf(b, prefs, home.now).text, checked: b.id === now, keywords: b.templates.join(' '), run: () => open(b.id) }));
+    .map((b) => ({ id: `rv:${b.id}`, title: b.title, detail: b.project, icon: 'review', group: isOver(b) ? 'Archived reviews' : 'Reviews', value: saysOf(b, prefs, home.now).text, checked: b.id === now, keywords: b.templates.join(' '), run: () => open(b.id) }));
 const reviewStep = (prefs: Prefs, open: Open, now = ''): PaletteStep => ({ title: 'Open another review', placeholder: 'Name, project or template…', items: () => reviews(prefs, open, now), none: 'No reviews yet' });
 
 const snoozeStep = (title: string, pick: (until: Until | null) => unknown, snoozed = false): PaletteStep => ({
@@ -120,6 +121,14 @@ export function providePage(p: PageSide): () => void {
       'rv.timeline': { ...flip(desk.open, p.chat), keep: false, detail: p.news ? `${p.news} new` : undefined },
       'rv.approve': !rv.drawing && !rv.closed && { ...(p.approved ? { title: 'Take the approval back' } : {}), run: () => p.approve(p.approved) },
       'rv.switch': { step: () => reviewStep(prefs, p.review, rv.id) },
+      'rv.spaceNext': !!home.beside(rv.id, 1) && (() => p.stepSpace(1)),
+      'rv.spacePrev': !!home.beside(rv.id, -1) && (() => p.stepSpace(-1)),
+      'rv.spaces': flip(home.all, () => home.showAll(!home.all)),
+      'rv.beside': !!mail && !mail.inspecting && mail.compare,
+      'rv.group': !!problem && (async () => {
+        const to = await prompt('Group', { value: problem.group ?? '', ok: 'Save' });
+        if (to !== null && to !== undefined) await p.act('group', { ids: [problem.id], name: to.trim() });
+      }),
       'rv.all': p.all,
       'rv.snoozeAll': waits && { step: () => snoozeStep('Snooze the whole review', (until) => p.act('snooze', { all: true, until })) },
       'rv.archive': over ? { title: 'Put this review back', icon: 'undo', run: () => brief && tried(putBack(brief)) } : p.archive,

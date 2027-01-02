@@ -94,7 +94,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     { label: 'PNG fixer', icon: 'tImage', run: page({ kind: 'png' }, cmdPngFixer) },
     { label: 'Email forensics', icon: 'inspect', run: page({ kind: 'forensics' }, cmdForensics) },
     // Emails gone through with an agent, on this computer only (tools/reviews/).
-    ...(daemon() ? [{ label: 'Review', icon: 'check' as const, run: page({ kind: 'review' }, cmdReviewPage) }] : []),
+    ...(daemon() ? [{ label: 'Review', icon: 'review' as const, run: page({ kind: 'review' }, cmdReviewPage) }] : []),
     { label: 'Compatibility guide', icon: 'guide', run: page({ kind: 'compat', tab: 'features' }, cmdCompatGuide) },
   ];
   hasPalette() &&

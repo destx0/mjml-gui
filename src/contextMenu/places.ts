@@ -56,7 +56,7 @@ const PANELS: Entry[] = [['view.code', 'Code sidebar'], ['view.design', 'Design 
 const STUDIO_FILES: Entry[] = ['studio.new', 'studio.add', '-', 'studio.folder', 'studio.sync', '-', 'studio.dataAdd', 'studio.cidMap', '-', 'studio.zip', '-', 'studio.closeFolder'];
 const STUDIO_CASE: Entry[] = ['studio.case', 'studio.caseNext', 'studio.casePrev', '-', 'studio.data', 'studio.dataPanel', 'studio.dataOpen', 'studio.derived', '-', 'studio.dataAdd', '-', 'studio.eml', 'studio.emlAll', 'studio.casesSave', '-', 'studio.dataRemove'];
 const STUDIO_ZOOM: Entry[] = ['studio.zoomIn', 'studio.zoomOut', 'studio.zoomFit'];
-const REVIEW_ABOUT: Entry = { sub: 'This review', icon: 'check', list: ['rv.rename', 'rv.move', 'rv.copy', '-', 'rv.snoozeAll', 'rv.archive', '-', 'rv.delete'] };
+const REVIEW_ABOUT: Entry = { sub: 'This review', icon: 'review', list: ['rv.rename', 'rv.move', 'rv.copy', '-', 'rv.snoozeAll', 'rv.archive', '-', 'rv.delete'] };
 const INSPECT: Entry[] = [['inspect.styles', 'Styles'], ['inspect.why', 'Why it looks like this'], ['inspect.only', 'Changes for this element only'], ['inspect.devtools', 'Chrome’s DevTools']];
 const XRAY_LIST: Entry[] = ['studio.xray', '-', 'studio.xray.all', 'studio.xray.distances', 'studio.xray.properties'];
 const STUDIO_XRAY: Entry = { sub: 'X-ray', icon: 'sides', list: XRAY_LIST };
@@ -253,7 +253,7 @@ const FORENSICS: Part[] = [
   { at: '[data-page="forensics"] [data-report-tab="headers"]', name: 'Headers', icon: 'code', list: ['mail.headers'] },
 ];
 
-const REVIEW: Part[] = [{ at: '[data-page="review"] header', name: 'Review', icon: 'check', list: ['rv.switch', 'rv.all', '-', 'rv.send', 'rv.approve', 'rv.timeline', '-', REVIEW_ABOUT, 'rv.options', '-', ...PAGE] }];
+const REVIEW: Part[] = [{ at: '[data-page="review"] header', name: 'Review', icon: 'review', list: ['rv.switch', 'rv.all', '-', 'rv.send', 'rv.approve', 'rv.timeline', '-', REVIEW_ABOUT, 'rv.options', '-', ...PAGE] }];
 
 const SETTINGS: Part[] = [
   { at: '[data-page="settings"] nav [data-section]', name: textOf, icon: 'settings', list: ['app.changed', ['go.shortcuts', 'Keyboard shortcuts']] },
@@ -299,7 +299,7 @@ const PLACES: Record<string, { name: string; icon: UiIconName; list: Entry[] }> 
   forensics: { name: 'Email', icon: 'mail', list: ['mail.studio', 'mail.mah', '-', 'mail.images', 'mail.marks', '-', 'mail.headers', 'mail.html', '-', 'mail.open', 'mail.paste', 'mail.next', 'mail.remove'] },
   review: {
     name: 'Review',
-    icon: 'check',
+    icon: 'review',
     list: [
       'rv.fix', 'rv.note', 'rv.fine', 'rv.settle', 'rv.takeBack', 'rv.snooze', 'rv.unread',
       '-',

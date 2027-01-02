@@ -46,10 +46,10 @@ const UPDATE_BR = path.join(OUT, 'mahmail-update.br');
 
 /** The server's files: serve.js, what it requires, and what those require. */
 // The painted artworks (artwork/) stay out: the app downloads them (tools/artwork-api.js).
-const TOOLS = ['serve.js', 'artwork-api.js', 'mail-api.js', 'url-check-api.js', 'xray-api.js', 'xray-browser.js', 'placeholders.js', 'outlook-render-api.js', 'outlook-worker-host.js', 'wine-outlook-farm.js', 'wine-outlook/driver.js', 'wine-outlook/slot-helper.js',
+const TOOLS = ['serve.js', 'artwork-api.js', 'mail-api.js', 'url-check-api.js', 'xray-api.js', 'xray-browser.js', 'skills.js', 'placeholders.js', 'outlook-render-api.js', 'outlook-worker-host.js', 'wine-outlook-farm.js', 'wine-outlook/driver.js', 'wine-outlook/slot-helper.js',
   // The local daemon and the reviews, every part of them.
   ...['daemon', 'reviews'].flatMap((dir) => fs.readdirSync(path.join(ROOT, 'tools', dir), { recursive: true }).filter((f) => /\.c?js$/.test(f)).map((f) => `${dir}/${f.split(path.sep).join('/')}`)),
-  // What agents learn from: served at /api/xray/skills.
+  // What agents learn from: served at /skills.
   ...fs.readdirSync(path.join(ROOT, 'tools', 'skills')).map((n) => `skills/${n}/SKILL.md`)];
 
 if (!fs.existsSync(path.join(APP, 'index.html'))) {

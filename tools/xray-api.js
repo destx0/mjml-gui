@@ -6,7 +6,7 @@
  *
  *   POST /mcp                MCP over Streamable HTTP, stateless (2026-07-28 and older clients)
  *   GET  /api/xray           what there is to ask
- *   GET  /api/xray/skills    how to work with it, as skills (tools/skills/)
+ *   GET  /api/xray/skills    how to work with it, as skills { name: text } (tools/skills.js has them at /skills)
  *   POST /api/xray/<tool>    the same tools as plain JSON: { text, data, image? }
  *   /api/review…             reviews of a person and an agent together (tools/reviews/)
  *
@@ -25,6 +25,7 @@ const { isLocalRequest } = require('./mail-api.js');
 const { openHidden } = require('./xray-browser.js');
 const { createReviews, REVIEW_SPECS } = require('./reviews/index.js');
 const { agentName } = require('./reviews/group.js');
+const { skills } = require('./skills.js');
 
 const VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 /** The first without a handshake: every request says its version. */
@@ -46,7 +47,7 @@ const CODE_TEXT = 20000;
 /* ---------- the tools ---------- */
 
 // Every agent carries these descriptions in each conversation: short, and nothing said twice.
-// How to work is in INSTRUCTIONS and in tools/skills/; what is wrong is said by the answer.
+// How to work is in INSTRUCTIONS and in tools/skills/ (skills.js); what is wrong is said by the answer.
 const EMAIL = {
   path: { type: 'string', description: 'Absolute path: .html, .vm (Velocity) or .mah. Read anew on every call.' },
   html: { type: 'string', description: 'The code, instead of a path.' },
@@ -218,11 +219,6 @@ const INSTRUCTIONS = [
   'Lengths are px of the email. Numbers (#12) and sections (S4) hold for one version: after an edit names such as button "Review plan" are safer. Inboxes are close models, not the real apps; Classic Outlook (Word) is not measured.',
 ].join('\n');
 
-/** How to work with the tools, for agents that take skills: `{ name: text }`. */
-function skills() {
-  const dir = path.join(__dirname, 'skills');
-  return Object.fromEntries(fs.readdirSync(dir).filter((n) => fs.existsSync(path.join(dir, n, 'SKILL.md'))).map((n) => [n, fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf8')]));
-}
 /** An answer without what says nothing: no indentation, no empty lists. */
 const compact = (json) => JSON.stringify(json, (_k, v) => (v === null || (Array.isArray(v) && !v.length) ? undefined : v));
 
@@ -736,11 +732,11 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
       return true;
     }
     if (at === '/api/xray/skills' && req.method === 'GET') {
-      sendJson(res, 200, skills());
+      sendJson(res, 200, skills(baseOf(req)));
       return true;
     }
     if (!mcp && at === '/api/xray' && req.method === 'GET') {
-      sendJson(res, 200, { about: INSTRUCTIONS, mcp: '/mcp', use: 'POST /api/xray/<tool> with a JSON body', skills: 'GET /api/xray/skills: { name: SKILL.md }', tools: SPECS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+      sendJson(res, 200, { about: INSTRUCTIONS, mcp: '/mcp', use: 'POST /api/xray/<tool> with a JSON body', skills: 'GET /skills', tools: SPECS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
       return true;
     }
     if (req.method !== 'POST') {

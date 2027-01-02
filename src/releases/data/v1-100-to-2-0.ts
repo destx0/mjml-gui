@@ -7,6 +7,24 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.17.0',
+      date: '2027-01-02',
+      title: 'Review: alike problems together, emails side by side, sessions at the bottom',
+      summary: 'Problems of the same kind are one group, also across templates and sessions: check them one after the other, or fix or settle all at once. Compare any two emails, measure with Alt, and give your agent one prompt that sets up everything.',
+      features: [
+        'Groups: your agent puts alike problems of different templates under one name, or you do (right-click → Group). J and K go through them. “Fix all” and “Settle all” answer them together, with one message.',
+        'The + beside the email (C) opens another test case, inbox or template next to it, also from another review. Up to three at once.',
+        'Hold Alt over an email to measure, as in Studio: distances, size, font and colours. Alt+click picks the thing to measure from, Alt+drag measures a box.',
+        'Sessions are icons at the bottom of the list, past ones are dots. { and } go to the next one. Right-click changes the icon. The first button shows all sessions in one list.',
+        'Install has one prompt for your agent: it adds the MCP server and all skills by itself, and the same prompt updates them.',
+        'Nine skills instead of four: new are compare, fix, group, test data and setup. Each can be read at its own address, such as /skills/email-fix/SKILL.md; /skills lists them.',
+      ],
+      improvements: [
+        'Review has its own icon: a page with a speech bubble.',
+        'The Archived folder is gone from the list: archived and approved reviews are the dots at the bottom.',
+      ],
+    },
+    {
       version: '2.16.0',
       date: '2027-01-02',
       title: 'Review is a page of the app, with the command bar',

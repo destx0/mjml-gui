@@ -8,6 +8,9 @@
   import Labels from './Labels.svelte';
   import { sceneOf, shotUrl } from './api';
   import { hasLabels } from './xray';
+  import { desk } from './desk.svelte';
+  import { measured } from './measure';
+  import { pxText } from '../src/htmlTools/measureTools';
   import type { Mark } from './logic';
   import type { Prefs } from './prefs';
   import type { At, Inbox, Scene, SceneItem } from './types';
@@ -37,7 +40,7 @@
     onpick?: (item: SceneItem | null, x: number, y: number) => void;
     onmark?: (id: string) => void;
   };
-  let { id, round, screen, inbox, height = 700, dark = false, zoom, marks, prefs, xray = false, bare = false, crop, reveal = false, brief = false, onready, onpick, onmark }: Props = $props();
+  let { id, round, screen, inbox, height = 700, dark = false, zoom, marks, prefs, xray: lined = false, bare = false, crop, reveal = false, brief = false, onready, onpick, onmark }: Props = $props();
 
   let host = $state<HTMLElement>();
   let seen = $state(false);
@@ -46,6 +49,8 @@
   let ready = $state('');
   let hover = $state.raw<SceneItem | null>(null);
 
+  /** While one measures, its lines are out of the way. */
+  const xray = $derived(lined && !desk.alt);
   const isDark = $derived(dark && inbox.dark);
   const src = $derived(shotUrl(id, round, screen, isDark, 'png'));
 
@@ -117,6 +122,43 @@
       return [{ n: m.n, text, tone: m.tone, style: `left:${m.gap && y > t && y < t + bh ? Math.min(l + 4, W - wide - 2) : x}px;top:${y}px;max-width:${most}px` }];
     });
   });
+  /* ---------- Alt: measuring ---------- */
+
+  let pointer = $state.raw<[number, number, number, number]>([0, 0, 0, 0]);
+  /** Alt+drag: a box of one's own. */
+  let drag = $state.raw<[number, number, number, number] | null>(null);
+  let down: [number, number] | null = null;
+  const alt = $derived(desk.alt && !!scene && ready === src);
+  const picked = $derived(alt && desk.picked?.src === src ? (scene!.items.find((i) => i.n === desk.picked!.n) ?? null) : null);
+  const shownGaps = $derived(alt && hover && !drag ? measured(scene!, hover, picked) : null);
+  $effect(() => {
+    if (!desk.alt) ((drag = null), (down = null));
+  });
+  const ondown = (e: PointerEvent) => {
+    if (!desk.alt || e.button) return;
+    e.preventDefault();
+    const [, x, y] = under(e);
+    down = [x, y];
+    drag = null;
+  };
+  const onmove = (e: PointerEvent) => {
+    const [it, x, y] = under(e);
+    hover = it;
+    pointer = [x, y, e.clientX, e.clientY];
+    if (!down || !desk.alt) return;
+    const box: [number, number, number, number] = [Math.min(x, down[0]), Math.min(y, down[1]), Math.abs(x - down[0]), Math.abs(y - down[1])];
+    if (drag || Math.hypot(box[2], box[3]) * zoom > 3) drag = box;
+  };
+  const onclick = (e: MouseEvent) => {
+    if (!desk.alt) return onpick && scene ? onpick(...under(e)) : undefined;
+    down = null;
+    // What was dragged stays until the next click.
+    if (drag) return;
+    desk.picked = hover && desk.picked?.n !== hover.n ? { src, n: hover.n } : null;
+  };
+  const nameOf = (it: SceneItem) => (it.name ? (it.name.startsWith('around ') ? `${it.kind} ${it.name.slice(0, 48)}` : `${it.kind} “${it.name.slice(0, 40)}”`) : it.kind);
+  /** Beside the pointer, in the window. */
+  const tip = (x: number, y: number) => `left:${Math.min(x + 18, innerWidth - 284)}px;${y > innerHeight * 0.6 ? `bottom:${innerHeight - y + 18}px` : `top:${y + 18}px`}`;
   const place = (b: Mark['box'], grow = 0) => `left:${b[0] * zoom - grow}px;top:${b[1] * zoom - grow}px;width:${Math.max(2, b[2] * zoom + grow * 2)}px;height:${Math.max(2, b[3] * zoom + grow * 2)}px`;
 </script>
 
@@ -133,11 +175,12 @@
 <div bind:this={host} class="relative flex-none self-start overflow-hidden bg-white" style="width:{w * zoom}px;{crop ? `height:${crop}px` : ''}" data-screen="{screen.t},{screen.c},{screen.client}">
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
   <div
-    class={['relative', onpick && 'cursor-crosshair']}
+    class={['relative', (onpick || desk.alt) && 'cursor-crosshair', desk.alt && 'select-none']}
     style="height:{h * zoom}px"
-    onpointermove={onpick || xray ? (e) => (hover = under(e)[0]) : undefined}
+    onpointerdown={ondown}
+    onpointermove={onmove}
     onpointerleave={() => (hover = null)}
-    onclick={onpick && scene ? (e) => onpick(...under(e)) : undefined}>
+    {onclick}>
     {#if error}
       <p class="p-3 text-2xs text-[#57606a]">{error}</p>
     {:else if seen}
@@ -166,13 +209,21 @@
             class={['mark', m.gap ? 'gap' : prefs.mark, m.lit && 'lit']}
             data-tone={m.tone}
             style={place(m.box, m.gap ? 0 : 3)}
-            onclick={onmark && m.id ? (e) => (e.stopPropagation(), onmark(m.id!)) : undefined}>
+            onclick={onmark && m.id && !desk.alt ? (e) => (e.stopPropagation(), onmark(m.id!)) : undefined}>
             {#if m.badge && !m.n && prefs.badges}<b class={m.box[1] * zoom < 26 || (m.gap && m.box[3] * zoom > 22) ? 'in' : ''}>{m.badge}</b>{/if}
           </span>
         {/each}
-        {#each words as said, i (i)}<b class="said" data-tone={said.tone} style={said.style}>{said.n}{#if said.text}<span>{said.text}</span>{/if}</b>{/each}
+        {#each desk.alt ? [] : words as said, i (i)}<b class="said" data-tone={said.tone} style={said.style}>{said.n}{#if said.text}<span>{said.text}</span>{/if}</b>{/each}
       {/if}
-      {#if hover && (onpick || xray)}<span class="hover" style={place(hover.box)}></span>{/if}
+      {#if hover && (onpick || xray || alt)}<span class="hover" style={place(hover.box)}></span>{/if}
+      {#if shownGaps}
+        <span class={['from', picked && picked !== hover && 'picked']} style={place(shownGaps.from)}></span>
+        {#each shownGaps.gaps as g, i (i)}
+          <span class={['span', g.y1 === g.y2 ? 'x' : 'y']} style="left:{Math.min(g.x1, g.x2) * zoom}px;top:{Math.min(g.y1, g.y2) * zoom}px;width:{Math.abs(g.x2 - g.x1) * zoom}px;height:{Math.abs(g.y2 - g.y1) * zoom}px"></span>
+          <b class="num" style="left:{((g.x1 + g.x2) / 2) * zoom}px;top:{((g.y1 + g.y2) / 2) * zoom}px">{pxText(g.px)}</b>
+        {/each}
+      {/if}
+      {#if alt && drag}<span class="drag" style={place(drag)}></span><b class="num big" style="left:{(drag[0] + drag[2] / 2) * zoom}px;top:{(drag[1] + drag[3]) * zoom + 12}px">{pxText(drag[2])} × {pxText(drag[3])}</b>{/if}
     {/if}
   </div>
 
@@ -188,10 +239,12 @@
   {/if}
 </div>
 
-{#if xray && !bare && scene && ready === src && hasLabels(prefs)}<Labels {scene} {zoom} {prefs} {hover} onhover={(it) => (hover = it)} />{/if}
+{#if lined && !bare && scene && ready === src && hasLabels(prefs)}<Labels {scene} {zoom} {prefs} {hover} onhover={(it) => (hover = it)} />{/if}
 </div>
 
-{#if xray && prefs.xrayFacts && hover}
+{#if alt && hover && !drag}
+  <div class="pointer-events-none fixed z-30 w-66 rounded-lg bg-chrome px-3 py-2 text-2xs whitespace-pre-line text-fg-2 shadow-pop" style={tip(pointer[2], pointer[3])}><b class="text-fg">{nameOf(hover)}</b> <span class="tabular-nums">{pxText(hover.box[2])} × {pxText(hover.box[3])}</span>{hover.line ? `  ·  line ${hover.line}` : ''}{'\n'}{hover.facts}</div>
+{:else if xray && prefs.xrayFacts && hover}
   <div class="pointer-events-none fixed right-3 bottom-3 z-20 w-66 rounded-lg bg-chrome p-3 text-2xs whitespace-pre-line text-fg-2 shadow-pop"><b class="text-fg">{hover.name || hover.kind}</b>{hover.line ? `  ·  line ${hover.line}` : ''}{'\n'}{hover.facts}</div>
 {/if}
 
@@ -333,6 +386,42 @@
     background: #0f766e;
     color: #fff;
     font: 600 10px/13px var(--font-sans, system-ui);
+  }
+  .from,
+  .span,
+  .num,
+  .drag {
+    position: absolute;
+    pointer-events: none;
+  }
+  .from {
+    outline: 1px dashed #c2410c;
+  }
+  .from.picked {
+    outline: 2px solid #c2410c;
+  }
+  .span {
+    background: linear-gradient(#c2410c, #c2410c) center / 100% 1px no-repeat;
+    border: solid #c2410c;
+    border-width: 0 1px;
+  }
+  .span.y {
+    background-size: 1px 100%;
+    border-width: 1px 0;
+  }
+  .num {
+    z-index: 2;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #c2410c;
+    color: #fff;
+    font: 600 11px/15px var(--font-sans, system-ui);
+    white-space: nowrap;
+    transform: translate(-50%, -50%);
+  }
+  .drag {
+    border: 1px solid #c2410c;
+    background: #c2410c26;
   }
   .hover {
     box-shadow: 0 0 0 2px #0b62c4;

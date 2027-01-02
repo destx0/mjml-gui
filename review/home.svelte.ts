@@ -6,6 +6,8 @@
 import { get, pause, post, waiting } from './api';
 import { type Folder, folderOf, isSmall, shown } from './logic';
 import type { Prefs } from './prefs';
+import { type Space, iconsKept, keepIcons, spaceOf, spacesOf } from './spaces';
+import type { UiIconName } from '../src/icons';
 import type { Brief, Problem } from './types';
 
 /** So long after its last question an agent counts as gone. */
@@ -13,13 +15,11 @@ const GONE = 90_000;
 
 /** What is folded in the list, kept in this browser. */
 const FOLDS = 'mahmail.review.folds';
-/** What can be open below the pending ones. */
-export type Low = Folder | 'archived';
-type Folds = { folded: string[]; sections: Low[] };
+type Folds = { folded: string[]; sections: Folder[]; /** Every session in one list. */ all: boolean };
 function foldsKept(): Partial<Folds> {
   try {
     const kept = JSON.parse(localStorage.getItem(FOLDS) ?? '{}');
-    return { folded: Array.isArray(kept?.folded) ? kept.folded : [], sections: Array.isArray(kept?.sections) ? kept.sections : [] };
+    return { folded: Array.isArray(kept?.folded) ? kept.folded : [], sections: Array.isArray(kept?.sections) ? kept.sections : [], all: kept?.all === true };
   } catch {
     return {};
   }
@@ -36,7 +36,19 @@ class Home {
   /** Reviews folded in the group, by their id. */
   folded = $state.raw<Set<string>>(new Set(kept.folded));
   /** Open below the pending ones. */
-  sections = $state.raw<Set<Low>>(new Set(kept.sections?.slice(0, 1)));
+  sections = $state.raw<Set<Folder>>(new Set(kept.sections?.slice(0, 1)));
+  /** Every session in one list, rather than the one that is open. */
+  all = $state(!!kept.all);
+  icons = $state.raw(iconsKept());
+  /** A group leads into reviews of other sessions: the list stays the one it was opened from. */
+  #walk = $state.raw<{ from: string; to: string } | null>(null);
+  /** The review whose session the list shows. Gone elsewhere than along the group: that one's own. */
+  base = (id: string) => (this.#walk?.to === id && this.of(this.#walk.from) ? this.#walk.from : id);
+  /** On to one of a group: `null` ends it. */
+  walk(id: string, to: string | null) {
+    const from = this.base(id);
+    this.#walk = to === null || to === from ? null : { from, to };
+  }
   /** Listens until what it returns is called: the page was left. */
   start(): () => void {
     let on = true;
@@ -69,22 +81,46 @@ class Home {
     };
   }
   of = (id: string) => this.list?.find((b) => b.id === id);
-  /** What is open in the session, and the review itself: always in the same order, a project together. */
-  group(id: string, prefs: Prefs): Brief[] {
+  /** Everything that is open, and the review itself: always in the same order, a project together. */
+  everything(id: string): Brief[] {
     const me = this.of(id);
-    return me ? (this.list ?? []).filter((b) => b === me || (!isOver(b) && !(b.example && !me.example) && (prefs.group !== 'project' || b.project === me.project))).sort((a, b) => a.project.localeCompare(b.project) || a.created - b.created) : [];
+    return me ? (this.list ?? []).filter((b) => b === me || (!isOver(b) && !(b.example && !me.example))).sort((a, b) => a.project.localeCompare(b.project) || a.created - b.created) : [];
   }
-  /** Put away: archived, or approved. The last one first. */
-  archived(id: string, prefs: Prefs): Brief[] {
+  /** What the list shows: the session that is open, or all of them. */
+  group(id: string): Brief[] {
+    const me = this.of(this.base(id));
+    return this.all || !me ? this.everything(id) : this.everything(id).filter((b) => b === me || spaceOf(b) === spaceOf(me));
+  }
+  /** The open ones, and those that are over, the last one first. */
+  spaces(id: string): { open: Space[]; over: Brief[] } {
     const me = this.of(id);
-    return (this.list ?? []).filter((b) => isOver(b) && !b.closed?.by && (!b.example || !!me?.example) && (prefs.group !== 'project' || b.project === me?.project)).sort((a, b) => (b.closed?.at ?? b.updated) - (a.closed?.at ?? a.updated));
+    const list = (this.list ?? []).filter((b) => b === me || !b.example || !!me?.example);
+    return { open: spacesOf(list.filter((b) => !isOver(b)), this.icons), over: list.filter((b) => isOver(b) && !b.closed?.by).sort((a, b) => (b.closed?.at ?? b.updated) - (a.closed?.at ?? a.updated)) };
+  }
+  setIcon(key: string, icon: UiIconName) {
+    this.icons = { ...this.icons, [key]: icon };
+    keepIcons(this.icons);
+  }
+  showAll(on: boolean) {
+    this.all = on;
+    this.#keep();
+  }
+  /** The review a session opens with: the one that waits for the person. */
+  entryOf = (s: Space) => (s.list.find((b) => stageOf(b) === 'you' && b.problems.some((p) => folderOf(p) === 'you')) ?? s.list[0]).id;
+  /** The session beside the one that is open; after the last one the first. */
+  beside(id: string, by: number): string | undefined {
+    const { open } = this.spaces(id);
+    const me = this.of(this.base(id));
+    const i = open.findIndex((s) => me && s.key === spaceOf(me));
+    const to = open[i < 0 ? (by > 0 ? 0 : open.length - 1) : (i + by + open.length) % open.length];
+    return to && i !== open.indexOf(to) ? this.entryOf(to) : undefined;
   }
   /** Where the person is needed next: in this project first, the one that waits longest. */
   next(id: string, prefs: Prefs): Brief | undefined {
     const mine = this.of(id)?.project;
     return (this.list ?? []).filter((b) => b.id !== id && stageOf(b) === 'you' && pendingOf(b, prefs).length).sort((a, b) => Number(b.project === mine) - Number(a.project === mine) || a.updated - b.updated)[0];
   }
-  toggle(f: Low) {
+  toggle(f: Folder) {
     // One at a time: several would leave each other no room.
     this.sections = new Set(this.sections.has(f) ? [] : [f]);
     this.#keep();
@@ -99,9 +135,9 @@ class Home {
   }
   #keep() {
     // Of reviews that are gone nothing is kept.
-    const folded = [...this.folded].filter((id) => !this.list || this.of(id));
+    const folded = [...this.folded].filter((id) => !this.list || id.includes('|') || this.of(id)).slice(-200);
     try {
-      localStorage.setItem(FOLDS, JSON.stringify({ folded, sections: [...this.sections] } satisfies Folds));
+      localStorage.setItem(FOLDS, JSON.stringify({ folded, sections: [...this.sections], all: this.all } satisfies Folds));
     } catch {
       // Then it is as it was at first, next time.
     }

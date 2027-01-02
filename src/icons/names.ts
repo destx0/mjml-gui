@@ -16,7 +16,7 @@ export const UI_ICON_NAMES = [
   'data', 'keyboard', 'more', 'arrowLeft', 'grid', 'merge', 'shrink', 'compare', 'preset', 'upload', 'list-bullet', 'list-number', 'superscript',
   'subscript', 'wrap', 'indent', 'clear-format', 'list-gap', 'highlight', 'studio', 'guide', 'spinner', 'release', 'clock', 'text-color', 'chevronRight',
   'chevronUp', 'arrowRight', 'moreVertical', 'grip', 'refresh', 'format', 'fullscreenExit', 'devtools', 'rotateLeft', 'rotateRight', 'flipH', 'flipV',
-  'fitIn', 'fillFrame', 'scale', 'zip', 'look', 'shapes',
+  'fitIn', 'fillFrame', 'scale', 'zip', 'look', 'shapes', 'review',
 ] as const;
 export type UiIconName = (typeof UI_ICON_NAMES)[number];
 

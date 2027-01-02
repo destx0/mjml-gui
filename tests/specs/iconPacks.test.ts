@@ -59,7 +59,7 @@ describe('Whole-app switchable icon packs', () => {
   test('registers 10 distinct packs covering 100% of icon names (including base) with valid SVG markup', () => {
     expect(ICON_PACKS.map((p) => p.id)).toEqual(PACK_IDS);
     expect(UI_ICON_NAMES).toContain('base');
-    expect(UI_ICON_NAMES.length).toBe(173);
+    expect(UI_ICON_NAMES.length).toBe(174);
     expect(new Set(ICON_PACKS.map((p) => p.name)).size).toBe(10);
 
     for (const name of UI_ICON_NAMES) {

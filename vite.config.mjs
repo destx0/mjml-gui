@@ -166,6 +166,8 @@ function devServerRoutes() {
       const daemon = require('./tools/daemon/index.js').createDaemon({ dataDir: path.resolve(process.env.MAHMAIL_DATA || path.join(ROOT, 'data')), version: require('./package.json').version, worker, wine: wine.get });
       server.middlewares.use((req, res, next) => daemon(req, res) || next());
       server.httpServer?.once('close', () => void Promise.all([daemon.shutdown(), worker.shutdown()]));
+      const { serveSkills } = require('./tools/skills');
+      server.middlewares.use((req, res, next) => serveSkills(req, res) || next());
       const agents = require('./tools/xray-api').createXrayApi();
       server.middlewares.use((req, res, next) => agents(req, res) || next());
       server.httpServer?.once('close', () => void agents.shutdown());

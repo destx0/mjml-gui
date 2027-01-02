@@ -147,6 +147,7 @@ export function drawScenes(p: Pen): Record<UiIconName, string> {
     moon: p.shape('indigo', CRESCENT) + p.flat('amber', 'M17.6 2.8l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z'),
     palette: p.shape('purple', PALETTE) + p.flat('amber', disc(7.5, 11.6, 1.5)) + p.flat('pink', disc(10.4, 7.4, 1.5)) + p.flat('green', disc(15.2, 7.7, 1.5)),
     look: p.box('indigo', 2.8, 3.8, 18.4, 16.4, 3) + p.mark('indigo', 'M3.6 8.9h16.8M11.2 9.4v10') + p.flat('amber', 'M14.5 12h3a1 1 0 0 1 1 1v2.4a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V13a1 1 0 0 1 1-1z'),
+    review: p.box('blue', 2.6, 3, 12.8, 17, 2.6) + p.mark('blue', 'M5.800 7h6') + p.shape('amber', 'M12.6 9H19a2.6 2.6 0 0 1 2.6 2.6v3.6a2.6 2.6 0 0 1-2.6 2.6h-.4v3l-3.4-3h-2.6a2.6 2.6 0 0 1-2.6-2.6v-3.6A2.6 2.6 0 0 1 12.6 9z', [9.8, 9, 21.6, 20]) + p.dab('amber', disc(14, 13.4, 1.1), disc(17.6, 13.4, 1.1)),
     shapes: p.shape('green', 'M6.6 3.9a1.1 1.1 0 0 1 1.9 0l2.9 5a1.1 1.1 0 0 1-1 1.6H4.7a1.1 1.1 0 0 1-1-1.6z', [7.5, 12, 7.5, 0]) + p.disc('pink', 17, 7, 3.6) + p.box('blue', 3.7, 13.7, 7.1, 7, 1.8) + gem('orange', 17, 17.2, 4),
     studio: p.box('indigo', 2.5, 3.8, 19, 16.4, 3) + p.mark('indigo', 'M3.3 8.4h17.4M9.5 11.7 7 14.2l2.5 2.5M14.5 11.7l2.5 2.5-2.5 2.5'),
     guide: p.shape('green', SHIELD, MIDDLE) + p.mark('green', 'm8.5 12 2.5 2.5 4.6-4.7'),

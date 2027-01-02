@@ -10,6 +10,7 @@
   import StatusButton from '../src/ui/kit/StatusButton.svelte';
   import BarMenu from './BarMenu.svelte';
   import { desk } from './desk.svelte';
+  import { panes } from './panes.svelte';
   import { B, C, T } from './logic';
   import { groupOf, inboxGroups } from './map';
   import type { Prefs } from './prefs';
@@ -115,6 +116,7 @@
       {/if}
       {#if close}
         <StatusButton icon="sides" word="X-ray" lit title="X-ray: distances, sizes, fonts, colours and corners (X)" aria-pressed={prefs.xray} onclick={() => set({ xray: !prefs.xray })} />
+        <StatusButton icon="compare" word="Compare" lit title="Another test case, inbox or template beside it (C)" aria-pressed={desk.view?.comparing} disabled={desk.view?.inspecting} onclick={() => (desk.view?.comparing ? (panes.list = []) : desk.view?.compare())} />
         <StatusButton icon="inspect" word="Inspector" lit title="Inspector: every element with its styles, to try changes on (Alt+I)" aria-pressed={desk.view?.inspecting} disabled={!desk.view?.canInspect && !desk.view?.inspecting} onclick={() => desk.view?.inspect()} />
       {/if}
       <StatusButton icon="moon" word="Dark" lit title="Dark mode, in the inboxes that have it (D)" aria-pressed={prefs.dark} onclick={() => set({ dark: !prefs.dark })} />

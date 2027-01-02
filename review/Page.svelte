@@ -16,6 +16,7 @@
   import Inbox from './Inbox.svelte';
   import Screens from './Screens.svelte';
   import Switcher from './Switcher.svelte';
+  import { type Line, groupKey, inOrder, matesOf, sameLine } from './groups';
   import { change, home, inFolder as linesIn, keepPlace, pendingOf } from './home.svelte';
   import Settings from './Settings.svelte';
   import Status from './Status.svelte';
@@ -136,37 +137,38 @@
     if (p.unread) void act('seen', { id: pid });
     desk.lit = null;
     // What is open can be seen in the list.
-    if (folderOf(p) === 'you') home.fold([id], false);
+    if (folderOf(p) === 'you') home.fold(p.group ? [id, groupKey(id, p)] : [id], false);
     if (prefs.list === 'sections') setFolder(folderOf(p));
   }
   const inFolder = $derived(list.filter((p) => folderOf(p) === folder && !(isSmall(p, prefs) && folderOf(p) === 'you')));
+  /** As the list has them: groups first, and on into the other reviews of it. */
+  const lines = $derived(inOrder(id, list, folder, prefs));
+  const openLine = (l: Line) => (l.of === id ? open(l.p.id) : (home.walk(id, l.of), onreview(l.of, l.p.id)));
+  const here = (l: Line) => l.of === id && l.p.id === selected;
   function go(by: number) {
-    const i = inFolder.findIndex((p) => p.id === selected);
-    const to = inFolder[i < 0 ? (by > 0 ? 0 : inFolder.length - 1) : i + by];
-    if (to) return open(to.id);
-    // Past the end of this one: on in the next of the group.
-    if (!['all', 'project'].includes(prefs.group) || i < 0) return;
-    const group = home.group(id, prefs);
-    const at = group.findIndex((b) => b.id === id);
-    for (const b of by > 0 ? group.slice(at + 1) : group.slice(0, at).reverse()) {
-      const p = sorted(linesIn(b, folder, prefs), prefs.sort).at(by > 0 ? 0 : -1);
-      if (p) return onreview(b.id, p.id);
-    }
+    const i = lines.findIndex(here);
+    const to = lines[i < 0 ? (by > 0 ? 0 : lines.length - 1) : i + by];
+    if (to) openLine(to);
   }
-  /** The next one that waits; found before the decided one leaves the list. */
-  const ahead = $derived.by(() => {
-    const i = pending.findIndex((p) => p.id === selected);
-    return (i < 0 ? pending : [...pending.slice(i + 1), ...pending.slice(0, i)])[0]?.id ?? null;
+  /** The next one that waits, found before the decided one leaves the list: of its group, else of this review. */
+  const ahead = $derived.by((): Line | null => {
+    const waiting = inOrder(id, list, 'you', prefs);
+    const mates = problem ? matesOf(id, problem, list) : [];
+    const mine = waiting.filter((l) => here(l) || (mates.length ? mates.some((m) => sameLine(m, l)) : l.of === home.base(id)));
+    const i = mine.findIndex(here);
+    return (i < 0 ? mine : [...mine.slice(i + 1), ...mine.slice(0, i)])[0] ?? null;
   });
-  let waitsFor: string | null = null;
+  let waitsFor: Line | null = null;
   $effect(() => {
-    if (ahead !== selected && problem && folderOf(problem) === 'you') waitsFor = ahead;
+    if (ahead && !here(ahead) && problem && folderOf(problem) === 'you') waitsFor = ahead;
   });
-  function done() {
+  /** `all`: with everything else of its group. */
+  function done(all = false) {
     if (!prefs.nextAuto) return;
-    const next = waitsFor;
+    const mates = all && problem ? matesOf(id, problem, list) : [];
+    const next = all ? (inOrder(id, list, 'you', prefs).find((l) => !here(l) && l.of === home.base(id) && !mates.some((m) => sameLine(m, l))) ?? null) : waitsFor;
     waitsFor = null;
-    if (next && next !== selected) open(next);
+    if (next && !here(next)) openLine(next);
     else if (!pending.some((p) => p.id !== selected)) ((selected = null), prefs.list !== 'sections' && queued && setFolder('queued'));
   }
 
@@ -196,6 +198,9 @@
       e: () => e.shiftKey ? !rv!.closed && archive(id) : problem && (problem.state === 'settled' ? act('unsettle', { id: problem.id }) : act('settle', { id: problem.id }).then((ok) => ok && done())),
       z: () => document.querySelector<HTMLElement>('[data-snooze]')?.click(),
       r: () => (switching = !switching),
+      '{': () => stepSpace(-1),
+      '}': () => stepSpace(1),
+      c: () => desk.view?.compare(),
       m: chat,
       u: () => problem && act('seen', { id: problem.id, unread: true }),
       Escape: () => view === 'screen' && (view = 'screens'),
@@ -205,6 +210,10 @@
     e.preventDefault();
     run();
   }
+  const stepSpace = (by: number) => {
+    const to = home.beside(id, by);
+    if (to) ((home.all && home.showAll(false)), onreview(to));
+  };
   function stepCase(by: number) {
     if (!rv) return;
     if (!cases.length) return;
@@ -239,7 +248,7 @@
   const isApproved = $derived(!!rv && (template === null ? rv.status === 'approved' : rv.approved.includes(template)));
   const showInbox = $derived(prefs.inbox !== 'hidden');
   /** One session, one Send: everything that was decided, in every review of it. */
-  const ready = $derived(prefs.group === 'off' ? [] : home.group(id, prefs).filter((b) => b.id !== id && !b.drawing && linesIn(b, 'queued', prefs).length));
+  const ready = $derived(home.everything(id).filter((b) => b.id !== id && !b.drawing && linesIn(b, 'queued', prefs).length));
   const toSend = $derived(queued + ready.reduce((n, b) => n + linesIn(b, 'queued', prefs).length, 0));
   async function send() {
     if (queued && !(await act('send', {}))) return;
@@ -261,7 +270,7 @@
     if (to) onreview(to);
     else if (of === id) ((selected = null), (view = 'problem'));
   }
-  const news = $derived((rv?.talk?.filter((m) => m.unread).length ?? 0) + home.group(id, prefs).reduce((n, b) => n + (b.id === id ? 0 : b.news), 0));
+  const news = $derived((rv?.talk?.filter((m) => m.unread).length ?? 0) + home.everything(id).reduce((n, b) => n + (b.id === id ? 0 : b.news), 0));
   const chat = () => void (desk.open = !desk.open);
   /** To what somebody tagged. */
   function goTag(g: Tag) {
@@ -307,7 +316,7 @@
     get approved() { return isApproved; },
     get news() { return news; },
     get settings() { return settings; },
-    set, act, open, go, send, stepCase, stepInbox, chat,
+    set, act, open, go, send, stepCase, stepInbox, stepSpace, chat,
     review: onreview,
     all: onleave,
     close: links.onClose,
@@ -320,6 +329,13 @@
     archive: () => archive(id),
     note: () => document.querySelector<HTMLElement>('[data-note]')?.focus(),
   }));
+  /** Alt over an email measures it, as in Studio. Alone it would open the browser's menu. */
+  let over = false;
+  const onalt = (e: KeyboardEvent) => {
+    if (e.key !== 'Alt') return void (desk.alt = false);
+    if (e.type === 'keyup') desk.alt = false;
+    else if (!e.ctrlKey && !e.metaKey && over) ((desk.alt = true), e.preventDefault());
+  };
   const VIEWS: { value: View; label: string }[] = [{ value: 'problem', label: 'Problems' }, { value: 'screens', label: 'Screens' }];
   const choose = (v: View) => {
     view = v;
@@ -331,12 +347,12 @@
   };
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onkeydowncapture={onalt} onkeyupcapture={onalt} onpointermovecapture={(e) => desk.alt && !e.altKey && (desk.alt = false)} onblur={() => (desk.alt = false)} />
 
 {#snippet status(line: boolean)}{#if rv}<Status {next} onnext={(to) => onreview(to)} onreopen={() => act('reopen', {})} {rv} {prefs} {line} pending={pending.length} {answering} onanswer={answer} onundo={() => act('approve', { undo: true })} />{/if}{/snippet}
 
 <div class="ui relative flex h-full flex-col overflow-hidden bg-ground">
-  <AppHeader title="Review" icon="check" {...links} centerFit centerFirm actionsRow>
+  <AppHeader title="Review" icon="review" {...links} centerFit centerFirm actionsRow>
     {#snippet crumb()}{#if rv}<Switcher {id} title={rv.title} {prefs} bind:open={switching} {elsewhere} {onreview} {onleave} about="{plural(rv.templates.length, 'template')}, {plural(new Set(rv.templates.flatMap((t) => t.cases)).size, 'case')}, {plural(rv.inboxes.length, 'inbox')}, round {rv.round}" />{/if}{/snippet}
     {#snippet center()}
       {#if rv}
@@ -369,10 +385,10 @@
     {/if}
     <div class={['relative flex min-h-0 flex-1', desk.open && 'talking', prefs.inbox === 'right' && 'flex-row-reverse']}>
       {#if showInbox || inboxOpen}
-        <div class={['min-h-0 flex-none flex-col border-line bg-chrome', showInbox ? 'flex' : 'hidden max-[820px]:flex', 'max-[820px]:w-full!', !inboxOpen && 'max-[820px]:hidden']} style="width:{prefs.inboxWidth + (prefs.list === 'column' ? 112 : 0)}px"><Inbox {rv} problems={list} {folder} onfolder={setFolder} {onreview} {selected} onselect={open} {prefs} {act} onarchive={archive} /></div>
+        <div class={['min-h-0 flex-none flex-col border-line bg-chrome', showInbox ? 'flex' : 'hidden max-[820px]:flex', 'max-[820px]:w-full!', !inboxOpen && 'max-[820px]:hidden']} style="width:{prefs.inboxWidth + (prefs.list === 'column' ? 112 : 0)}px"><Inbox {rv} problems={list} {folder} onfolder={setFolder} {onreview} {selected} onselect={open} {prefs} {act} onarchive={archive} onall={onleave} /></div>
         {#if showInbox}<div class="contents max-[820px]:hidden"><PaneSplitter label="Inbox width" right={prefs.inbox === 'right'} value={prefs.inboxWidth} range={WIDTHS} onmove={(from, by) => set({ inboxWidth: Math.round(Math.min(WIDTHS[1], Math.max(WIDTHS[0], from + by))) })} ondone={(reset) => reset && set({ inboxWidth: DEFAULTS.inboxWidth })} /></div>{/if}
       {/if}
-      <main class={['flex min-h-0 min-w-0 flex-1 flex-col', inboxOpen && 'max-[820px]:hidden']}>
+      <main class={['flex min-h-0 min-w-0 flex-1 flex-col', inboxOpen && 'max-[820px]:hidden']} onpointerenter={() => (over = true)} onpointerleave={() => (over = false)}>
         {#if (!prefs.side || view === 'screens') && (view !== 'problem' || problem) && (rv.drawing || rv.status !== 'reviewing' || (rv.round > 1 && view !== 'problem'))}{@render status(true)}{/if}
         {#if view === 'screens'}
           <Screens {rv} problems={list} {screen} every={wall} onopen={(at) => ((screen = at), (selected = null), (every = false), (view = 'screen'))} {prefs} />

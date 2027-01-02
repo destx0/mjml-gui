@@ -143,10 +143,13 @@ describe('what it costs an agent to know the tools', () => {
 
   test('skills, each with its name and when to use it, and only tools there are', async () => {
     const { body } = await send('/api/xray/skills', null, {}, 'GET');
-    expect(Object.keys(body).sort()).toEqual(['email-minify', 'email-review', 'email-xray', 'mahmail']);
+    expect(Object.keys(body).sort()).toEqual(['email-compare', 'email-data', 'email-fix', 'email-group', 'email-minify', 'email-review', 'email-xray', 'mahmail', 'mahmail-setup']);
     for (const [name, text] of Object.entries<string>(body)) {
       expect(text).toMatch(new RegExp(`^---\\nname: ${name}\\ndescription: .{60,400}\\n---\\n`));
       expect(text.length).toBeLessThan(3000);
+      expect(text).not.toContain('{{local}}');
+      // A skill that is named in another is there.
+      for (const [, other] of text.matchAll(/skill `([\w-]+)`/g)) expect(Object.keys(body), other).toContain(other);
       for (const [tool] of text.matchAll(/email_\w+/g)) expect(TOOLS.map((t: any) => t.name), tool).toContain(tool);
     }
     expect((await send('/api/xray/skills', null, { 'cf-ray': 'x' }, 'GET')).status).toBe(403);

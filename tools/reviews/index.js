@@ -315,6 +315,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
         title: text(f.title, 200),
         detail: text(f.detail, 2000),
         rule: text(f.rule, 80),
+        ...(text(f.group, 80) ? { group: text(f.group, 80) } : {}),
         severity: ['high', 'medium', 'low'].includes(f.severity) ? f.severity : 'medium',
         ...(element !== undefined ? { element } : {}),
         ...(file || only?.path ? { path: file ?? only.path } : {}),
@@ -429,7 +430,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       const key = file ? path.resolve(String(file)) : '';
       groups.set(key, [...(groups.get(key) ?? []), { ...f, ...(file ? { path: file } : {}) }]);
     }
-    const out = { added: [], removed: [], not_found: [], in_every_case: [] };
+    const out = { added: [], removed: [], grouped: [], not_found: [], in_every_case: [] };
     const say = (rv, all, given) => {
       out.added.push(...all.map((p) => ({ review: rv.id, id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size, ...caseTag(rv, p), link: `${linkOf(rv, base)}#v=problem&p=${p.id}` })));
       const wide = untagged(rv);
@@ -464,10 +465,32 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       changed(rv);
       out.removed.push(p.id);
     }
-    if (!groups.size && !list(args.remove).length) throw new Refused('Give "add" or "remove".');
+    // Looked up first: one that isn't there, and none of them is moved.
+    const moves = list(args.group).filter((g) => g && typeof g === 'object').map((g) => {
+      const rv = g.review ? get(String(g.review)) : byId;
+      if (!rv) throw new Refused('Say in which "review" the problems to group are; one entry for each review, with the same "name".');
+      const ids = list(g.ids);
+      if (!ids.length) throw new Refused('Each "group" needs "ids", such as ["P2", "P5"].');
+      const found = ids.map((id) => {
+        const p = rv.problems.find((q) => q.id === String(id).toUpperCase());
+        if (!p) throw new Refused(`No problem "${id}" in the review ${rv.id} (“${rv.title}”).`);
+        return p;
+      });
+      return { rv, found, name: text(g.name, 80) };
+    });
+    for (const { rv, found, name } of moves) {
+      regroup(found, name);
+      changed(rv, true, true);
+      out.grouped.push({ review: rv.id, name: name || null, ids: found.map((p) => p.id) });
+    }
+    if (!groups.size && !list(args.remove).length && !moves.length) throw new Refused('Give "add", "remove" or "group".');
     return { ...Object.fromEntries(Object.entries(out).filter(([, v]) => v.length)), ...(isSeen() ? { user: 'has the session open and sees this now' } : {}), next: 'The user decides on each: wait for that with email_review_read, "review" and "wait": 120.' };
   }
   const isSeen = () => Date.now() - looked < 40_000;
+  /** Problems that are alike, in any review, are gone through together by the name they share. */
+  const regroup = (all, name) => {
+    for (const p of all) name ? (p.group = name) : delete p.group;
+  };
 
   async function update(args, base) {
     const rv = get(String(args.review ?? ''));
@@ -579,6 +602,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   const forAgent = (rv, p) => ({
     id: p.id,
     title: p.title,
+    ...(p.group ? { group: p.group } : {}),
     ...(p.detail ? { detail: p.detail } : {}),
     found_by: p.who === 'you' ? 'the user' : p.who,
     ...(p.kind ? { element: { kind: p.kind, names: p.names.slice(0, 5), ...(p.html_id ? { id: p.html_id } : {}) } } : {}),
@@ -648,7 +672,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       ...(rv.status === 'sent' && mine.some((p) => p.edits?.length) ? { about_exact_changes: 'The user tried these in the Inspector and wants exactly this: make them in the code, the same in every place "applies_to" names. Lines are of the email as it was in this round (for a .mah file, of the HTML compiled from it).' } : {}),
       ignored: settled.filter((p) => p.decision === 'fine').map((p) => ({ id: p.id, title: p.title, rule: p.rule, elements: p.names.slice(0, 5) })),
       settled: settled.filter((p) => p.decision !== 'fine' && p.how !== 'old').map((p) => ({ id: p.id, title: p.title })),
-      undecided: undecided.slice(0, 40).map((p) => ({ id: p.id, title: p.title, state: p.state, ...(p.snoozed ? { snoozed: true } : {}) })),
+      undecided: undecided.slice(0, 40).map((p) => ({ id: p.id, title: p.title, ...(p.group ? { group: p.group } : {}), state: p.state, ...(p.snoozed ? { snoozed: true } : {}) })),
       approved_templates: rv.approved.map((t) => rv.templates[t].path),
       next: heardNow.messages ? `The user wrote to you ("messages"). Answer with email_review_update and "message"; "message_show" points at something in the email. Open the "pictures": they are files. If they want something changed, edit the files and send "done": [] with your answer, so that every screen is drawn again and they see before and after. ${rv.status === 'reviewing' ? 'Then read again with "wait": 120.' : `Besides: ${next}`}` : next,
     };
@@ -675,7 +699,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       status: rv.drawing ? 'drawing' : rv.status,
       ...(screens ? { screens } : {}),
       ...(rv.progress ? { progress: `${rv.progress.done} of ${rv.progress.total} emails drawn` } : {}),
-      problems: rv.problems.filter((p) => p.state !== 'settled' && !p.change).slice(0, 60).map((p) => ({ id: p.id, title: p.title, found_by: p.who === 'you' ? 'the user' : p.who, screens: new Set(p.at.map(screenOf)).size, ...caseTag(rv, p), state: p.state, ...(p.verdict ? { check: p.verdict } : {}) })),
+      problems: rv.problems.filter((p) => p.state !== 'settled' && !p.change).slice(0, 60).map((p) => ({ id: p.id, title: p.title, ...(p.group ? { group: p.group } : {}), found_by: p.who === 'you' ? 'the user' : p.who, screens: new Set(p.at.map(screenOf)).size, ...caseTag(rv, p), state: p.state, ...(p.verdict ? { check: p.verdict } : {}) })),
       ...(rv.round > 1 ? { also_changed: rv.problems.filter((p) => p.change && p.round === rv.round).slice(0, 20).map((p) => ({ id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size })) } : {}),
       ...(lost.length && !rv.drawing ? { not_found: lost.map((f) => `${f.title}: ${f.problem ?? (f.check ? 'the check holds everywhere, or the element isn’t there' : 'no such element in these inboxes')}`) } : {}),
       ...seenOf(rv),
@@ -792,6 +816,12 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     /** One, or every one that waits. */
     seen(rv, b) {
       for (const p of b.all ? rv.problems.filter((q) => ['new', 'check'].includes(q.state)) : [problemOf(rv, b)]) p.unread = !!b.unread;
+    },
+    /** Alike: together under a name, or (without one) by itself again. */
+    group(rv, b) {
+      const all = list(b.ids).map((id) => problemOf(rv, { id }));
+      if (!all.length) throw new Refused('Say which problems.');
+      regroup(all, text(b.name, 80));
     },
     /** For later: one, or every one that waits. `until`: when it comes back; none: when the person says so. */
     snooze(rv, b) {
@@ -1068,7 +1098,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     }
     const act = Object.hasOwn(ACTIONS, parts[1]) ? ACTIONS[parts[1]] : null;
     if (!act) throw new Refused(`No "${parts[1]}" here.`);
-    const quiet = ['seen', 'heard', 'about', 'close', 'reopen', 'snooze', 'unsnooze'].includes(parts[1]);
+    const quiet = ['seen', 'heard', 'about', 'group', 'close', 'reopen', 'snooze', 'unsnooze'].includes(parts[1]);
     /** Says nothing about what was decided. */
     const aside = quiet || parts[1] === 'say';
     act(rv, b && typeof b === 'object' ? b : {});
@@ -1103,6 +1133,7 @@ const FINDINGS = {
       cases: { ...names, description: 'The test cases it is in, unless it is in all: it opens in the first.' },
       clients: { ...names, description: 'Only these inboxes' },
       rule: { type: 'string', description: 'A short name that stays, so that "Fine" is remembered' },
+      group: { type: 'string', description: 'The same name on alike problems of several templates: the user goes through them together' },
     },
     required: ['title'],
   },
@@ -1141,11 +1172,12 @@ const SPECS = (clients) => [
   },
   {
     name: 'email_review_tasks',
-    title: 'Add or remove tasks',
-    description: 'Adds tasks to the open session, or takes back tasks of agents, without drawing the emails again. A new email is put there.',
+    title: 'Add, remove or group tasks',
+    description: 'Adds tasks to the open session, takes back tasks of agents, or groups alike problems (also mahMail’s), without drawing the emails again. A new email is put there.',
     props: {
       add: FINDINGS,
       remove: { type: 'array', description: '[{ "review": "…", "id": "P4", "why": "The same as P2" }]', items: { type: 'object' } },
+      group: { type: 'array', description: '[{ "name": "Square button corners", "review": "…", "ids": ["P2", "P5"] }]; the same name in another review joins them. No name: out of its group.', items: { type: 'object' } },
       review: { type: 'string', description: 'Default: the one that has the email' },
       path: { type: 'string', description: 'The email they are about' },
       ...VALUES,

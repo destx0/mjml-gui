@@ -42,7 +42,7 @@
   }
 
   const talk = $derived(rv.talk ?? []);
-  const others = $derived(prefs.timeline === 'all' ? home.group(rv.id, prefs).filter((b) => b.id !== rv.id) : []);
+  const others = $derived(prefs.timeline === 'all' ? home.everything(rv.id).filter((b) => b.id !== rv.id) : []);
   const lines = $derived(timeline(rv, others, prefs));
   const FEW = 4;
   let whole = $state.raw<string[]>([]);

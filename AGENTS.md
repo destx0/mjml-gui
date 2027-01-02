@@ -76,7 +76,7 @@
   every endpoint. Saves say which version they replace (`expected`) and get 409
   when that is gone. Its own files are in `data/` (git-ignored, `MAHMAIL_DATA`).
 
-## Reviews with an agent
+## Review
 - `/review` (`review/`, its own small Svelte page, as `install/` is) and the
   `email_review_*` tools (`tools/reviews/`, mounted by `tools/xray-api.js`), on
   this computer only. What is kept is in `data/reviews/`. Screens are measured

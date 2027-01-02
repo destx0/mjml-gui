@@ -7,6 +7,13 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.13.1',
+      date: '2027-01-02',
+      title: 'Review is just called Review',
+      summary: 'The app menu has the same short name as the page.',
+      improvements: ['“Review with an agent” in the app menu is now “Review”.'],
+    },
+    {
       version: '2.13.0',
       date: '2027-01-02',
       title: 'Review: snooze what you aren’t sure about, and let your agent clear up',

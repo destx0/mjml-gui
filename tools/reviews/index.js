@@ -28,6 +28,7 @@ const { createQueue } = require('./queue.js');
 const example = require('./example.js');
 const { createTalk } = require('./talk.js');
 const { casesOf: taggedCases, caseNames, onlyIn, addTasks, takeBack, partOf, isFree, isOpen } = require('./session.js');
+const { createClear, CLEAR_SPEC } = require('./clear.js');
 const { createShow, MIME, SHOW } = require('./show.js');
 const { agentName, briefOf, isReplacedBy, rootOf } = require('./group.js');
 const { addProblem, fineKey, firstRound, inScope, nextRound, plural, screenOf, settle, tell } = require('./problems.js');
@@ -58,6 +59,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   /** Reviews in short, until they change; and a number that goes up with any of them. */
   const briefs = new Map();
   const LIST = { id: '*', rev: 1 };
+  let alarm = null;
   /** Per review: how many calls of its agent wait for the user now, and when it last asked. */
   const agents = new Map();
   /** What is being added to a review: one after the other, and no round meanwhile. */
@@ -77,7 +79,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     let rv = open.get(id);
     if (!rv) {
       rv = placed(store.load(String(id)));
-      if (!rv) throw new Refused(`There is no review "${id}".`);
+      if (!rv) throw new Refused(`There is no review "${id}". It may have been deleted; email_review_read without "review" lists those there are.`);
       open.set(id, rv);
       for (const old of [...open.keys()].slice(0, -20)) if (!drawing.has(old)) open.delete(old);
     }
@@ -105,6 +107,8 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
   };
   /** `quiet`: nothing happened in it, so it keeps its place in the list. */
   const changed = (rv, keep = true, quiet = false) => {
+    // Deleted meanwhile: nothing brings it back.
+    if (rv.gone) return;
     rv.rev++;
     if (!quiet) rv.updated = Date.now();
     if (keep) store.save(rv);
@@ -607,11 +611,12 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     if (ms) {
       heard(rv, 1);
       try {
-        await until(rv, () => !rv.drawing && (rv.status !== 'reviewing' || !!rv.closed || talk.unheard(rv).length > 0), ms, args.gone);
+        await until(rv, () => rv.gone || !rv.drawing && (rv.status !== 'reviewing' || !!rv.closed || talk.unheard(rv).length > 0), ms, args.gone);
       } finally {
         heard(rv, -1);
       }
       if (args.gone?.()) return {};
+      if (rv.gone) get(rv.id);
     }
     const mine = rv.problems.filter((p) => ['sent', 'working'].includes(p.state));
     if (rv.status === 'sent') {
@@ -643,7 +648,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       ...(rv.status === 'sent' && mine.some((p) => p.edits?.length) ? { about_exact_changes: 'The user tried these in the Inspector and wants exactly this: make them in the code, the same in every place "applies_to" names. Lines are of the email as it was in this round (for a .mah file, of the HTML compiled from it).' } : {}),
       ignored: settled.filter((p) => p.decision === 'fine').map((p) => ({ id: p.id, title: p.title, rule: p.rule, elements: p.names.slice(0, 5) })),
       settled: settled.filter((p) => p.decision !== 'fine' && p.how !== 'old').map((p) => ({ id: p.id, title: p.title })),
-      undecided: undecided.slice(0, 40).map((p) => ({ id: p.id, title: p.title, state: p.state })),
+      undecided: undecided.slice(0, 40).map((p) => ({ id: p.id, title: p.title, state: p.state, ...(p.snoozed ? { snoozed: true } : {}) })),
       approved_templates: rv.approved.map((t) => rv.templates[t].path),
       next: heardNow.messages ? `The user wrote to you ("messages"). Answer with email_review_update and "message"; "message_show" points at something in the email. Open the "pictures": they are files. If they want something changed, edit the files and send "done": [] with your answer, so that every screen is drawn again and they see before and after. ${rv.status === 'reviewing' ? 'Then read again with "wait": 120.' : `Besides: ${next}`}` : next,
     };
@@ -678,6 +683,26 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     };
   };
 
+  /** No longer in memory; whoever waits for it looks again. */
+  const forget = (id) => {
+    for (const map of [open, briefs, agents]) map.delete(id);
+    for (const key of [...rounds.keys()]) if (key.startsWith(`${id}/`)) rounds.delete(key);
+    wakeUp(id);
+    listChanged();
+  };
+  const clear = createClear({
+    store, Refused, get, roundOf, rounds, changed, forget, create, linkOf,
+    all: () => store.ids().map(get),
+    /** Nothing is being drawn in them or added to them. */
+    async settledDown(list_, ms) {
+      const busy = Promise.all(list_.flatMap((rv) => [drawing.get(rv.id), lanes.get(rv.id)]));
+      let timer;
+      const late = await Promise.race([busy.then(() => false), new Promise((ok) => (timer = setTimeout(ok, ms, true)))]);
+      clearTimeout(timer);
+      if (late) throw new Refused('Screens are still being drawn: try again in a minute. Nothing was deleted.');
+    },
+  });
+
   /** The MCP tools; what they answer is JSON. */
   const tools = {
     async email_review_create(args, base) {
@@ -686,6 +711,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     },
     email_review_read: (args) => read(args),
     email_review_tasks: (args, base) => tasks(args, base),
+    email_review_clear: (args, base) => clear(args, base),
     async email_review_update(args, base) {
       const { rv, only } = await update(args, base);
       if (only) return { review: rv.id, status: rv.status, working: rv.problems.filter((p) => p.state === 'working').map((p) => p.id), ...seenOf(rv) };
@@ -729,6 +755,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       if (scopes.includes(b.scope)) p.scope = b.scope;
       if (b.from) p.from = { t: Number(b.from.t) || 0, c: Number(b.from.c) || 0 };
       p.sync = !!b.sync;
+      delete p.snoozed;
       p.decision = ['fix', 'fine'].includes(b.decision) ? b.decision : null;
       p.unread = false;
       if (p.decision !== 'fix' || p.state !== 'queued') for (const k of ['edits', 'tags', 'pictures']) delete p[k];
@@ -765,6 +792,16 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     /** One, or every one that waits. */
     seen(rv, b) {
       for (const p of b.all ? rv.problems.filter((q) => ['new', 'check'].includes(q.state)) : [problemOf(rv, b)]) p.unread = !!b.unread;
+    },
+    /** For later: one, or every one that waits. `until`: when it comes back; none: when the person says so. */
+    snooze(rv, b) {
+      const all = b.all ? rv.problems.filter((q) => ['new', 'check'].includes(q.state) && !q.snoozed) : [problemOf(rv, b)];
+      if (!all.length || all.some((p) => !['new', 'check'].includes(p.state))) throw new Refused('Only what waits for you can be snoozed.');
+      const until = Number(b.until) > Date.now() ? Number(b.until) : true;
+      for (const p of all) Object.assign(p, { snoozed: until, unread: false });
+    },
+    unsnooze(rv, b) {
+      for (const p of b.all ? rv.problems : [problemOf(rv, b)]) delete p.snoozed;
     },
     /** A comment on a place in an email. */
     pin(rv, b) {
@@ -898,14 +935,39 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     return fs.promises.readFile(file);
   }
 
+  /** For the next snoozed problem. Looked at every minute at least: a computer that slept has missed it. */
+  function setAlarm() {
+    clearTimeout(alarm);
+    const next = Math.min(...[...briefs.values()].map((b) => b.wakes));
+    if (next < Infinity) alarm = setTimeout(ring, Math.min(60_000, Math.max(0, next - Date.now()))).unref();
+  }
+  function ring() {
+    for (const [id, b] of briefs) {
+      if (b.wakes > Date.now()) continue;
+      const rv = open.get(id) ?? placed(store.load(id));
+      briefs.delete(id);
+      const due = rv?.problems.filter((p) => p.snoozed <= Date.now() && p.snoozed !== true) ?? [];
+      if (!due.length) continue;
+      open.set(id, rv);
+      for (const p of due) {
+        delete p.snoozed;
+        Object.assign(p, { unread: true, updated: Date.now() });
+      }
+      changed(rv);
+    }
+    setAlarm();
+  }
+
   function brief(id) {
     let b = briefs.get(id);
     if (!b) {
       const rv = open.get(id) ?? placed(store.load(id));
       if (!rv) return null;
-      briefs.set(id, (b = { ...briefOf(rv), heard: rv.heard }));
+      const wakes = Math.min(...rv.problems.map((p) => (typeof p.snoozed === 'number' ? p.snoozed : Infinity)));
+      briefs.set(id, (b = { ...briefOf(rv), heard: rv.heard, wakes }));
+      if (wakes < Infinity) setAlarm();
     }
-    const { heard: last, ...rest } = b;
+    const { heard: last, wakes: _wakes, ...rest } = b;
     return { ...rest, ...presence({ id, heard: last }) };
   }
 
@@ -999,16 +1061,14 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     }
     if (parts[1] === 'remove') {
       if (rv.drawing) throw new Refused('It is still being drawn.');
-      open.delete(rv.id);
-      briefs.delete(rv.id);
-      agents.delete(rv.id);
+      rv.gone = true;
+      forget(rv.id);
       store.remove(rv.id);
-      listChanged();
       return sendJson(res, 200, {});
     }
     const act = Object.hasOwn(ACTIONS, parts[1]) ? ACTIONS[parts[1]] : null;
     if (!act) throw new Refused(`No "${parts[1]}" here.`);
-    const quiet = ['seen', 'heard', 'about', 'close', 'reopen'].includes(parts[1]);
+    const quiet = ['seen', 'heard', 'about', 'close', 'reopen', 'snooze', 'unsnooze'].includes(parts[1]);
     /** Says nothing about what was decided. */
     const aside = quiet || parts[1] === 'say';
     act(rv, b && typeof b === 'object' ? b : {});
@@ -1106,6 +1166,7 @@ const SPECS = (clients) => [
     required: ['review'],
     writes: false,
   },
+  CLEAR_SPEC(SESSION),
 ];
 
 module.exports = { createReviews, REVIEW_SPECS: SPECS };

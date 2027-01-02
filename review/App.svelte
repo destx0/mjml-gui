@@ -15,6 +15,13 @@
     history.pushState(null, '', `/review/${to}${to === 'all' ? '' : problem ? `#v=problem&p=${problem}` : placeIn(to)}`);
     id = to;
   };
+  /** Deleted while one looks at it (an agent was asked to): on to what there is. */
+  let had = '';
+  $effect(() => {
+    if (!home.list || id === 'all') return;
+    if (home.of(id)) had = id;
+    else if (id && had === id) ((had = ''), (id = ''));
+  });
   $effect(() => {
     if (id || !home.list) return;
     const to = entrance(home.list) ?? 'all';

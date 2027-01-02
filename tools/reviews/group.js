@@ -45,15 +45,16 @@ const agentName = (said) => AGENTS.find(([re]) => re.test(String(said ?? '')))?.
 
 /** A problem as a line of a list: how it stands, without its places. */
 function lineOf(p) {
-  const { id, title, detail, rule, who, severity, kind, state, decision, how, note, scope, sync, verdict, change, small, broke, unread, round, updated, created, settled, by } = p;
+  const { id, title, detail, rule, who, severity, kind, state, decision, how, note, scope, sync, verdict, change, small, broke, unread, round, updated, created, settled, by, snoozed } = p;
   const places = p.verdict && p.state !== 'new' ? (p.left?.length ? p.left : (p.before ?? p.at)) : p.at;
-  return { id, title, detail: detail?.slice(0, 200), rule, who, severity, kind, state, decision, how, note: note?.slice(0, 200), scope, sync, verdict, change, small, broke, unread, round, updated, created, settled, by, names: p.names.slice(0, 3), details: [], at: [], thread: p.thread.slice(-4).map((m) => ({ who: m.who, text: m.text.slice(0, 200), at: m.at, round: m.round, answer: m.answer })), screens: new Set(places.map(screenOf)).size };
+  return { id, title, detail: detail?.slice(0, 200), rule, who, severity, kind, state, decision, how, note: note?.slice(0, 200), scope, sync, verdict, change, small, broke, unread, round, updated, created, settled, by, snoozed, names: p.names.slice(0, 3), details: [], at: [], thread: p.thread.slice(-4).map((m) => ({ who: m.who, text: m.text.slice(0, 200), at: m.at, round: m.round, answer: m.answer })), screens: new Set(places.map(screenOf)).size };
 }
 const ORDER = { new: 0, check: 0, queued: 1, sent: 2, working: 2, settled: 3 };
+const orderOf = (p) => (p.snoozed ? 2.5 : ORDER[p.state]);
 
 function briefOf(rv) {
   const over = rv.closed || rv.status === 'approved';
-  const lines = over ? [] : rv.problems.filter((p) => p.how !== 'old').sort((a, b) => ORDER[a.state] - ORDER[b.state]);
+  const lines = over ? [] : rv.problems.filter((p) => p.how !== 'old').sort((a, b) => orderOf(a) - orderOf(b));
   return {
     id: rv.id,
     title: rv.title,
@@ -88,7 +89,7 @@ function briefOf(rv) {
 /** The same emails, and nothing decided in it yet: a newer review takes its place. */
 function isReplacedBy(old, rv) {
   const files = (r) => r.templates.map((t) => t.path).sort().join('\n');
-  return old.id !== rv.id && !old.closed && !old.drawing && old.status === 'reviewing' && old.round === 1 && !old.talk?.length && files(old) === files(rv) && old.problems.every((p) => p.decision === null && p.state === 'new' && !p.thread.length);
+  return old.id !== rv.id && !old.closed && !old.drawing && old.status === 'reviewing' && old.round === 1 && !old.talk?.length && files(old) === files(rv) && old.problems.every((p) => p.decision === null && p.state === 'new' && !p.snoozed && !p.thread.length);
 }
 
 module.exports = { rootOf, agentName, briefOf, isReplacedBy };

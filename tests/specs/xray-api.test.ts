@@ -99,7 +99,7 @@ describe('MCP', () => {
     expect((await rpc('initialize', { protocolVersion: '1999-01-01' })).body.result.protocolVersion).toBe('2025-11-25');
     expect(await send('/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' })).toEqual({ status: 202, body: null });
     const { tools } = (await rpc('tools/list', {}, { 'MCP-Protocol-Version': '2025-06-18' })).body.result;
-    expect(tools.map((t: any) => t.name)).toEqual(['email_map', 'email_xray', 'email_gap', 'email_inspect', 'email_find', 'email_compare', 'email_check', 'email_batch', 'email_minify', 'email_format', 'email_review_create', 'email_review_read', 'email_review_tasks', 'email_review_update']);
+    expect(tools.map((t: any) => t.name)).toEqual(['email_map', 'email_xray', 'email_gap', 'email_inspect', 'email_find', 'email_compare', 'email_check', 'email_batch', 'email_minify', 'email_format', 'email_review_create', 'email_review_read', 'email_review_tasks', 'email_review_update', 'email_review_clear']);
     expect((await rpc('nope')).body.error.code).toBe(-32601);
     expect((await rpc('tools/call', { name: 'nope' })).body.error.code).toBe(-32602);
   });
@@ -128,7 +128,7 @@ describe('MCP', () => {
   test('every tool says what it needs, in JSON Schema', () => {
     for (const t of TOOLS) {
       expect(t.inputSchema.type).toBe('object');
-      expect(t.annotations.readOnlyHint, t.name).toBe(!/minify|format/.test(t.name));
+      expect(t.annotations.readOnlyHint, t.name).toBe(!/minify|format|clear/.test(t.name));
       for (const r of t.inputSchema.required ?? []) expect(t.inputSchema.properties).toHaveProperty(r);
     }
   });

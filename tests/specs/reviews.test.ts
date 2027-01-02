@@ -12,6 +12,7 @@ import { labelsOf, linesFor, stylesOf } from '../../review/xray';
 import { diff, without } from '../../review/inspect/changes';
 import { studioDoc } from '../../src/inspect/studioHost';
 import { clock, entriesOf, timeline } from '../../review/timeline';
+import { snoozeTimes } from '../../review/snooze';
 import { badgeOf, between, folderOf, isSmall, marksFor, onlyCases, opensAt, showFor, shownOn, standOf, together } from '../../review/logic';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createXrayApi } = require('../../tools/xray-api.js');
@@ -164,6 +165,117 @@ describe('a problem that is only in some test cases', () => {
     const more = await tool('review_tasks', { review: id, add: [{ title: 'Another', element: 'Hi' }, { title: 'One', element: 'Hi', cases: ['Gold'] }] });
     expect(more.added).toMatchObject([{ title: 'Another' }, { title: 'One', cases: ['Gold'] }]);
     expect(more.in_every_case).toHaveLength(1);
+  });
+});
+
+describe('snoozed, for later', () => {
+  const list = async () => (await call('GET', '/api/review')).body.reviews;
+  const first = async (id: string) => (await page(id)).problems[0];
+
+  it('one goes out of Pending, and comes back unread at its time', async () => {
+    const { id } = await begin();
+    const before = (await page(id)).updated;
+    await act(id, 'snooze', { id: 'P1', until: Date.now() + 400 });
+    expect(folderOf(await first(id))).toBe('snoozed');
+    expect((await first(id)).unread).toBe(false);
+    expect((await page(id)).updated).toBe(before);
+    expect((await list())[0].problems.some((p: any) => p.snoozed > 0)).toBe(true);
+    await new Promise((ok) => setTimeout(ok, 700));
+    expect(await first(id)).toMatchObject({ unread: true, state: 'new' });
+    expect(folderOf(await first(id))).toBe('you');
+  });
+
+  it('a whole review, until it is brought back; a decision ends it too', async () => {
+    const { id } = await begin();
+    await act(id, 'snooze', { all: true });
+    expect((await page(id)).problems.every((p: any) => p.snoozed === true)).toBe(true);
+    await act(id, 'decide', { id: 'P1', decision: 'fix', scope: 'all', from: { t: 0, c: 0 } });
+    expect((await first(id)).snoozed).toBeUndefined();
+    expect((await call('POST', `/api/review/${id}/snooze`, { id: 'P1' })).status).not.toBe(200);
+    await act(id, 'unsnooze', { all: true });
+    expect((await page(id)).problems.some((p: any) => p.snoozed)).toBe(false);
+  });
+
+  it('offers times that are still to come', () => {
+    for (const day of [3, 4, 9]) {
+      const now = new Date(2027, 0, day, 22, 0).getTime();
+      const times = snoozeTimes(now);
+      expect(times.every((t) => t.until === true || t.until > now)).toBe(true);
+      expect(new Set(times.map((t) => t.until)).size).toBe(times.length);
+    }
+    expect(new Date(snoozeTimes(new Date(2027, 0, 2, 12).getTime())[2].until as number).getDay()).toBe(1);
+  });
+});
+
+describe('clearing up, when the user asks for it', () => {
+  const clear = (args: object) => tool('review_clear', args);
+  const names = async () => (await call('GET', '/api/review')).body.reviews.map((r: any) => r.title).sort();
+  const one = (name: string, more: object = {}) => begin({ templates: [{ path: file(name) }], title: name, ...more });
+
+  it('single problems, and they stay away in the next round', async () => {
+    const { id } = await one('a.html', { findings: [{ title: 'Too close', element: 'Hi' }, { title: 'Keep', element: 'Hi' }] });
+    const ids = (await page(id)).problems.filter((p: any) => p.title !== 'Keep').map((p: any) => p.id);
+    expect((await clear({ what: 'problems', review: id, ids: [...ids, 'P99'] })).error).toMatch(/P99.*Nothing was deleted/);
+    expect((await clear({ what: 'problems', review: id, ids })).deleted.problems).toHaveLength(2);
+    expect((await page(id)).problems.map((p: any) => p.title)).toEqual(['Keep']);
+    write('a.html', 10, 'again');
+    await tool('review_update', { review: id, done: [] });
+    expect((await page(id)).problems.filter((p: any) => !p.change).map((p: any) => p.title)).toEqual(['Keep']);
+  });
+
+  it('the history: what is over, not what is open or sent', async () => {
+    const { id: a } = await one('a.html', { findings: [{ title: 'Open', element: 'Hi' }] });
+    const { id: b } = await one('b.html');
+    await act(a, 'settle', { id: (await page(a)).problems.find((p: any) => p.who === 'mahmail').id });
+    await act(b, 'decide', { id: 'P1', decision: 'fix', scope: 'all', from: { t: 0, c: 0 } });
+    await act(b, 'send');
+    await act(b, 'close');
+    const got = await clear({ what: 'history' });
+    expect(got.deleted).toEqual({ settled_problems: 1 });
+    expect(await names()).toEqual(['a.html', 'b.html']);
+    expect((await page(a)).problems.map((p: any) => p.title)).toEqual(['Open']);
+    await act(b, 'settle', { id: 'P1' });
+    await act(b, 'close');
+    expect((await clear({ what: 'history' })).deleted).toEqual({ reviews: ['b.html'] });
+    expect(await names()).toEqual(['a.html']);
+    expect((await clear({ what: 'history' })).deleted).toBe('nothing');
+  });
+
+  it('everything, and back again', async () => {
+    const { id } = await one('a.html');
+    await one('b.html');
+    await act(id, 'decide', { id: 'P1', decision: 'fine', scope: 'all', from: { t: 0, c: 0 } });
+    const waiting = tool('review_read', { review: id, wait: 20 });
+    await new Promise((ok) => setTimeout(ok, 50));
+    expect((await clear({ what: 'everything' })).deleted.reviews).toHaveLength(2);
+    // Whoever waited for the user's answer hears of it.
+    expect((await waiting).error).toMatch(/may have been deleted/);
+    expect(await names()).toEqual([]);
+    expect(fs.readFileSync(file('a.html'), 'utf8')).toContain('size:10');
+    expect((await clear({ what: 'undo' })).restored).toHaveLength(2);
+    expect(await names()).toEqual(['a.html', 'b.html']);
+    expect((await page(id)).problems[0]).toMatchObject({ id: 'P1', decision: 'fine' });
+    expect((await clear({ what: 'undo' })).error).toMatch(/nothing to bring back/);
+  });
+
+  it('starts again from the files as they are now, under a new id', async () => {
+    const { id } = await one('a.html', { cases: [{ name: 'One', values: { a: 1 } }, { name: 'Two' }], auto: true });
+    await act(id, 'decide', { id: 'P1', decision: 'fine', scope: 'all', from: { t: 0, c: 0 } });
+    write('a.html', 9);
+    const got = await clear({ what: 'everything', restart: true });
+    expect(got.started_again).toMatchObject([{ title: 'a.html', status: 'reviewing' }]);
+    const rv = await page(got.started_again[0].review);
+    expect(rv).toMatchObject({ round: 1, clients: ['gmail', 'phone'], templates: [{ cases: ['One', 'Two'] }], problems: [{ id: 'P1', state: 'new', decision: null, details: ['9 px'] }] });
+    expect((await call('GET', `/api/review/${id}`)).body.error).toMatch(/no review/);
+    fs.rmSync(file('a.html'));
+    expect((await clear({ what: 'reviews', review: rv.id, restart: true })).error).toMatch(/Nothing was deleted/);
+    expect(await names()).toEqual(['a.html']);
+  });
+
+  it('asks for what it needs', async () => {
+    const { id } = await one('a.html');
+    for (const args of [{}, { what: 'all' }, { what: 'problems', review: id }, { what: 'reviews' }, { what: 'everything', review: id }, { what: 'history', restart: true }, { what: 'everything', project: 'No such' }]) expect((await clear(args)).error, JSON.stringify(args)).toBeTruthy();
+    expect(await names()).toEqual(['a.html']);
   });
 });
 

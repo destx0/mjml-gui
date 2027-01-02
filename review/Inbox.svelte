@@ -17,6 +17,8 @@
   import { type Low, change, home, inFolder, isLost, isOver, putBack, saysOf, stageOf, whoText } from './home.svelte';
   import type { Prefs } from './prefs';
   import type { Brief, Problem, Review } from './types';
+  import SnoozeMenu from './SnoozeMenu.svelte';
+  import { type Until, snoozeText, snoozeTimes } from './snooze';
   import { TONE, ago, statusOf } from './words';
 
   type Props = {
@@ -77,15 +79,25 @@
 
   const toggle = (p: Problem, of?: string) => (of ? other(of, settled(p) ? 'unsettle' : 'settle', { id: p.id }) : act(settled(p) ? 'unsettle' : 'settle', { id: p.id }));
   const read = (p: Problem, of?: string) => (of ? other(of, 'seen', { id: p.id, unread: !p.unread }) : act('seen', { id: p.id, unread: !p.unread }));
+  /** What the menu of times is about, and where it opens. */
+  let later = $state.raw<{ at?: HTMLElement; review?: string; p?: Problem }>();
+  let choosing = $state(false);
+  const snooze = (at: HTMLElement, review?: string, p?: Problem) => ((later = { at, review, p }), (choosing = true));
+  function until(t: Until | null, { review, p } = later!) {
+    const [action, body] = [t === null ? 'unsnooze' : 'snooze', { ...(p ? { id: p.id } : { all: true }), until: t }] as const;
+    void (review ? other(review, action, body) : act(action, body));
+  }
+  const times = (review?: string, p?: Problem) => snoozeTimes(Date.now()).map((t) => ({ label: t.label, hint: t.aside, run: () => until(t.until, { review, p }) }));
   const EMPTY: Record<Folder, string> = {
     you: 'All done.',
     queued: 'Nothing to send.',
     agent: 'Nothing.',
+    snoozed: 'Nothing.',
     settled: 'Nothing.',
   };
 
   /** Below: of every review of the group, in its order. */
-  const LOW: Folder[] = ['queued', 'agent', 'settled'];
+  const LOW: Folder[] = ['queued', 'agent', 'snoozed', 'settled'];
   type Line = { p: Problem; of?: Brief };
   const low = (f: Folder): Line[] => (many && full ? group.filter((b) => !isOver(b)) : [home.of(rv.id)]).flatMap((b): Line[] => (!b || b.id === rv.id ? problems.filter((p) => folderOf(p) === f).map((p) => ({ p, of: b })) : inFolder(b, f, prefs).map((p) => ({ p, of: b }))));
   const lower = $derived(LOW.map((id) => ({ id, lines: low(id) })).filter((l) => l.lines.length));
@@ -108,6 +120,8 @@
     if (!g.mine && (prefs.group === 'names' || !g.n)) return onreview(g.b.id);
     home.fold(all ? canFold : [g.b.id], !isShut(g.b));
   };
+  /** Something in it can be put off. */
+  const waits = (b: Brief) => (b.id === rv.id ? problems : b.problems).some((p) => folderOf(p) === 'you');
   const focus = (el: HTMLElement) => el.querySelector('input')?.focus();
 </script>
 
@@ -139,18 +153,22 @@
       { label: 'Open', icon: 'eye', run: () => (of ? onreview(of, p.id) : onselect(p.id)) },
       ...(!of && ['new', 'check'].includes(p.state) ? [{ label: p.verdict || p.change ? 'Send back' : 'Fix', icon: 'send' as const, run: () => act('decide', { id: p.id, decision: 'fix', scope: prefs.scope, sync: prefs.sync, from: { t: p.at[0]?.[0] ?? 0, c: p.at[0]?.[1] ?? 0 } }) }, { label: 'Fine as it is', icon: 'check' as const, run: () => act('decide', { id: p.id, decision: 'fine' }) }] : []),
       { label: settled(p) ? 'Put back in Pending' : 'Settle', icon: settled(p) ? 'undo' : 'check', run: () => toggle(p, of) },
+      ...(p.snoozed ? [{ label: 'Bring back now', icon: 'undo' as const, run: () => (of ? other(of, 'unsnooze', { id: p.id }) : act('unsnooze', { id: p.id })) }] : []),
+      ...(['you', 'snoozed'].includes(folderOf(p)) ? [{ label: p.snoozed ? 'Snooze longer' : 'Snooze', icon: 'clock' as const, items: () => times(of, p) }] : []),
       { label: p.unread ? 'Mark as read' : 'Mark as unread', icon: 'mail', run: () => read(p, of) },
     ])}>
-    <button type="button" class={['flex w-full min-w-0 items-start rounded-md pr-2 text-left', many ? 'pl-6.5' : 'pl-2', prefs.rows === 'one' ? 'py-1' : 'py-1.5']} aria-current={!of && selected === p.id ? 'true' : undefined} title={[p.title, st.text, of ? plural(n, 'screen') : whereText(rv, p), ago(p.updated, home.now)].filter(Boolean).join('\n')} onclick={() => (of ? onreview(of, p.id) : onselect(p.id))}>
+    <button type="button" class={['flex w-full min-w-0 items-start rounded-md pr-2 text-left', many ? 'pl-6.5' : 'pl-2', prefs.rows === 'one' ? 'py-1' : 'py-1.5']} aria-current={!of && selected === p.id ? 'true' : undefined} title={[p.title, st.text, snoozeText(p, home.now), of ? plural(n, 'screen') : whereText(rv, p), ago(p.updated, home.now)].filter(Boolean).join('\n')} onclick={() => (of ? onreview(of, p.id) : onselect(p.id))}>
       <span class="min-w-0 flex-1 self-center">
         <span class={['name block', prefs.rows === 'one' ? 'truncate-1' : prefs.rows === 'full' ? 'line-clamp-3' : 'line-clamp-2', !of && selected === p.id ? 'text-fg' : settled(p) ? 'text-fg-3' : bold ? 'text-fg' : 'text-fg-2', bold && 'font-semibold']}>{p.title}</span>
         <!-- Only what the title, the section and the number don't say. -->
         {#if prefs.rows !== 'one' && st.tone !== 'none' && folderOf(p) === 'you' && !/^\d+ screens?$/.test(st.text)}<span class="block truncate-1 text-2xs {TONE[st.tone]}">{st.text}</span>{/if}
+        {#if prefs.rows !== 'one' && folderOf(p) === 'snoozed' && typeof p.snoozed === 'number'}<span class="block truncate-1 text-2xs text-fg-3">{snoozeText(p, home.now).replace('Snoozed until', 'Until')}</span>{/if}
         {#if prefs.rows === 'full' && !of}<span class="block truncate-1 text-2xs text-fg-3">{whereText(rv, p)}</span>{/if}
       </span>
     </button>
     <span class={['absolute right-1 flex rounded-md bg-chrome opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100', prefs.rows === 'one' ? 'top-0.5' : 'top-1']}>
       {#if folderOf(p) === 'you'}<IconButton size="sm" icon="mail" label={p.unread ? 'Mark as read' : 'Mark as unread (U)'} onclick={() => read(p, of)} />{/if}
+      {#if ['you', 'snoozed'].includes(folderOf(p))}<IconButton size="sm" icon="clock" label={p.snoozed ? 'Bring back, or snooze longer' : 'Snooze'} aria-haspopup="menu" onclick={(e) => snooze(e.currentTarget as HTMLElement, of, p)} />{/if}
       <IconButton size="sm" icon={settled(p) ? 'undo' : 'check'} label={settled(p) ? 'Put back (E)' : 'Settle (E)'} onclick={() => toggle(p, of)} />
     </span>
   </li>
@@ -185,6 +203,7 @@
                 { label: b.title, title: true },
                 ...(g.mine ? [] : [{ label: 'Open', icon: 'eye' as const, run: () => onreview(b.id) }]),
                 ...(news ? [{ label: 'Mark all as read', icon: 'mail' as const, run: () => other(b.id, 'seen', { all: true, unread: false }) }] : []),
+                ...(waits(b) ? [{ label: 'Snooze', icon: 'clock' as const, items: () => times(b.id) }] : []),
                 { label: 'Archive', icon: 'check' as const, run: () => onarchive(b.id) },
                 ...(g.n && prefs.group !== 'names' ? [{ label: closed ? 'Unfold' : 'Fold', run: () => home.fold([b.id], !closed) }, { label: 'Fold the others', run: () => (home.fold(canFold.filter((id) => id !== b.id), true), home.fold([b.id], false)) }] : []),
               ])}>
@@ -199,6 +218,7 @@
                 <span class="truncate-1 flex-1 font-semibold text-fg">{b.title}</span>
                 {#if pending}<span class={['flex-none text-2xs tabular-nums', news ? 'font-semibold text-primary' : 'text-fg-3']}>{pending}</span>{:else if stageOf(b) !== 'you'}<span class="flex-none text-2xs {st.tone}">{st.text}</span>{/if}
               </button>
+              {#if waits(b)}{@render away('Snooze', 'Everything in it that waits for you, for later', (e) => snooze(e.currentTarget as HTMLElement, b.id))}{/if}
               {@render away('Archive', 'Out of the list, until the agent has news', () => onarchive(b.id))}
             </h3>
             {#if !closed && g.n}
@@ -233,6 +253,8 @@
   </div>
 </div>
 
+<SnoozeMenu bind:open={choosing} anchor={later?.at} snoozed={!!later?.p?.snoozed} onpick={until} />
+
 {#snippet section(id: Low, label: string, title: string, n: number, list: Snippet)}
   {const open = $derived(home.sections.has(id))}
   <section class={['flex min-h-9 flex-col border-t border-line', open ? 'shrink' : 'flex-none']} aria-label={label}>
@@ -244,7 +266,7 @@
 {/snippet}
 
 <!-- Seen when the pointer is there, or the keyboard. -->
-{#snippet away(text: string, title: string, run: () => void)}
+{#snippet away(text: string, title: string, run: (e: MouseEvent) => void)}
   <button type="button" class="sr-only h-7 flex-none rounded-md text-2xs text-fg-3 group-hover/head:not-sr-only group-hover/head:px-1.5! hover:bg-hover hover:text-fg focus-visible:not-sr-only focus-visible:px-1.5! pointer-coarse:not-sr-only" {title} onclick={run}>{text}</button>
 {/snippet}
 
@@ -252,8 +274,11 @@
 {#snippet name(b: Brief, later: boolean, id: Folder)}
   <li class={['group/head flex h-7 items-center pl-5', later && 'mt-1.5 border-t border-line']}>
     <button type="button" class="truncate-1 min-w-0 flex-1 px-1.5 text-left text-2xs text-fg-3 hover:text-fg" title={[b.title, whoText(b)].filter(Boolean).join('\n')} onclick={() => b.id !== rv.id && onreview(b.id)}>{b.title}</button>
-    {#if id === 'agent' && isLost(b, home.now)}<span class="flex-none px-1.5 text-2xs text-warn group-hover/head:hidden">Not picked up</span>{/if}
-    {@render away('Archive', 'Out of the list, until the agent has news', () => onarchive(b.id))}
+    {#if id === 'snoozed'}{@render away('Bring back', 'All of it, into Pending', () => void other(b.id, 'unsnooze', { all: true }))}
+    {:else}
+      {#if id === 'agent' && isLost(b, home.now)}<span class="flex-none px-1.5 text-2xs text-warn group-hover/head:hidden">Not picked up</span>{/if}
+      {@render away('Archive', 'Out of the list, until the agent has news', () => onarchive(b.id))}
+    {/if}
   </li>
 {/snippet}
 

@@ -43,7 +43,7 @@ function collect(rv, units, fine) {
     for (const s of u.screens) {
       for (const f of s.found) {
         const key = `${f.rule}|${f.title}`;
-        if (!rv.auto || fines[fineKey(key, f.name)]) continue;
+        if (!rv.auto || rv.dropped?.includes(key) || fines[fineKey(key, f.name)]) continue;
         add(key, { rule: f.rule, title: f.title, who: 'mahmail', severity: f.severity, kind: f.kind ?? '' }, [t, c, s.client, f.n ?? null, f.line ?? null], f.detail, f.name);
       }
       for (const a of s.asked) {
@@ -165,6 +165,8 @@ const tell = (p, who, text, round, more) => {
   p.thread.push({ who, text, at: Date.now(), round, ...more });
   p.updated = Date.now();
   p.unread = who !== 'you';
+  // News about it: it is not for later any more.
+  delete p.snoozed;
 };
 
 function addProblem(rv, about, state = 'new') {
@@ -253,7 +255,7 @@ function nextRound(rv, units, fine, done, options = {}) {
   const list = [...own.entries()].sort((a, b) => b[1].at.length - a[1].at.length);
   rv.changesCut = Math.max(0, list.length - MOST_CHANGES);
   // Those of the round before nobody said anything about are settled by their age.
-  rv.problems.forEach((p) => p.change && p.state === 'new' && p.round < rv.round && settle(p, 'old'));
+  rv.problems.forEach((p) => p.change && p.state === 'new' && !p.snoozed && p.round < rv.round && settle(p, 'old'));
   for (const [key, ch] of list.slice(0, MOST_CHANGES)) addProblem(rv, { key: `change|${rv.round}|${key}`, rule: 'change', title: ch.title, who: 'mahmail', severity: 'low', kind: ch.kind, names: ch.names, ...(ch.detail ? { detail: ch.detail } : {}), details: ch.details ?? [''], at: ch.at, change: true, small: ch.small });
   lost(rv);
 }
@@ -264,6 +266,7 @@ function settle(p, how) {
   p.how = how;
   p.settled = Date.now();
   p.unread = false;
+  delete p.snoozed;
 }
 
 module.exports = { lost, collect, changesOf, firstRound, nextRound, addProblem, settle, tell, inScope, screenOf, fineKey, plural, sayWhat };

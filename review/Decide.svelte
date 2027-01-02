@@ -7,12 +7,16 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Button from '../src/ui/kit/Button.svelte';
+  import IconButton from '../src/ui/kit/IconButton.svelte';
   import Icon from '../src/ui/kit/Icon.svelte';
   import Select from '../src/ui/kit/Select.svelte';
   import Changes from './Changes.svelte';
   import Composer from './Composer.svelte';
   import Said from './Said.svelte';
   import Shown from './Shown.svelte';
+  import SnoozeMenu from './SnoozeMenu.svelte';
+  import { home } from './home.svelte';
+  import { type Until, snoozeText } from './snooze';
   import { type NumberedMark, numbered, onlyCases, plural, screensOf, showFor } from './logic';
   import type { Prefs } from './prefs';
   import type { At, Edit, Problem, Review, Scope, Tag } from './types';
@@ -72,6 +76,9 @@
 
   const decide = async (decision: 'fix' | 'fine' | null, next = true) => (await act('decide', { id: p.id, decision, note: note.text, tags: $state.snapshot(note.tags), pictures: $state.snapshot(note.pictures), scope, sync, ...(decision === 'fix' && tried.length ? { edits: tried } : {}), from: { t: screen.t, c: screen.c } })) && next && ondone();
   const settle = async () => (await act('settle', { id: p.id })) && ondone();
+  let choosing = $state(false);
+  let clock = $state<HTMLElement | null>();
+  const snooze = async (until: Until | null) => (await act(until === null ? 'unsnooze' : 'snooze', { id: p.id, until })) && until !== null && ondone();
   const edits = $derived(tried.length ? tried : p.state === 'queued' ? (p.edits ?? []) : []);
   const wide = $derived(beside ? 'flex-1' : '');
 </script>
@@ -88,8 +95,8 @@
       {#if !more && only.length > FEW + 1}<li><button type="button" class="h-5.5 px-1 text-2xs text-fg-3 hover:text-fg" onclick={() => (more = true)}>+{only.length - FEW}</button></li>{/if}
     </ul>
   {/if}
-  {#if st.tone !== 'none' || !open || p.thread.length > said.length || all !== undefined}<p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-2xs text-fg-3">
-    {#if st.icon === 'spinner'}<Icon name="spinner" size={12} class="animate-spin" />{/if}<span class={TONE[st.tone]} title={p.change ? 'Nobody asked for it' : undefined}>{st.text}</span>
+  {#if st.tone !== 'none' || !open || p.snoozed || p.thread.length > said.length || all !== undefined}<p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-2xs text-fg-3">
+    {#if st.icon === 'spinner'}<Icon name="spinner" size={12} class="animate-spin" />{/if}{#if !p.snoozed || st.tone !== 'none'}<span class={TONE[st.tone]} title={p.change ? 'Nobody asked for it' : undefined}>{st.text}</span>{/if}{#if p.snoozed}<span>{snoozeText(p, home.now)}</span>{/if}
     {#if p.thread.length > 1 && (all !== undefined || p.thread.length > said.length)}<button type="button" class="underline-offset-2 hover:text-fg hover:underline" onclick={() => (all = !wholeThread)}>{wholeThread ? 'Less' : 'Earlier'}</button>{/if}
   </p>{/if}
   {#if said.length}
@@ -110,6 +117,10 @@
       <label class="flex items-center gap-2 text-2xs whitespace-nowrap text-fg-2" title="Your agent makes the same change in templates that aren’t in this review"><input type="checkbox" class="accent-primary" bind:checked={sync} onchange={() => p.state === 'queued' && decide('fix', false)} />Sync other templates</label>
     {/if}
     <div class={['flex items-center gap-1.5', beside ? 'mt-0.5' : 'ml-auto']}>
+      {#if p.state === 'new' || p.state === 'check'}
+        <IconButton icon="clock" bind:el={clock} data-snooze label={p.snoozed ? 'Bring back, or snooze longer (Z)' : 'Not sure yet: snooze (Z)'} aria-haspopup="menu" aria-expanded={choosing} onclick={() => (choosing = !choosing)} />
+        <SnoozeMenu bind:open={choosing} anchor={clock} snoozed={!!p.snoozed} onpick={snooze} />
+      {/if}
       {#if p.state === 'new'}
         {#if p.change}<Button class={wide} onclick={() => decide('fix')} title="Your agent puts it right (F)">Send back</Button><Button class={wide} variant="primary" onclick={() => decide('fine')} title="It may stay as it is now (I)">Fine</Button>
         {:else}<Button class={wide} onclick={() => decide('fine')} title="Fine as it is: not brought up again (I)">Fine</Button><Button class={wide} variant="primary" onclick={() => decide('fix')} title="Your agent fixes it (F)">{tried.length ? 'Fix like this' : 'Fix'}</Button>{/if}

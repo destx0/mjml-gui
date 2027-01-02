@@ -83,6 +83,8 @@
   through a bounded queue (`queue.js`) that always leaves a hidden page free.
 - A finding names its test cases (`cases`; none: all of them, and the agent is asked about it).
   Where a problem opens is `opensAt` in `review/logic.ts`: always a case it is in.
+- `email_review_clear` (`tools/reviews/clear.js`) deletes, and starts again, when the user asks an agent
+  for it. What goes is kept for a week in `data/reviews/deleted/` for its `undo`.
 - What an agent points at (`show`: marks in the email, its own screenshots) is in
   `tools/reviews/show.js`; the page finds the same thing on other screens by name.
 - Reviews of one project are one group: `tools/reviews/group.js` says which project,
@@ -102,7 +104,8 @@
   no icon beside words that say it already, no overview (removed on request).
 - Its list is a mailbox: bold is unread, what was decided leaves Pending (and so does a
   review without anything that waits), Archive is the server's `close`. What was sent goes
-  on in an archived review, and news from the agent brings it back.
+  on in an archived review, and news from the agent brings it back. Snoozed (`p.snoozed`, a time
+  or true) is for later: the server's alarm, news or a decision takes it away.
 - `review/Bar.svelte` is its status bar, as Studio's: which email, which inbox, and how it
   is shown. The sidebar is only the problem and, at the bottom, the large message field.
 - A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).

@@ -43,7 +43,7 @@
    - Cursor, in ~/.cursor/mcp.json: {"mcpServers":{"mahmail":{"url":"${MCP}"}}}
    - Anything else: add it the way its documentation says for an HTTP server.
    Keep the servers that are already there.
-3. Reload your MCP servers, or tell me to restart you. The tools are email_map, email_xray, email_gap, email_inspect, email_find, email_compare and email_check, email_batch for several of them at once, email_minify and email_format for the code itself, and email_review_create, email_review_read and email_review_update to go through emails with me on a page.
+3. Reload your MCP servers, or tell me to restart you. The tools are email_map, email_xray, email_gap, email_inspect, email_find, email_compare and email_check, email_batch for several of them at once, email_minify and email_format for the code itself, and email_review_create, email_review_read, email_review_tasks and email_review_update to go through emails with me on a page, and email_review_clear to delete from it when I ask.
 4. No MCP support? The same tools answer plain requests: POST ${local}/api/xray/map with {"path":"/absolute/path/email.html"}. The GET address from step 1 describes them all.
 5. Then try email_map on an email file of mine (ask me for one) and tell me what you see.
 

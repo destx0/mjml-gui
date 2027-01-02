@@ -130,7 +130,9 @@ export function saysOf(b: Brief, prefs: Prefs, now: number): { text: string; ton
   const n = pendingOf(b, prefs).length;
   if (n) return { text: `${n} pending`, tone: 'text-fg' };
   const q = inFolder(b, 'queued', prefs).length;
-  return q ? { text: `${q} to send`, tone: 'text-override' } : { text: 'Nothing open', tone: 'text-fg-3' };
+  if (q) return { text: `${q} to send`, tone: 'text-override' };
+  const later = inFolder(b, 'snoozed', prefs).length;
+  return { text: later ? `${later} snoozed` : 'Nothing open', tone: 'text-fg-3' };
 }
 /** Which agent, on what: enough to tell two sessions apart. */
 export const whoText = (b: Brief) => [b.agent, b.session ?? (b.branch && !/^(main|master)$/.test(b.branch) ? b.branch : '')].filter(Boolean).join(' · ');

@@ -218,7 +218,7 @@ const INSTRUCTIONS = [
   'Numbers (#12) and sections (S4) mean the same thing in every client, for one version of the email. After an edit they can shift: names such as button "Review plan" are safer.',
   'Lengths are px of the email. Where a phone shrinks the email the answer says by how much. A text is measured with its line height; "letters N apart" is what the eye sees.',
   'More than one thing to ask? Send them together with email_batch, or as calls side by side: they run at the same time.',
-  'The user has one review session with every agent. email_review_tasks adds a task to it or takes one back; email_review_read without "review" shows what is open and what nobody has picked up.',
+  'The user has one review session with every agent. email_review_tasks adds a task to it or takes one back; email_review_read without "review" shows what is open and what nobody has picked up. When the user wants old problems gone, the history cleared, or to start over: email_review_clear, and never on your own.',
   'To go through emails with the user: email_review_create (give them its link) → email_review_read with "wait" → edit the files → email_review_update, until they approve. Use it when they want to look and decide themselves, or for many templates and test cases at once.',
   'email_minify makes an email ready to send and email_format makes its code readable. They write a file only with "save_to" or "overwrite"; every other tool only reads. Classic Outlook (Word) is not measured. The inboxes are close models, not the real apps.',
 ].join('\n');

@@ -191,6 +191,7 @@
       f: () => problem && ['new', 'check'].includes(problem.state) && document.querySelector<HTMLElement>('[data-note]')?.focus(),
       i: () => problem?.state === 'new' && act('decide', { id: problem.id, decision: 'fine' }).then((ok) => ok && done()),
       e: () => e.shiftKey ? !rv!.closed && archive(id) : problem && (problem.state === 'settled' ? act('unsettle', { id: problem.id }) : act('settle', { id: problem.id }).then((ok) => ok && done())),
+      z: () => document.querySelector<HTMLElement>('[data-snooze]')?.click(),
       r: () => (switching = !switching),
       m: chat,
       u: () => problem && act('seen', { id: problem.id, unread: true }),

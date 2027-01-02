@@ -124,6 +124,8 @@ export interface Problem {
   /** What its rule is about: `gap-below`, `font-size`. */
   prop?: string;
   unread: boolean;
+  /** Put off: when it comes back; true: when the person says so. */
+  snoozed?: number | true;
   round: number;
   updated: number;
   pin?: { client: string; dark: boolean; x: number; y: number; about?: string };

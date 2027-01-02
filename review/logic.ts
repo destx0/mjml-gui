@@ -4,14 +4,15 @@ import type { Area, At, Place, Problem, Review, Scene, SceneItem, Show, ShownIte
 
 export const T = 0, C = 1, B = 2, N = 3, LINE = 4, D = 5, WAS = 6;
 
-export type Folder = 'you' | 'queued' | 'agent' | 'settled';
+export type Folder = 'you' | 'queued' | 'agent' | 'snoozed' | 'settled';
 export const FOLDERS: { id: Folder; label: string; title: string }[] = [
   { id: 'you', label: 'Pending', title: 'These wait for you: new ones, and fixes to check' },
   { id: 'queued', label: 'To send', title: 'You chose what to do; your agent doesn’t know yet' },
   { id: 'agent', label: 'Working', title: 'Your agent has these' },
+  { id: 'snoozed', label: 'Snoozed', title: 'For later: back in Pending at their time, or when there is news' },
   { id: 'settled', label: 'Settled', title: 'Done, or fine as it is' },
 ];
-export const folderOf = (p: Problem): Folder => (p.state === 'queued' ? 'queued' : p.state === 'sent' || p.state === 'working' ? 'agent' : p.state === 'settled' ? 'settled' : 'you');
+export const folderOf = (p: Problem): Folder => (p.state === 'queued' ? 'queued' : p.state === 'sent' || p.state === 'working' ? 'agent' : p.state === 'settled' ? 'settled' : p.snoozed ? 'snoozed' : 'you');
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : word.endsWith('x') ? 'es' : 's'}`;
 export const keyOf = (a: Place | At) => (Array.isArray(a) ? `${a[T]}|${a[C]}|${a[B]}` : `${a.t}|${a.c}|${a.client}`);

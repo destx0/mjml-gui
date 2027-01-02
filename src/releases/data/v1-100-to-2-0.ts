@@ -7,6 +7,22 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.13.0',
+      date: '2027-01-02',
+      title: 'Review: snooze what you aren’t sure about, and let your agent clear up',
+      summary: 'Put a problem or a whole review off until later. And ask your agent to delete problems, clear the history, or wipe everything and begin again. For a week it can bring back the last thing it deleted.',
+      features: [
+        'Snooze a problem: the clock beside its buttons or in the list, or Z. In 3 hours, tomorrow, next week, or until you bring it back. It waits under Snoozed and comes back unread.',
+        'Snooze a whole review from its heading: everything in it that waits for you. News from your agent brings a snoozed problem back early.',
+        'Agents can delete single problems, the history (what is settled, approved or archived), whole reviews, or everything, when you ask for it. Your email files are never touched.',
+        'Start again: the same emails, test cases and inboxes, drawn from the files as they are now, with nothing decided yet.',
+        'Undo brings back what the last deletion took, for a week.',
+      ],
+      improvements: [
+        'A review that is deleted while you look at it makes way for the next one.',
+      ],
+    },
+    {
       version: '2.12.0',
       date: '2027-01-02',
       title: 'Review: a problem opens in the test case it is in',

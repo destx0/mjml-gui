@@ -7,6 +7,19 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.15.0',
+      date: '2027-01-02',
+      title: 'A mahmail skill for agents, and skills on the install page',
+      summary: 'Agents learn to write .mah emails: the layout tags, components, conditions and the export to .vm. The install page shows how to add all four skills.',
+      features: [
+        'The mahmail skill: say “make an email”, “add a section” or “export as vm” and the agent writes it the way mahMail does.',
+        'Install has a part “Add the skills”: pick Antigravity, Claude Code or Codex, and run one line. The same line updates them.',
+      ],
+      improvements: [
+        'Agents that measure a .mah file are told its warnings too, such as text a component has no place for, with the file and line.',
+      ],
+    },
+    {
       version: '2.14.0',
       date: '2027-01-02',
       title: 'Review: a map of where a problem is, and lighter tools for agents',

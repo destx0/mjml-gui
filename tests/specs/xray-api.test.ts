@@ -143,13 +143,27 @@ describe('what it costs an agent to know the tools', () => {
 
   test('skills, each with its name and when to use it, and only tools there are', async () => {
     const { body } = await send('/api/xray/skills', null, {}, 'GET');
-    expect(Object.keys(body).sort()).toEqual(['email-minify', 'email-review', 'email-xray']);
+    expect(Object.keys(body).sort()).toEqual(['email-minify', 'email-review', 'email-xray', 'mahmail']);
     for (const [name, text] of Object.entries<string>(body)) {
       expect(text).toMatch(new RegExp(`^---\\nname: ${name}\\ndescription: .{60,400}\\n---\\n`));
       expect(text.length).toBeLessThan(3000);
       for (const [tool] of text.matchAll(/email_\w+/g)) expect(TOOLS.map((t: any) => t.name), tool).toContain(tool);
     }
     expect((await send('/api/xray/skills', null, { 'cf-ray': 'x' }, 'GET')).status).toBe(403);
+  });
+});
+
+describe('the mahmail skill', () => {
+  test('its example is an email that compiles without a word', async () => {
+    const { compileMah } = await import('../../src/mah/compile');
+    const text = fs.readFileSync(path.join(__dirname, '../../tools/skills/mahmail/SKILL.md'), 'utf8');
+    const [email, notice] = [...text.matchAll(/```html\n([\s\S]*?)```/g)].map((m) => m[1]);
+    const files: Record<string, string> = { 'emails/A.mah': email, 'components/Notice.mah': notice, 'styles/main.css': '.card { padding: 24px; }' };
+    const res = compileMah('emails/A.mah', { readFile: (p) => files[p] });
+    expect(res.diagnostics).toEqual([]);
+    expect(res.html).toContain('#if($isMember)');
+    expect(res.html).toContain('Your points');
+    expect(res.html).not.toContain('Shown when');
   });
 });
 

@@ -93,7 +93,8 @@ export async function htmlOf(input: EmailInput, notes: string[]): Promise<string
   const res = compileMah(input.name, { readFile: (p) => files[p.replace(/^\.?\/+/, '')] });
   const errors = res.diagnostics.filter((d) => d.level === 'error');
   if (!res.html) throw new AskError(`${input.name} doesn't compile: ${errors.map((d) => `${d.line ? `line ${d.line}: ` : ''}${d.message}`).join('; ')}`);
-  errors.slice(0, 5).forEach((d) => notes.push(`${d.file || input.name}${d.line ? `:${d.line}` : ''}: ${d.message}`));
+  // A warning is often something left out of the email, such as content its component has no place for.
+  [...errors, ...res.diagnostics.filter((d) => d.level === 'warning')].slice(0, 8).forEach((d) => notes.push(`${d.file || input.name}${d.line ? `:${d.line}` : ''}: ${d.message}`));
   return darkMetaTags(res.html, parseDarkCss(input.source));
 }
 

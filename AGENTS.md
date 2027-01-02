@@ -115,7 +115,8 @@
 ## Agents' tools and skills
 - What the MCP says (`tools/xray-api.js`, `SPECS` in `tools/reviews/index.js`) is in every conversation
   of every agent: short, nothing twice, and a test keeps it under a size. Answers too: no empty fields.
-- How to work with it is in three skills (`tools/skills/`), in the package and at `/api/xray/skills`.
+- How to work with it is in four skills (`tools/skills/`), in the package and at `/api/xray/skills`; `/install` lists them
+  and has the line that installs them. `mahmail` is how to write .mah: a change of the format goes there too.
   A tool that changes: change its skill too. The user has Antigravity on another PC: a call there
   ends after 180 seconds, and its skills are in `~/.gemini/config/skills`.
 

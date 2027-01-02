@@ -50,6 +50,24 @@
 
 From then on, whenever you make or change an email, measure it with mahMail before you say it is done. When I want to look and decide myself, open a review and give me its link.`;
 
+  /** What to say to an agent, and where each keeps the skills for all projects. */
+  const SKILLS = [
+    { name: 'mahmail', does: 'Write and edit .mah emails, export .vm', say: 'make an email' },
+    { name: 'email-xray', does: 'Measure and compare inboxes', say: 'x-ray this email' },
+    { name: 'email-review', does: 'Decide together on the Review page', say: 'open a review' },
+    { name: 'email-minify', does: 'Ready to send, or readable', say: 'minify' },
+  ];
+  const AGENTS = [
+    { value: '.gemini/config/skills', label: 'Antigravity' },
+    { value: '.claude/skills', label: 'Claude Code' },
+    { value: '.agents/skills', label: 'Codex and others' },
+  ];
+  let folder = $state(AGENTS[0].value);
+  /** Under the same rule as `nodeLine`: it has to read the same in every terminal. */
+  const skillLine = $derived(
+    `node -e "fetch('${local}/api/xray/skills').then(r=>r.json()).then(s=>Object.keys(s).forEach(n=>{const d=os.homedir()+'/${folder}/'+n;fs.mkdirSync(d,{recursive:true});fs.writeFileSync(d+'/SKILL.md',s[n]);console.log(d)}))"`,
+  );
+
   const themes = listThemes().map((t) => ({ value: t.id, label: t.name }));
   let theme = $state(currentThemeId());
   const setTheme = (id: string) => {
@@ -152,6 +170,27 @@ From then on, whenever you make or change an email, measure it with mahMail befo
         Any other agent: an HTTP server at <code>{MCP}</code>. mahMail has to be running, with Chrome, Edge or Chromium on the PC. Only this PC can use it,
         and it writes a file only when your agent asks it to minify or format one.
       </p>
+    </section>
+
+    <section aria-labelledby="skills">
+      <div class="mb-3 mt-12 flex items-center justify-between gap-4">
+        <h2 id="skills" class="text-md font-semibold text-fg">Add the skills</h2>
+        <Select label="Agent" value={folder} options={AGENTS} onchange={(v: string) => (folder = v)} class="w-44" />
+      </div>
+      <p class="mb-3 max-w-[66ch]">
+        With these your agent knows when and how to use mahMail. The prompt above adds them too. To add or update them yourself, run this while mahMail is
+        running, then restart the agent:
+      </p>
+      <CopyCommand command={skillLine} />
+      <dl class="mt-4 border-b border-border text-sm">
+        {#each SKILLS as skill (skill.name)}
+          <div class="grid grid-cols-[120px_1fr_auto] items-baseline gap-4 border-t border-border py-2">
+            <dt><code>{skill.name}</code></dt>
+            <dd>{skill.does}</dd>
+            <dd class="text-fg-3">“{skill.say}”</dd>
+          </div>
+        {/each}
+      </dl>
     </section>
 
     <h2 class="mb-1 mt-12 text-md font-semibold text-fg">More</h2>

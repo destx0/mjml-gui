@@ -82,6 +82,8 @@ export const GLOBAL_ATTRS: Record<string, AttrSpec> = {
   into: { doc: 'Content area of the component this goes into' },
 };
 
+const FULL_AT: AttrSpec = { doc: 'Full width below this screen width (px); without a value, where columns stack', values: ['480px', '600px'], default: 'never', units: ['px'] };
+
 const BLOCK: Record<string, AttrSpec> = {
   height: { doc: 'At least this tall (px), padding included; Outlook too', default: 'as tall as its content', units: ['px'] },
   valign: { ...VALIGN, doc: 'Where the content sits when a height is set', needs: 'height', default: 'middle' },
@@ -98,6 +100,7 @@ export const TAGS: Record<string, TagSpec> = {
       width: { ...WIDTH, unless: ['full-bleed', 'max-width'] },
       align: ALIGN,
       ...BLOCK,
+      gap: { doc: 'Space between the blocks in it (px), instead of their own margins', values: ['8px', '16px', '24px'], units: ['px'], note: 'A larger margin in a block’s own style stands. First and last block: no space at the edge.' },
       'max-width': { doc: 'Right in the email: wider than it (px)', default: 'the email’s width', units: ['px'], unless: ['full-bleed'] },
       'full-bleed': { doc: 'Right in the email: background across the window', kind: 'bool' },
     },
@@ -120,6 +123,7 @@ export const TAGS: Record<string, TagSpec> = {
       fluid: { doc: 'Stack without media queries (Gmail apps)', kind: 'bool', unless: ['no-stack', 'stack-on'], note: 'Gmail’s apps drop media queries for some accounts: a fluid row stacks there too.' },
       'stack-on': { default: 'mobile', unless: ['no-stack', 'fluid'], doc: 'The devices columns are stacked on, side by side on the others', values: ['desktop', 'desktop tablet', 'desktop mobile', 'tablet', 'tablet mobile', 'mobile'] },
       'tablet-at': { needs: 'stack-on', doc: 'Tablets are up to this wide, for stack-on (px)', default: '991px', units: ['px'] },
+      'stack-reverse': { doc: 'Stacked, the last column is on top', kind: 'bool', unless: ['no-stack'], note: 'The email has the last column first, so screen readers read it first too.' },
       dir: { doc: 'rtl: the last column shows first on desktop', values: ['ltr', 'rtl'], closed: true, also: ['auto'], default: 'ltr' },
       width: { ...WIDTH, default: '100%' },
       align: ALIGN,
@@ -144,7 +148,7 @@ export const TAGS: Record<string, TagSpec> = {
       width: { doc: 'Width: px, or % of its place; empty fits the label', default: 'as wide as its label', values: ['100%'], units: ['px', '%'] },
       'outlook-width': { doc: 'Width classic Outlook draws (px) when the label comes from data', units: ['px'], note: 'Only for a rounded button without a width whose label has a variable in it: make it wide enough for the longest one.' },
       align: ALIGN,
-      'full-at': { doc: 'Full width below this screen width (px)', values: ['480px', '600px'], default: 'never', units: ['px'] },
+      'full-at': FULL_AT,
       'hover-bg': { doc: 'Fill under the pointer', kind: 'color', note: HOVER_NOTE },
       'hover-color': { doc: 'Label colour under the pointer', kind: 'color', note: HOVER_NOTE },
       'hover-border': { doc: 'Border colour under the pointer', kind: 'color', note: HOVER_NOTE },
@@ -156,7 +160,7 @@ export const TAGS: Record<string, TagSpec> = {
     example: '<img src="cid:logo" alt="Little Wren Coffee" width="160">',
     note: 'Classic Outlook ignores a width set in CSS: give it the attribute.',
     snippet: ' src="${1:cid:image}" alt="$2" width="${3:300}" height="${4:200}" />$0',
-    attrs: { src: SRC, alt: { doc: 'What it shows; empty when decorative' }, width: { doc: 'Width in px (Outlook needs it)', number: 'size' }, height: { doc: 'Height in px', number: 'size' }, align: { ...ALIGN, also: ['top', 'middle', 'bottom', 'baseline', 'texttop', 'absmiddle', 'absbottom'] }, srcset: { doc: 'Retina sources' } },
+    attrs: { src: SRC, 'dark-src': { ...SRC, doc: 'Picture shown in dark mode instead, like a light logo', note: 'Apple Mail and some others swap it. Gmail and classic Outlook keep the first: it should be readable on dark too.' }, 'full-at': { ...FULL_AT, note: 'Needs media queries: where an inbox drops them it keeps its width.' }, alt: { doc: 'What it shows; empty when decorative' }, width: { doc: 'Width in px (Outlook needs it)', number: 'size' }, height: { doc: 'Height in px', number: 'size' }, align: { ...ALIGN, also: ['top', 'middle', 'bottom', 'baseline', 'texttop', 'absmiddle', 'absbottom'] }, srcset: { doc: 'Retina sources' } },
   },
   a: { doc: 'Link', snippet: ' href="${1:https://}">$0</a>', attrs: { href: HREF, target: { doc: 'Where it opens', values: ['_blank'] }, rel: { doc: 'With target="_blank"', values: ['noopener'] } } },
   p: { doc: 'Paragraph' },
@@ -189,9 +193,10 @@ export const TAGS: Record<string, TagSpec> = {
     attrs: { cols: { doc: 'Cells a row', number: 'count', values: ['2', '3', '4'], default: '2' },
       gap: { doc: 'Space between cells (px)', values: ['8px', '16px', '24px'], default: '0', units: ['px'] },
       'row-gap': { doc: 'Space between rows (px)', values: ['8px', '16px', '24px'], default: 'the same as gap', units: ['px'] },
-      'no-stack': { doc: 'Stay side by side on phones', kind: 'bool', unless: ['stack-on', 'stack-at', 'fluid'] },
+      'mobile-cols': { doc: 'Cells a row on phones, instead of one', number: 'count', values: ['2', '3'], default: '1' },
+      'no-stack': { doc: 'Stay side by side on phones', kind: 'bool', unless: ['stack-on', 'stack-at', 'fluid', 'mobile-cols'] },
       'stack-at': { doc: 'Cells stack below this width (px)', unless: ['no-stack'], values: ['480px', '600px'], default: 'the email’s stack-at', units: ['px'] },
-      fluid: { doc: 'Stack without media queries (Gmail apps)', kind: 'bool', unless: ['no-stack', 'stack-on'] },
+      fluid: { doc: 'Stack without media queries (Gmail apps)', kind: 'bool', unless: ['no-stack', 'stack-on', 'mobile-cols'] },
       valign: { ...VALIGN, default: 'top' },
     },
   },

@@ -21,12 +21,12 @@ export interface Drawer {
 const CONTENT: Record<string, Drawer[]> = {
   btn: [{ cat: 'content', title: 'Link', keys: ['href'] }],
   a: [{ cat: 'content', title: 'Link', keys: ['href'] }],
-  img: [{ cat: 'content', title: 'Picture', keys: ['src', 'alt', 'href', 'role'] }],
+  img: [{ cat: 'content', title: 'Picture', keys: ['src', 'dark-src', 'alt', 'href', 'role'] }],
   row: [
     { cat: 'content', title: 'Columns', keys: ['mah:layout', 'label:', 'gap', 'valign'] },
-    { cat: 'content', title: 'Stacking', keys: ['stack-on', 'stack-at', 'fluid', 'dir'] },
+    { cat: 'content', title: 'Stacking', keys: ['stack-on', 'stack-at', 'stack-reverse', 'fluid', 'dir'] },
   ],
-  grid: [{ cat: 'content', title: 'Grid', keys: ['cols', 'gap', 'valign'] }],
+  grid: [{ cat: 'content', title: 'Grid', keys: ['cols', 'mobile-cols', 'gap', 'valign'] }],
   menu: [{ cat: 'content', title: 'Links', keys: ['label:', 'layout', 'align', 'link-color', 'item-padding', 'separator', 'separator-color'] }],
   social: [{ cat: 'content', title: 'Icons', keys: ['label:', 'size', 'align'] }],
   video: [{ cat: 'content', title: 'Video', keys: ['src', 'poster', 'label:', 'alt'] }],

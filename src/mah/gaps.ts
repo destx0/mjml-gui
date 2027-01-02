@@ -18,7 +18,7 @@ import { selectAll } from 'css-select';
 import { MahElement, MahNode, getAttr, hasAttr, isBlankText, isElement } from './ast';
 import { CssItem, CssRule, Decl, desktopFrom, desktopQuery, longhands, makeAdapter, parseDecls, setStyle, specificity } from './css';
 import { directiveKind } from './editor/directives';
-import { MARK } from './lower';
+import { MARK } from './marks';
 
 type Spec = ReturnType<typeof specificity>;
 /** A screen: no `@media` at all, up to a width, or (the email's own desktop styles) from one. */

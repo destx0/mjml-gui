@@ -6,9 +6,10 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import type { MahAttr } from '../ast';
-import { alignMark, parseDecls } from '../css';
+import { alignMark, parseDecls, printStyle } from '../css';
 import { firstBranches } from '../cssVelocity';
-import { colCell, px, rowInfo, ROUNDED_ROW, hasRadius } from '../lower';
+import { gapStyle } from '../boxGap';
+import { colCell, fullAtOf, isRtl, px, rowInfo, ROUNDED_ROW, hasRadius } from '../lower';
 import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude, refreshPrimitive } from './convert';
 import { fitBand, isOuter, isWide } from './container';
 import { directiveKind } from './directives';
@@ -23,6 +24,32 @@ import { cidPlaceholder, isPlaceholderImage, placeholderImage } from '../../plac
 export function docStackAt(editor: Editor): number {
   const body = getMahState(editor)?.body;
   return px(body?.find((a) => a.name === 'stack-at')?.value) ?? 600;
+}
+
+/** The open document is written right to left. */
+export function docRtl(editor: Editor): boolean {
+  const body = getMahState(editor)?.body;
+  const of = (name: string) => body?.find((a) => a.name === name)?.value;
+  return isRtl(of('dir'), of('lang'));
+}
+
+/** A row as the open document lays it out. */
+export const rowInfoOf = (row: Component, editor: Editor) => rowInfo(attrsOf(row), docStackAt(editor), docRtl(editor));
+
+/** `full-at` of a picture or button; without a value, the width its columns stack at. */
+export function fullAt(m: Component, editor: Editor): number | undefined {
+  const value = attr(m, 'full-at');
+  if (value === undefined) return undefined;
+  let at = m.parent();
+  while (at && !(at.get('type') === T.row && rowInfoOf(at, editor).steps.some((s) => s.under))) at = at.parent();
+  return fullAtOf(value, (at && rowInfoOf(at, editor).steps.find((s) => s.under)?.bp) || docStackAt(editor));
+}
+
+/** The gap of the box a block stands in, through the component or content area around it. */
+function gapAround(m: Component): number | undefined {
+  let at = m.parent();
+  while (at && (at.get('type') === T.include || at.get('type') === T.slot)) at = at.parent();
+  return at?.get('type') === T.box ? px(attr(at, 'gap')) : undefined;
 }
 
 const attrsOf = (m: Component): MahAttr[] => (m.get('mahAttrs') as MahAttr[]) || [];
@@ -159,7 +186,7 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
   if (type === T.col) {
     const row = m.parent();
     if (!row || row.get('type') !== T.row) return { attrs: {}, style: '', classes: [] };
-    const info = rowInfo(attrsOf(row), docStackAt(editor));
+    const info = rowInfoOf(row, editor);
     const index = row
       .components()
       .filter((c: Component) => c.get('type') === T.col)
@@ -174,11 +201,12 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     return { attrs: safeAttrs(attrs), style: cell.style, classes };
   }
   if (type === T.row) {
-    const info = rowInfo(attrsOf(m), docStackAt(editor));
+    const info = rowInfoOf(m, editor);
     const width = attr(m, 'width');
     const attrs: Record<string, string> = { role: 'presentation', cellpadding: '0', cellspacing: '0', border: '0' };
     if (width !== 'auto') attrs.width = width ? String(px(width) ?? width) : '100%';
-    if (info.rtl) attrs.dir = 'rtl';
+    if (info.rtl || info.textDir) attrs.dir = info.rtl ? 'rtl' : 'ltr';
+    if (info.reverseAt) attrs['data-mah-reverse'] = `${info.reverseAt}-${info.gap}`;
     return { attrs, style: hasRadius(attrsOf(m)) ? ROUNDED_ROW : '', classes: [] };
   }
   if (type === T.box) {
@@ -197,6 +225,8 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
       decls.push(`--mah-wide:${wide}px`);
       attrs['data-mah-wide'] = String(wide);
     }
+    const gap = px(attr(m, 'gap'));
+    if (gap !== undefined) attrs['data-mah-gap'] = String(gap);
     const height = px(attr(m, 'height'));
     if (height !== undefined) {
       const at = attr(m, 'valign');
@@ -215,10 +245,14 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     if (align === 'center') decls.push('margin-left:auto !important', 'margin-right:auto !important');
     else if (align === 'right') decls.push('margin-left:auto !important', 'margin-right:0');
     else if (align) decls.push('margin-left:0', 'margin-right:auto');
-    const fullAt = px(attr(m, 'full-at'));
-    const out: Record<string, string> = fullAt ? { 'data-mah-full': String(fullAt) } : {};
+    const full = fullAt(m, editor);
+    const out: Record<string, string> = full ? { 'data-mah-full': String(full) } : {};
     if (attr(m, 'hover-bg') || attr(m, 'hover-color') || attr(m, 'hover-border')) out['data-mah-hover'] = (m as any).cid;
     return { attrs: out, style: decls.join(';'), classes: [] };
+  }
+  if (tag === 'img') {
+    const full = fullAt(m, editor);
+    return { attrs: full ? { 'data-mah-full': String(full) } : {}, style: '', classes: [] };
   }
   return { attrs: {}, style: '', classes: [] };
 }
@@ -251,7 +285,17 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       if (this.__isDraggable?.()) set.draggable = 'true';
       if (model.get('mahFrozen')) set.contenteditable = 'false';
       const mark = alignMark(parseDecls(own.style || ''));
-      const style = [layout.style, own.style, mark && `${mark.prop}:${mark.value}`].filter(Boolean).join(';');
+      // The picture for dark mode, for the Dark toggle.
+      const dark = tag === 'img' && attr(model, 'dark-src')?.trim();
+      const darkUrl = dark && canvasSrc(decodeEntities(dark), resolve, own.width, own.height);
+      if (darkUrl) set['data-mah-dark'] = '';
+      // In a box with a gap, that places it, not the margins it has.
+      const gap = own.style && /margin/.test(own.style) ? gapAround(model) : undefined;
+      if (gap !== undefined) {
+        const { rest, top, bottom } = gapStyle(own.style, gap);
+        own.style = printStyle([...rest, ...Object.entries({ top, bottom }).flatMap(([side, value]) => (value ? [{ prop: `margin-${side}`, value, important: false }] : []))]);
+      }
+      const style = [layout.style, darkUrl && `--mah-dark:url("${darkUrl.replace(/["\\\n]/g, encodeURIComponent)}")`, own.style, mark && `${mark.prop}:${mark.value}`].filter(Boolean).join(';');
       delete set.style;
       delete set.class;
       Object.keys(set).forEach((k) => {
@@ -297,6 +341,14 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       defaults: { ...common, name: blockName('box'), droppable: `:not([data-gjs-type="${T.col}"])` },
       init(this: any) {
         this.set('name', mahName(this));
+        // What a gap does to the margins of what is in it.
+        let gap = attr(this, 'gap');
+        this.listenTo(this, 'change:mahAttrs', () => {
+          const now = attr(this, 'gap');
+          if (now === gap) return;
+          gap = now;
+          this.components().forEach((c: Component) => c.onAll((x) => void (x as any).view?.renderAttributes()));
+        });
       },
     },
     view: { ...mahView(defaultProto) },

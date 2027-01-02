@@ -10,11 +10,12 @@ import { selectAll } from 'css-select';
 import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, text } from './ast';
 import { CssItem, GENERATED_STYLE_ATTR, deviceClasses, importantInMedia, inlineCss, makeAdapter, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from './css';
 import { printMah } from './format';
+import { tidyGaps } from './boxGap';
 import { shareMargins } from './gaps';
 import { MahHost, expandIncludes, resolvePath } from './include';
 import { toHex } from './color';
 import { flattenHidden } from './conditionals';
-import { LoweredDocument, MARK, lowerDocument } from './lower';
+import { LoweredDocument, MARK, isRtl, lowerDocument } from './lower';
 import { parseMah } from './parse';
 import { finish, layoutPass, lowerDividers, lowerLists, rewriteSelectors } from './outlook';
 import { boxMediaMargins, plainColor, postProcess } from './post';
@@ -55,11 +56,9 @@ img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: b
 a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
 .mah-ul, .mah-ol, .mah-grid, .mah-menu, .mah-social { font-size: inherit; font-weight: inherit; font-style: inherit; line-height: inherit; }`;
 
-/** Written right to left. */
-const RTL = /^(?:ar|arc|ckb|dv|fa|he|iw|ks|ps|sd|ug|ur|yi)(?![a-z])/i;
 /** Always said, so an inbox in the other direction doesn't turn the email round (a language from data says nothing). */
 const directionOf = ({ dir, lang }: { dir?: string; lang: string }): MahAttr[] =>
-  dir || !/[$#{]/.test(lang) ? [{ name: 'dir', value: dir || (RTL.test(lang) ? 'rtl' : 'ltr') }] : [];
+  dir || !/[$#{]/.test(lang) ? [{ name: 'dir', value: dir || (isRtl(undefined, lang) ? 'rtl' : 'ltr') }] : [];
 
 const PREHEADER_FILL = '&#847;&zwnj;&nbsp;'.repeat(30);
 
@@ -323,6 +322,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
 
   const kept: CssItem[] = inlineCss([body], items);
   importantInMedia(kept);
+  tidyGaps([body]);
   shareMargins([body], kept);
   boxMediaMargins([body], kept);
   // Lists and dividers become tables once their CSS is inline; rules left in <style> follow them.

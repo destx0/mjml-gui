@@ -7,6 +7,25 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.23.0',
+      date: '2027-01-02',
+      title: 'Phones, spacing and dark logos',
+      summary: 'Five new settings for what most emails need: even space in a box, pictures and grids that suit a phone, and another picture for dark mode.',
+      features: [
+        'gap on a box: the same space between everything in it, in Outlook too, whichever blocks a condition shows.',
+        'full-at on an image: as wide as the screen where its column stacks, or below a width you give.',
+        'mobile-cols on a grid: four products a row on desktop, two on phones. Rows flow on, so three can become two as well.',
+        'stack-reverse on a row: text left and picture right on desktop, the picture on top on phones.',
+        'dark-src on an image: another picture in dark mode, such as a white logo. Apple Mail swaps it; Gmail keeps the first. The Dark switch shows it on the canvas.',
+        'All five are in the Design panel, in code completion and on the canvas.',
+      ],
+      fixes: [
+        'Grids stack on the canvas on Mobile, as they do in the email.',
+        'In right-to-left emails the gap between columns and social icons is on the right side.',
+        'full-at on a button works without a value: where the columns stack.',
+      ],
+    },
+    {
       version: '2.22.0',
       date: '2027-01-02',
       title: 'Sturdier columns, buttons and dark mode',

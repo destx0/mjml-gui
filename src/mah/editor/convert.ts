@@ -10,7 +10,7 @@
  */
 import type { Component, Editor } from 'grapesjs';
 import { MahAttr, MahElement, MahNode, MahOrigin, PRIMITIVE_TAGS, RAW_TEXT_TAGS, VOID_TAGS, cloneNode, el, isBlankText, isComponentTag, text } from '../ast';
-import { primitivePreview, px } from '../lower';
+import { isRtl, primitivePreview, px } from '../lower';
 import { isBlockSource, isPicture, printInline, printMah } from '../format';
 import { SLOT_SENTINEL, componentTarget, expandIncludeForCanvas } from '../include';
 import { parseMah } from '../parse';
@@ -209,7 +209,7 @@ export function primitiveDefs(n: MahElement, ctx: FromAstContext): any[] {
   const body = ctx.state.body || [];
   const width = px(body.find((a) => a.name === 'width')?.value) ?? 600;
   const stackAt = px(body.find((a) => a.name === 'stack-at')?.value) ?? 600;
-  return componentDefs(primitivePreview(n, { width, stackAt, file: ctx.file }), ctx).map((d: any) => frozen(d));
+  return componentDefs(primitivePreview(n, { width, stackAt, file: ctx.file, rtl: isRtl(body.find((a) => a.name === 'dir')?.value, body.find((a) => a.name === 'lang')?.value) }), ctx).map((d: any) => frozen(d));
 }
 
 /** Re-draw a built-in block after its attributes changed. */

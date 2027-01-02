@@ -344,3 +344,16 @@ test('a button as wide as its place, and its width in Outlook where its label co
   expect(rows(by('btn', 1)).innerHTML).toContain('classic Outlook draws the rounded button');
   expect(source()).toContain('width="100%"');
 });
+
+test('space in a box, pictures for dark mode and phones, columns turned round: in the Design panel, and written back', async () => {
+  await open('<box gap="12px"><p>A</p></box><row stack-reverse><col><img src="cid:a" width="100" alt="" full-at></col><col><p>B</p></col></row><grid cols="4" mobile-cols="2"><p>1</p></grid>');
+  const field = (tag: string, attr: string) => mahSections(editor, by(tag)).el.querySelector<HTMLElement>(`[data-attr="${attr}"]`)!;
+  const input = (el: HTMLElement) => (el.matches('input') ? el : el.querySelector('input')) as HTMLInputElement;
+  expect(input(field('box', 'gap')).value).toBe('12');
+  expect(input(field('grid', 'mobile-cols')).value).toBe('2');
+  expect(field('row', 'stack-reverse')).toBeTruthy();
+  expect(input(field('img', 'full-at')).placeholder).toBe('where it stacks');
+  type(input(field('img', 'dark-src')), 'cid:b');
+  expect(source()).toContain('dark-src="cid:b"');
+  expect(source()).toMatch(/<box gap="12px">.*<row stack-reverse>.*full-at(?!=).*mobile-cols="2"/);
+});

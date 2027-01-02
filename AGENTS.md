@@ -54,6 +54,12 @@
 - `fluidRow` (`src/mah/outlook.ts`) is for inboxes that drop `<style>`: no `calc()` there (Gmail drops it for the same accounts), and no
   padding on the div that has the width (Yahoo drops an inline `box-sizing`). Check changes in the models `gmail-app-other` and `yahoo`.
 
+## Space and phones
+- `<box gap>` (`src/mah/boxGap.ts`) writes margins, which `gaps.ts` and `post.ts` then treat as any other. Before the first block that is always
+  there the gap is under each, after it above: a condition or `hide-on` leaves nothing over. The canvas has its own rules for it (`gapCss`).
+- `<grid mobile-cols>`: on phones all table parts are plain blocks and the cells float. Spacing is on a div in each, never on what has the width.
+- `stack-reverse` turns the columns round in the email itself, with `dir` the other way; on the canvas only CSS does.
+
 ## Local daemon
 - On `localhost` the app's server (`tools/daemon/`, mounted by `tools/serve.js`
   and Vite's dev server alike) opens, reads, writes and watches folders. The

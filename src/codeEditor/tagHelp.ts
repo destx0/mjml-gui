@@ -60,7 +60,8 @@ export function rowFact(row: SourceTag, tags: SourceTag[]): string {
   const own = px(attrOf(row, 'stack-at')?.value);
   const at = own ? { width: `${own}px`, from: 'set here' } : stackWidth(tags);
   const start = attrOf(row, 'fluid') ? 'Stacks where the columns don’t fit' : 'Stacks';
-  return at ? `${start} below ${at.width}, ${at.from}.` : `${start} at the width the email sets.`;
+  const last = attrOf(row, 'stack-reverse') ? ' The last column is then on top.' : '';
+  return at ? `${start} below ${at.width}, ${at.from}.${last}` : `${start} at the width the email sets.`;
 }
 
 /** Attributes in the order of `own`, that aren't there yet. */

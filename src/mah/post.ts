@@ -19,7 +19,7 @@ import { luminance, toHex } from './color';
 import { CssItem, CssRule, Decl, longhands, makeAdapter, parseDecls, printStyle, setStyle } from './css';
 import { printInline } from './format';
 import { marginHolder } from './gaps';
-import { MARK } from './lower';
+import { MARK } from './marks';
 import { textWidth } from './textWidth';
 
 const NON_COLORS = /^(transparent|none|inherit|initial|unset|currentcolor)$/i;

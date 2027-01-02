@@ -535,8 +535,10 @@ const mediaRule = (prelude: string, selector: string, prop: string, value: strin
  * `fontSize`: what the text in it inherits, set again on each column, as the
  * row's own is 0 (a line break a sending service adds between two columns
  * would push the last one down). Undefined: left alone.
+ *
+ * `aligned`: a text alignment is set around it, which places columns that wrap too.
  */
-function fluidRow(table: MahElement, widths: number[], gap: number, fontSize: number | undefined): CssItem[] {
+function fluidRow(table: MahElement, widths: number[], gap: number, fontSize: number | undefined, aligned = false): CssItem[] {
   const tr = table.children.find(isElement);
   if (!tr) return [];
   const rtl = (getAttr(table, 'dir') || '').toLowerCase() === 'rtl';
@@ -640,7 +642,10 @@ function fluidRow(table: MahElement, widths: number[], gap: number, fontSize: nu
   out.push(mso('</tr></table>'));
   // Printed with nothing between the columns: a space would push the last one onto a line of its own.
   const holder = el('td', [], out);
-  if (fontSize !== undefined) setStyle(holder, [{ prop: 'font-size', value: '0', important: false }]);
+  // A row that runs against its text: columns that wrap still start where the text does.
+  const textDir = (getAttr(cols[0]?.td ?? table, 'dir') || '').toLowerCase();
+  const start = !aligned && textDir && (textDir === 'rtl') !== rtl ? (rtl ? 'left' : 'right') : undefined;
+  setStyle(holder, [...(fontSize !== undefined ? [{ prop: 'font-size', value: '0', important: false }] : []), ...(start ? [{ prop: 'text-align', value: start, important: false }] : [])]);
   printTight.add(holder);
   tr.children = [holder];
   return Array.from(rules.values()).flat();
@@ -732,7 +737,7 @@ export function layoutPass(roots: MahNode[], ctx: PassContext): LayoutResult {
         // No width to go by (an auto-width row somewhere unusual): it stays a table that stacks with media queries.
         if (avail !== undefined) {
           const at = new Map(shown.map((td, i) => [td, known[i] ?? 0]));
-          css.push(...fluidRow(n, tds.map((td) => at.get(td) ?? avail ?? 0), Number(getAttr(n, MARK.fluid)) || 0, ctx.resized?.(n) ? undefined : fontPx(inh['font-size']?.value, 16)));
+          css.push(...fluidRow(n, tds.map((td) => at.get(td) ?? avail ?? 0), Number(getAttr(n, MARK.fluid)) || 0, ctx.resized?.(n) ? undefined : fontPx(inh['font-size']?.value, 16), !!inh['text-align']));
         }
       }
     } else if (n.name === 'tr') {

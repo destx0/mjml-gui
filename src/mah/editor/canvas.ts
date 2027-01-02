@@ -6,18 +6,18 @@
  */
 import { DARK_MARKER } from '../../darkMode';
 import type { Component, Editor } from 'grapesjs';
-import { MahNode, getAttr } from '../ast';
+import { MahNode, cloneNode, el as element, getAttr } from '../ast';
 import { BASE_CSS, BODY_TEXT_MIN, PHONE_WIDTH, ownColors } from '../compile';
 import { firstBranches } from '../cssVelocity';
 import { CssItem, alignMark, deviceClasses, importantInMedia, longhands, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from '../css';
 import { fitBand } from './container';
 import { resolvePath } from '../include';
-import { MediaRule, colCell, px, rowInfo, stackRules } from '../lower';
+import { FILL, MediaRule, colCell, primitiveCss, px, stackRules } from '../lower';
 import { compileStylesheet, isStylePath, styleFile, writeOutVars } from '../styles';
 import { T } from './convert';
 import { readAttr } from './attrs';
 import { MahDocState, getMahState, hostOf } from './state';
-import { docStackAt } from './types';
+import { docRtl, docStackAt, fullAt, rowInfoOf } from './types';
 
 const STYLE_ID = 'mah-canvas-css';
 
@@ -109,6 +109,7 @@ img[data-mah-align="right"] { margin-left: auto !important; }
 :where([align="right"]) { --mah-at: right; }
 @container style(--mah-at: center) { ${PLACED_IMG} { margin-left: auto !important; margin-right: auto !important; } }
 @container style(--mah-at: right) { ${PLACED_IMG} { margin-left: auto !important; margin-right: 0 !important; } }
+html.mah-dark-preview img[data-mah-dark] { content: var(--mah-dark); }
 raw { display: block; }
 /* Room under the email: what goes after its last block isn't dropped at the very edge, which scrolls. */
 [data-mah-dragging] body { padding-bottom: 160px; }
@@ -212,15 +213,33 @@ function layoutRules(editor: Editor): string {
     const type = c.get('type');
     const attrs = (c.get('mahAttrs') as any[]) || [];
     if (type === T.row) {
-      const info = rowInfo(attrs, stackAt);
+      const info = rowInfoOf(c, editor);
       rules.push(...stackRules(info));
+      // Turned round where they stack: the gap is the line's, not the columns'.
+      if (info.reverseAt) {
+        const row = `[data-mah-reverse="${info.reverseAt}-${info.gap}"] > tbody > tr`;
+        rules.push({ bp: info.reverseAt, selector: row, decls: { display: 'flex', 'flex-direction': 'column-reverse', ...(info.gap ? { gap: `${info.gap}px` } : {}) } });
+        if (info.gap) rules.push({ bp: info.reverseAt, selector: `${row} > .mah-g${info.rtl ? 'r' : ''}${info.gap}`, decls: { 'padding-top': '0' } });
+      }
       c.components()
         .filter((x: Component) => x.get('type') === T.col)
         .forEach((col: Component, i: number) => rules.push(...colCell((col.get('mahAttrs') as any[]) || [], i, info).rules));
     }
     if (type === T.btn) {
-      const fullAt = px(attrs.find((a: any) => a.name === 'full-at')?.value);
-      if (fullAt) rules.push({ bp: fullAt, selector: `[data-mah-full="${fullAt}"]`, decls: { display: 'block', width: '100%' } });
+      const at = fullAt(c, editor);
+      if (at) rules.push({ bp: at, selector: `a[data-mah-full="${at}"]`, decls: { display: 'block', width: '100%' } });
+    }
+    if (c.get('mahTag') === 'img') {
+      const at = fullAt(c, editor);
+      if (at) rules.push({ bp: at, selector: `img[data-mah-full="${at}"]`, decls: FILL });
+    }
+    if (type === T.prim) {
+      const node = element(String(c.get('mahTag') || 'grid'), attrs, ((c.get('mahInner') as MahNode[]) || []).map(cloneNode));
+      for (const it of primitiveCss(node, { stackAt, rtl: docRtl(editor) })) {
+        const bp = it.type === 'at' && Number(/(\d+)px/.exec(it.prelude)?.[1]);
+        if (bp && it.type === 'at') it.rules?.forEach((r) => r.type === 'rule' && rules.push({ bp, selector: r.selector, decls: Object.fromEntries(r.decls.map((d) => [d.prop, d.value])) }));
+      }
+      return;
     }
     c.components().forEach(walk);
   };
@@ -330,6 +349,30 @@ export function phoneTextCss(state: MahDocState, css: string): string {
   return printCss([{ type: 'at', name: 'media', prelude: `(max-width: ${PHONE_WIDTH}px)`, rules }]);
 }
 
+/**
+ * `<box gap>`: above each block but the first, as in the email (`boxGap.ts`).
+ * A component or content area in the box stands for the blocks in it.
+ */
+function gapCss(editor: Editor): string {
+  const gaps = new Set<number>();
+  editor.getWrapper()?.onAll((c) => {
+    const gap = c.get('type') === T.box ? px(readAttr(c, 'gap')) : undefined;
+    gap !== undefined && gaps.add(gap);
+  });
+  if (!gaps.size) return '';
+  const through = `:is([data-gjs-type="${T.include}"], [data-gjs-type="${T.slot}"])`;
+  const block = ':not(.mahl-directive, .mahl-comment)';
+  // A linked picture is a block of its own there; some on one line stay on it.
+  const link = `a:has(> img):not([data-gjs-type="${T.btn}"])`;
+  return Array.from(gaps, (gap) => {
+    const box = `[data-mah-gap="${gap}"]`.repeat(3);
+    const holder = `:is(${box}, ${box} > ${through}, ${box} > ${through} > ${through})`;
+    return `${holder} > ${block} { margin-top: 0; margin-bottom: 0; }
+${holder} > ${block} ~ ${block} { margin-top: ${gap}px; }
+${holder} > ${link}:not(a + a, :has(+ a)) { display: block; }`;
+  }).join('\n');
+}
+
 /** Button hover colours (`hover-bg`, `hover-color`), as the compiler's rules do. */
 function hoverRules(editor: Editor): string {
   const out: string[] = [];
@@ -350,7 +393,7 @@ export function canvasCss(editor: Editor): string {
   const state = getMahState(editor);
   if (!state) return '';
   const css = documentCss(state, true);
-  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), layoutRules(editor), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state, css), linkHoverCss(state), ROOT_CSS, hoverRules(editor), hiddenCss(editor)].join('\n');
+  return [CHROME_CSS, BASE_CSS, linkCss(state), phoneTextCss(state, css), layoutRules(editor), css, ownColors(bodyAttr(state, 'text-color'), bodyAttr(state, 'link-color')), trimCss(state, css), gapCss(editor), linkHoverCss(state), ROOT_CSS, hoverRules(editor), hiddenCss(editor)].join('\n');
 }
 
 /** The wrapper stands in for `<body>`: its class and style, and the column rules' anchor. */
@@ -372,7 +415,7 @@ export function paintRoot(editor: Editor): void {
     const mark = alignMark(parseDecls(style));
     el.setAttribute('style', `${el.getAttribute('style') || ''};${style}${mark ? `;${mark.prop}:${mark.value}` : ''}`);
   }
-  const dir = body.find((a) => a.name === 'dir')?.value;
+  const dir = body.find((a) => a.name === 'dir')?.value || (docRtl(editor) ? 'rtl' : '');
   dir ? el.setAttribute('dir', dir) : el.removeAttribute('dir');
 }
 

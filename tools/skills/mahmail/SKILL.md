@@ -39,17 +39,18 @@ A project: `emails/*.mah`, `components/Name.mah`, `styles/*.css`, `assets/` (pic
 ```
 
 - `<box>` is the only container. Right in the body it can be `full-bleed`; padding, colour and border come from its class.
-- `<row>` holds only `<col>`, and stacks on phones unless `no-stack`. Also: `<grid cols>`, `<menu>`, `<social>`, `<video>`, `<table>`.
-- `<row fluid>` stacks without media queries too (Gmail apps with other accounts). `<btn width="100%">` fills its place; a rounded `<btn>` with a variable in its label needs `width` or `outlook-width` (px) for classic Outlook.
+- `<row>` holds only `<col>`, and stacks on phones unless `no-stack`. Also: `<grid>`, `<menu>`, `<social>`, `<video>`, `<table>`.
+- `<row fluid>` stacks without media queries too (some Gmail apps). A rounded `<btn>` with a variable in its label needs `width` or `outlook-width` for classic Outlook.
+- `<box gap="16px">` spaces what is in it. On phones: `<img full-at>` is full width when stacked, `<row stack-reverse>` puts the last column on top, `<grid cols="4" mobile-cols="2">`. `<img dark-src="cid:logo-white">`: in dark mode (not Gmail).
 - `#if`, `#else`, `#end`, `#foreach`: each at the start of its own line.
 - `{{prop | default}}` is a component's setting, `${name}` is data. Lists: `<each>…</each>` in the component, `<item label="…">` in its use.
 - CSS in the stylesheet, not `style=""`. `var(--x)` from `:root` works. Desktop first, phones in `@media (max-width: 480px)`. No flex, grid or position.
 - Pictures: PNG or JPG with `width`, `height` and `alt`. `cid:van` is `assets/van.png`.
 
 ## Check
-`email_map` on the file, with `data`: lines with `!` name the .mah file and line of a mistake. Fix them all. Other line numbers are of the compiled HTML: find the place in the .mah by its words or class.
+`email_map` on the file, with `data`: lines with `!` name the .mah file and line of a mistake. Fix them all. Other line numbers are of the compiled HTML: go by the words.
 
 ## Export
 `email_minify` with `path` the .mah and `save_to` a `.vm`: Velocity stays in it, for Java. Never edit that file, edit the .mah.
 
-Measuring: skill email-xray. Showing it to the user: email-review.
+Measuring: skill email-xray. Showing it: email-review.

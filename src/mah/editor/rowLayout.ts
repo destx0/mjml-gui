@@ -1,16 +1,16 @@
 /** Which devices a row's columns are stacked on: `no-stack`, `stack-at`, and `stack-on` for the rest. */
 import type { Component, Editor } from 'grapesjs';
 import { getResponsive } from '../../responsive';
-import { TABLET_AT, rowInfo } from '../lower';
+import { TABLET_AT } from '../lower';
 import { getAttrs, setAttrs } from './attrs';
 import { mahBreakpoints, tierMaxWidth } from './responsive';
-import { docStackAt } from './types';
+import { rowInfoOf } from './types';
 import type { Tier } from './visibility';
 
 const DEVICES: Tier[] = ['desktop', 'tablet', 'mobile'];
 
 export function stackedOn(editor: Editor, row: Component): Tier[] {
-  const { under, steps } = rowInfo(getAttrs(row), docStackAt(editor));
+  const { under, steps } = rowInfoOf(row, editor);
   const bp = mahBreakpoints(editor);
   const last = (from: number) => steps.filter((s) => s.bp >= from).pop()?.under ?? under;
   // The narrowest screens are phones, whatever width a row of its own switches at.

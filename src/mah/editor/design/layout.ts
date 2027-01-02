@@ -11,7 +11,7 @@ import { cellRows, dividerRows, imageRows, imageSizeRows, menuItems, playPosterB
 import { setPicture } from '../drag/files';
 import { colsOf, fillRow, shareWidths } from '../drag/fit';
 import { isSpacer } from '../drag/kinds';
-import { replaceImage } from '../pictureEdit';
+import { choosePicture, replaceImage } from '../pictureEdit';
 import { docStackAt } from '../types';
 import { ALIGN, VALIGN } from './choices';
 import { stackOnField } from './devices';
@@ -59,7 +59,8 @@ export function layoutRows(editor: Editor, cmp: Component, to: Sheet): void {
   const type = cmp.get('type');
   const tag = cmp.get('mahTag');
   if (type === T.prim && tag === 'grid') {
-    add('Columns', numberField(b, { attr: 'cols', label: '#', title: 'Cells a row', placeholder: '2' }));
+    add('Columns', numberField(b, { attr: 'cols', label: '#', title: 'Cells a row', placeholder: '2', unit: '' }));
+    add('On phones', numberField(b, { attr: 'mobile-cols', label: '#', title: 'Cells a row where the grid would stack', placeholder: '1', unit: '' }));
     add(
       'Gap',
       numberField(b, { attr: 'gap', label: 'G', title: 'Space between cells (px)', placeholder: '0' }),
@@ -114,6 +115,8 @@ export function layoutRows(editor: Editor, cmp: Component, to: Sheet): void {
     );
     if (tag === 'box') {
       heightRows(b, add);
+      const gap = numberField(b, { attr: 'gap', label: 'G', title: 'Space between the blocks in it (px), instead of their own margins', placeholder: '—' });
+      add('Gap', withSpacingTokens(editor, gap, () => b.get('gap').value, (v) => b.set({ gap: v })));
       isOuter(cmp) && bandRows(cmp, b, to);
     }
   } else if (type === T.row) {
@@ -163,6 +166,16 @@ export function layoutRows(editor: Editor, cmp: Component, to: Sheet): void {
         label: 'px',
         title: 'Columns stack below this width',
         placeholder: String(docStackAt(editor)),
+      }),
+    );
+    add(
+      'Reverse',
+      toggleField(b, {
+        attr: 'stack-reverse',
+        label: 'Last one on top',
+        title: 'Where the columns stack, the last one is on top',
+        read: () => readAttr(cmp, 'stack-reverse') !== undefined,
+        write: (on) => setAttrs(cmp, { 'stack-reverse': on ? null : '' }),
       }),
     );
     add(
@@ -273,8 +286,21 @@ export function layoutRows(editor: Editor, cmp: Component, to: Sheet): void {
     );
     wrap.append(srcField.el, pick);
     add('Source', { el: wrap, update: () => srcField.update() });
+    const darkField = textField(b, { attr: 'dark-src', placeholder: 'the same', title: 'Picture shown in dark mode instead (Apple Mail; Gmail keeps the first)', mono: true });
+    const darkWrap = h('div', { class: 'mah-field-wrap' });
+    const pickDark = h('button', { type: 'button', class: `${CLS}-icon-btn`, title: 'Choose image for dark mode', 'aria-label': 'Choose image for dark mode' }, uiIcon('upload'));
+    pickDark.addEventListener('click', () =>
+      choosePicture(editor, pickDark, String(readAttr(cmp, 'dark-src') ?? ''), (src) => {
+        b.set({ 'dark-src': src });
+        darkField.update();
+      }),
+    );
+    darkWrap.append(darkField.el, pickDark);
+    add('In dark mode', { el: darkWrap, update: () => darkField.update() });
     add('Alt text', textField(b, { attr: 'alt', placeholder: 'Describe the image (empty if decorative)' }));
     imageSizeRows(editor, cmp, b, add);
+    const bare = readAttr(cmp, 'full-at') !== undefined && !readAttr(cmp, 'full-at');
+    add('Full below', numberField(b, { attr: 'full-at', label: 'px', title: 'As wide as its place below this screen width', placeholder: bare ? 'where it stacks' : '—' }));
     imageRows(editor, cmp, b, add);
   } else if (tag === 'a') {
     add('Link', linkField(b, { newTab: true }));

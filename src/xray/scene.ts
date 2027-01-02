@@ -6,6 +6,7 @@
 import { EL_PATH_ATTR } from '../htmlTools/devtools/sourceTag';
 import { parseDataXml } from '../testData/dataSet';
 import { AskError, type Drawn, type Email, clientIds, draw } from './engine';
+import { bodyOf, edgeRuns } from './edges';
 import { height, width } from './facts';
 import { gapBetween, neighbours, ragged } from './gaps';
 import type { Picture } from './picture';
@@ -43,6 +44,13 @@ export interface SceneGap {
   why: string;
 }
 
+/** From a thing to the email's two sides. */
+export interface SceneEdge {
+  n: number;
+  /** `quiet`: only when it is pointed at. */
+  sides: { px: number; side: 'left' | 'right'; quiet: boolean; box: [number, number, number, number] }[];
+}
+
 export interface Scene {
   client: string;
   label: string;
@@ -54,6 +62,7 @@ export interface Scene {
   scale: number;
   items: SceneItem[];
   gaps: SceneGap[];
+  edges: SceneEdge[];
   notes: string[];
   /** Gmail only. `rest`: where what it cuts off begins, in the picture of the email as written at this width. */
   clip?: { size: number; cut: number | null; rest?: number };
@@ -88,6 +97,17 @@ function gapsOf(view: Drawn): SceneGap[] {
   return out;
 }
 
+function edgesIn(view: Drawn): SceneEdge[] {
+  const k = view.scale;
+  const body = bodyOf(view.reader, view.items);
+  return edgeRuns(view.reader, view.items, view.items).map(({ it, edges: e, show }) => ({
+    n: it.n,
+    sides: ([['left', body.l, e.l], ['right', e.r, body.r]] as const)
+      .filter(([side]) => e[side] >= 1)
+      .map(([side, from, to]) => ({ px: e[side], side, quiet: !show[side], box: [r1(from * k), r1(it.box.t * k), r1((to - from) * k), r1(height(it.box) * k)] })),
+  }));
+}
+
 export async function scene(email: Email, args: Args & { rest?: boolean }): Promise<Answer> {
   const [client] = clientIds(args.clients);
   const view = await draw(email, client, !!args.dark);
@@ -101,13 +121,13 @@ export async function scene(email: Email, args: Args & { rest?: boolean }): Prom
     line: i.line,
     html_id: i.el.closest('[id]')?.id || undefined,
     box: [r1(i.box.l * k), r1(i.box.t * k), r1(width(i.box) * k), r1(height(i.box) * k)],
-    facts: itemText(view, i, ['spacing', 'sizes', 'fonts', 'colours', 'corners'], near).split('\n').slice(1).map((s) => s.trim()).join('\n'),
+    facts: itemText(view, i, ['spacing', 'edges', 'sizes', 'fonts', 'colours', 'corners'], near).split('\n').slice(1).map((s) => s.trim()).join('\n'),
     sheet: { box: i.box, runs: i.runs.map((r) => ({ ...r, text: '' })), fill: i.fill, corners: i.corners, hiddenCorners: i.hiddenCorners, border: i.border, borderColor: i.borderColor },
     path: wayTo(i.el),
     tag: i.el.tagName,
     props: propsOf(view.reader, view, i),
   }));
-  const data: Scene = { client, label: view.label, width: view.width, height: tall, ...(tall > PART ? { part: PART } : {}), scale: k, items, gaps: gapsOf(view), notes: view.notes };
+  const data: Scene = { client, label: view.label, width: view.width, height: tall, ...(tall > PART ? { part: PART } : {}), scale: k, items, gaps: gapsOf(view), edges: edgesIn(view), notes: view.notes };
   if (view.height * k > TALLEST) data.notes.push(`Very long: the picture stops after ${TALLEST} px.`);
   if (view.clip) data.clip = { ...view.clip, rest: view.clip.cut === null ? undefined : await restFrom(email, view) };
   const whole: Box = { l: 0, t: 0, r: view.width / k, b: tall / k };

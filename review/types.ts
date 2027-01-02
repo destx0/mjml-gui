@@ -196,6 +196,8 @@ export interface Scene {
   part?: number;
   items: SceneItem[];
   gaps: { from: number; to: number; px: number; axis: 'x' | 'y'; box: [number, number, number, number]; why: string }[];
+  /** To the email's two sides. Reviews drawn before v2.11.0 have none. */
+  edges?: { n: number; sides: { px: number; side: 'left' | 'right'; quiet: boolean; box: [number, number, number, number] }[] }[];
   notes: string[];
   about?: boolean;
   clip?: { size: number; cut: number | null; rest?: number };

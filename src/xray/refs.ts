@@ -1,5 +1,6 @@
 /** How an agent names things, and what it can ask of them by name. */
 import { type Reader, bordersOf, contrast, cornersText, height, marginOf, round, width } from './facts';
+import { edgesOf } from './edges';
 import { gapBetween, neighbours, ragged } from './gaps';
 import { AskError, type Drawn, type Email } from './engine';
 import type { Item } from './types';
@@ -64,6 +65,7 @@ export function propsOf(rd: Reader, view: Drawn, it: Item): Props {
     const g = o && gapBetween(rd, it, o, view.items);
     return g && !ragged(g) ? g.px : null;
   };
+  const edges = edgesOf(rd, it, view.items);
   const behind = it.fill.color;
   return {
     width: round(width(it.box)),
@@ -71,6 +73,8 @@ export function propsOf(rd: Reader, view: Drawn, it: Item): Props {
     left: round(it.box.l),
     right: round(view.width / view.scale - it.box.r),
     top: round(it.box.t),
+    'edge-left': edges.left,
+    'edge-right': edges.right,
     ...(run
       ? {
           'font-size': run.size,

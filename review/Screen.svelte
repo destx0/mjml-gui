@@ -152,6 +152,11 @@
             <span class="xgap" style={place(g.box)} title={g.why}>{#if g.px >= 5}<i class={[g.axis === 'y' && g.box[3] * zoom < 15 && g.box[0] * zoom > 20 && 'aside']}>{g.px}</i>{/if}</span>
           {/each}
         {/if}
+        {#if prefs.xrayEdges}
+          {#each scene.edges ?? [] as e (e.n)}
+            {#each e.sides as s (s.side)}{#if !s.quiet || hover?.n === e.n}<span class={['xedge', hover?.n === e.n && 'on', s.box[2] * zoom < 30 && s.side]} style={place(s.box)}><i>{s.px}</i></span>{/if}{/each}
+          {/each}
+        {/if}
         {#if prefs.xrayBoxes}{#each scene.items as i (i.n)}<span class="xbox" style={place(i.box)}></span>{/each}{/if}
       {/if}
       {#if prefs.mark !== 'none'}
@@ -193,6 +198,7 @@
 <style>
   .mark,
   .xgap,
+  .xedge,
   .xbox,
   .hover {
     position: absolute;
@@ -300,6 +306,31 @@
     padding: 0 3px;
     border-radius: 3px;
     background: #be1862;
+    color: #fff;
+    font: 600 10px/13px var(--font-sans, system-ui);
+  }
+  .xedge {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    background: linear-gradient(#0f766e, #0f766e) center / 100% 1px no-repeat;
+    border: solid #0f766e;
+    border-width: 0 1px;
+  }
+  /* No room for the number: outwards, off the thing. */
+  .xedge.left {
+    justify-items: end;
+  }
+  .xedge.right {
+    justify-items: start;
+  }
+  .xedge.on {
+    z-index: 1;
+  }
+  .xedge i {
+    padding: 0 3px;
+    border-radius: 3px;
+    background: #0f766e;
     color: #fff;
     font: 600 10px/13px var(--font-sans, system-ui);
   }

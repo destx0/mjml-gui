@@ -34,7 +34,7 @@ const KIND: Record<PartKind, 'padding' | 'margin' | 'gap'> = { padding: 'padding
 const WORD: Record<PartKind, string> = { padding: 'padding', margin: 'margin', border: 'border', spacer: 'spacer', space: 'free', item: 'in between', unknown: 'other' };
 
 export function draw({ measured, frame, slot, layers, beside, reveal }: DrawOptions): Drawing {
-  const { items, bands } = measured;
+  const { items, bands, edges, sides } = measured;
   const root = document.createElement('div');
   root.className = C;
   const add = (cls: string, to: HTMLElement = root, tag = 'div') => {
@@ -96,15 +96,16 @@ export function draw({ measured, frame, slot, layers, beside, reveal }: DrawOpti
         break;
       }
     }
-    taken.push(best!);
+    if (!d.edge?.quiet) taken.push(best!);
     const most = d.parts.reduce<Band['parts'][number] | null>((a, p) => (a && a.px >= p.px ? a : p), null);
-    const el = add(`${C}-num is-${KIND[most?.kind ?? 'unknown']}`);
+    const el = add(`${C}-num is-${d.edge ? `edge${d.edge.quiet ? ' is-quiet' : ''}` : KIND[most?.kind ?? 'unknown']}`);
     Object.assign(el.style, { left: `${(best!.l + best!.r) / 2}px`, top: `${(best!.t + best!.b) / 2}px` });
     el.textContent = text;
     // The colour says padding or margin; anything else is said when it is pointed at.
     const made = d.parts.length > 1 ? ` = ${d.parts.map((p) => `${round(p.px)} ${WORD[p.kind]}`).join(' + ')}` : KIND[most?.kind ?? 'unknown'] === 'gap' ? ` ${WORD[most?.kind ?? 'unknown']}` : '';
     if (made) add(`${C}-made`, el, 'span').textContent = made;
     link(el, d.of);
+    return (best!.t + best!.b) / 2;
   };
   if (layers.includes('distances')) {
     for (const d of bands) {
@@ -120,6 +121,17 @@ export function draw({ measured, frame, slot, layers, beside, reveal }: DrawOpti
     // The same padding on two sides of a button needs one number.
     const twin = (d: Band) => d.of.length === 1 && (d.side === 'bottom' || d.side === 'right') && bands.some((o) => o !== d && o.of.length === 1 && o.of[0] === d.of[0] && o.axis === d.axis && o.px === d.px);
     bands.filter((d) => !twin(d)).forEach(chip);
+  }
+
+  if (layers.includes('edges')) {
+    for (const x of sides) place(add(`${C}-side`), x * k, 0, 0, seen.height);
+    for (const d of edges) {
+      // The line runs through its number.
+      const y = chip(d);
+      const el = add(`${C}-edge${d.edge!.quiet ? ' is-quiet' : ''}`);
+      place(el, d.from * k, y - 4, (d.to - d.from) * k, 9);
+      link(el, d.of);
+    }
   }
 
   /* ---------- labels ---------- */

@@ -4,7 +4,7 @@
  * its own or all at once. Only on emulated inboxes, one at a time: a real
  * render is a picture. The measuring and drawing load when it is first on.
  */
-import { REAL_IDS, XRAY_LAYERS, XRAY_SETS, type Doc, type XrayLayer, type XraySet, xraySetOf } from '../types';
+import { REAL_IDS, XRAY_LAYERS, XRAY_SETS, type Doc, type XrayLayer, type XraySet, isDistance, xraySetOf } from '../types';
 import type { StudioUi } from '../ui.svelte';
 import type { Drawing } from './draw';
 import type { Measured } from './measure';
@@ -45,7 +45,7 @@ export function createXray(deps: XrayDeps) {
 
   const works = () => prefs.xray && !!getCurrent() && settings.view === 'one' && !REAL_IDS[settings.current];
   /** It has labels to put beside the email. */
-  const labelled = () => works() && prefs.xrayLayers.some((l) => l !== 'distances');
+  const labelled = () => works() && prefs.xrayLayers.some((l) => !isDistance(l));
 
   const clear = () => {
     drawing?.remove();

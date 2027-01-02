@@ -5,12 +5,15 @@
  */
 import type { Drawn } from './engine';
 import { cornersText, height, parseColor, round, unionAll, width } from './facts';
+import { bodyOf, edgeRuns } from './edges';
 import { gapBetween, neighbours, ragged } from './gaps';
 import { type Layer, fontText } from './sheet';
 import type { Box, Corners, Gap, Item, PartKind } from './types';
 
 const CAUSE: Record<PartKind, string> = { margin: '#D9730D', padding: '#2E8B57', border: '#8A6D00', spacer: '#7C4DDB', space: '#0B7A9B', item: '#667085', unknown: '#D92D20' };
 const INK = '#101828';
+/** From a thing to the email's side. */
+const EDGE = '#B42371';
 const GUTTER = 236;
 const TOP = 64;
 const PAD = 18;
@@ -34,8 +37,13 @@ function rounded(x: number, y: number, w: number, h: number, c: Corners): string
 }
 
 /** Around these things, with the room to the next ones when only one or two were asked for. */
-export function cropOf(view: Drawn, items: Item[]): Box {
-  const b = unionAll(items.map((i) => i.box));
+/** With its edges: as wide as the email. */
+export function cropOf(view: Drawn, items: Item[], edges = false): Box {
+  let b = unionAll(items.map((i) => i.box));
+  if (edges) {
+    const body = bodyOf(view.reader, view.items);
+    b = { ...b, l: Math.min(b.l, body.l), r: Math.max(b.r, body.r) };
+  }
   const edge = view.width / view.scale;
   const l = Math.max(0, b.l - 24);
   return { l, t: Math.max(0, b.t - 12), r: Math.max(l + 120, Math.min(Math.max(edge, b.r), b.r + 24)), b: b.b + 12 };
@@ -54,7 +62,7 @@ function closeUp({ gap, a, b }: { gap: Gap; a: Item; b: Item }): Box {
 }
 
 export function drawPicture(parts: { view: Drawn; items: Item[]; between?: { gap: Gap; a: Item; b: Item } }[], layers: readonly Layer[]): Picture {
-  const crops = parts.map((p) => (p.between ? closeUp(p.between) : cropOf(p.view, p.items)));
+  const crops = parts.map((p) => (p.between ? closeUp(p.between) : cropOf(p.view, p.items, layers.includes('edges'))));
   const real: Picture['real'] = [];
   const most = { w: 1560, h: 1480 };
   // Words beside the drawing, unless there is no room for them.
@@ -83,9 +91,9 @@ export function drawPicture(parts: { view: Drawn; items: Item[]; between?: { gap
       const s = `<rect x="${at}" y="${H - 26}" width="12" height="12" fill="${CAUSE[c]}" fill-opacity=".45" stroke="${CAUSE[c]}"/><text x="${at + 18}" y="${H - 16}" font-size="12" fill="${INK}">${words[c]}</text>`;
       at += 40 + words[c].length * 6.6;
       return s;
-    })
-    .join('');
-  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Arial, Helvetica, sans-serif">${body.join('')}${legend}</svg>`, width: W, height: H, real };
+    });
+  if (body.some((b) => b.includes('data-edge'))) legend.push(`<path d="M${at} ${H - 20}h14M${at} ${H - 24}v8M${at + 14} ${H - 24}v8" stroke="${EDGE}" stroke-width="1.4"/><text x="${at + 20}" y="${H - 16}" font-size="12" fill="${INK}">to the email's edge</text>`);
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Arial, Helvetica, sans-serif">${body.join('')}${legend.join('')}</svg>`, width: W, height: H, real };
 }
 
 function panel(view: Drawn, items: Item[], between: { gap: Gap; a: Item; b: Item } | undefined, crop: Box, x0: number, k: number, layers: readonly Layer[], h: number, tall: number): string {
@@ -193,6 +201,25 @@ function panel(view: Drawn, items: Item[], between: { gap: Gap; a: Item; b: Item
     chips.push(`<path d="${line}" stroke="${INK}" stroke-width="1.4"/><rect x="${f(at.x)}" y="${f(at.y)}" width="${f(cw)}" height="16" rx="3" fill="${INK}"/><text x="${f(at.x + cw / 2)}" y="${f(at.y + 12)}" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">${label}</text>`);
   }
   out.push(...chips);
+
+  /* How far each is from the email's two sides; only what `edgeRuns` has drawn. */
+  if (!between && on('edges')) {
+    const body = bodyOf(view.reader, view.items);
+    for (const side of [body.l, body.r]) out.push(`<path d="M${f(X(side))} ${TOP}v${f(h)}" stroke="${EDGE}" stroke-width="1.2" stroke-dasharray="6 3"/>`);
+    for (const { it, edges: e, show } of edgeRuns(view.reader, items, view.items)) {
+      for (const [px, from, to, drawn, left] of [[e.left, body.l, e.l, show.left, true], [e.right, e.r, body.r, show.right, false]] as const) {
+        if (!drawn) continue;
+        const cw = String(px).length * 7.4 + 8;
+        // No room for it: outwards, off the thing.
+        const narrow = (to - from) * k < cw;
+        const at = { x: narrow ? (left ? X(to) - cw : X(from)) : X((from + to) / 2) - cw / 2, y: Math.min(Y(it.box.t) + 18, Math.max(Y(it.box.t), Y((it.box.t + it.box.b) / 2) - 8)) };
+        for (let tries = 0; tries < 6 && taken.some((t) => at.x < t.x + t.w && at.x + cw > t.x && at.y < t.y + t.h && at.y + 16 > t.y); tries++) at.y += 17;
+        taken.push({ ...at, w: cw, h: 16 });
+        const y = f(at.y + 8);
+        out.push(`<path d="M${f(X(from))} ${y}H${f(X(to))}M${f(X(from))} ${f(at.y + 4)}v8M${f(X(to))} ${f(at.y + 4)}v8" stroke="${EDGE}" stroke-width="1.4"/><rect data-edge="1" x="${f(at.x)}" y="${f(at.y)}" width="${f(cw)}" height="16" rx="3" fill="${EDGE}"/><text x="${f(at.x + cw / 2)}" y="${f(at.y + 12)}" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">${px}</text>`);
+      }
+    }
+  }
 
   /* Numbers on the things, and their facts beside the drawing. */
   let free = TOP;

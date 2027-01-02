@@ -33,7 +33,7 @@ export function gapBetween(r: Reader, one: Item, other: Item, items: Item[]): Ga
   const axis = apart(one.box, other.box);
   if (!axis) return null;
   const [a, b] = one.box[START[axis]] <= other.box[START[axis]] ? [one, other] : [other, one];
-  return explain(r, axis, a.box[END[axis]], b.box[START[axis]], a, b, items);
+  return spanOf(r, axis, a.box[END[axis]], b.box[START[axis]], a, b, items);
 }
 
 /** From a box's edge to what is in it. */
@@ -43,11 +43,11 @@ export function insetOf(r: Reader, box: Item, inner: Item, side: 'top' | 'left' 
   // Where words end on a line says nothing: their block's edge does.
   if (axis === 'x' && inner.kind === 'text') inner = { ...inner, box: { ...inner.box, l: contentBox(r, inner.el).l, r: contentBox(r, inner.el).r } };
   return side === 'top' || side === 'left'
-    ? explain(r, axis, box.box[START[axis]] + w, inner.box[START[axis]], null, inner, items, box.el)
-    : explain(r, axis, inner.box[END[axis]], box.box[END[axis]] - w, inner, null, items, box.el);
+    ? spanOf(r, axis, box.box[START[axis]] + w, inner.box[START[axis]], null, inner, items, box.el)
+    : spanOf(r, axis, inner.box[END[axis]], box.box[END[axis]] - w, inner, null, items, box.el);
 }
 
-function explain(r: Reader, axis: Axis, from: number, to: number, a: Item | null, b: Item | null, items: Item[], within?: Element): Gap {
+export function spanOf(r: Reader, axis: Axis, from: number, to: number, a: Item | null, b: Item | null, items: Item[], within?: Element): Gap {
   const px = round(to - from);
   const gap: Gap = { px, axis, from, to, parts: [] };
   if (to - from < 0.4) return gap;

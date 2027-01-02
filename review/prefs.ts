@@ -27,6 +27,7 @@ export interface Prefs {
   xray: boolean;
   xrayBoxes: boolean;
   xrayGaps: boolean;
+  xrayEdges: boolean;
   xrayFonts: boolean;
   xrayColours: boolean;
   xraySizes: boolean;
@@ -68,6 +69,7 @@ export const DEFAULTS: Prefs = {
   xray: false,
   xrayBoxes: true,
   xrayGaps: true,
+  xrayEdges: true,
   xrayFonts: true,
   xrayColours: true,
   xraySizes: false,
@@ -114,6 +116,7 @@ export const XRAY = [
   ['xrayFonts', 'Fonts', 'Font size, line height, the font and its weight'],
   ['xrayColours', 'Colours', 'Text, background and border colours'],
   ['xrayGaps', 'Distances', 'The space between things'],
+  ['xrayEdges', 'To the edges', 'From each thing to the left and right side of the whole email'],
   ['xraySizes', 'Sizes', 'Width × height'],
   ['xrayCorners', 'Corners', 'How round the corners are'],
   ['xrayBoxes', 'Outlines', 'A line around every thing'],

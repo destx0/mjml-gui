@@ -7,6 +7,20 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.11.0',
+      date: '2027-01-02',
+      title: 'X-ray: how far everything is from the edges',
+      summary: 'The X-ray shows the distance from each thing to the left and right side of the whole email: all the padding around it added up. For agents, in Studio and in Review.',
+      features: [
+        'To the edges, a new switch of the X-ray in Studio and in Review, on by default: a line with its number from a text, button, image or box to both sides of the email. The same number in a row is drawn once; point at anything to see its own two.',
+        'In Studio, pointing at something also says what the number is made of, such as 44 = 20 padding + 24 padding.',
+        'Agents get both distances for everything in email_xray, in the picture and in the text. email_inspect says what they are made of, with code lines, and email_find and email_check know them as edge-left and edge-right.',
+      ],
+      improvements: [
+        'When an email is a column in the middle of a wide screen, the distances are from that column’s sides. On phones they are from the screen’s.',
+      ],
+    },
+    {
       version: '2.10.0',
       date: '2027-01-01',
       title: 'Archive, read and unread in Review, and links that fix themselves',

@@ -76,13 +76,13 @@ const MEASURE = [
     name: 'email_xray',
     title: 'X-ray of a section',
     description:
-      'A picture and a data sheet of one section (or some items), in up to 3 clients side by side. For every text, button, image and coloured box: size and place, background colour, corner radius, font size, font colour, button colour, border, and the distance to the next thing with what makes it up (margins, padding, spacer rows) and the line in the code. Exact values are in the text: never read them off the picture.',
+      'A picture and a data sheet of one section (or some items), in up to 3 clients side by side. For every text, button, image and coloured box: size and place, background colour, corner radius, font size, font colour, button colour, border, the distance to the left and right edge of the whole email (all padding around it added up), and the distance to the next thing with what makes it up (margins, padding, spacer rows) and the line in the code. Exact values are in the text: never read them off the picture.',
     props: {
       ...EMAIL,
       ...CLIENTS,
       section: { type: 'string', description: 'S1, S2… from email_map. A short email needs none.' },
       items: { type: 'array', items: { type: ['string', 'number'] }, description: `Only these things. ${REF}` },
-      layers: { type: 'array', items: { type: 'string', enum: ['spacing', 'sizes', 'fonts', 'colours', 'corners', 'structure', 'real'] }, description: 'Default: spacing, sizes, fonts, colours, corners. "structure" adds the tables and divs, "real" shows the email itself under the lines.' },
+      layers: { type: 'array', items: { type: 'string', enum: ['spacing', 'edges', 'sizes', 'fonts', 'colours', 'corners', 'structure', 'real'] }, description: 'Default: spacing, edges, sizes, fonts, colours, corners. "edges": from each thing to the left and right side of the whole email. "structure" adds the tables and divs, and what the edges are made of; "real" shows the email itself under the lines.' },
       ...PICTURE,
     },
   },
@@ -109,7 +109,7 @@ const MEASURE = [
       ...CLIENTS,
       kind: { type: 'string', enum: ['text', 'button', 'image', 'box', 'line'] },
       text: { type: 'string', description: 'Words in it.' },
-      where: { type: 'array', items: { type: 'string' }, description: 'All must hold: "font-size < 14", "corners = 0", "color != #333333", "contrast < 4.5", "alt missing", "gap-below > 40", "href contains example.com".' },
+      where: { type: 'array', items: { type: 'string' }, description: 'All must hold: "font-size < 14", "corners = 0", "color != #333333", "contrast < 4.5", "alt missing", "gap-below > 40", "edge-left != 24", "href contains example.com".' },
       section: { type: 'string', description: 'Only in this section.' },
       odd: { type: 'boolean', description: 'Only what stands out from the rest.' },
     },
@@ -123,7 +123,7 @@ const MEASURE = [
   {
     name: 'email_check',
     title: 'Check rules',
-    description: `Pass or fail for a list of rules, in every client unless told otherwise. Properties: corners, background, color, font-size, line-height, font-weight, font-family, width, height, left, right, padding, padding-top…, border, contrast, alt, href, gap-below, gap-right. ${REF} A rule about "button" holds for every button.`,
+    description: `Pass or fail for a list of rules, in every client unless told otherwise. Properties: corners, background, color, font-size, line-height, font-weight, font-family, width, height, left, right, padding, padding-top…, border, contrast, alt, href, gap-below, gap-right, edge-left, edge-right (from the thing to the side of the whole email: total side padding). ${REF} A rule about "button" holds for every button.`,
     props: {
       ...EMAIL,
       ...CLIENTS,

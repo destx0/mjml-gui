@@ -826,8 +826,8 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
     const u = roundOf(rv, n)?.units[`${t},${c}`];
     // `width:390`: the email as written, as wide as one of the inboxes: what Gmail cuts off is shown from it.
     if (!u || !(rv.clients.includes(client) || rv.inboxes.some((b) => client === `width:${b.width}`))) throw new Refused('No such screen.');
-    // 2: what the map of a picture has in it. Another number, and those kept are made again.
-    const key = JSON.stringify([2, u.base, u.extra, u.case, u.values, client, dark]);
+    // 3: what the map of a picture has in it. Another number, and those kept are made again.
+    const key = JSON.stringify([3, u.base, u.extra, u.case, u.values, client, dark]);
     const [png, json] = ['png', 'json'].map((e) => store.pictureFile(rv.id, key, e));
     // Once more when the one who asked first has left, and the job with them.
     while (!fs.existsSync(png) || !fs.existsSync(json)) {
@@ -848,7 +848,7 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
                 const plain = (await ask('scene', { input, args: { clients: ['width:820'] } }, base)).data;
                 const size = { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
                 store.savePicture(png, image);
-                return store.savePicture(json, JSON.stringify({ ...plain, client, label: 'Classic Outlook', about: true, ...size, notes: [], clip: undefined, items: plain.items.map((i) => ({ ...i, box: [i.box[0], i.box[1] * (size.height / plain.height), i.box[2], i.box[3] * (size.height / plain.height)] })), gaps: [] }));
+                return store.savePicture(json, JSON.stringify({ ...plain, client, label: 'Classic Outlook', about: true, ...size, notes: [], clip: undefined, items: plain.items.map((i) => ({ ...i, box: [i.box[0], i.box[1] * (size.height / plain.height), i.box[2], i.box[3] * (size.height / plain.height)] })), gaps: [], edges: [] }));
               }
               const { data, image, images } = await ask('scene', { input, args: { clients: [client], dark } }, base);
               images.slice(1).forEach((more, i) => store.savePicture(store.pictureFile(rv.id, key, `${i + 1}.png`), more));

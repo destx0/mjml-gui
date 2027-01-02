@@ -4,7 +4,7 @@ import { cornersText, round, tagName } from './facts';
 import { apart, gapBetween, insetOf, neighbours } from './gaps';
 import { type Picture, drawPicture } from './picture';
 import { type Props, condition, normal, pick, propName, propsOf, refHelp } from './refs';
-import { DEFAULT_LAYERS, LAYERS, type Layer, gapText, itemText, ranges, ref, rhythm, viewHead, warnings } from './sheet';
+import { DEFAULT_LAYERS, LAYERS, type Layer, bodyText, gapText, itemText, ranges, ref, rhythm, viewHead, warnings } from './sheet';
 import type { Item } from './types';
 
 export interface Answer {
@@ -109,6 +109,7 @@ export async function xray(email: Email, args: Args): Promise<Answer> {
   const data: unknown[] = [];
   for (const { view, items } of parts) {
     lines.push(viewHead(view));
+    if (on.includes('edges')) lines.push(bodyText(view));
     if (!items.length) lines.push('  Nothing of it is shown here.');
     warnings(view, items, email).forEach((w) => lines.push(`! ${w}`));
     const near = neighbours(view.items);
@@ -165,7 +166,7 @@ export async function gap(email: Email, args: Args): Promise<Answer> {
 /* ---------- one thing in full ---------- */
 
 const GROUPS: Record<string, string[]> = {
-  spacing: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'gap-below', 'gap-right'],
+  spacing: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'gap-below', 'gap-right', 'edge-left', 'edge-right'],
   sizes: ['width', 'height', 'left', 'right', 'top'],
   fonts: ['font-family', 'font-size', 'line-height', 'font-weight', 'text-align', 'lines'],
   colours: ['color', 'background', 'contrast', 'border'],
@@ -235,7 +236,7 @@ export async function inspect(email: Email, args: Args): Promise<Answer> {
     const twin = plain.items.find((i) => i.n === it.n);
     const now = propsOf(v.reader, v, it);
     const was = twin ? propsOf(plain.reader, plain, twin) : null;
-    const changed = was ? Object.keys(now).filter((k) => !/^(left|right|top|href|lines|contrast)$/.test(k) && differ(was[k], now[k])) : [];
+    const changed = was ? Object.keys(now).filter((k) => !/^(left|right|edge-left|edge-right|top|href|lines|contrast)$/.test(k) && differ(was[k], now[k])) : [];
     if (asked.length) {
       lines.push(ref(it, 60));
       for (const p of asked) {
@@ -248,7 +249,7 @@ export async function inspect(email: Email, args: Args): Promise<Answer> {
           continue;
         }
         lines.push(`  ${p}: ${value ?? 'none'}${changed.includes(p) ? `  (written: ${was![p] ?? 'none'})` : ''}`);
-        if (!/^gap|^lines|^contrast|^left|^right|^top/.test(p)) setters(plain, paints ?? (twin && twin.el !== it.el ? (el === it.el ? twin.el : deepest(twin)) : el), p, email.index.source).slice(0, 4).forEach((s) => lines.push(`      ${s}`));
+        if (!/^gap|^edge|^lines|^contrast|^left|^right|^top/.test(p)) setters(plain, paints ?? (twin && twin.el !== it.el ? (el === it.el ? twin.el : deepest(twin)) : el), p, email.index.source).slice(0, 4).forEach((s) => lines.push(`      ${s}`));
       }
     } else {
       lines.push(itemText(v, it, [...DEFAULT_LAYERS, 'structure']));

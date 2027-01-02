@@ -1,5 +1,6 @@
 /** What the X-ray shows of a drawn email: its things, and every distance around and between them. In email px. */
 import { height, readItems, reader, round, width } from '../../../xray/facts';
+import { bodyOf, edgeGaps, edgeRuns } from '../../../xray/edges';
 import { gapBetween, insetOf, neighbours, ragged } from '../../../xray/gaps';
 import type { Box, Gap, Item, Part } from '../../../xray/types';
 
@@ -15,6 +16,8 @@ export interface Band {
   /** Inside a thing, on this side. */
   side?: Side;
   of: Item[];
+  /** To the email's side; `quiet`: only when it is pointed at. */
+  edge?: { quiet: boolean };
 }
 type Side = 'top' | 'right' | 'bottom' | 'left';
 const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
@@ -22,6 +25,10 @@ const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
 export interface Measured {
   items: Item[];
   bands: Band[];
+  /** From each thing to the email's two sides. */
+  edges: Band[];
+  /** Those two, where they aren't the screen's. */
+  sides: number[];
   /** Frame px per email px: a phone shrinks the email. */
   scale: number;
 }
@@ -70,7 +77,12 @@ export function measure(doc: Document): Measured {
       if (g && !ragged(g)) bands.push(band(g, it, o));
     }
   }
-  return { items, bands: bands.filter((b) => b.px >= LEAST), scale: r.scale };
+  const edges = edgeRuns(r, items, items).flatMap(({ it, show }) => {
+    const { left, right } = edgeGaps(r, it, items);
+    return ([['left', left], ['right', right]] as const).map(([side, g]): Band => ({ axis: 'x', px: g.px, from: g.from, to: g.to, lo: it.box.t, hi: it.box.b, parts: g.parts, side, of: [it], edge: { quiet: !show[side] } }));
+  });
+  const body = bodyOf(r, items);
+  return { items, edges: edges.filter((b) => b.px >= LEAST), sides: body.page ? [] : [body.l, body.r], bands: bands.filter((b) => b.px >= LEAST), scale: r.scale };
 }
 
 export const sizeText = (it: Pick<Item, 'box'>) => `${round(width(it.box))} × ${round(height(it.box))}`;

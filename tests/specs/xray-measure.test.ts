@@ -56,6 +56,42 @@ describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', 
     expect(text).toContain('margin-bottom of <p> line 6');
   });
 
+  test('from each thing to the two sides of the whole email, whatever it sits in', async () => {
+    const { data, text } = await ask('xray', card(), { clients: ['width:600', 'width:375'] });
+    for (const v of data) {
+      const at = (kind: string) => v.items.find((i: any) => i.kind === kind);
+      expect(at('box')).toMatchObject({ 'edge-left': 20, 'edge-right': 20 });
+      expect(at('text')).toMatchObject({ 'edge-left': 44, 'edge-right': 44 });
+      expect(at('button')['edge-left']).toBe(44);
+    }
+    expect(text).toContain("The email's edges are the screen's: 0 to 600");
+    expect(text).toContain("to the email's edges: left 44 · right 44");
+    const made = await ask('inspect', card(), { item: 'Review your' });
+    expect(made.text).toMatch(/to the email's edges: left 44 = 20 padding-left of <td>[^+|]* \+ 24 padding-left of <td>[^+|]* \| right 44 = 24 .* \+ 20 /);
+    const pass = await ask('check', card(), { rules: [{ item: 'text', property: 'edge-left', equals: 44 }] });
+    expect(pass.data.pass).toBe(true);
+  });
+
+  test('drawn once in a row, and never through the other column of a table', async () => {
+    const cell = (w: string) => `<td style="padding:0"><p style="margin:0">${w}</p></td>`;
+    const two = `<body style="margin:0;font-family:Arial"><div style="padding:0 30px"><p style="margin:0">One</p><p style="margin:0">Two</p><table width="100%" cellpadding="0" cellspacing="0"><tr>${cell('Left')}${cell('Right')}</tr></table></div></body>`;
+    const { data } = await ask('scene', two);
+    const shown = data.edges.map((e: any) => [data.items.find((i: any) => i.n === e.n).name, ...e.sides.filter((s: any) => !s.quiet).map((s: any) => `${s.side} ${s.px}`)]);
+    expect(shown).toEqual([['One', 'left 30', 'right 30'], ['Two'], ['Left'], ['Right']]);
+    // All of them are there to be pointed at.
+    expect(data.edges.every((e: any) => e.sides.length === 2)).toBe(true);
+  });
+
+  test('an email in the middle of a wider screen: from its own sides', async () => {
+    const mid = `<body style="margin:0;font-family:Arial"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table width="600" cellpadding="0" cellspacing="0"><tr><td style="padding:0 32px"><p style="margin:0">Hello there</p></td></tr><tr><td style="padding:0 24px"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Logo" width="100" height="40" style="display:block"></td></tr></table></td></tr></table></body>`;
+    const { data, text } = await ask('xray', mid, { clients: ['width:820'] });
+    expect(text).toContain("The email's edges: 110 to 710 (600 wide, in a screen of 820)");
+    expect(data[0].items.map((i: any) => [i['edge-left'], i['edge-right']])).toEqual([[32, 32], [24, 476]]);
+    // A fluid one has no narrower column: its sides are the screen's.
+    const fluid = await ask('xray', card(), { clients: ['width:820'] });
+    expect(fluid.data[0].items.find((i: any) => i.kind === 'text')).toMatchObject({ 'edge-left': 44, 'edge-right': 44 });
+  });
+
   test('on a wide screen: the email 1440 wide', async () => {
     const wide = `<style>@media(min-width:1200px){.w{padding-left:90px!important}}</style><div class="w" style="padding-left:10px"><p style="margin:0">Hello there</p></div>`;
     const { data } = await ask('map', wide, { clients: ['width:1440', 'width:820'] });

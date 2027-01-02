@@ -135,17 +135,20 @@ export const DRAWER_RAILS: readonly RailEdge[] = ['left', 'right', 'top', 'botto
 /** What the X-ray draws on the preview. */
 export const XRAY_LAYERS = [
   { id: 'distances', label: 'Distances', title: 'The space around and between things: padding green, margins orange, spacers and room left over blue' },
+  { id: 'edges', label: 'To the edges', title: 'From each thing to the left and right side of the whole email: all the padding around it added up' },
   { id: 'sizes', label: 'Sizes', title: 'Width × height' },
   { id: 'fonts', label: 'Fonts', title: 'Font size / line height, the font and its weight' },
   { id: 'colours', label: 'Colours', title: 'Text, background and border colours' },
   { id: 'corners', label: 'Corners', title: 'How round the corners are' },
 ] as const;
 export type XrayLayer = (typeof XRAY_LAYERS)[number]['id'];
+/** Measured in the email itself: no labels beside it. */
+export const isDistance = (id: XrayLayer) => id === 'distances' || id === 'edges';
 /** All at once, the distances alone, or every property without them. */
 export const XRAY_SETS = {
   all: XRAY_LAYERS.map((l) => l.id),
-  distances: ['distances'],
-  properties: XRAY_LAYERS.map((l) => l.id).filter((id) => id !== 'distances'),
+  distances: ['distances', 'edges'],
+  properties: XRAY_LAYERS.map((l) => l.id).filter((id) => !isDistance(id)),
 } satisfies Record<string, XrayLayer[]>;
 export type XraySet = keyof typeof XRAY_SETS;
 /** Which of the sets these layers are; '' for a choice of your own. */
@@ -187,12 +190,12 @@ export interface Prefs {
 /** The panes when nothing was resized, px: the files, the code beside the preview, the code in Split, and the docked inboxes. */
 export const PANE_WIDTHS = { drawer: 236, left: 560, split: 900, clients: 264 };
 
-/** 2: the inboxes are docked unless undocked. Before it, everybody had 'float' saved, chosen or not. */
-const PREFS_VERSION = 2;
+/** 2: the inboxes are docked unless undocked. Before it, everybody had 'float' saved, chosen or not. 3: the X-ray has its distances to the edges. */
+const PREFS_VERSION = 3;
 
 /** At least one, in their own order. */
-const xrayLayersFrom = (saved: unknown): XrayLayer[] => {
-  const on = Array.isArray(saved) ? XRAY_SETS.all.filter((l) => saved.includes(l)) : [];
+const xrayLayersFrom = (saved: unknown, v: number): XrayLayer[] => {
+  const on = Array.isArray(saved) ? XRAY_SETS.all.filter((l) => saved.includes(l) || (v < 3 && l === 'edges' && saved.includes('distances'))) : [];
   return on.length ? on : XRAY_SETS.all.slice();
 };
 
@@ -228,14 +231,14 @@ export function loadPrefs(): Prefs {
     inspectorH: num(s.inspectorH, 320, 160, 1400),
     drawerView: DRAWER_VIEWS.find((v) => v === s.drawerView) ?? 'files',
     drawerRail: DRAWER_RAILS.find((e) => e === s.drawerRail) ?? 'left',
-    clientsPlace: s.clientsPlace === 'float' && s.v === PREFS_VERSION ? 'float' : 'right',
+    clientsPlace: s.clientsPlace === 'float' && (s.v ?? 0) >= 2 ? 'float' : 'right',
     clientsW: num(s.clientsW, PANE_WIDTHS.clients, 220, 420),
     scrollSync: s.scrollSync !== false,
     widthRuler: s.widthRuler !== false,
     xray: s.xray === true,
     // Before it could fold, it was open while it was on.
     xrayOpen: typeof s.xrayOpen === 'boolean' ? s.xrayOpen : s.xray === true,
-    xrayLayers: xrayLayersFrom(s.xrayLayers),
+    xrayLayers: xrayLayersFrom(s.xrayLayers, s.v ?? 0),
   };
 }
 

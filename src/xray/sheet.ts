@@ -1,13 +1,14 @@
 /** The data sheet: what the picture shows, as text an agent reads exactly. */
 import type { Drawn, Email } from './engine';
 import { cornersText, height, round, tagName, width } from './facts';
+import { bodyOf, edgeGaps, edgesOf, edgesText } from './edges';
 import { gapBetween, insetOf, neighbours, ragged } from './gaps';
 import { sidesText } from './refs';
 import type { Gap, Item, Run } from './types';
 
-export const LAYERS = ['spacing', 'sizes', 'fonts', 'colours', 'corners', 'structure', 'real'] as const;
+export const LAYERS = ['spacing', 'edges', 'sizes', 'fonts', 'colours', 'corners', 'structure', 'real'] as const;
 export type Layer = (typeof LAYERS)[number];
-export const DEFAULT_LAYERS: Layer[] = ['spacing', 'sizes', 'fonts', 'colours', 'corners'];
+export const DEFAULT_LAYERS: Layer[] = ['spacing', 'edges', 'sizes', 'fonts', 'colours', 'corners'];
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 export const ref = (it: Item, n = 40) => `#${it.n} ${it.kind}${it.name ? ` ${it.kind === 'box' || it.kind === 'line' ? it.name : `"${cut(it.name, n)}"`}` : ''}`;
@@ -80,12 +81,24 @@ export function itemText(view: Drawn, it: Item, layers: readonly Layer[], near =
       if (g && !ragged(g)) out.push(`   ${arrow} ${gapText(g)}${toLetters(g, it, o)} to ${ref(o, 24)}`);
     }
   }
+  if (on('edges')) {
+    if (on('structure')) {
+      const { left, right } = edgeGaps(view.reader, it, view.items);
+      out.push(`   to the email's edges: left ${gapText(left)} | right ${gapText(right)}`);
+    } else out.push(`   to the email's edges: ${edgesText(edgesOf(view.reader, it, view.items))}`);
+  }
   if (on('structure')) {
     const chain: string[] = [];
     for (let e: Element | null = it.el; e && e.tagName !== 'BODY' && chain.length < 12; e = e.parentElement) if (!/^(tbody|thead)$/i.test(e.tagName)) chain.push(tagName(view.reader, e).replace(' line ', ':'));
     out.push(`   in ${chain.join(' ')}`);
   }
   return out.join('\n');
+}
+
+/** What the edges are measured from. */
+export function bodyText(v: Drawn): string {
+  const b = bodyOf(v.reader, v.items);
+  return b.page ? `The email's edges are the screen's: 0 to ${b.r}` : `The email's edges: ${round(b.l)} to ${round(b.r)} (${round(b.r - b.l)} wide, in a screen of ${round(v.width / v.scale)})`;
 }
 
 /** `16 ×6 · 22 ×1 (#14→#15)`: the rhythm of the gaps down, the rare ones with where they are. */

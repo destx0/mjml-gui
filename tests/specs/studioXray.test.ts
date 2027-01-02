@@ -37,7 +37,7 @@ describe('the X-ray in Studio', () => {
       const { ui, xray } = setup();
       expect(xray.labelled()).toBe(false);
       xray.set('distances');
-      expect(ui.prefs).toMatchObject({ xray: true, xrayLayers: ['distances'] });
+      expect(ui.prefs).toMatchObject({ xray: true, xrayLayers: ['distances', 'edges'] });
       // Numbers only: the email keeps the whole width.
       expect(xray.labelled()).toBe(false);
       xray.set('properties');
@@ -75,8 +75,11 @@ describe('the X-ray in Studio', () => {
   });
 
   test('what it showed is remembered; nonsense is everything', () => {
-    localStorage.setItem('mahmail.studio', JSON.stringify({ xray: true, xrayLayers: ['corners', 'distances', 'x'] }));
+    localStorage.setItem('mahmail.studio', JSON.stringify({ xray: true, xrayLayers: ['corners', 'distances', 'x'], v: 3 }));
     expect(loadPrefs()).toMatchObject({ xray: true, xrayLayers: ['distances', 'corners'] });
+    // Saved before there were distances to the edges: they come with the others.
+    localStorage.setItem('mahmail.studio', JSON.stringify({ xrayLayers: ['corners', 'distances'], v: 2 }));
+    expect(loadPrefs().xrayLayers).toEqual(['distances', 'edges', 'corners']);
     localStorage.setItem('mahmail.studio', JSON.stringify({ xrayLayers: 'fonts' }));
     expect(loadPrefs()).toMatchObject({ xray: false, xrayLayers: XRAY_SETS.all });
     localStorage.removeItem('mahmail.studio');

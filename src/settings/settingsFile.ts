@@ -44,6 +44,7 @@ const OBJECTS = [
   'mahmail.studio.tree',
   'mahmail.emulators',
   'mahmail.htmlTools',
+  'mahmail.finalTouch',
   'mahmail.outlookWorker',
   'mahmail.palette',
   'mahmail.teach',

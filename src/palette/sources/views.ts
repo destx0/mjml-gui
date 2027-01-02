@@ -23,6 +23,7 @@ export function provideViews(): () => void {
         { id: 'views.new.studio', title: 'Studio', icon: 'studio', run: () => void ctrl.openNewStudio() },
         { id: 'views.new.library', title: 'Library', icon: 'layers', run: () => void ctrl.openTarget({ kind: 'library' }) },
         { id: 'views.new.compat', title: 'Compatibility', icon: 'guide', run: () => void ctrl.openTarget({ kind: 'compat', tab: 'features' }) },
+        { id: 'views.new.final', title: 'Final Touch', icon: 'star', run: () => void ctrl.openTarget({ kind: 'final' }) },
         { id: 'views.new.png', title: 'PNG fixer', icon: 'tImage', run: () => void ctrl.openTarget({ kind: 'png' }) },
         { id: 'views.new.forensics', title: 'Email forensics', icon: 'inspect', run: () => void ctrl.openTarget({ kind: 'forensics' }) },
         ...(daemon() ? [{ id: 'views.new.review', title: 'Review', icon: 'review' as const, run: () => void ctrl.openTarget({ kind: 'review' }) }] : []),

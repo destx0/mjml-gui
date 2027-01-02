@@ -64,6 +64,8 @@ function parseTarget(raw: unknown): ViewTarget | null {
       return { kind: 'png', url: optStr(raw.url) };
     case 'forensics':
       return { kind: 'forensics', url: optStr(raw.url) };
+    case 'final':
+      return { kind: 'final', url: optStr(raw.url) };
     case 'review':
       return { kind: 'review', url: optStr(raw.url) };
     case 'checker':

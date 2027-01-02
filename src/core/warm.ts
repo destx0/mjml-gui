@@ -5,10 +5,10 @@
  */
 import { idle } from './idle';
 
-export type WarmId = 'studio' | 'png' | 'forensics' | 'review' | 'send' | 'releases' | 'compat' | 'settings' | 'editor';
+export type WarmId = 'studio' | 'png' | 'forensics' | 'final' | 'review' | 'send' | 'releases' | 'compat' | 'settings' | 'editor';
 
 /** With an editor in them: only for who points at them, not for everyone who opens a menu. */
-const HEAVY: WarmId[] = ['studio', 'editor'];
+const HEAVY: WarmId[] = ['studio', 'final', 'editor'];
 const loads = new Map<WarmId, () => Promise<unknown>>();
 const asked = new Set<WarmId>();
 

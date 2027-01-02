@@ -15,6 +15,8 @@ export const cmdShareReview = 'mah-share-review';
 export const cmdReviews = 'mah-reviews';
 export const cmdForensics = 'mah-forensics';
 export const evForensics = 'mah:forensics';
+export const cmdFinalTouch = 'mah-final-touch';
+export const evFinalTouch = 'mah:final-touch';
 /** Emails gone through with an agent (review/, src/reviewPage). */
 export const cmdReviewPage = 'mah-review-page';
 export const evReviewPage = 'mah:review-page';

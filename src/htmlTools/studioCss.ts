@@ -73,6 +73,7 @@ const CSS = `
 /* Split's diff: what the tools removed (input) and added (output); spacing is ignored. */
 .mhw-diff-del { background: color-mix(in srgb, var(--mj-danger) 24%, transparent); border-radius: var(--mhw-r-mark); }
 .mhw-diff-add { background: color-mix(in srgb, var(--mj-success) 26%, transparent); border-radius: var(--mhw-r-mark); }
+.mhw-spot { background: color-mix(in srgb, var(--mj-warn) 55%, transparent) !important; border-radius: var(--mhw-r-mark); }
 .mhw-sync-line { background: var(--mj-accent-soft) !important; }
 .mhw-sync-span {
   background: var(--mj-accent-soft) !important;

@@ -13,7 +13,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen } from '../../compat/guideState';
-import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdForensics, cmdPngFixer, cmdPreview, cmdReleases, cmdReviewPage, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdFinalTouch, cmdForensics, cmdPngFixer, cmdPreview, cmdReleases, cmdReviewPage, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { daemon } from '../../core/daemon';
 import { isCodeMode, setCodeMode } from '../../codeEditor/codeMode';
 import { keyHint } from '../../core/dom';
@@ -80,7 +80,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
   const theme = currentThemeInfo();
   // A full-screen page (Studio, PNG fixer, Send test, the guide) covers the projects list.
-  const pages = [cmdStudio, cmdPngFixer, cmdForensics, cmdReviewPage, cmdSendPanel, cmdSettings, cmdReleases].filter((c) => editor.Commands.isActive(c));
+  const pages = [cmdStudio, cmdPngFixer, cmdForensics, cmdFinalTouch, cmdReviewPage, cmdSendPanel, cmdSettings, cmdReleases].filter((c) => editor.Commands.isActive(c));
   const covered = pages.length > 0 || isCompatGuideOpen();
   const page = (target: ViewTarget, cmd: string) => () => {
     const views = getActiveViewController();
@@ -91,6 +91,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     // Send test sends the open design (or .eml files) and sits over an open email.
     { label: 'Send test', icon: 'send', disabled: !project, run: page({ kind: 'send' }, cmdSendPanel) },
     { label: 'Studio', icon: 'studio', run: page({ kind: 'studio' }, cmdStudio) },
+    { label: 'Final Touch', icon: 'star', run: page({ kind: 'final' }, cmdFinalTouch) },
     { label: 'PNG fixer', icon: 'tImage', run: page({ kind: 'png' }, cmdPngFixer) },
     { label: 'Email forensics', icon: 'inspect', run: page({ kind: 'forensics' }, cmdForensics) },
     // Emails gone through with an agent, on this computer only (tools/reviews/).

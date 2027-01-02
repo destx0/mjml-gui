@@ -145,6 +145,9 @@ System Access API.
   `--compare` writes nothing and exits 1 when anything differs.
 - Export formats: HTML, Copy HTML, `.eml` with project images embedded as
   `cid:`. **Send a test** when the server has a mail key (see below).
+- **Final Touch** (`/final-touch`): one email's HTML and what the tools make of
+  it side by side, every repair and clean-up switch beside them, each with what
+  it did. Copy or download the output, or send it from the header.
 - **Email forensics** (`/forensics`): drop any `.eml` or `.msg` to see who
   vouches for it (SPF, DKIM, DMARC, ARC), the servers it passed, its hidden
   pixels and counted links, what it was built with, and its MIME parts. Clone

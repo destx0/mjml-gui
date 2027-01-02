@@ -42,7 +42,7 @@ const choices = (id: CommandId, now: PaletteItem[]): MenuItem[] => {
   return Array.isArray(got) ? got : [];
 };
 
-const PAGES: Entry[] = ['go.editor', 'go.projects', 'go.studio', 'go.send', 'go.png', 'go.forensics', 'go.review', 'go.compat', 'go.settings', 'go.releases', 'go.shortcuts', 'go.library'];
+const PAGES: Entry[] = ['go.editor', 'go.projects', 'go.studio', 'go.send', 'go.png', 'go.forensics', 'go.final', 'go.review', 'go.compat', 'go.settings', 'go.releases', 'go.shortcuts', 'go.library'];
 const GO: Entry = { sub: 'Go to', icon: 'arrowLeft', list: PAGES };
 const tail = (): Entry[] => ['-', ALL_COMMANDS(), GO];
 
@@ -253,6 +253,14 @@ const FORENSICS: Part[] = [
   { at: '[data-page="forensics"] [data-report-tab="headers"]', name: 'Headers', icon: 'code', list: ['mail.headers'] },
 ];
 
+const FINAL: Part[] = [
+  { at: '[data-page="final"] header', name: 'Final Touch', icon: 'star', list: PAGE },
+  { at: '[data-page="final"] [data-final-tools]', name: 'Tools', icon: 'settings', list: ['final.tools', '-', 'final.copy', 'final.download'] },
+  { at: '[data-page="final"] [data-side="input"]', name: 'Input', icon: 'code', list: ['final.input', '-', 'final.open', 'final.paste'] },
+  { at: '[data-page="final"] [data-side="output"]', name: 'Output', icon: 'code', list: ['final.output', '-', 'final.copy', 'final.download', 'final.send'] },
+  { at: '[data-page="final"] [data-empty]', name: 'No email yet', icon: 'mail', list: ['final.open', 'final.paste'] },
+];
+
 const REVIEW: Part[] = [{ at: '[data-page="review"] header', name: 'Review', icon: 'review', list: ['rv.switch', 'rv.all', '-', 'rv.send', 'rv.approve', 'rv.timeline', '-', REVIEW_ABOUT, 'rv.options', '-', ...PAGE] }];
 
 const SETTINGS: Part[] = [
@@ -277,7 +285,7 @@ const PROJECTS: Part[] = [
   { at: '.mjws-home header', name: 'Projects', icon: 'folder', list: ['project.new', '-', ...PAGE] },
 ];
 
-const PARTS: Part[] = [...HEADER, ...EDITOR, ...SHARED, ...STUDIO, ...SEND, ...PNG, ...FORENSICS, ...REVIEW, ...SETTINGS, ...COMPAT, ...RELEASES, ...PROJECTS];
+const PARTS: Part[] = [...HEADER, ...EDITOR, ...SHARED, ...STUDIO, ...SEND, ...PNG, ...FORENSICS, ...FINAL, ...REVIEW, ...SETTINGS, ...COMPAT, ...RELEASES, ...PROJECTS];
 
 /* ---------- the pages: where nothing smaller is ---------- */
 
@@ -297,6 +305,7 @@ const PLACES: Record<string, { name: string; icon: UiIconName; list: Entry[] }> 
   },
   png: { name: 'Image', icon: 'tImage', list: ['png.copy', 'png.download', '-', { sub: 'Place it', icon: 'fullscreen', list: [['png.fit', 'Fit inside'], ['png.fill', 'Fill'], 'png.align'] }, { sub: 'Turn and flip', icon: 'redo', list: ['png.left', 'png.right', 'png.flipH', 'png.flipV'] }, 'png.applyAll', 'png.reset', '-', 'png.grid', '-', 'png.add', 'png.remove'] },
   forensics: { name: 'Email', icon: 'mail', list: ['mail.studio', 'mail.mah', '-', 'mail.images', 'mail.marks', '-', 'mail.headers', 'mail.html', '-', 'mail.open', 'mail.paste', 'mail.next', 'mail.remove'] },
+  final: { name: 'Email', icon: 'mail', list: ['final.copy', 'final.download', 'final.send', '-', 'final.tools', '-', 'final.open', 'final.paste', '-', 'final.input', 'final.output', 'final.wrap'] },
   review: {
     name: 'Review',
     icon: 'review',

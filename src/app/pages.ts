@@ -4,6 +4,7 @@
  */
 import type { Editor } from 'grapesjs';
 import loadCompat from '../compat';
+import finalTouch from '../finalTouch/page';
 import forensics from '../forensics/page';
 import studio from '../htmlTools/page';
 import { applyIconPack, readIconPack } from '../icons';
@@ -34,7 +35,7 @@ const loaded = new WeakSet<Editor>();
 export default function loadPages(editor: Editor): void {
   if (loaded.has(editor)) return;
   loaded.add(editor);
-  [loadCompat, studio, pngFixer, forensics, review, reviewPage, settings, releases].forEach((load) => load(editor));
+  [loadCompat, studio, pngFixer, forensics, finalTouch, review, reviewPage, settings, releases].forEach((load) => load(editor));
   typeof document !== 'undefined' && mountTooltips();
   mountPopupKeys();
 }

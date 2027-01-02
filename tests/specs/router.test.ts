@@ -16,6 +16,7 @@ describe('app routes', () => {
     ['/studio', { view: 'studio' }],
     ['/png', { view: 'png' }],
     ['/forensics', { view: 'forensics' }],
+    ['/final-touch', { view: 'final' }],
     ['/review', { view: 'review' }],
     ['/review/c268308f88', { view: 'review', id: 'c268308f88' }],
     ['/releases', { view: 'releases' }],

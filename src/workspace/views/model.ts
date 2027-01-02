@@ -7,7 +7,7 @@
  * without mutating its input.
  */
 
-export type ViewKind = 'email' | 'studio' | 'library' | 'compat' | 'png' | 'forensics' | 'review' | 'checker' | 'send' | 'releases';
+export type ViewKind = 'email' | 'studio' | 'library' | 'compat' | 'png' | 'forensics' | 'final' | 'review' | 'checker' | 'send' | 'releases';
 
 export type ViewMode = 'canvas' | 'code' | 'preview';
 
@@ -23,6 +23,7 @@ export type ViewTarget =
   | { kind: 'compat'; slug?: string; tab?: 'features' | 'email'; query?: string; url?: string }
   | { kind: 'png'; url?: string }
   | { kind: 'forensics'; url?: string }
+  | { kind: 'final'; url?: string }
   | { kind: 'review'; url?: string }
   | { kind: 'checker'; url?: string }
   | { kind: 'send'; root?: string; project?: string; file?: string; fileKind?: 'component'; url?: string }
@@ -103,6 +104,8 @@ export function targetKey(t: ViewTarget): string {
       return 'png';
     case 'forensics':
       return 'forensics';
+    case 'final':
+      return 'final';
     case 'review':
       return 'review';
     case 'checker':
@@ -133,6 +136,8 @@ export function baseViewLabel(view: View): string {
       return 'PNG fixer';
     case 'forensics':
       return 'Email forensics';
+    case 'final':
+      return 'Final Touch';
     case 'review':
       return 'Review';
     case 'checker':

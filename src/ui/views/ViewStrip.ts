@@ -170,6 +170,7 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
       { label: 'Studio', icon: 'studio', run: () => void ctrl.openNewStudio() },
       { label: 'Library', icon: 'layers', run: () => void ctrl.openTarget({ kind: 'library' }) },
       { label: 'Compatibility', icon: 'guide', run: () => void ctrl.openTarget({ kind: 'compat', tab: 'features' }) },
+      { label: 'Final Touch', icon: 'star', run: () => void ctrl.openTarget({ kind: 'final' }) },
       { label: 'PNG fixer', icon: 'tImage', run: () => void ctrl.openTarget({ kind: 'png' }) },
       { label: 'Email forensics', icon: 'inspect', run: () => void ctrl.openTarget({ kind: 'forensics' }) },
       ...(daemon() ? [{ label: 'Review', icon: 'review' as const, run: () => void ctrl.openTarget({ kind: 'review' }) }] : []),

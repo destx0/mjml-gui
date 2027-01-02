@@ -1,7 +1,7 @@
 /** What works everywhere: pages, themes, every setting, updates. */
 import type { Editor } from 'grapesjs';
 import { openCount } from '../../review/inbox';
-import { cmdForensics, cmdPngFixer, cmdReleases, cmdReviewPage, cmdReviews, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { cmdFinalTouch, cmdForensics, cmdPngFixer, cmdReleases, cmdReviewPage, cmdReviews, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { daemon } from '../../core/daemon';
 import { PaletteItem, PaletteStep, openPalette, providePlace } from '../../core/palette';
 import { isCompatGuideOpen } from '../../compat/guideState';
@@ -107,7 +107,7 @@ const reviewCount = () => {
   return n ? `${n} to do` : undefined;
 };
 
-export const isPageOpen = (editor: Editor) => isCompatGuideOpen() || [cmdStudio, cmdPngFixer, cmdForensics, cmdReviewPage, cmdSendPanel, cmdSettings, cmdReleases].some((c) => editor.Commands.isActive(c));
+export const isPageOpen = (editor: Editor) => isCompatGuideOpen() || [cmdStudio, cmdPngFixer, cmdForensics, cmdFinalTouch, cmdReviewPage, cmdSendPanel, cmdSettings, cmdReleases].some((c) => editor.Commands.isActive(c));
 
 export function provideApp({ editor, session, go, isHome }: AppPlaces): () => void {
   const reveal = revealSetting(editor);
@@ -194,6 +194,7 @@ export function provideApp({ editor, session, go, isHome }: AppPlaces): () => vo
       'review.open': { detail: reviewCount(), run: () => editor.runCommand(cmdReviews) },
       'review.import': () => editor.runCommand(cmdReviews, { pick: true }),
       'go.forensics': !on(cmdForensics) && (() => go({ view: 'forensics' })),
+      'go.final': !on(cmdFinalTouch) && (() => go({ view: 'final' })),
       'go.review': !!daemon() && !on(cmdReviewPage) && (() => go({ view: 'review' })),
       'go.compat': !isCompatGuideOpen() && (() => go({ view: 'guide', slug: '', tab: 'features', query: '' })),
       'go.settings': !on(cmdSettings) && (() => go({ view: 'settings' })),

@@ -7,6 +7,19 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.18.0',
+      date: '2027-01-02',
+      title: 'Final Touch: input, output and every tool on one page',
+      summary: 'A new page for the last step: your HTML on the left, the finished HTML beside it, and all Autofix and Clean up tools at the right.',
+      features: [
+        'Open Final Touch from the app menu or at /final-touch. Paste HTML, drop an .html or .vm file, or choose one.',
+        'Each tool says what it did, such as “8 fixed” or “−8.4 KB”. Point at a tool to light up its places in both codes; click the count to go to the next place.',
+        'Code or Email, for the input and the output separately.',
+        'Send is a button in the header and opens its own window. Copy and Download take the output.',
+      ],
+      improvements: ['Final Touch keeps its own switches: changing one there leaves Studio as it is.'],
+    },
+    {
       version: '2.17.0',
       date: '2027-01-02',
       title: 'Review: alike problems together, emails side by side, sessions at the bottom',

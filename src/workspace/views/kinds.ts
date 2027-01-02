@@ -17,6 +17,7 @@ export const VIEW_KIND_META: Record<ViewKind, ViewKindMeta> = {
   compat: { kind: 'compat', label: 'Compatibility', icon: 'guide' },
   png: { kind: 'png', label: 'PNG fixer', icon: 'tImage' },
   forensics: { kind: 'forensics', label: 'Email forensics', icon: 'inspect' },
+  final: { kind: 'final', label: 'Final Touch', icon: 'star' },
   review: { kind: 'review', label: 'Review', icon: 'review' },
   checker: { kind: 'checker', label: 'Email checker', icon: 'inspect' },
   send: { kind: 'send', label: 'Send test', icon: 'send' },

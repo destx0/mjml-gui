@@ -10,9 +10,9 @@ import type { Doc } from './types';
 import type { StudioUi } from './ui.svelte';
 
 export interface StudioSendDeps {
-  ui: StudioUi;
+  ui: Pick<StudioUi, 'canSend' | 'ready'>;
   isClosed: () => boolean;
-  getCurrent: () => Doc | null;
+  getCurrent: () => Pick<Doc, 'name'> | null;
   previewHtml: () => string;
   payloadOf: (html: string) => Promise<{ html: string; inline: SendPart[] }>;
   say: (msg: string, level?: '' | 'ok' | 'error') => void;

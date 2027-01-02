@@ -124,10 +124,11 @@ const pickBooleans = <T extends object>(stored: unknown, known: T): Partial<T> =
 /** v2 stores only the tools switched away from their default, so new defaults reach everyone. */
 const VERSION = 2;
 
-export function loadSettings(defaultClient: string): PageSettings {
+/** `key`: Final Touch keeps its own. */
+export function loadSettings(defaultClient: string, key = KEY): PageSettings {
   let s: Partial<PageSettings> & { v?: number } = {};
   try {
-    s = JSON.parse(globalThis.localStorage?.getItem(KEY) || '{}') || {};
+    s = JSON.parse(globalThis.localStorage?.getItem(key) || '{}') || {};
   } catch {
     s = {};
   }
@@ -142,11 +143,11 @@ export function loadSettings(defaultClient: string): PageSettings {
   };
 }
 
-export function saveSettings(s: PageSettings) {
+export function saveSettings(s: PageSettings, key = KEY) {
   try {
     const changed = Object.fromEntries(Object.entries(s.tools).filter(([id, on]) => DEFAULT_TOOLS[id as keyof ToolState] !== on));
     const chars = Object.fromEntries(Object.entries(s.chars || {}).filter(([id, on]) => DEFAULT_CHARS[id as keyof CharOptions] !== on));
-    globalThis.localStorage?.setItem(KEY, JSON.stringify({ ...s, tools: changed, chars, v: VERSION }));
+    globalThis.localStorage?.setItem(key, JSON.stringify({ ...s, tools: changed, chars, v: VERSION }));
   } catch {
     // private mode: this visit only
   }

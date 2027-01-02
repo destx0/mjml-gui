@@ -119,6 +119,12 @@
 - Everything one can do there is a command too (`rv.*` in `src/palette/catalog.ts`, bound in `review/palette.ts`).
   Addresses it writes need their path: the app's page has a `<base>`, a bare `#…` would go to `/`.
 
+## Final Touch
+- `/final-touch` (`src/finalTouch/`): input, output and the tools in one look. It is Studio's Split
+  (`codePane.ts`), `ToolRows.svelte` and send window, with switches of its own (`mahmail.finalTouch`).
+  A new tool in `toolsInfo.ts` is there by itself. Sending stays a header button with a window: nothing
+  about it on the page (asked for).
+
 ## Agents' tools and skills
 - What the MCP says (`tools/xray-api.js`, `SPECS` in `tools/reviews/index.js`) is in every conversation
   of every agent: short, nothing twice, and a test keeps it under a size. Answers too: no empty fields.

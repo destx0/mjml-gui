@@ -43,6 +43,10 @@ export interface CodePaneHandle extends EditorOps {
   setInputValue: (input: string, opts?: { preserveCursor?: boolean }) => void;
   setOutputValue: (output: string) => void;
   setMode: (mode: CodePaneMode) => void;
+  /** Lights up places in both (Final Touch: what one tool did); null: none. Monaco only. */
+  spotlight: (places: { input: DiffRange[]; output: DiffRange[] } | null) => void;
+  /** Brings a place in each to the middle; without one of the output, where the input's is in it. */
+  reveal: (places: { input?: DiffRange; output?: DiffRange }) => void;
   getMode: () => CodePaneMode;
   setWrap: (wrap: boolean) => void;
   getWrap: () => boolean;
@@ -121,6 +125,8 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
   /** Split's diff marks: removed (input) and added (output). */
   let diffInDecos: string[] = [];
   let diffOutDecos: string[] = [];
+  let spotIn: string[] = [];
+  let spotOut: string[] = [];
   let diffTimer = 0;
   let suppressChange = false;
   const spaceBack = createSpaceBack();
@@ -514,6 +520,22 @@ export function createCodePane(opts: CodePaneOptions): CodePaneHandle {
       scheduleDiff();
       opts.onModeChange?.(mode);
       if (mode === 'split') setTimeout(() => syncFromInputCursor(), 40);
+    },
+    spotlight(places) {
+      const inModel = inputEd?.getModel?.();
+      if (!inModel || !outputEd) return;
+      const color = 'rgba(219, 188, 127, 0.9)';
+      spotIn = inputEd.deltaDecorations(spotIn, places ? marks(inModel, places.input, 'mhw-spot', color) : []);
+      spotOut = outputEd.deltaDecorations(spotOut, places ? marks(outputModel, places.output, 'mhw-spot', color) : []);
+    },
+    reveal(places) {
+      for (const [ed, at] of [[inputEd, places.input], [outputEd, places.output]] as const) {
+        const model = ed?.getModel?.();
+        if (model && at) ed.revealPositionInCenter?.(model.getPositionAt(at.start));
+      }
+      const from = places.input && !places.output && inputEd?.getModel?.()?.getPositionAt(places.input.start);
+      const span = from && findOutputForInput(ensureSyncIndex(), from.lineNumber, from.column);
+      if (span) outputEd?.revealPositionInCenter?.({ lineNumber: span.startLine, column: span.startCol });
     },
     getMode: () => mode,
     setWrap(next) {

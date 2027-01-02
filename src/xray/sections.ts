@@ -1,11 +1,13 @@
 /** An email cut into parts small enough to look at: 1 to about 15 things each, in the order they are read. */
+import { insides } from './facts';
 import type { Item, Section, View } from './types';
 
 const MOST = 15;
 
 export function sectionsOf(view: Pick<View, 'items' | 'doc'>): Section[] {
   const { items, doc } = view;
-  const inside = (e: Element) => items.filter((i) => i.el === e || e.contains(i.el));
+  const held = insides(items);
+  const inside = (e: Element) => held.get(e) ?? [];
   const stacked = (groups: Item[][]) => {
     let low = -Infinity;
     for (const g of groups) {

@@ -68,3 +68,11 @@ export function ruleLine(rules: RuleAt[], selector: string, nested: boolean, pro
   const sets = alike.filter((r) => r.body.includes(family));
   return (sets[nth] ?? sets[sets.length - 1] ?? alike[alike.length - 1])?.line ?? null;
 }
+
+/** How strong a selector is, as one number: ids, then classes and attributes, then tags. */
+export function strength(selector: string): number {
+  const plain = selector.replace(/:where\([^)]*\)/g, '').replace(/:(?:not|is|has)\(/g, ' ');
+  const count = (re: RegExp) => (plain.match(re) ?? []).length;
+  const elements = count(/::[\w-]+/g) + count(/(?:^|[\s>+~(])[a-z][\w-]*/gi);
+  return count(/#[\w-]+/g) * 1e6 + (count(/\.[\w-]+/g) + count(/\[[^\]]*\]/g) + count(/(?<!:):[\w-]+/g)) * 1e3 + elements;
+}

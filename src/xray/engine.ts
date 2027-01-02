@@ -12,7 +12,7 @@ import { velocityProblems } from '../codeEditor/vmBlocks';
 import { resolveAssets, standInImages } from '../library/context';
 import { VELOCITY_SYNTAX_RE, scaffoldData, velocity } from '../templating/velocity';
 import { parseDataXml, renderCase } from '../testData/dataSet';
-import { type Reader, reader, readItems, tagName } from './facts';
+import { type Reader, insides, reader, readItems, tagName } from './facts';
 import { sectionsOf } from './sections';
 import type { Item, Section, View } from './types';
 
@@ -286,7 +286,7 @@ async function drawNow(email: Email, client: string, dark: boolean): Promise<Dra
   await doc.fonts.ready;
   const tall = Math.ceil(Math.max(doc.documentElement.scrollHeight, doc.body?.scrollHeight ?? 0));
   frame.style.height = `${tall}px`;
-  const rd = reader(doc, (el) => recordFor(email.index, el.getAttribute(EL_PATH_ATTR))?.line ?? null);
+  const rd = reader(doc, (el) => recordFor(email.index, el.getAttribute(EL_PATH_ATTR))?.line ?? null, true);
   const { items, page, height, cut } = readItems(rd);
   cut.slice(0, 5).forEach((c) => notes.push(`Cut off by ${tagName(rd, c.by)}, which is too small and hides what is over its edge: "${c.text.slice(0, 60)}"`));
   if (cut.length > 5) notes.push(`and ${cut.length - 5} more texts cut off`);
@@ -352,9 +352,10 @@ function give(email: Email, view: View): void {
 }
 
 function nameBoxes(items: Item[]) {
+  const inside = insides(items);
   for (const it of items) {
     if (it.kind !== 'box' && it.kind !== 'line') continue;
-    const held = items.filter((i) => i !== it && i.kind !== 'box' && i.kind !== 'line' && it.el.contains(i.el));
+    const held = inside.get(it.el)!.filter((i) => i !== it && i.kind !== 'box' && i.kind !== 'line');
     const first = held.find((i) => i.kind !== 'image' && /\p{L}{2}/u.test(i.name)) ?? held[0];
     it.name = first ? `around "${first.name.slice(0, 28)}"` : '';
   }

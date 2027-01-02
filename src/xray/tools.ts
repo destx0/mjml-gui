@@ -1,11 +1,11 @@
 /** What an agent can ask of an email: each answer is text, sometimes with a picture. */
 import { AskError, type Drawn, type Email, clientIds, CLIENTS, draw } from './engine';
-import { cornersText, round, tagName } from './facts';
+import { cornersText, height, round, tagName, width } from './facts';
 import { gapBetween, insetOf, neighbours } from './gaps';
 import { type Picture, drawPicture } from './picture';
 import { KINDS, type Props, alike, condition, known, normal, pick, propName, propsOf, propsPerStyle, refHelp, valueOf } from './refs';
-import { ruleLine, rulesIn } from './rules';
-import { DEFAULT_LAYERS, LAYERS, type Layer, bodyText, fontText, gapText, itemText, ranges, ref, rhythm, viewHead, warnings } from './sheet';
+import { ruleLine, rulesIn, strength } from './rules';
+import { DEFAULT_LAYERS, LAYERS, type Layer, bodyText, briefly, fontText, gapText, itemText, ranges, ref, rhythm, viewHead, warnings } from './sheet';
 import type { Gap, Item } from './types';
 
 export interface Answer {
@@ -70,32 +70,54 @@ function one(email: Email, view: Drawn, name: string | number): Item | null {
 
 export async function map(email: Email, args: Args): Promise<Answer> {
   const all = await views(email, args);
-  const lines: string[] = [];
   const data: unknown[] = [];
+  const parts: { head: string[]; list: string[] }[] = [];
   let first: string[] | undefined;
+  const from = args.section ? email.sections.findIndex((s) => s.id === String(args.section).trim().toUpperCase()) : 0;
+  if (from < 0) throw new AskError(`No section ${args.section}: this email has S1 to S${email.sections.length}.`);
   for (const v of all) {
-    lines.push(viewHead(v), `  ${v.items.length} things · ${v.height} tall · page background ${v.page.color}${v.page.from ? ` (from ${tagName(v.reader, v.page.from)})` : ''}`);
-    v.notes.forEach((n) => lines.push(`  ! ${n}`));
+    const head = [viewHead(v), `  ${v.items.length} things · ${v.height} tall · page background ${v.page.color}${v.page.from ? ` (from ${tagName(v.reader, v.page.from)})` : ''}`];
+    v.notes.forEach((n) => head.push(`  ! ${n}`));
     const warn = warnings(v, v.items, email);
-    warn.slice(0, 12).forEach((w) => lines.push(`  ! ${w}`));
-    if (warn.length > 12) lines.push(`  ! and ${warn.length - 12} more: see the sections`);
+    briefly(warn).forEach((w) => head.push(`  ! ${w}`));
+    const by = new Map(v.items.map((i) => [i.n, i]));
     const sections = email.sections.map((s) => {
-      const items = v.items.filter((i) => s.items.includes(i.n));
+      const items = s.items.flatMap((n) => by.get(n) ?? []);
       return { id: s.id, name: s.name, items: s.items, shown: items.length, top: items.length ? round(Math.min(...items.map((i) => i.box.t))) : null, height: items.length ? round(Math.max(...items.map((i) => i.box.b)) - Math.min(...items.map((i) => i.box.t))) : 0, gaps: rhythm(v, items) };
     });
     const gaps = sections.map((s) => (!s.shown ? 'NOT SHOWN' : `${s.shown === s.items.length ? '' : `${s.shown} of ${s.items.length} shown · `}gaps down ${s.gaps || 'none'}`));
     // What the sections are is said once; of the other inboxes only where it isn't the same.
-    if (!first) sections.forEach((s, i) => lines.push(`  ${s.id} "${s.name}" · ${ranges(s.items)} · ${s.shown ? `${s.height} tall at ${s.top} · ` : ''}${gaps[i]}`));
+    if (!first) parts.push({ head, list: sections.slice(from).map((s, i) => `  ${s.id} "${s.name}" · ${ranges(s.items)} · ${s.shown ? `${s.height} tall at ${s.top} · ` : ''}${gaps[from + i]}`) });
     else {
-      const other = sections.flatMap((s, i) => (gaps[i] === first![i] ? [] : [`  ${s.id} ${gaps[i]}`]));
-      lines.push(...(other.length ? [`  Other than in ${all[0].client}:`, ...other] : [`  Gaps as in ${all[0].client}.`]));
+      const other: string[] = [];
+      for (let i = from; i < gaps.length; i++) {
+        if (gaps[i] === first[i]) continue;
+        let end = i;
+        while (gaps[i] === 'NOT SHOWN' && gaps[end + 1] === 'NOT SHOWN' && first[end + 1] !== 'NOT SHOWN') end++;
+        other.push(`  ${sections[i].id}${end > i ? ` to ${sections[end].id}` : ''} ${gaps[i]}`);
+        i = end;
+      }
+      parts.push({ head: [...head, other.length ? `  Other than in ${all[0].client}:` : `  Gaps as in ${all[0].client}.`], list: other });
     }
     first ??= gaps;
-    lines.push('');
     data.push({ client: v.client, width: v.width, height: v.height, scale: v.scale, background: v.page.color, warnings: [...v.notes, ...warn], sections });
   }
+  /* A very long email: what the sections are counts most, and whatever is left out says how to get it. */
+  const length = (l: string[]) => l.reduce((n, s) => n + s.length + 1, 0);
+  const cut = (list: string[], room: number, more: (left: number) => string) => {
+    let [n, size] = [0, 0];
+    while (n < list.length && (size += list[n].length + 1) <= room) n++;
+    return n === list.length ? list : [...list.slice(0, n), more(n)];
+  };
+  let room = LIMIT - parts.reduce((n, p) => n + length(p.head), 0);
+  const lines: string[] = [];
+  const [main, ...others] = parts;
+  const lists = others.map((p, i) => cut(p.list, Math.max(600, (room * 0.4) / others.length), (n) => `  … and ${p.list.length - n} more: ask for ${all[i + 1].client} alone.`));
+  room -= lists.reduce((n, l) => n + length(l), 0);
+  const last = email.sections[email.sections.length - 1]?.id;
+  [cut(main.list, Math.max(2000, room), (n) => `  … ${email.sections[from + n].id} to ${last} are left out: email_map with "section": "${email.sections[from + n].id}" goes on from there.`), ...lists].forEach((l, i) => lines.push(...parts[i].head, ...l, ''));
   lines.push('Next: email_xray with a section, such as section "S1".');
-  return { text: capped(lines, 'Ask for fewer clients.'), data };
+  return { text: lines.join('\n'), data };
 }
 
 /* ---------- x-ray ---------- */
@@ -185,10 +207,13 @@ const GROUPS: Record<string, string[]> = {
   borders: ['border', 'border-width', 'corners'],
 };
 
-/** Who says so: the rules and attributes that set `prop` on `el`, or on what it inherits it from. */
+/** A list of selectors, one by one. */
+const selectorsOf = (list: string) => list.split(/,(?![^([]*[)\]])/).map((s) => s.trim());
+
+/** Who says so: the rules and attributes that set `prop` on `el`, or on what it inherits it from. The one that wins is first. */
 function setters(view: Drawn, el: Element, prop: string, source: string): string[] {
   const cssProp = { corners: 'border-radius', background: 'background-color', 'border-width': 'border' }[prop] ?? prop;
-  const out: string[] = [];
+  const out: { text: string; important: boolean; strength: number }[] = [];
   const win = view.doc.defaultView!;
   const code = rulesIn(source);
   // The same selector twice: the second here is the second there.
@@ -203,9 +228,12 @@ function setters(view: Drawn, el: Element, prop: string, source: string): string
   for (let e: Element | null = el; e && e.tagName !== 'HTML' && !out.length; e = inherits ? e.parentElement : null) {
     had.clear();
     const own = (e as HTMLElement).style;
-    if (own?.getPropertyValue(cssProp)) out.push(`style of ${tagName(view.reader, e)}: ${cssProp}: ${own.getPropertyValue(cssProp)}${own.getPropertyPriority(cssProp) ? ' !important' : ''}`);
+    if (own?.getPropertyValue(cssProp)) {
+      const important = !!own.getPropertyPriority(cssProp);
+      out.push({ text: `style of ${tagName(view.reader, e)}: ${cssProp}: ${own.getPropertyValue(cssProp)}${important ? ' !important' : ''}`, important, strength: Infinity });
+    }
     const attr = { 'background-color': 'bgcolor', width: 'width', height: 'height', 'text-align': 'align', color: 'color' }[cssProp];
-    if (attr && e.getAttribute(attr)) out.push(`${attr}="${e.getAttribute(attr)}" of ${tagName(view.reader, e)}`);
+    if (attr && e.getAttribute(attr)) out.push({ text: `${attr}="${e.getAttribute(attr)}" of ${tagName(view.reader, e)}`, important: false, strength: -1 });
     const visit = (rules: CSSRuleList, media: string) => {
       for (const rule of Array.from(rules)) {
         const group = rule as CSSMediaRule;
@@ -216,14 +244,18 @@ function setters(view: Drawn, el: Element, prop: string, source: string): string
         const r = rule as CSSStyleRule;
         if (!r.selectorText || !r.style?.getPropertyValue(cssProp)) continue;
         const nth = count(r, !!media);
-        let hit = false;
-        try {
-          hit = e!.matches(r.selectorText);
-        } catch {
-          // a selector of the client's own
-        }
+        // Of a list, the strongest one that is meant.
+        const hits = selectorsOf(r.selectorText).filter((one) => {
+          try {
+            return e!.matches(one);
+          } catch {
+            return false; // a selector of the client's own
+          }
+        });
+        const hit = hits.length > 0;
         const line = hit && ruleLine(code, r.selectorText, !!media, cssProp, nth);
-        if (hit) out.push(`${media}${r.selectorText}${line ? ` line ${line}` : ''}: ${cssProp}: ${r.style.getPropertyValue(cssProp)}${r.style.getPropertyPriority(cssProp) ? ' !important' : ''}`);
+        const important = !!r.style.getPropertyPriority(cssProp);
+        if (hit) out.push({ text: `${media}${r.selectorText}${line ? ` line ${line}` : ''}: ${cssProp}: ${r.style.getPropertyValue(cssProp)}${important ? ' !important' : ''}`, important, strength: Math.max(...hits.map(strength)) });
       }
     };
     for (const sheet of Array.from(view.doc.styleSheets)) {
@@ -234,8 +266,11 @@ function setters(view: Drawn, el: Element, prop: string, source: string): string
       }
     }
   }
-  // What is !important wins, whatever else is set.
-  return [...out.filter((s) => s.endsWith('!important')), ...out.filter((s) => !s.endsWith('!important'))];
+  // As the cascade goes: !important, then the stronger one, then the later one.
+  return out
+    .reverse()
+    .sort((a, b) => Number(b.important) - Number(a.important) || (a.strength === b.strength ? 0 : b.strength - a.strength))
+    .map((s) => s.text);
 }
 
 export async function inspect(email: Email, args: Args): Promise<Answer> {
@@ -342,6 +377,13 @@ export async function find(email: Email, args: Args): Promise<Answer> {
   return { text: capped(lines, 'Narrow it with kind, text, where or section.'), data };
 }
 
+/** Its tag, which child it is, and the tags around it. */
+function placeOf(el: Element): string {
+  const up: string[] = [];
+  for (let e: Element | null = el.parentElement; e && e.tagName !== 'BODY' && up.length < 8; e = e.parentElement) up.push(e.tagName);
+  return `${el.tagName}${Array.from(el.parentElement?.children ?? []).indexOf(el)} ${up.join(' ')}`;
+}
+
 /** Where most agree and one or two don't. */
 export function oddOnes(v: Drawn, items: Item[]): string[] {
   const out: string[] = [];
@@ -374,7 +416,12 @@ export function oddOnes(v: Drawn, items: Item[]): string[] {
         vote(g, of, 'color', p('color'));
         vote(g, of, 'line-height', p('line-height'));
       });
-      vote(group, what, 'font-size', p('font-size'), 2.5);
+      // The same place in rows that are alike: a 14px one among the 15px ones, however many headings there are.
+      const byPlace = new Map<string, Item[]>();
+      group.forEach((i) => byPlace.set(placeOf(i.el), [...(byPlace.get(placeOf(i.el)) ?? []), i]));
+      const had = out.length;
+      byPlace.forEach((g) => vote(g, 'texts in such a place', 'font-size', p('font-size'), 2.5));
+      if (out.length === had) vote(group, what, 'font-size', p('font-size'), 2.5);
     } else {
       vote(group, what, 'corners', p('corners'));
       vote(group, what, 'background', kind === 'image' ? () => null : p('background'));
@@ -493,29 +540,85 @@ export async function compare(email: Email, args: Args, before?: Email): Promise
   return { text: capped(lines.flatMap((l) => l.split('\n')), 'Ask for one section or fewer clients.'), data: { base: base.client, clients: data } };
 }
 
-/** The same thing before and after an edit: by its words and kind, then by its place between two that match. */
+/**
+ * The longest run of things with the same words both have in the same order, as
+ * pairs of places. Of several that fit, one that stands where it stood: the
+ * same icon three times in a row is three things.
+ */
+function inOrder(a: Item[], b: Item[], named: (i: Item) => string): [number, number][] {
+  const [x, y] = [a.map(named), b.map(named)];
+  const stays = (i: number, j: number) => Math.abs(a[i].box.l - b[j].box.l) < 1 && Math.abs(a[i].box.r - b[j].box.r) < 1;
+  // Without alt text a picture goes by its file: another size of it is another picture.
+  const fits = (i: number, j: number) => x[i] === y[j] && (a[i].kind !== 'image' || !!a[i].alt || (Math.abs(width(a[i].box) - width(b[j].box)) < 1 && Math.abs(height(a[i].box) - height(b[j].box)) < 1));
+  const out: [number, number][] = [];
+  let [from, endA, endB] = [0, a.length, b.length];
+  const same = (i: number, j: number) => fits(i, j) && stays(i, j);
+  while (from < endA && from < endB && same(from, from)) out.push([from, from++]);
+  const tail: [number, number][] = [];
+  while (endA > from && endB > from && same(endA - 1, endB - 1)) tail.push([--endA, --endB]);
+  const [n, m] = [endA - from, endB - from];
+  // Two emails that have little in common: not worth the memory.
+  if (n && m && n * m <= 2e7) {
+    const row = m + 1;
+    const best = new Uint16Array((n + 1) * row);
+    const worth = (i: number, j: number) => (fits(from + i, from + j) ? (stays(from + i, from + j) ? 4 : 3) : 0);
+    for (let i = n - 1; i >= 0; i--)
+      for (let j = m - 1; j >= 0; j--) {
+        const w = worth(i, j);
+        best[i * row + j] = Math.max(best[(i + 1) * row + j], best[i * row + j + 1], w && w + best[(i + 1) * row + j + 1]);
+      }
+    for (let i = 0, j = 0; i < n && j < m; ) {
+      const w = worth(i, j);
+      if (w && best[i * row + j] === w + best[(i + 1) * row + j + 1]) out.push([from + i++, from + j++]);
+      else if (best[(i + 1) * row + j] >= best[i * row + j + 1]) i++;
+      else j++;
+    }
+  }
+  return [...out, ...tail];
+}
+
+/**
+ * The same thing before and after an edit: by its words and kind, in the order
+ * they come (ten "Learn more" are ten things); then by its place between two
+ * that match; what is left and has the same words was moved.
+ */
 export function match(before: Item[], after: Item[]): { pairs: [Item, Item][]; gone: Item[]; fresh: Item[] } {
   const pairs: [Item, Item][] = [];
   const left = new Set(before);
   const open = new Set(after);
+  const was = new Map<Item, Item>();
   const join = (a: Item, b: Item) => {
     pairs.push([a, b]);
+    was.set(b, a);
     left.delete(a);
     open.delete(b);
   };
   const named = (i: Item) => `${i.kind === 'button' ? 'text' : i.kind}|${i.name}`;
+  inOrder(before, after, named).forEach(([i, j]) => join(before[i], after[j]));
+  const place = new Map(before.map((i, n) => [i, n]));
+  const beside = (only: (a: Item, b: Item) => boolean) => {
+    for (const b of [...open]) {
+      const prev = was.get(after[after.indexOf(b) - 1]);
+      const a = before[prev ? place.get(prev)! + 1 : 0];
+      if (a && left.has(a) && a.kind === b.kind && only(a, b)) join(a, b);
+    }
+  };
+  const count = (list: Iterable<Item>) => {
+    const by = new Map<string, number>();
+    for (const i of list) by.set(named(i), (by.get(named(i)) ?? 0) + 1);
+    return by;
+  };
+  // Words that are in one place only, before and now, are the same thing wherever they went.
+  const [once, still] = [count(before), count(after)];
+  const moved = (i: Item) => once.get(named(i)) === 1 && still.get(named(i)) === 1;
+  beside((a, b) => !moved(a) && !moved(b));
   const called = new Map<string, Item[]>();
-  for (const a of before) (called.get(named(a)) ?? called.set(named(a), []).get(named(a))!).push(a);
-  for (const b of after) {
+  for (const a of left) (called.get(named(a)) ?? called.set(named(a), []).get(named(a))!).push(a);
+  for (const b of [...open]) {
     const a = called.get(named(b))?.shift();
     if (a) join(a, b);
   }
-  for (const b of [...open]) {
-    const at = after.indexOf(b);
-    const prev = pairs.find(([, y]) => y === after[at - 1])?.[0];
-    const a = before[prev ? before.indexOf(prev) + 1 : 0];
-    if (a && left.has(a) && a.kind === b.kind) join(a, b);
-  }
+  beside(() => true);
   return { pairs: pairs.sort((x, y) => x[1].n - y[1].n), gone: [...left], fresh: [...open] };
 }
 
@@ -576,6 +679,8 @@ export async function check(email: Email, args: Args): Promise<Answer> {
         continue;
       }
       const values = items.map((i) => ({ i, each: propsPerStyle(v.reader, v, i).map(({ words, props }) => ({ words, value: valueOf(v, i, props, prop) })) }));
+      // A link in the middle of a text: only its words have an address.
+      values.forEach((q) => q.each.some((e) => e.value !== undefined) && (q.each = q.each.filter((e) => e.value !== undefined)));
       if (values.every(({ each }) => each[0].value === undefined)) throw new AskError(`No property "${prop}" on ${rule.item}: it is ${[...new Set(items.map((i) => i.kind))].join(', ')}.`);
       const bad = values.flatMap(({ i, each }) => each.filter(({ value }) => !fits(value)).slice(0, 2).map((e) => ({ i, ...e })));
       if (bad.length) fails.push({ client: v.client, why: bad.slice(0, 6).map(({ i, words, value }) => `#${i.n}${words ? ` "${words.slice(0, 24)}"` : ''} has ${value ?? 'none'}${prop === 'corners' && i.hiddenCorners ? ` (set to ${cornersText(i.hiddenCorners.set)}, ${i.hiddenCorners.why})` : ''}`).join(', ') + (bad.length > 6 ? ` and ${bad.length - 6} more` : '') });

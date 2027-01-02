@@ -134,6 +134,22 @@ export function warnings(view: Drawn, items: Item[], email: Email): string[] {
   return out;
 }
 
+/** A long list by what is wrong, the rare first: forty pictures without alt text don't hide the one thing that is broken. */
+export function briefly(warn: string[], most = 12): string[] {
+  if (warn.length <= most) return warn;
+  const by = new Map<string, string[]>();
+  for (const w of warn) {
+    const what = /^#\d+ .*?: (.*)$/.exec(w)?.[1];
+    const key = what === undefined ? w : what.replace(/^".*" shows/, 'text shows').replace(/<[\w-]+>(?: line \d+)?/g, '').replace(/[\d.]+/g, '');
+    by.set(key, [...(by.get(key) ?? []), w]);
+  }
+  const lines = [...by.values()].sort((a, b) => a.length - b.length).map((l) => {
+    const rest = ranges(l.slice(1).map((w) => Number(/^#(\d+)/.exec(w)?.[1]))).split(', ');
+    return l.length < 3 ? l : [`${l[0]}. The same with ${l.length - 1} more: ${rest.slice(0, 30).join(', ')}${rest.length > 30 ? '…' : ''}`];
+  });
+  return lines.flat();
+}
+
 /** `#3-#7, #12` */
 export function ranges(list: number[]): string {
   const s = [...list].sort((a, b) => a - b);

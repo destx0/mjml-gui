@@ -7,6 +7,29 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.19.0',
+      date: '2027-01-02',
+      title: 'X-ray, tested on very long emails',
+      summary: 'A benchmark builds emails of up to 300 sections whose right answers are known, asks the X-ray, and marks every answer. What it found is fixed.',
+      features: [
+        'The map of a very long email can be read in parts: it says which section to go on from.',
+        'Long lists of warnings are grouped, the rare ones first: forty pictures without alt text no longer hide the one box that is broken.',
+      ],
+      improvements: [
+        'Very long emails are measured much faster: a search in one of 1 MB took 19 seconds, now under 2.',
+        'Of several CSS rules for one thing, the one that wins is named first.',
+        'Of two margins that meet, the one that counts is named. An empty row is named by the cell that gives it its height.',
+      ],
+      fixes: [
+        'Emails that a phone makes smaller, and that begin with hidden preview text, had all their sizes wrong on phones.',
+        'Before and after: with the same icon or the same “Learn more” many times, one change no longer looks like many.',
+        'A card with only a button in it is no longer taken for the button, and a button as wide as the screen is one.',
+        'The gap between a button at the right and words at the left of the next row is measured down, not across.',
+        'A link in the middle of a text can be checked.',
+        'An odd text size is found though there are as many headings as texts.',
+      ],
+    },
+    {
       version: '2.18.1',
       date: '2027-01-02',
       title: 'X-ray: no more wrong “pass” or “no change”',

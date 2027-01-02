@@ -1,5 +1,5 @@
 /** How an agent names things, and what it can ask of them by name. */
-import { type Reader, bordersOf, contrast, cornersText, height, hex, letters, marginOf, parseColor, round, width } from './facts';
+import { type Reader, contrast, cornersText, height, hex, letters, marginOf, parseColor, round, width } from './facts';
 import { edgesOf } from './edges';
 import { gapBetween, neighbours, ragged } from './gaps';
 import { AskError, type Drawn, type Email } from './engine';
@@ -102,7 +102,7 @@ export function propsOf(rd: Reader, view: Drawn, it: Item): Props {
     'margin-bottom': mb,
     'margin-left': ml,
     border: it.border || 'none',
-    'border-width': Math.max(...bordersOf(rd, it.el).map(round)),
+    'border-width': Math.max(...['top', 'right', 'bottom', 'left'].map((s) => round(rd.border(it.el, s)))),
     shadow: it.shadow ? rd.css(it.el).boxShadow : 'none',
     ...(it.kind === 'image' ? { alt: it.alt ?? null, src: it.src ?? null } : {}),
     ...(it.href !== undefined ? { href: it.href } : {}),

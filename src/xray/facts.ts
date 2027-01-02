@@ -78,20 +78,25 @@ export interface Reader {
   /** A computed length of `el` in email px (an element may have a zoom of its own). */
   len: (el: Element, value: string) => number;
   lineOf: (el: Element) => number | null;
+  /** Border widths as set, in email px: in a shrunk email the browser draws 2px as 1. */
+  border: (el: Element, side: string) => number;
 }
 
 const zoomOf = (el: Element) => (el as Element & { currentCSSZoom?: number }).currentCSSZoom || 1;
 
-export function reader(doc: Document, lineOf: Reader['lineOf']): Reader {
+/** `own`: nobody else looks at this document, so its zoom may be taken off for a moment to read borders as they are set. */
+export function reader(doc: Document, lineOf: Reader['lineOf'], own = false): Reader {
   const win = doc.defaultView!;
-  // A phone shrinks the email with one zoom, on the body or a wrapper of it.
-  let scale = 1;
+  // A phone shrinks the email with one zoom, on the body or a wrapper of it: the one most of its
+  // letters have. What is not drawn has none, and that is how many an email begins (its preview text).
+  const zooms = new Map<number, number>();
   for (const el of Array.from(doc.body.querySelectorAll('*'))) {
-    if (!Array.from(el.childNodes).some((n) => n.nodeType === 3 && letters(n.nodeValue!))) continue;
-    scale = zoomOf(el);
-    break;
+    const own = Array.from(el.childNodes).reduce((n, c) => n + (c.nodeType === 3 ? letters(c.nodeValue!).length : 0), 0);
+    if (own && el.getClientRects().length) zooms.set(zoomOf(el), (zooms.get(zoomOf(el)) ?? 0) + own);
   }
+  const scale = [...zooms].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 1;
   const styles = new Map<Element, CSSStyleDeclaration>();
+  const set = scale === 1 || !own ? null : bordersUnzoomed(doc);
   const boxOf = (r: DOMRect): Box => ({ l: r.left / scale, t: r.top / scale, r: r.right / scale, b: r.bottom / scale });
   return {
     doc,
@@ -100,8 +105,28 @@ export function reader(doc: Document, lineOf: Reader['lineOf']): Reader {
     rect: (el) => boxOf(el.getBoundingClientRect()),
     len: (el, value) => (num(value) * zoomOf(el)) / scale,
     lineOf,
+    border: (el, side) => set?.get(el)?.[side] ?? (num(win.getComputedStyle(el).getPropertyValue(`border-${side}-width`)) * zoomOf(el)) / scale,
   };
 }
+
+function bordersUnzoomed(doc: Document): Map<Element, Record<string, number>> {
+  const win = doc.defaultView!;
+  const all = Array.from(doc.body.querySelectorAll<HTMLElement>('*'));
+  const zoomed = [doc.documentElement, doc.body, ...all].filter((e) => zoomOf(e) !== (e.parentElement ? zoomOf(e.parentElement) : 1));
+  const was = zoomed.map((e) => [e.style.getPropertyValue('zoom'), e.style.getPropertyPriority('zoom')]);
+  zoomed.forEach((e) => e.style.setProperty('zoom', '1', 'important'));
+  const out = new Map<Element, Record<string, number>>();
+  for (const el of all) {
+    const cs = win.getComputedStyle(el);
+    const w = Object.fromEntries(['top', 'right', 'bottom', 'left'].map((s) => [s, num(cs.getPropertyValue(`border-${s}-width`))]));
+    if (Object.values(w).some(Boolean)) out.set(el, w);
+  }
+  zoomed.forEach((e, i) => (was[i][0] ? e.style.setProperty('zoom', was[i][0], was[i][1]) : e.style.removeProperty('zoom')));
+  return out;
+}
+
+/** A border drawn by a cell around a coloured link. */
+const RING = 6;
 
 /** Text that puts ink on the page: not the blanks a hidden preview text is padded with. */
 export const letters = (s: string) => s.replace(/\u034f/g, '').replace(/[\s\u00a0\u00ad\u061c\u200b-\u200f\u2007\u2060-\u2064\ufeff]+/g, '');
@@ -127,7 +152,7 @@ function borderText(r: Reader, el: Element): { text: string; color: string } {
   const w = bordersOf(r, el);
   const each = ['top', 'right', 'bottom', 'left'].map((s, i) => {
     const color = hex(parseColor(cs.getPropertyValue(`border-${s}-color`)));
-    return w[i] > 0 && color !== 'none' ? `${round(w[i])} ${cs.getPropertyValue(`border-${s}-style`)} ${color}` : '';
+    return w[i] > 0 && color !== 'none' ? `${round(r.border(el, s))} ${cs.getPropertyValue(`border-${s}-style`)} ${color}` : '';
   });
   const color = (each.find(Boolean) || '').split(' ').slice(2).join(' ');
   if (each.every((e) => e === each[0])) return { text: each[0], color };
@@ -397,8 +422,10 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
     for (let e: Element | null = start; e && e !== body; e = e.parentElement) {
       if (!link.contains(e) && (letters(e.textContent || '') !== words || e.querySelector('img'))) break;
       const b = rect(e);
-      if (height(b) > height(ink) + 72 || width(b) > viewWidth * 0.985) break;
+      if (height(b) > height(ink) + 72 || (width(b) > viewWidth * 0.985 && !link.contains(e))) break;
       if (!painted(e)) continue;
+      // A card around a button that stands out by itself; only a ring close around it is a part of it.
+      if (shape && !holds(rect(shape), b, RING)) break;
       const bg = ownBg(e);
       const stands = hasImage(e) || hasBorder(e) || (bg.a > 0 && behind(e, true).color !== behind(e, false).color);
       // A highlight behind words is not a button: a button has room around them.
@@ -438,6 +465,13 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
       const half = runs[0].line === null ? 0 : (runs[0].line - height(lines[0])) / 2;
       it.padding = [ink.t - half - it.box.t, it.box.r - ink.r, it.box.b - ink.b - half, ink.l - it.box.l].map((v) => Math.max(0, round(v))) as Item['padding'];
       it.borderWidths.forEach((w, i) => (it.padding[i] = Math.max(0, round(it.padding[i] - w))));
+      // Letters sit a fraction off the middle of their line: where the block's own lines are is exact.
+      const own = contentBox(r, block);
+      const high = new Set(lines.map((l) => Math.round(l.t))).size * (runs[0].line ?? 0);
+      if (shape.contains(block) && high && Math.abs(height(own) - high) <= 1) {
+        it.padding[0] = Math.max(0, round(own.t - it.box.t - it.borderWidths[0]));
+        it.padding[2] = Math.max(0, round(it.box.b - own.b - it.borderWidths[2]));
+      }
       for (const [x, y] of [[0, 2], [1, 3]]) if (Math.abs(it.padding[x] - it.padding[y]) <= 1.6) it.padding[x] = it.padding[y] = round((it.padding[x] + it.padding[y]) / 2);
       it.key = keyFor(`t:${pathOf(first)}`);
       it.name = name;
@@ -461,6 +495,11 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
     const inner = contentBox(r, block);
     if (Math.abs(inner.t - it.box.t) <= 1.1) it.box.t = inner.t;
     if (Math.abs(inner.b - it.box.b) <= 1.1) it.box.b = inner.b;
+    // Small words alone on a line don't stand in its middle: no line reaches out of its block by itself.
+    const ink = unionAll(lines);
+    if (it.box.t < inner.t && ink.t >= inner.t - 0.5) it.box.t = inner.t;
+    if (it.box.b > inner.b && ink.b <= inner.b + 0.5) it.box.b = inner.b;
+    it.leading = { t: it.leading.t && ink.t - it.box.t, b: it.leading.b && it.box.b - ink.b };
     const own = through(it.box, holeOf(block));
     if (own && own !== it.box) {
       it.leading = { t: Math.max(0, it.leading.t - (own.t - it.box.t)), b: Math.max(0, it.leading.b - (it.box.b - own.b)) };
@@ -591,17 +630,24 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
   // As the code reads: a box before what is in it.
   raws.sort((a, b) => a.order - b.order || (a.kind === 'box' ? -1 : 0));
   const items: Item[] = raws.map(({ order: _order, ...it }) => ({ ...it, n: 0, parent: null }));
-  const holders = items.filter((i) => i.kind === 'box');
+  const holders = new Map<Element, Item>(items.filter((i) => i.kind === 'box').map((i) => [i.el, i]));
   for (const it of items) {
     let best: Item | null = null;
-    for (const h of holders) {
-      if (h === it || !h.el.contains(it.el) || (h.el === it.el && it.kind !== 'text')) continue;
-      if (!best || width(h.box) * height(h.box) < width(best.box) * height(best.box)) best = h;
+    for (let e: Element | null = it.kind === 'text' ? it.el : it.el.parentElement; e; e = e.parentElement) {
+      const h = holders.get(e);
+      if (h && (!best || width(h.box) * height(h.box) < width(best.box) * height(best.box))) best = h;
     }
     it.parent = best;
     it.lane = laneOf(r, it);
   }
   return { items, page, height: docHeight, cut };
+}
+
+/** What is in each element, itself included, in the order of `items`. */
+export function insides(items: Item[]): Map<Element, Item[]> {
+  const out = new Map<Element, Item[]>();
+  for (const i of items) for (let e: Element | null = i.el; e; e = e.parentElement) (out.get(e) ?? out.set(e, []).get(e)!).push(i);
+  return out;
 }
 
 /** From side to side of the cell or block it stands in; only its own width where something may stand beside it. */

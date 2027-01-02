@@ -69,7 +69,7 @@ const MEASURE = [
     name: 'email_map',
     title: 'Map of an email',
     description: 'Start here. The email in sections (S1, S2…) with the gaps in each, and warnings: clipped by Gmail, missing alt text, too wide, tiny text, corners that don’t show. Default: gmail and gmail-app.iphone.',
-    props: { ...EMAIL, ...CLIENTS },
+    props: { ...EMAIL, ...CLIENTS, section: { type: 'string', description: 'Of a very long email: go on from here.' } },
   },
   {
     name: 'email_xray',

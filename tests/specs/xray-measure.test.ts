@@ -10,6 +10,11 @@ import { rolldown } from 'rolldown';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { browsers, openHidden } = require('../../tools/xray-browser.js');
 
+// @ts-ignore no types: a script of its own
+import { makeEmail } from '../../tools/xray-bench/emails.mjs';
+// @ts-ignore
+import { score } from '../../tools/xray-bench/score.mjs';
+
 const card = (over = '') => `<!doctype html><html><head><style>
 .t{font-size:16px} @media(max-width:480px){.sp{height:12px!important}}
 </style></head><body style="margin:0;font-family:Arial">
@@ -350,4 +355,86 @@ describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', 
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect(picture.width).toBeLessThanOrEqual(1700);
   });
+
+  test('an email a phone shrinks is measured in its own px, whatever hidden words it begins with', async () => {
+    const small = `<body style="margin:0;font-family:Arial"><div style="display:none">Preview words nobody sees</div><div style="zoom:0.6"><div style="border:2px solid #888888;border-radius:10px;padding:20px"><p style="margin:0;font-size:16px;line-height:24px">Hello there</p></div></div></body>`;
+    const { data } = await ask('xray', small);
+    expect(data[0].scale).toBeCloseTo(0.6);
+    const [box, words] = data[0].items;
+    expect(box).toMatchObject({ corners: '10', border: '2 solid #888888', 'border-width': 2 });
+    expect(words).toMatchObject({ 'font-size': 16, 'line-height': 24 });
+  });
+
+  test('a button at the right and words at the left of the next row: the gap is down, not across', async () => {
+    const rows = `<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="right" style="padding-bottom:10px"><a href="https://x.test" style="display:inline-block;background:#0a6;color:#fff;font:16px/20px Arial;padding:10px 20px">Go</a></td></tr><tr><td><table cellpadding="0" cellspacing="0"><tr><td><p style="margin:0">Left</p></td></tr></table></td></tr></table>`;
+    const { data } = await ask('gap', rows, { from: 'button', to: 'Left' });
+    expect(data[0].axis).toBe('y');
+  });
+
+  test('of margins that meet the one that counts is named, and of an empty row the cell that makes it', async () => {
+    const { data } = await ask('gap', `<p style="margin:0 0 8px">One</p>\n<p style="margin:20px 0 0">Two</p>`, { from: 'One', to: 'Two' });
+    expect(data[0].parts).toEqual([{ kind: 'margin', px: 20, what: 'margin-top of <p> line 2' }]);
+    const row = await ask('gap', `<table cellpadding="0" cellspacing="0"><tr><td>One</td></tr>\n<tr>\n<td height="30"></td></tr><tr><td>Two</td></tr></table>`, { from: 'One', to: 'Two' });
+    expect(row.data[0].parts).toMatchObject([{ kind: 'spacer', px: 30, what: 'empty <td> line 3' }]);
+  });
+
+  test('the rule that wins is named first', async () => {
+    const source = `<style>\n.a { color: #ff0000 }\ntd .a { color: #008000 }\n.a { color: #0000ff }\n</style><table><tr><td><p class="a">Words</p></td></tr></table>`;
+    const { text } = await ask('inspect', source, { item: 'Words', properties: ['color'] });
+    expect(text).toMatch(/color: #008000\n\s+td \.a line 3: [^\n]*\n\s+\.a line 4: [^\n]*\n\s+\.a line 2: /);
+  });
+
+  test('a card that holds only a button is not the button', async () => {
+    const { data } = await ask('xray', `<div style="padding:30px"><div style="background:#FFF7E6;border:2px solid #888888;padding:20px"><a href="https://x.test" style="display:inline-block;background:#6D28D9;color:#fff;font:16px/20px Arial;padding:10px 20px">Go on</a></div></div>`);
+    expect(data[0].items.map((i: any) => [i.kind, i.background])).toEqual([['box', '#FFF7E6'], ['button', '#6D28D9']]);
+  });
+
+  test('ten buttons that say the same: taking one away changes no other', async () => {
+    const offer = (n: number) => `<p style="margin:0">Offer ${n}</p><a href="https://x.test/${n}" style="display:inline-block;background:#0a6;color:#fff;padding:10px 20px">Learn more</a>`;
+    const all = [1, 2, 3, 4, 5, 6].map(offer);
+    const before = { kind: 'html', name: 'a.html', source: all.join('') };
+    const { data } = await ask('compare', all.filter((_, i) => i !== 1).join(''), {}, { before: 'ten-before', beforeInput: before });
+    expect(data[0].gone).toEqual(['Offer 2', 'Learn more']);
+    expect(data[0].changes.filter((c: any) => c.href || c.place)).toEqual([]);
+  });
+
+  test('a link in the middle of a text can be checked, and many warnings don’t hide a rare one', async () => {
+    const link = await ask('check', `<p>See <a href="https://x.test/a">the terms</a> first</p>`, { rules: [{ item: 'text', property: 'href', equals: 'https://x.test/a' }] });
+    expect(link.data.pass).toBe(true);
+    const gif = '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40" style="display:block">';
+    const { text, data } = await ask('map', `${gif.repeat(40)}<p style="font-size:7px">Small print</p>`);
+    expect(data[0].warnings.filter((w: string) => w.includes('no alt text')).length).toBe(40);
+    expect(text).toContain('hard to read');
+    expect(text).toMatch(/no alt text\. The same with 39 more: #2-#40/);
+  });
+
+  test('the map of a very long email says how to go on', async () => {
+    const long = `<table>${Array.from({ length: 300 }, (_, i) => `<tr><td>${'abc'.replace(/./g, (c) => `<p>Paragraph number ${i}${c} of a very long email</p>`)}</td></tr>`).join('')}</table>`;
+    const first = await ask('map', long);
+    const next = /"section": "(S\d+)" goes on/.exec(first.text)![1];
+    expect((await ask('map', long, { section: next })).text).toContain(`  ${next} "`);
+  }, 30000);
+
+  test('long emails with known answers: every one is right (tools/xray-bench)', async () => {
+    const inputs = new Map<string, any>();
+    const one = async (tool: string, { input, before, clients = ['width:820'], ...args }: any): Promise<any> => {
+      const id = `bench-${inputs.size}-${input.source.length}`;
+      const key = [...inputs].find(([, v]) => v === input)?.[0] ?? id;
+      inputs.set(key, input);
+      const r = await page.run(`xray(${JSON.stringify({ tool: tool.replace('email_', ''), id: key, input, args: { clients, ...args }, ...(before ? { before, beforeInput: inputs.get(before) } : {}) })})`);
+      return { ...r, id: key };
+    };
+    const asks = async (tool: string, args: any) => {
+      if (tool !== 'email_batch') return one(tool, args);
+      const { calls, ...shared } = args;
+      const results = [];
+      for (const { tool: t, ...own } of calls) results.push(await one(t, { ...shared, ...own }));
+      return { results };
+    };
+    const images = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`pic${i + 1}.gif`, `data:image/gif;base64,R0lGODlhAQABAAAAACw${'='.repeat(1)}#${i}`]));
+    const put = (_name: string, e: any) => ({ input: { kind: e.data ? 'vm' : 'html', name: 'a', source: e.source, images, ...(e.data ? { data: { name: 'a.json', text: JSON.stringify(e.data) } } : {}) } });
+    const report = await score({ ask: asks, put, make: makeEmail, sizes: [[5, false], [6, true]], seed: 1, quick: true, views: [['width:820', 0, 'plain'], ['width:375', 1, 'plain']] });
+    expect(report.misses).toEqual([]);
+    expect(report.total.asked).toBeGreaterThan(2000);
+  }, 60000);
 });

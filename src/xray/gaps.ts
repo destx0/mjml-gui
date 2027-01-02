@@ -14,8 +14,9 @@ interface Claim {
   to: number;
   kind: PartKind;
   what: string;
-  /** Lower wins. */
+  /** Lower wins; of two margins that meet, the larger one. */
   rank: number;
+  size: number;
 }
 
 const overlap = (a: Box, b: Box, axis: Axis) => Math.min(a[END[axis]], b[END[axis]]) - Math.max(a[START[axis]], b[START[axis]]);
@@ -37,9 +38,28 @@ export function sharedX(a: Box, b: Box): [number, number] {
   return r > l ? [l, r] : a.t <= b.t ? [a.l, a.r] : [b.l, b.r];
 }
 
+/** Neither above nor beside each other (a button at the right, words at the left of the next row), but in rows that are. */
+function rowsApart(r: Reader, one: Item, other: Item): boolean {
+  const [a, b] = [one, other].map((i) => i.box);
+  if (overlap(a, b, 'x') > 0 || overlap(a, b, 'y') > 0.6) return false;
+  const common = commonOf(one.el, other.el);
+  const [p, q] = [one, other].map((i) => Array.from(common.children).find((k) => k.contains(i.el)));
+  return !!p && !!q && apart(r.rect(p), r.rect(q)) === 'y';
+}
+
 /** The gap from `a` to `b` (whichever way round they are), explained. Null when they overlap or one holds the other. */
 export function gapBetween(r: Reader, one: Item, other: Item, items: Item[]): Gap | null {
-  const axis = under(one, other) || under(other, one) ? 'y' : apart(one.box, other.box);
+  // Every answer about a thing asks for the same two of it again.
+  const all = measured.get(items) ?? measured.set(items, new Map()).get(items)!;
+  const of = all.get(one) ?? all.set(one, new Map()).get(one)!;
+  let gap = of.get(other);
+  if (gap === undefined) of.set(other, (gap = measure(r, one, other, items)));
+  return gap;
+}
+const measured = new WeakMap<Item[], Map<Item, Map<Item, Gap | null>>>();
+
+function measure(r: Reader, one: Item, other: Item, items: Item[]): Gap | null {
+  const axis = under(one, other) || under(other, one) || rowsApart(r, one, other) ? 'y' : apart(one.box, other.box);
   if (!axis) return null;
   const [a, b] = one.box[START[axis]] <= other.box[START[axis]] ? [one, other] : [other, one];
   return spanOf(r, axis, a.box[END[axis]], b.box[START[axis]], a, b, items);
@@ -61,7 +81,7 @@ export function spanOf(r: Reader, axis: Axis, from: number, to: number, a: Item 
   const gap: Gap = { px, axis, from, to, parts: [] };
   if (to - from < 0.4) return gap;
   const claims: Claim[] = [];
-  const add = (f: number, t: number, kind: PartKind, what: string, rank: number) => t - f > 0.05 && t > from && f < to && claims.push({ from: Math.max(f, from), to: Math.min(t, to), kind, what, rank });
+  const add = (f: number, t: number, kind: PartKind, what: string, rank: number) => t - f > 0.05 && t > from && f < to && claims.push({ from: Math.max(f, from), to: Math.min(t, to), kind, what, rank, size: t - f });
   const common = within ?? commonOf(a!.el, b!.el);
   const across: Axis = axis === 'y' ? 'x' : 'y';
 
@@ -116,11 +136,19 @@ export function spanOf(r: Reader, axis: Axis, from: number, to: number, a: Item 
     band[END[across]] = Math.max(...both.map((q) => q[END[across]]));
   }
   for (const it of items) {
-    if (it === a || it === b || (a && (it.el.contains(a.el) || a.el.contains(it.el))) || (b && (it.el.contains(b.el) || b.el.contains(it.el))) || overlap(it.box, band, across) <= 0) continue;
-    if (it.box[START[axis]] >= from - 0.6 && it.box[END[axis]] <= to + 0.6) add(it.box[START[axis]], it.box[END[axis]], 'item', `${it.kind} ${it.n ? `#${it.n} ` : ''}${it.kind === 'box' || it.kind === 'line' ? it.name : `"${it.name.slice(0, 30)}"`}`.trim(), 1);
+    // Where it is first: that is quick, and a long email has thousands.
+    if (it.box[START[axis]] < from - 0.6 || it.box[END[axis]] > to + 0.6 || overlap(it.box, band, across) <= 0) continue;
+    if (it === a || it === b || (a && (it.el.contains(a.el) || a.el.contains(it.el))) || (b && (it.el.contains(b.el) || b.el.contains(it.el)))) continue;
+    add(it.box[START[axis]], it.box[END[axis]], 'item', `${it.kind} ${it.n ? `#${it.n} ` : ''}${it.kind === 'box' || it.kind === 'line' ? it.name : `"${it.name.slice(0, 30)}"`}`.trim(), 1);
   }
   const between = (e: Element) => {
-    for (const kid of Array.from(e.children)) {
+    let kids = Array.from(e.children);
+    // Rows and cells stand in their order: of a thousand rows only those from the one to the other.
+    if (a && b && /^(TBODY|TR)$/.test(e.tagName)) {
+      const ends = [a, b].map((i) => kids.findIndex((k) => k.contains(i.el))).filter((i) => i >= 0);
+      if (ends.length === 2) kids = kids.slice(Math.min(...ends), Math.max(...ends) + 1);
+    }
+    for (const kid of kids) {
       if ((a && kid.contains(a.el)) || (b && kid.contains(b.el))) {
         between(kid);
         continue;
@@ -138,7 +166,7 @@ export function spanOf(r: Reader, axis: Axis, from: number, to: number, a: Item 
         continue;
       }
       // Words of a thing that is not between the two, only above or below: nothing empty.
-      if (!letters(kid.textContent || '')) add(q[START[axis]], q[END[axis]], 'spacer', `empty ${tagName(r, kid)}`, 5);
+      if (!letters(kid.textContent || '')) add(q[START[axis]], q[END[axis]], 'spacer', `empty ${tagName(r, makes(r, kid, axis))}`, 5);
       const m = marginOf(r, kid);
       add(q[START[axis]] - m[SIDE[axis].start], q[START[axis]], 'margin', `margin-${NAME[axis].start} of ${tagName(r, kid)}`, 6);
       add(q[END[axis]], q[END[axis]] + m[SIDE[axis].end], 'margin', `margin-${NAME[axis].end} of ${tagName(r, kid)}`, 6);
@@ -154,7 +182,7 @@ export function spanOf(r: Reader, axis: Axis, from: number, to: number, a: Item 
     const [f, t] = [cuts[i], cuts[i + 1]];
     if (t - f < 0.05) continue;
     const mid = (f + t) / 2;
-    const best = claims.filter((c) => c.from <= mid && c.to >= mid).sort((x, y) => x.rank - y.rank)[0];
+    const best = claims.filter((c) => c.from <= mid && c.to >= mid).sort((x, y) => x.rank - y.rank || (x.kind === 'margin' ? y.size - x.size : 0))[0];
     const part: Part = best ? { kind: best.kind, what: best.what, from: f, to: t, px: 0 } : { kind: spacing ? 'space' : 'unknown', what: spacing || 'no property found', from: f, to: t, px: 0 };
     const prev = gap.parts[gap.parts.length - 1];
     if (prev && prev.kind === part.kind && prev.what === part.what) prev.to = t;
@@ -163,6 +191,17 @@ export function spanOf(r: Reader, axis: Axis, from: number, to: number, a: Item 
   gap.parts.forEach((p) => (p.px = round(p.to - p.from)));
   gap.parts = gap.parts.filter((p) => p.px >= 0.2);
   return gap;
+}
+
+/** What gives an empty thing its size: the cell in an empty row, not the row. */
+function makes(r: Reader, e: Element, axis: Axis): Element {
+  const size = (x: Element) => (axis === 'y' ? height(r.rect(x)) : width(r.rect(x)));
+  for (;;) {
+    const kids = Array.from(e.children).filter((k) => size(k) > 0.4 && Math.abs(size(k) - size(e)) < 0.6);
+    const next = kids.find((k) => authored(k, axis)) ?? kids[0];
+    if (!next) return e;
+    e = next;
+  }
 }
 
 /** The height or width written on the element itself. */

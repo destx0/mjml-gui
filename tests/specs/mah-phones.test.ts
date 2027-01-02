@@ -41,6 +41,14 @@ describe('box gap', () => {
     expect(either).toEqual({ a: '0 0', b: '0 0', c: '12px 0' });
   });
 
+  test('nothing that is always there: the email notes whether something was above', () => {
+    const { html } = build('<box gap="12px">\n#if($a)\n<p>a</p>\n#end\n#foreach($x in $y)\n<p>b</p>\n<p>c</p>\n#end\n</box><box gap="8px">\n#foreach($x in $y)\n<p>d</p>\n#end\n</box>', { css });
+    const room = (n: number, gap: number) => `#if($mahGap${n})<div style="height:${gap}px;font-size:${gap}px;line-height:${gap}px;mso-line-height-rule:exactly">&nbsp;</div>#end`;
+    expect(flat(html)).toContain('#set($mahGap1 = false)#if($a)<p style="margin:0">a</p>#set($mahGap1 = true)#end');
+    expect(flat(html)).toContain(`${room(1, 12)}<p style="margin:0">b</p>#set($mahGap1 = true)<p style="margin:12px 0 0">c</p>`);
+    expect(flat(html)).toContain(`${room(2, 8)}<p style="margin:0">d</p>`);
+  });
+
   test('a picture hidden on phones hides its space', () => {
     expect(flat(build('<box gap="12px"><p>a</p><img src="a.png" width="9" alt="" hide-on="mobile"></box>').html)).toMatch(/<div class="mah-hm480" style="margin-top:12px;margin-bottom:0"><img/);
   });
@@ -65,7 +73,7 @@ describe('image dark-src', () => {
   test('two pictures, one seen at a time, and one for Outlook', () => {
     const { html } = build('<box><img id="l" src="a.png" dark-src="b.png" width="90" alt="Logo" class="logo"></box>');
     expect(html).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*\.mah-light \{ display: none !important; \}\s*\.mah-dark \{ display: block !important;/);
-    expect(html).toContain('[data-ogsc] .mah-light { display: none !important; }');
+    for (const mark of ['ogsc', 'ogsb']) expect(html).toContain(`[data-${mark}] .mah-light { display: none !important; }`);
     const out = flat(html);
     expect(out).toMatch(/<img id="l" src="a.png"[^>]*class="logo mah-light"/);
     expect(out).toMatch(/<!--\[if !mso\]><!--><div class="mah-dark" style="display:none;[^"]*"><img src="b.png"[^>]*alt="Logo"[^>]*><\/div><!--<!\[endif\]-->/);

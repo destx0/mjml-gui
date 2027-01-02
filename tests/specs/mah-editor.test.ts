@@ -2,6 +2,7 @@
  * .mah in the editor: files open on the canvas and save back unchanged;
  * edits serialize through the formatter; export compiles with compileMah.
  */
+import { canvasCss } from '../../src/mah/editor/canvas';
 import grapesjs, { Editor } from 'grapesjs';
 import { readdirSync, readFileSync } from 'fs';
 import grapesJSMJML from '../../src';
@@ -93,8 +94,12 @@ describe('canvas', () => {
     expect(cells).toHaveLength(2);
     expect(cells[0].getAttribute('width')).toBe('60%');
     expect(cells[1].className).toContain('mah-s480');
-    expect(cells[1].className).toContain('mah-g24');
-    expect(cells[1].getAttribute('style')).toContain('padding-left:24px');
+    // The gap is the line's, as it is between flex items: a hidden column takes its own along.
+    const key = table.getAttribute('data-mah-cols');
+    expect(key).toBe('24-b-480u');
+    expect(canvasCss(editor)).toContain(`[data-mah-cols="${key}"] > tbody > tr { display: flex; gap: 24px; }`);
+    expect(cells[0].getAttribute('style')).toContain('--mah-w:60%');
+    expect(cells[1].getAttribute('style')).toContain('--mah-w:calc((40% - 24px) / 1)');
   });
 
   test('moving a column re-lays out gaps; saved source has no layout attributes', () => {
@@ -284,7 +289,6 @@ describe('phase 2c', () => {
     expect(html).toContain('[role="article"] p:not([style*="background"])');
     expect(html).toMatch(/<meta name="color-scheme" content="light dark">/);
     // The canvas does not follow the OS setting.
-    const { canvasCss } = await import('../../src/mah/editor/canvas');
     expect(canvasCss(editor)).not.toContain('prefers-color-scheme');
     setDarkSettings(editor, null);
     expect(readMah(editor)).not.toContain('mahmail:dark');

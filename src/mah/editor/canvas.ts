@@ -12,10 +12,11 @@ import { firstBranches } from '../cssVelocity';
 import { CssItem, alignMark, deviceClasses, importantInMedia, longhands, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from '../css';
 import { fitBand } from './container';
 import { resolvePath } from '../include';
-import { FILL, MediaRule, colCell, primitiveCss, px, stackRules } from '../lower';
+import { FILL, MediaRule, RowInfo, primitiveCss, px } from '../lower';
 import { compileStylesheet, isStylePath, styleFile, writeOutVars } from '../styles';
 import { T } from './convert';
 import { readAttr } from './attrs';
+import { rowKey, rowRules } from './rowCanvas';
 import { MahDocState, getMahState, hostOf } from './state';
 import { docRtl, docStackAt, fullAt, rowInfoOf } from './types';
 
@@ -47,6 +48,28 @@ function hiddenCss(editor: Editor): string {
   const css = (at: number, sel: string) => `@media (min-width: ${at + 1}px) { [data-mah-hide="desktop"]${sel} { ${look} } }
 @media (max-width: ${at}px) { [data-mah-hide="mobile"]${sel} { ${look} } }`;
   return [css(stackAt, ':not([data-mah-hide-at])'), ...Array.from(widths, (at) => css(at, `[data-mah-hide-at="${at}"]`))].join('\n');
+}
+
+/** Per range of widths, which blocks don't show in it. */
+function hiddenOn(editor: Editor): { query: string; gone: string }[] {
+  const stackAt = docStackAt(editor);
+  const seen = new Map<string, { at: number; on: string; sel: string }>();
+  editor.getWrapper()?.onAll((c) => {
+    const on = readAttr(c, 'hide-on');
+    if (on !== 'mobile' && on !== 'desktop') return;
+    const own = parseInt(String(readAttr(c, 'hide-at') ?? ''), 10);
+    const at = own > 0 ? own : stackAt;
+    const sel = `[data-mah-hide="${on}"]${own > 0 ? `[data-mah-hide-at="${own}"]` : ':not([data-mah-hide-at])'}`;
+    seen.set(sel, { at, on, sel });
+  });
+  if (!seen.size) return [];
+  const all = Array.from(seen.values());
+  const edges = Array.from(new Set(all.map((h) => h.at))).sort((a, b) => a - b);
+  return [0, ...edges].map((from, k) => {
+    const to = edges[k];
+    const query = [k && `(min-width: ${from + 1}px)`, to !== undefined && `(max-width: ${to}px)`].filter(Boolean).join(' and ');
+    return { query, gone: all.filter((h) => (h.on === 'mobile' ? to !== undefined && to <= h.at : from >= h.at)).map((h) => h.sel).join(', ') };
+  });
 }
 
 /** The room beside the email's column, each side. */
@@ -97,7 +120,7 @@ body { margin: 0; }
 /* As the compiler draws them: a divider is a 1px #ccc line, a quote a box, an image's align is not a float. */
 hr { border: 0; border-top: 1px solid #cccccc; height: 0; margin: 8px 0; }
 blockquote { margin: 0; }
-:where([data-mah-root], [data-gjs-type="${T.box}"], [data-gjs-type="${T.col}"], .mahl-slot) > img { display: block; }
+:where([data-mah-root], [data-gjs-type="${T.box}"], [data-gjs-type="${T.col}"], .mahl-slot, .mah-grid td, .mah-grid td > [class^="mah-gs"]) > img { display: block; }
 /* No wider than what it is in, as in the email; an image in a link or a text too. */
 :where([data-mah-root]) img { max-width: 100%; height: auto; }
 img[data-mah-align] { display: block; float: none; }
@@ -208,22 +231,14 @@ export function documentCss(state: MahDocState, canvas = false): string {
 /** Stacking and button rules for the rows and buttons on the canvas. */
 function layoutRules(editor: Editor): string {
   const rules: MediaRule[] = [];
+  const rows = new Map<string, RowInfo>();
   const stackAt = docStackAt(editor);
   const walk = (c: Component) => {
     const type = c.get('type');
     const attrs = (c.get('mahAttrs') as any[]) || [];
     if (type === T.row) {
       const info = rowInfoOf(c, editor);
-      rules.push(...stackRules(info));
-      // Turned round where they stack: the gap is the line's, not the columns'.
-      if (info.reverseAt) {
-        const row = `[data-mah-reverse="${info.reverseAt}-${info.gap}"] > tbody > tr`;
-        rules.push({ bp: info.reverseAt, selector: row, decls: { display: 'flex', 'flex-direction': 'column-reverse', ...(info.gap ? { gap: `${info.gap}px` } : {}) } });
-        if (info.gap) rules.push({ bp: info.reverseAt, selector: `${row} > .mah-g${info.rtl ? 'r' : ''}${info.gap}`, decls: { 'padding-top': '0' } });
-      }
-      c.components()
-        .filter((x: Component) => x.get('type') === T.col)
-        .forEach((col: Component, i: number) => rules.push(...colCell((col.get('mahAttrs') as any[]) || [], i, info).rules));
+      rows.set(rowKey(info), info);
     }
     if (type === T.btn) {
       const at = fullAt(c, editor);
@@ -262,7 +277,7 @@ function layoutRules(editor: Editor): string {
         decls: Object.entries(decls).map(([prop, value]) => ({ prop, value, important: true })),
       })),
     }));
-  return printCss(items);
+  return printCss([...Array.from(rows.values()).flatMap(rowRules), ...items]);
 }
 
 /**
@@ -351,7 +366,8 @@ export function phoneTextCss(state: MahDocState, css: string): string {
 
 /**
  * `<box gap>`: above each block but the first, as in the email (`boxGap.ts`).
- * A component or content area in the box stands for the blocks in it.
+ * A component or content area in the box stands for the blocks in it. Blocks that
+ * don't show on a device don't count there.
  */
 function gapCss(editor: Editor): string {
   const gaps = new Set<number>();
@@ -364,11 +380,15 @@ function gapCss(editor: Editor): string {
   const block = ':not(.mahl-directive, .mahl-comment)';
   // A linked picture is a block of its own there; some on one line stay on it.
   const link = `a:has(> img):not([data-gjs-type="${T.btn}"])`;
+  const hidden = isShowingHidden(editor) ? [] : hiddenOn(editor);
   return Array.from(gaps, (gap) => {
     const box = `[data-mah-gap="${gap}"]`.repeat(3);
     const holder = `:is(${box}, ${box} > ${through}, ${box} > ${through} > ${through})`;
     return `${holder} > ${block} { margin-top: 0; margin-bottom: 0; }
-${holder} > ${block} ~ ${block} { margin-top: ${gap}px; }
+${(hidden.length ? hidden : [{ query: '', gone: '' }]).map(({ query, gone }) => {
+  const rule = `${holder} > ${block}${gone && `:not(${gone})`} ~ ${block} { margin-top: ${gap}px; }`;
+  return query ? `@media ${query} { ${rule} }` : rule;
+}).join('\n')}
 ${holder} > ${link}:not(a + a, :has(+ a)) { display: block; }`;
   }).join('\n');
 }

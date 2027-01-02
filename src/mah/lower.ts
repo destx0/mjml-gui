@@ -11,11 +11,12 @@
  * Everything else passes through. Compiler declarations go in a temporary
  * attribute so the inliner can rank them below the author's own `style`.
  */
-import { INLINE_TAGS, MahAttr, MahDiagnostic, MahElement, MahNode, MAH_TAGS, cloneNode, el, getAttr, hasAttr, isBlankText, isComponentTag, isElement, lineCol, removeAttr, text } from './ast';
-import { CssItem, Decl, GENERATED_STYLE_ATTR, longhands, parseDecls, printStyle } from './css';
+import { INLINE_TAGS, MahAttr, MahDiagnostic, MahElement, MahNode, MAH_TAGS, cloneNode, el, getAttr, hasAttr, isBlankText, isComponentTag, isElement, lineCol, removeAttr, setAttr, text } from './ast';
+import { CssItem, Decl, GENERATED_STYLE_ATTR, parseDecls, printStyle } from './css';
 import { directiveKind } from './editor/directives';
 import { isBlockContent } from './format';
 import { withGap } from './boxGap';
+import { ColGap, colGapOf, layColumns } from './columns';
 import { MARK } from './marks';
 
 export interface LowerContext {
@@ -76,6 +77,8 @@ export interface LoweredDocument {
   phoneText?: number;
   body: MahNode[];
   generatedCss: CssItem[];
+  /** A picture has another one for dark mode. */
+  darkPictures?: boolean;
 }
 
 export { px, MARK };
@@ -257,46 +260,60 @@ export function stackRules(info: RowInfo): MediaRule[] {
   return info.steps.map(({ bp, under }) => (under ? { bp, selector: `.mah-s${bp}`, decls: UNDER } : { bp, selector: `.mah-b${bp}`, decls: { display: 'table-cell', 'max-width': 'none' } }));
 }
 
-/** One `<col>` as a `<td>`: attributes, generated style, and its media rules. */
-export function colCell(colAttrs: MahAttr[], index: number, row: RowInfo): { attrs: MahAttr[]; style: string; rules: MediaRule[] } {
-  const width = attrOf(colAttrs, 'width');
+/** Where a column has the row's gap before it: on desktop, and at each of the row's steps. */
+export interface ColPlace {
+  desk: boolean;
+  steps: boolean[];
+  /** What a column without a width gets where the columns are beside each other only from a step on. */
+  share?: string;
+}
+
+/** That of each column: none before the first one a screen shows, or where it isn't there itself. */
+export function colPlaces(cols: MahAttr[][], row: RowInfo, stackAt: number): ColPlace[] {
+  const seen = { desk: 0, steps: row.steps.map(() => 0) };
+  const places = cols.map((attrs) => {
+    const on = (attrOf(attrs, 'hide-on') || '').trim().toLowerCase();
+    const at = px(attrOf(attrs, 'hide-at')) ?? stackAt;
+    const shown = { desk: on !== 'desktop', steps: row.steps.map(({ bp }) => (on === 'mobile' ? at < bp : on !== 'desktop' || at >= bp)) };
+    const place: ColPlace = { desk: shown.desk && seen.desk > 0, steps: shown.steps.map((s, k) => s && seen.steps[k] > 0) };
+    seen.desk += Number(shown.desk);
+    shown.steps.forEach((s, k) => (seen.steps[k] += Number(s)));
+    return place;
+  });
+  const beside = row.steps.findIndex((s) => !s.under);
+  const free = beside >= 0 && cols.every((c) => !widthOf(c));
+  return free ? places.map((p) => ({ ...p, share: `${Math.floor(10000 / Math.max(1, seen.steps[beside])) / 100}%` })) : places;
+}
+
+/** A column's own width: a number of px, or as it is written. */
+export const widthOf = (attrs: MahAttr[]): string | null => {
+  const width = attrOf(attrs, 'width');
+  return width && !/fr$/.test(width) && width !== 'auto' ? String(px(width) ?? width) : null;
+};
+
+/** One `<col>` as a `<td>`: attributes, generated style, and its media rules. Its gap comes later (`columns.ts`). */
+export function colCell(colAttrs: MahAttr[], row: RowInfo, share?: string): { attrs: MahAttr[]; style: string; rules: MediaRule[] } {
   const valign = attrOf(colAttrs, 'valign') || row.valign;
   const attrs: MahAttr[] = [];
   const rules: MediaRule[] = [];
-  const w = width && !/fr$/.test(width) && width !== 'auto' ? (px(width) !== undefined ? String(px(width)) : width) : null;
+  const w = widthOf(colAttrs);
   if (w && !row.under) attrs.push({ name: 'width', value: w });
   attrs.push({ name: 'valign', value: valign });
   colAttrs.forEach((a) => !['width', 'valign'].includes(a.name) && attrs.push({ ...a }));
   if (row.textDir) attrs.push({ name: 'dir', value: row.textDir });
   const classes: string[] = [];
   const decls: string[] = [`vertical-align:${valign}`];
-  const wide = w ? (/%$/.test(w) ? w : `${w}px`) : 'auto';
-  if (row.under) decls.push('display:block', 'width:100%', 'box-sizing:border-box');
-  else if (w) decls.push(`width:${wide}`);
-  const side = row.rtl ? 'right' : 'left';
-  const spaced = index > 0 && row.gap > 0;
-  if (spaced) decls.push(row.under ? `padding-top:${row.gap}px` : `padding-${side}:${row.gap}px`);
+  const wide = w ? (/%$/.test(w) ? w : `${w}px`) : undefined;
+  // (A block is as wide as its place by itself: with a width, Yahoo, which drops an inline `box-sizing`, would add its padding.)
+  if (row.under) decls.push('display:block');
+  else if (wide) decls.push(`width:${wide}`);
   row.steps.forEach(({ bp, under }) => {
     classes.push(under ? `mah-s${bp}` : `mah-b${bp}`);
-    if (!under) {
-      const cls = `mah-w${bp}-${wide.replace('%', 'p').replace(/[^\w]/g, '_')}`;
-      classes.push(cls);
-      rules.push({ bp, selector: `.${cls}`, decls: { width: wide } });
-    }
-    if (!spaced) return;
-    if (under) {
-      const cls = `mah-g${row.rtl ? 'r' : ''}${row.gap}`;
-      classes.push(cls);
-      rules.push({ bp, selector: `.mah-s${bp}.${cls}`, decls: { [`padding-${side}`]: '0', 'padding-top': `${row.gap}px` } });
-      return;
-    }
-    // Its own padding again, where the gap above was.
-    const own = longhands(parseDecls(attrOf(colAttrs, 'style') || ''));
-    const pad = (s: string) => own.filter((d) => d.prop === `padding-${s}`).pop()?.value;
-    const beside = { [`padding-${side}`]: pad(side) ?? `${row.gap}px`, 'padding-top': pad('top') ?? '0' };
-    const cls = `mah-n${hashKey(JSON.stringify(beside))}`;
+    if (under) return;
+    const width = wide ?? share ?? 'auto';
+    const cls = `mah-w${bp}-${width.replace('%', 'p').replace(/[^\w]/g, '_')}`;
     classes.push(cls);
-    rules.push({ bp, selector: `.mah-b${bp}.${cls}`, decls: beside });
+    rules.push({ bp, selector: `.${cls}`, decls: { width } });
   });
   addClass(attrs, ...Array.from(new Set(classes)));
   return { attrs, style: decls.join(';'), rules };
@@ -379,6 +396,9 @@ class Lowerer {
     if (!at.has(selector)) at.set(selector, Object.entries(decls).map(([prop, value]) => ({ prop, value, important: true })));
   }
 
+  /** Boxes with a gap so far. */
+  private boxes = 0;
+
   /** A rule for every client (not behind a breakpoint). */
   plainRule(selector: string, decls: Record<string, string>): void {
     if (!this.plain.has(selector)) this.plain.set(selector, Object.entries(decls).map(([prop, value]) => ({ prop, value, important: true })));
@@ -400,11 +420,15 @@ class Lowerer {
     ];
   }
 
+  hasDark(): boolean {
+    return this.dark.size > 0;
+  }
+
   private darkCss(): CssItem[] {
     if (!this.dark.size) return [];
     const rules = (prefix: string): CssItem[] =>
       Array.from(this.dark, ([selector, decls]) => ({ type: 'rule' as const, selector: prefix + selector, decls: Object.entries(decls).map(([prop, value]) => ({ prop, value, important: true })) }));
-    return [{ type: 'at', name: 'media', prelude: '(prefers-color-scheme: dark)', rules: rules('') }, ...rules('[data-ogsc] ')];
+    return [{ type: 'at', name: 'media', prelude: '(prefers-color-scheme: dark)', rules: rules('') }, ...rules('[data-ogsc] '), ...rules('[data-ogsb] ')];
   }
 
   /** `inline`: they stand in a line of text or a link. */
@@ -596,7 +620,7 @@ class Lowerer {
     const height = px(getAttr(n, 'height'));
     const gap = px(getAttr(n, 'gap'));
     if (gap === undefined && hasAttr(n, 'gap')) this.warn('mah/box-gap', `gap on a <box> is in px, like gap="16px", not "${getAttr(n, 'gap') ?? ''}".`, n);
-    const content = gap !== undefined ? withGap(n.children, gap, (list) => this.nodes(list)) : this.nodes(this.isPlainBand(n) ? n.children : this.trimmed(n.children));
+    const content = gap !== undefined ? withGap(n.children, gap, ++this.boxes, (list) => this.nodes(list)) : this.nodes(this.isPlainBand(n) ? n.children : this.trimmed(n.children));
     const emailWidth = this.ctx.width ?? 600;
     // A full-bleed band: its background across the window, its content at the email's width.
     const inner = bleed
@@ -643,6 +667,7 @@ class Lowerer {
     let index = 0;
     const around = this.colStack;
     this.colStack = stackedAt ?? around;
+    const places = colPlaces(children.filter(isElement).map((c) => (c.name === 'col' ? c.attrs : [])), info, this.ctx.stackAt);
     for (const c of children) {
       if (isBlankText(c)) continue;
       if (c.type !== 'element') {
@@ -655,12 +680,13 @@ class Lowerer {
       const col = c.name === 'col' ? c : el('col', [], [c]);
       // Outlook has no columns that stack: a row of the table for each.
       if (info.under && index > 0 && getAttr(col, 'hide-on') !== 'desktop') cells.push({ type: 'comment', value: '<!--[if mso]></tr><tr><![endif]-->' });
-      const cell = this.col(col, index++, info);
+      const cell = this.col(col, places[index++], info);
       if (isElement(cell) && cell.name === 'mah-cells') cells.push(...cell.children);
       else cells.push(cell);
     }
     this.colStack = around;
-    const table = el('table', [...tableAttrs, ...own], [el('tr', [], cells)]);
+    const share = !info.under && getAttr(n, 'width') !== 'auto';
+    const table = el('table', [...tableAttrs, ...own], [el('tr', share ? [{ name: MARK.cols, value: null }] : [], cells)]);
     table.attrs.push({ name: MARK.spacedRow, value: null });
     if (hasAttr(n, 'fluid')) {
       if (hasAttr(n, 'stack-on')) this.warn('mah/fluid', 'A fluid row stacks by itself on phones; with stack-on it follows that instead.', n);
@@ -670,12 +696,16 @@ class Lowerer {
     return table;
   }
 
-  col(c: MahElement, index: number, row: RowInfo): MahNode {
+  col(c: MahElement, place: ColPlace, row: RowInfo): MahNode {
     const hide = this.takeHide(c);
-    const cell = colCell(c.attrs, index, row);
+    const cell = colCell(c.attrs, row, place.share);
     cell.rules.forEach((r) => this.rule(r.bp, r.selector, r.decls));
     const td = el('td', cell.attrs, this.nodes(this.trimmed(c.children)));
     gen(td, cell.style);
+    if (row.gap && (place.desk || place.steps.some(Boolean))) {
+      const gap: ColGap = { px: row.gap, near: row.rtl ? 'right' : 'left', under: row.under, desk: place.desk, steps: row.steps.map(({ bp, under }, k) => ({ bp, under, on: place.steps[k] })) };
+      td.attrs.push({ name: MARK.colGap, value: JSON.stringify(gap) });
+    }
     if (!hide) return td;
     // Where the row stacks it is a block like the other columns, as wide as the screen.
     const at = row.steps.filter((x) => x.bp >= hide.bp).pop();
@@ -820,6 +850,8 @@ class Lowerer {
     const width = `${Math.floor(10000 / g.cols) / 100}%`;
     this.rule(g.at, `.mah-gc${g.cols}-${g.at}`, { display: 'block', float: near, width, 'max-width': width, padding: '0' });
     tr.children.filter(isElement).forEach((td, i) => {
+      const between = colGapOf(td);
+      if (between) setAttr(td, MARK.colGap, JSON.stringify({ ...between, plain: true }));
       // (An empty cell at the end is hidden there.)
       if (!td.children.length) return;
       const k = g.start + i;
@@ -997,7 +1029,8 @@ class Lowerer {
   /**
    * The picture for dark mode after the other one: hidden where nothing asks
    * for it (and from Outlook), and the two swapped where an inbox has dark
-   * rules. Outlook.com marks what it darkens with `data-ogsc` instead.
+   * rules. Outlook.com marks what it darkens instead: a text's colour with
+   * `data-ogsc`, a background with `data-ogsb`; a picture may be in either only.
    */
   private darkPair(img: MahElement, src: string, inline: boolean): MahNode[] {
     const light: MahElement = { ...img, attrs: img.attrs.map((a) => ({ ...a })) };
@@ -1202,6 +1235,7 @@ export function lowerDocument(nodes: MahNode[], ctx: Omit<LowerContext, 'stackAt
   lowerer.outer = new Set(content);
   out.body = lowerer.nodes(content);
   out.generatedCss = lowerer.generatedCss();
+  out.darkPictures = lowerer.hasDark();
   return out;
 }
 
@@ -1213,19 +1247,8 @@ export interface PreviewOptions {
 }
 const previewer = (o: PreviewOptions) => new Lowerer({ file: o.file || '', diagnostics: [], stackAt: o.stackAt ?? 600, width: o.width ?? 600, rtl: o.rtl });
 
-/** The rules for phones a built-in block brings along, for the canvas. */
-export function primitiveCss(node: MahElement, opts: PreviewOptions = {}): CssItem[] {
-  const lowerer = previewer(opts);
-  lowerer.nodes([cloneNode(node)]);
-  return lowerer.generatedCss().filter((it) => it.type === 'at' && !/color-scheme/.test(it.prelude));
-}
-
-/**
- * What a built-in block (`<grid>`, `<menu>`, `<social>`, `<video>`) compiles
- * to, for the canvas: its lowered markup with the compiler's styles inline
- * and Outlook's comments left out.
- */
-export function primitivePreview(node: MahElement, opts: PreviewOptions = {}): MahNode[] {
+/** A built-in block lowered for the canvas: its markup with the compiler's styles inline, and its rules. */
+function preview(node: MahElement, opts: PreviewOptions): { nodes: MahNode[]; css: CssItem[] } {
   const lowerer = previewer(opts);
   const out = lowerer.nodes([cloneNode(node)]);
   const clean = (list: MahNode[]): MahNode[] =>
@@ -1234,10 +1257,27 @@ export function primitivePreview(node: MahElement, opts: PreviewOptions = {}): M
       if (n.type !== 'element') return [n];
       const gen = getAttr(n, GENERATED_STYLE_ATTR);
       const own = getAttr(n, 'style');
-      const attrs = n.attrs.filter((a) => a.name !== GENERATED_STYLE_ATTR && a.name !== 'style' && !a.name.startsWith('data-mah-'));
+      const attrs = n.attrs.filter((a) => a.name !== GENERATED_STYLE_ATTR && a.name !== 'style');
       const style = printStyle([...parseDecls(gen || ''), ...parseDecls(own || '')]);
       if (style) attrs.push({ name: 'style', value: style });
-      return [{ ...n, attrs, children: clean(n.children) }];
+      const made = { ...n, attrs, children: clean(n.children) };
+      if (made.name === 'tr') layColumns(made, opts.width ?? 600, (...r) => lowerer.rule(...r));
+      made.children.forEach((c) => isElement(c) && (c.attrs = c.attrs.filter((a) => !a.name.startsWith('data-mah-'))));
+      return [made];
     });
-  return clean(out);
+  const nodes = clean(out);
+  nodes.forEach((n) => isElement(n) && (n.attrs = n.attrs.filter((a) => !a.name.startsWith('data-mah-'))));
+  return { nodes, css: lowerer.generatedCss() };
 }
+
+/** The rules for phones a built-in block brings along, for the canvas. */
+export function primitiveCss(node: MahElement, opts: PreviewOptions = {}): CssItem[] {
+  return preview(node, opts).css.filter((it) => it.type === 'at' && !/color-scheme/.test(it.prelude));
+}
+
+/**
+ * What a built-in block (`<grid>`, `<menu>`, `<social>`, `<video>`) compiles
+ * to, for the canvas: its lowered markup with the compiler's styles inline
+ * and Outlook's comments left out.
+ */
+export const primitivePreview = (node: MahElement, opts: PreviewOptions = {}): MahNode[] => preview(node, opts).nodes;

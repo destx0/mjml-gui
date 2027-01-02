@@ -18,6 +18,8 @@ export function sheetOf(m, view, data, note) {
     left: top.x + 20,
     right: top.right - 20,
     room: top.w - 40,
+    /** Too narrow for the email, and no style sheet to keep them beside each other: fluid columns go onto more lines. */
+    wraps: view.styles === false && top.w < 599,
     text: (name) => need(text(name)?.block, name),
     /** The coloured thing it is in. */
     painted: (name) => need(text(name)?.paint, name),
@@ -54,7 +56,7 @@ export function sheetOf(m, view, data, note) {
       if (!equal) return;
       const off = Math.max(...list.map((r) => r.w)) - Math.min(...list.map((r) => r.w));
       // (More than the gap is no longer its share.)
-      s.near('columns of one width', off, 0, PX, off <= gap + PX ? known : undefined);
+      s.near('columns of one width', off, 0, PX, s.room < 559 && off <= gap / 2 + PX ? known : undefined);
     },
     /** `cols` a line, in order. */
     cells(list, { cols, gap, rowGap, rtl, known }) {

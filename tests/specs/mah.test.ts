@@ -204,7 +204,7 @@ describe('compileMahSource', () => {
   test('rtl rows swap with dir and pad the other side', () => {
     const { html } = compile('<row dir="rtl" gap="10px" no-stack><col>a</col><col>b</col></row>');
     expect(html).toContain('dir="rtl"');
-    expect(html).toContain('<td valign="top" dir="ltr" style="vertical-align:top;padding-right:10px">b</td>');
+    expect(html).toMatch(/<td\s+width="315"\s+valign="top"\s+dir="ltr"\s+style="vertical-align:top;width:49.21%">a<\/td>\s*<td width="10" style="width:10px;min-width:10px;font-size:0;line-height:0">&nbsp;<\/td>\s*<td\s+width="315"/);
     expect(html).not.toContain('mah-s600');
   });
 
@@ -416,11 +416,11 @@ describe('classic Outlook', () => {
 
   test('images: fluid, and scaled to fit a column narrower than them', () => {
     const { html, diagnostics } = build('<row gap="20px"><col width="50%"><img src="a.png" width="600" height="300" alt=""></col><col>b</col></row>');
-    // The first column is 300px; the second's gap is its own.
+    // Half of the 600px, as it says, whichever column it is; the other one gives the gap.
     expect(html).toContain('<img src="a.png" width="300" height="150" alt="" border="0" style="display:block;border:0;max-width:100%;height:auto">');
     expect(diagnostics.map((d) => d.code)).toEqual(['mah/img-too-wide']);
     const second = build('<row gap="20px"><col>a</col><col width="50%"><img src="b.png" width="600" height="300" alt=""></col></row>');
-    expect(second.html).toContain('<img src="b.png" width="280" height="140"');
+    expect(second.html).toContain('<img src="b.png" width="300" height="150"');
   });
 
   test('a px cell with padding: the width attribute is its whole width (Word counts padding in it)', () => {
@@ -452,8 +452,8 @@ describe('classic Outlook', () => {
   test('fluid rows: inline-block columns with Outlook-only cells of the same widths', () => {
     const { html } = build('<row fluid gap="20px"><col width="200px"><p>a</p></col><col><p>b</p></col></row>');
     // The gap is beside and under the column before it: one that wraps starts at the same edge.
-    expect(html).toContain('<!--[if mso]><td width="220" valign="top" style="width:220px;font-size:16px;padding-right:20px"><![endif]--><div class="mah-s600" style="display:inline-block;vertical-align:top;width:100%;max-width:220px;font-size:16px"><div class="mah-fr600-0 mah-fb600-0" style="padding-right:20px;padding-bottom:20px">');
-    expect(html).toContain('<!--[if mso]><td width="380" valign="top" style="width:380px;font-size:16px"><![endif]--><div class="mah-s600" style="display:inline-block;vertical-align:top;width:100%;max-width:380px;font-size:16px">');
+    expect(html).toContain('<!--[if mso]><td width="220" valign="top" style="width:220px;font-size:16px;padding-right:20px"><![endif]--><div class="mah-s600 mah-fw600-36_66p" style="display:inline-block;vertical-align:top;width:100%;max-width:220px;font-size:16px"><div class="mah-fr600-0 mah-fb600-0" style="padding-right:20px;padding-bottom:20px">');
+    expect(html).toContain('<!--[if mso]><td width="380" valign="top" style="width:380px;font-size:16px"><![endif]--><div class="mah-s600 mah-fw600-63_33p" style="display:inline-block;vertical-align:top;width:100%;max-width:380px;font-size:16px">');
     expect(html).toMatch(/@media \(max-width: 600px\) \{\s*\.mah-fr600-0 \{ padding-right: 0 !important; \}/);
     expect(html).toMatch(/@media screen and \(min-width: 601px\) \{\s*\.mah-fb600-0 \{ padding-bottom: 0 !important; \}/);
     // Nothing between the columns: a space would wrap the last one.
@@ -470,7 +470,8 @@ describe('classic Outlook', () => {
   test('grid: rows of equal cells, row gap as padding, the last row padded with cells hidden on phones', () => {
     const { html } = build('<grid cols="3" gap="16px" class="g"><p>1</p><p>2</p><p>3</p><p>4</p></grid>', '.g p { color: red; }');
     expect(html).toContain('class="g mah-grid"');
-    expect(html.match(/width="33.3333%"/g)).toHaveLength(6);
+    // 600 less two gaps, and the gap in the cells after the first.
+    expect(Array.from(html.matchAll(/<td\s+width="(\d+)"/g), (m) => m[1])).toEqual(['189', '205', '205', '189', '205', '205']);
     expect(html).toContain('<td style="padding-top:16px">');
     expect(html.match(/mah-hm600/g)!.length).toBeGreaterThanOrEqual(2);
     expect(html).toContain('<p style="color:red">1</p>');

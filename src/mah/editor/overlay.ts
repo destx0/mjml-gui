@@ -220,10 +220,9 @@ export default function loadMahOverlay(editor: Editor): void {
         const gap = document.createElement('div');
         gap.className = 'mah-ov-gap';
         gap.title = 'Drag to change the space between the columns (Shift: 1 px at a time) or scroll, double-click to type it';
-        // The gap is on the next column's side.
         const place = (n: number) => {
           el.querySelectorAll('.mah-ov-gap').forEach((g) => (g.textContent = String(n)));
-          gap.style.left = `${x + ((rb.left < ra.left ? -1 : 1) * n * box.scale) / 2}px`;
+          gap.style.left = `${x}px`;
         };
         const writeGap = (n: number) => (setAttrs(row, { gap: n ? `${n}px` : '' }), place(n));
         gap.textContent = String(gapOf(row));

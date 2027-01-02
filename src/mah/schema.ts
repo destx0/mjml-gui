@@ -116,7 +116,7 @@ export const TAGS: Record<string, TagSpec> = {
       { label: 'row fluid', doc: 'Two columns that stack without media queries (Gmail apps)', snippet: ' gap="16px" fluid$1>\n\t<col>$2</col>\n\t<col>$3</col>\n</row>$0' },
     ],
     attrs: {
-      gap: { doc: 'Space between columns (px)', values: ['8px', '16px', '24px'], default: '0', units: ['px'] },
+      gap: { doc: 'Space between columns (px)', values: ['8px', '16px', '24px'], default: '0', units: ['px'], note: 'Outside their colours, and besides their own padding.' },
       'no-stack': { doc: 'Stay side by side on phones', kind: 'bool', unless: ['stack-on', 'stack-at', 'fluid'] },
       'stack-at': { doc: 'Columns stack below this width (px)', unless: ['no-stack'], values: ['480px', '600px'], default: 'the email’s stack-at', units: ['px'] },
       valign: { ...VALIGN, default: 'top' },
@@ -160,7 +160,7 @@ export const TAGS: Record<string, TagSpec> = {
     example: '<img src="cid:logo" alt="Little Wren Coffee" width="160">',
     note: 'Classic Outlook ignores a width set in CSS: give it the attribute.',
     snippet: ' src="${1:cid:image}" alt="$2" width="${3:300}" height="${4:200}" />$0',
-    attrs: { src: SRC, 'dark-src': { ...SRC, doc: 'Picture shown in dark mode instead, like a light logo', note: 'Apple Mail and some others swap it. Gmail and classic Outlook keep the first: it should be readable on dark too.' }, 'full-at': { ...FULL_AT, note: 'Needs media queries: where an inbox drops them it keeps its width.' }, alt: { doc: 'What it shows; empty when decorative' }, width: { doc: 'Width in px (Outlook needs it)', number: 'size' }, height: { doc: 'Height in px', number: 'size' }, align: { ...ALIGN, also: ['top', 'middle', 'bottom', 'baseline', 'texttop', 'absmiddle', 'absbottom'] }, srcset: { doc: 'Retina sources' } },
+    attrs: { src: SRC, 'dark-src': { ...SRC, doc: 'Picture shown in dark mode instead, like a light logo', note: 'Apple Mail and some others swap it. Gmail and classic Outlook keep the first: it should be readable on dark too. An email without dark colours of its own gets them: each colour turned over.' }, 'full-at': { ...FULL_AT, note: 'Needs media queries: where an inbox drops them it keeps its width.' }, alt: { doc: 'What it shows; empty when decorative' }, width: { doc: 'Width in px (Outlook needs it)', number: 'size' }, height: { doc: 'Height in px', number: 'size' }, align: { ...ALIGN, also: ['top', 'middle', 'bottom', 'baseline', 'texttop', 'absmiddle', 'absbottom'] }, srcset: { doc: 'Retina sources' } },
   },
   a: { doc: 'Link', snippet: ' href="${1:https://}">$0</a>', attrs: { href: HREF, target: { doc: 'Where it opens', values: ['_blank'] }, rel: { doc: 'With target="_blank"', values: ['noopener'] } } },
   p: { doc: 'Paragraph' },

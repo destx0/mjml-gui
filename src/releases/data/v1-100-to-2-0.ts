@@ -7,6 +7,21 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.23.2',
+      date: '2027-01-02',
+      title: 'Even columns, clean gaps, dark logos on iPhone',
+      summary: 'What the new benchmark found in columns, gaps and dark pictures is fixed, in the email and on the canvas.',
+      fixes: [
+        'Columns without a width are equally wide, whatever is in them, and the gap comes off all of them.',
+        'Coloured columns have the gap between them instead of touching. A column’s own padding now comes on top of the gap.',
+        'A column or block that doesn’t show on a device, or in this data, takes its gap with it.',
+        'Fluid rows: columns stay beside each other in narrow windows and reading panes, and have their gap where they wrap.',
+        'dark-src works on iPhone. An email without dark colours of its own gets them there: each colour turned over, so the text stays readable.',
+        'dark-src works for every picture in Outlook.com and new Outlook.',
+        'Rows on the canvas are laid out as in the email, and hidden columns leave no space there.',
+      ],
+    },
+    {
       version: '2.23.1',
       date: '2027-01-02',
       title: 'Is the email right? A benchmark that checks',

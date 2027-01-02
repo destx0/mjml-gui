@@ -10,6 +10,10 @@ export const MARK = {
   wide: 'data-mah-wide',
   /** A `<row fluid>`: drawn fluid-hybrid once its columns' widths are known (post.ts). */
   fluid: 'data-mah-fluid',
+  /** The `<tr>` of a row whose columns share its width (`columns.ts`). */
+  cols: 'data-mah-cols',
+  /** A column with a gap before it: how much, on which side and on which screens (JSON of `ColGap`). */
+  colGap: 'data-mah-col-gap',
   /** Hidden on desktop (`hide-on="desktop"`): Outlook never sees it, so no VML for it either. */
   hidden: 'data-mah-hidden',
   /** An Outlook-only table around content (the ghost table), for the text-style pass. */

@@ -9,6 +9,7 @@ import type { MahAttr } from '../ast';
 import { alignMark, parseDecls, printStyle } from '../css';
 import { firstBranches } from '../cssVelocity';
 import { gapStyle } from '../boxGap';
+import { colShare, rowKey } from './rowCanvas';
 import { colCell, fullAtOf, isRtl, px, rowInfo, ROUNDED_ROW, hasRadius } from '../lower';
 import { MAH_TYPES, ORIGINAL_SRC, T, decodeEntities, refreshInclude, refreshPrimitive } from './convert';
 import { fitBand, isOuter, isWide } from './container';
@@ -187,18 +188,17 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     const row = m.parent();
     if (!row || row.get('type') !== T.row) return { attrs: {}, style: '', classes: [] };
     const info = rowInfoOf(row, editor);
-    const index = row
-      .components()
-      .filter((c: Component) => c.get('type') === T.col)
-      .indexOf(m);
-    const cell = colCell(attrsOf(m), Math.max(index, 0), info);
+    const cell = colCell(attrsOf(m), info);
     const attrs: Record<string, string> = {};
     let classes: string[] = [];
     cell.attrs.forEach((a) => {
       if (a.name === 'class') classes = String(a.value || '').split(/\s+/).filter(Boolean);
       else if (a.name !== 'style') attrs[a.name] = a.value === null ? '' : decodeEntities(a.value);
     });
-    return { attrs: safeAttrs(attrs), style: cell.style, classes };
+    const cols = row.components().filter((c: Component) => c.get('type') === T.col);
+    const valign = attrs.valign === 'middle' ? 'center' : attrs.valign === 'bottom' ? 'end' : '';
+    const style = [`vertical-align:${attrs.valign}`, valign && `align-content:${valign}`, colShare(attrsOf(m), cols.map(attrsOf), info, attr(row, 'width') === 'auto')].filter(Boolean).join(';');
+    return { attrs: safeAttrs(attrs), style, classes };
   }
   if (type === T.row) {
     const info = rowInfoOf(m, editor);
@@ -206,7 +206,7 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     const attrs: Record<string, string> = { role: 'presentation', cellpadding: '0', cellspacing: '0', border: '0' };
     if (width !== 'auto') attrs.width = width ? String(px(width) ?? width) : '100%';
     if (info.rtl || info.textDir) attrs.dir = info.rtl ? 'rtl' : 'ltr';
-    if (info.reverseAt) attrs['data-mah-reverse'] = `${info.reverseAt}-${info.gap}`;
+    attrs['data-mah-cols'] = rowKey(info);
     return { attrs, style: hasRadius(attrsOf(m)) ? ROUNDED_ROW : '', classes: [] };
   }
   if (type === T.box) {
@@ -360,7 +360,7 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
       defaults: { ...common, name: blockName('row'), tagName: 'table', droppable: `[data-gjs-type="${T.col}"], [data-gjs-type="${T.directive}"], [data-gjs-type="${T.comment}"]` },
       init(this: any) {
         this.set('name', mahName(this));
-        // Columns depend on their siblings (index → gap) and on the row's settings.
+        // Columns depend on their siblings (they share the width) and on the row's settings.
         const relayout = () => this.components().forEach((c: Component) => (c as any).view?.renderAttributes());
         this.listenTo(this.components(), 'add remove reset', relayout);
         this.listenTo(this, 'change:mahAttrs', relayout);
@@ -380,7 +380,12 @@ export default function loadMahTypes(editor: Editor, resolve: AssetResolver) {
 
   Components.addType(T.col, {
     isComponent: never,
-    model: { defaults: { ...common, name: blockName('col'), tagName: 'td', draggable: `[data-gjs-type="${T.row}"]`, droppable: `:not([data-gjs-type="${T.col}"])` } },
+    model: {
+      defaults: { ...common, name: blockName('col'), tagName: 'td', draggable: `[data-gjs-type="${T.row}"]`, droppable: `:not([data-gjs-type="${T.col}"])` },
+      init(this: any) {
+        this.listenTo(this, 'change:mahAttrs', () => this.collection?.forEach((c: any) => c !== this && c.view?.renderAttributes()));
+      },
+    },
     view: { ...mahView(defaultProto) },
   });
 

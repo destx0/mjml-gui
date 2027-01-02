@@ -7,7 +7,9 @@
  * It is a margin like any other, so Word gets it the way it gets those (see
  * `gaps.ts`). It goes above each block but the first. Before the first one
  * that is always there (no condition, no `hide-on`) it goes under each
- * instead: whichever are shown, nothing is left over at the edges.
+ * instead: whichever are shown, nothing is left over at the edges. Where no
+ * block is always there, the email says itself whether one was drawn
+ * (`$mahGap1`), and the space is a line of its own where that isn't certain.
  */
 import { MahAttr, MahNode, el, getAttr, hasAttr, INLINE_TAGS, isBlankText, isElement, setAttr } from './ast';
 import { Decl, longhands, parseDecls, printStyle, setStyle } from './css';
@@ -35,18 +37,25 @@ interface Item {
   maybe: boolean;
   /** Something may be above it. */
   below: boolean;
+  /** Something is above it, whatever the data. */
+  sure: boolean;
+  /** Hidden on a device (`hide-on`). */
+  hides: boolean;
 }
 
-export function withGap(children: MahNode[], gap: number, lower: (nodes: MahNode[]) => MahNode[]): MahNode[] {
+/** `id`: a number no other box has. */
+export function withGap(children: MahNode[], gap: number, id: number, lower: (nodes: MahNode[]) => MahNode[]): MahNode[] {
   const order: (Item | MahNode)[] = [];
   const items: Item[] = [];
   /** Text and inline elements on one line: one block. */
   let line: MahNode[] = [];
   let above = false;
-  const open: { before: boolean; any: boolean }[] = [];
+  let sure = false;
+  const open: { before: boolean; any: boolean; sure: boolean; all: boolean; other: boolean }[] = [];
   const push = (nodes: MahNode[], hides: boolean) => {
-    const item = { nodes, maybe: open.length > 0 || hides, below: above };
+    const item = { nodes, maybe: open.length > 0 || hides, below: above, sure, hides };
     above = true;
+    sure ||= !hides;
     items.push(item);
     order.push(item);
   };
@@ -79,12 +88,16 @@ export function withGap(children: MahNode[], gap: number, lower: (nodes: MahNode
       if (kind === 'if' || kind === 'foreach') {
         // In a loop the one before may be above.
         if (kind === 'foreach') above = true;
-        open.push({ before: above, any: false });
+        open.push({ before: above, any: false, sure, all: kind === 'if', other: false });
       } else if ((kind === 'else' || kind === 'elseif') && top) {
         top.any ||= above;
+        top.all &&= sure;
+        top.other ||= kind === 'else';
         above = top.before;
+        sure = top.sure;
       } else if (kind === 'end' && top) {
         above ||= top.any || top.before;
+        sure = top.sure || (top.other && top.all && sure);
         open.pop();
       }
       continue;
@@ -99,6 +112,19 @@ export function withGap(children: MahNode[], gap: number, lower: (nodes: MahNode
   flush();
 
   const first = items.findIndex((i) => !i.maybe);
+  if (first < 0 && items.some((i) => i.below && !i.sure) && !items.some((i) => i.hides)) {
+    const flag = `mahGap${id}`;
+    const line = (value: string): MahNode => ({ type: 'directive', value });
+    const filled = new Map(
+      items.map((item) => {
+        space(item, gap, item.sure ? gap : 0, 0);
+        if (item.sure) return [item, item.nodes];
+        const room = el('div', [{ name: 'style', value: `height:${gap}px;font-size:${gap}px;line-height:${gap}px;mso-line-height-rule:exactly` }], [{ type: 'text', value: '&nbsp;' }]);
+        return [item, [...(item.below ? [line(`#if($${flag})`), room, line('#end')] : []), ...item.nodes, line(`#set($${flag} = true)`)]];
+      }),
+    );
+    return [line(`#set($${flag} = false)`), ...order.flatMap((x) => ('nodes' in x ? filled.get(x)! : [x]))];
+  }
   items.forEach((item, k) => {
     const top = first < 0 ? item.below : k > first;
     space(item, gap, top ? gap : 0, k < first ? gap : 0);

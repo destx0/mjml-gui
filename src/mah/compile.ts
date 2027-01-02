@@ -7,13 +7,13 @@
  * The host's `readFile` is the only I/O.
  */
 import { selectAll } from 'css-select';
-import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, text } from './ast';
-import { CssItem, GENERATED_STYLE_ATTR, deviceClasses, importantInMedia, inlineCss, makeAdapter, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from './css';
+import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, setAttr, text } from './ast';
+import { CssItem, Decl, GENERATED_STYLE_ATTR, deviceClasses, importantInMedia, inlineCss, makeAdapter, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from './css';
 import { printMah } from './format';
 import { tidyGaps } from './boxGap';
 import { shareMargins } from './gaps';
 import { MahHost, expandIncludes, resolvePath } from './include';
-import { toHex } from './color';
+import { darkened, toHex } from './color';
 import { flattenHidden } from './conditionals';
 import { LoweredDocument, MARK, isRtl, lowerDocument } from './lower';
 import { parseMah } from './parse';
@@ -196,8 +196,7 @@ function resizedText(roots: MahNode[], kept: CssItem[]): (n: MahElement) => bool
 /**
  * The colour schemes an email with dark mode rules says it has: without it
  * Apple Mail may darken the email itself instead. What the author wrote
- * stands; an email whose dark rules set no colours (only another logo) says
- * nothing, as text without a colour would turn white on its light boxes.
+ * stands. Undefined: no dark colours (only another logo): see `darkColours`.
  */
 function darkScheme(items: CssItem[]): { scheme: string } | undefined {
   let said: string | undefined;
@@ -212,6 +211,49 @@ function darkScheme(items: CssItem[]): { scheme: string } | undefined {
     });
   walk(items, false);
   return said ? { scheme: said } : colours ? { scheme: 'light dark' } : undefined;
+}
+
+/**
+ * An email with another picture for the dark (`dark-src`) but no dark colours:
+ * an iPhone only swaps the picture in an email that says it has a dark look,
+ * and then darkens nothing itself. So it gets the colours too, each turned
+ * over as Outlook.com would (`darkened`).
+ */
+function darkColours(body: MahNode[]): CssItem | undefined {
+  const made = new Map<string, { name: string; decls: Decl[] }>();
+  const turned = (value: string): string | undefined => {
+    const hex = toHex(value);
+    if (!hex) return undefined;
+    const rgb = darkened(`rgb(${[1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)).join(', ')})`);
+    return rgb ? toHex(rgb) : undefined;
+  };
+  const walk = (nodes: MahNode[]): void =>
+    nodes.forEach((n) => {
+      if (n.type !== 'element' || n.name === 'svg') return;
+      const now = new Map<string, string>();
+      const set = (prop: string, value: string | undefined) => value && now.set(prop, value);
+      set('background-color', turned(getAttr(n, 'bgcolor') || ''));
+      for (const d of parseDecls(getAttr(n, 'style') || '')) {
+        if (d.value.includes('$')) continue;
+        if (d.prop === 'color') set('color', turned(d.value));
+        else if (/^background(-color)?$/.test(d.prop)) set('background-color', turned(plainColor(d.value.replace(/url\([^)]*\)/gi, '')) || ''));
+        else if (/^border(-(top|right|bottom|left))?(-color)?$/.test(d.prop)) {
+          const colour = /#[\da-f]{3,8}\b|rgba?\([^)]*\)/i.exec(d.value)?.[0] ?? d.value.split(/\s+/).find((w) => toHex(w));
+          set(`${d.prop.replace(/-color$/, '')}-color`, turned(colour || ''));
+        }
+      }
+      if (now.size) {
+        const decls = Array.from(now, ([prop, value]) => ({ prop, value, important: true }));
+        const key = JSON.stringify(decls);
+        const rule = made.get(key) ?? (made.set(key, { name: `mah-k${made.size}`, decls }), made.get(key)!);
+        // Last: of several classes Word reads only the first.
+        setAttr(n, 'class', [getAttr(n, 'class'), rule.name].filter(Boolean).join(' '));
+      }
+      walk(n.children);
+    });
+  walk(body);
+  if (!made.size) return undefined;
+  return { type: 'at', name: 'media', prelude: '(prefers-color-scheme: dark)', rules: Array.from(made.values(), ({ name, decls }) => ({ type: 'rule', selector: `.${name}`, decls })) };
 }
 
 /** Compile a .mah file read through `host`. */
@@ -332,7 +374,13 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   if (doc.phoneText) phoneText(body, doc.phoneText, doc.generatedCss);
   if (doc.linkHover || doc.linkUnderline === 'hover') linkHover(body, doc.linkHover, doc.linkUnderline === 'hover', doc.generatedCss);
   body.children = postProcess(body.children, body, { diagnostics, file: path, src });
-  const { msoCss, css: fluidCss } = layoutPass([body], { ...pass, src, resized: resizedText([body], kept) });
+  const { msoCss, css: fluidCss, phoneCss } = layoutPass([body], { ...pass, src, resized: resizedText([body], kept) });
+  // In the block of the same width, where the rules that stack the row are: its order is theirs.
+  for (const at of phoneCss) {
+    const same = doc.generatedCss.find((it) => it.type === 'at' && it.prelude === at.prelude);
+    if (same?.type === 'at') (same.rules ??= []).push(...(at.rules ?? []));
+    else doc.generatedCss.push(at);
+  }
   doc.generatedCss.push(...fluidCss);
   flattenHidden(body.children);
   finish([body], opts.positions);
@@ -351,7 +399,12 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
     ? [{ type: 'at', name: 'media', prelude: '(prefers-color-scheme: dark)', rules: [{ type: 'rule', selector: 'li::marker', decls: [{ prop: 'color', value: '#c4c4c4', important: true }] }] }]
     : [];
   const schemeMeta = doc.head.some((h) => h.type === 'element' && h.name === 'meta' && /^(supported-)?color-schemes?$/i.test(getAttr(h, 'name') || ''));
-  const scheme = schemeMeta ? undefined : darkScheme(items);
+  let scheme = schemeMeta ? undefined : darkScheme(items);
+  if (!scheme && !schemeMeta && doc.darkPictures) {
+    scheme = { scheme: 'light dark' };
+    const dark = darkColours([body]);
+    if (dark) doc.generatedCss.push(dark);
+  }
   // (A `:root` rule of the author's matches nothing here, so it isn't among the kept ones.)
   if (scheme && !printCss(kept).includes('color-scheme: ' + scheme.scheme)) doc.generatedCss.unshift(...parseCss(`:root { color-scheme: ${scheme.scheme}; supported-color-schemes: ${scheme.scheme}; }`));
   const styleText = [BASE_CSS, printCss([...doc.generatedCss, ...kept, ...darkMarkers])].filter(Boolean).join('\n');

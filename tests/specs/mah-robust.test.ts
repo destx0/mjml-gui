@@ -28,14 +28,16 @@ describe('fluid rows', () => {
     expect(html).toMatch(/<!--\[if mso\]><table [^>]*dir="rtl"><tr>/);
     expect(html.match(/<div[^>]*dir="ltr"[^>]*max-width/g)).toHaveLength(2);
     expect(html.match(/<!--\[if mso\]><td [^>]*dir="ltr"/g)).toHaveLength(2);
-    expect(html).toContain('padding-left:16px;padding-bottom:16px');
-    expect(html).not.toContain('padding-right:16px');
+    // (Beside the second column: where they wrap, both start at the left.)
+    expect(html).toContain('<div class="mah-fr600-0" style="padding-right:16px">');
+    expect(html).toContain('<div class="mah-fb600-0" style="padding-bottom:16px">');
+    expect(html).not.toContain('padding-left:16px');
   });
 
   test('a column hidden on desktop takes no room there; one hidden on phones leaves no gap', () => {
     const desktop = build(`<row fluid gap="16px">${col('a')}${col('secret', ' hide-on="desktop"')}${col('b')}</row>`).html;
-    expect(widths(desktop).filter((_w, i) => i !== 1)).toEqual([316, 284]);
-    expect(word(desktop)).toEqual([316, 284]);
+    expect(widths(desktop).filter((_w, i) => i !== 1)).toEqual([308, 292]);
+    expect(word(desktop)).toEqual([308, 292]);
     expect(desktop).toMatch(/<div class="[^"]*mah-hd600[^"]*"[^>]*display:none/);
     // Shown on a phone, it is as wide as the others there; beside them where they don't stack.
     expect(build(`<row>${col('a')}${col('secret', ' hide-on="desktop"')}</row>`).html).toContain('.mah-hd600 { display: block !important;');
@@ -45,13 +47,20 @@ describe('fluid rows', () => {
     expect(phone).not.toContain('padding-bottom:16px');
   });
 
-  test('a column’s own padding stays, and instead of the gap where it sets that side', () => {
+  test('a column’s own padding stays, and the gap is beside it', () => {
     const own = build('<row fluid gap="16px"><col style="padding:4px 6px 8px 2px"><p>a</p></col><col><p>b</p></col></row>').html;
     expect(own).toContain('padding:4px 6px 8px 2px;padding-right:22px;padding-bottom:24px');
     expect(own).toMatch(/\.mah-fr600-6px \{ padding-right: 6px !important; \}/);
     expect(own).toMatch(/\.mah-fb600-8px \{ padding-bottom: 8px !important; \}/);
-    const instead = build('<row fluid gap="16px"><col><p>a</p></col><col style="padding:5px"><p>b</p></col></row>').html;
-    expect(instead).not.toContain('padding-right:16px');
+    const second = build('<row fluid gap="16px"><col><p>a</p></col><col style="padding:5px"><p>b</p></col></row>').html;
+    expect(second).toContain('padding-right:16px');
+    expect(second).toContain('padding:5px');
+  });
+
+  test('a column with a colour: the gap is around it, for Word a cell of its own', () => {
+    const { html } = build('<row fluid gap="16px"><col style="background:#eee;padding:8px"><p>a</p></col><col><p>b</p></col></row>');
+    expect(html).toContain('<div class="mah-fr600-0 mah-fb600-0" style="padding-right:16px;padding-bottom:16px"><div bgcolor="#eeeeee" style="background:#eee;padding:8px">');
+    expect(html).toContain('<!--[if mso]></td><td width="16" style="width:16px;font-size:0;line-height:0">&nbsp;</td><![endif]-->');
   });
 
   test('a line break between the columns has no width, and the text keeps its size', () => {
@@ -94,9 +103,20 @@ describe('dark mode tags', () => {
     expect(metas(html)).toEqual(both('light dark'));
     expect(html).toContain(':root { color-scheme: light dark; supported-color-schemes: light dark; }');
   });
-  test('not said without them, or when they only swap a picture', () => {
+  test('not said without them', () => {
     expect(metas(build('<p>x</p>').html)).toEqual([]);
     expect(metas(build('<p class="a">x</p>', '@media (prefers-color-scheme: dark) { .a { display: none; } }').html)).toEqual([]);
+  });
+  test('a picture for the dark brings dark colours along, each turned over; what is data stays', () => {
+    const { html } = build('<box style="background:#fff;border:1px solid #eee"><img src="a.png" dark-src="b.png" alt="x"><p class="a" style="color:#222">x</p><p style="color:$c">y</p></box>');
+    expect(metas(html)).toEqual(both('light dark'));
+    expect(html).toMatch(/\.mah-k0 \{ background-color: #333333 !important; border-color: #3d3d3d !important; \}/);
+    expect(html).toMatch(/<p class="[^"]*\bmah-k1" style="color:#222">/);
+    expect(html).toContain('<p style="color:$c">y</p>');
+    // Its own dark colours: nothing of ours.
+    const own = build('<img src="a.png" dark-src="b.png" alt="x"><p class="a">x</p>', '.a { color: #222; } @media (prefers-color-scheme: dark) { .a { color: #fff; } }').html;
+    expect(own).not.toContain('mah-k0');
+    expect(build('<img src="a.png" dark-src="b.png" alt="x"><p style="color:#222">x</p>', '', '', '<meta name="color-scheme" content="light only">').html).not.toContain('mah-k0');
   });
   test('what the author wrote stands', () => {
     const css = '@media (prefers-color-scheme: dark) { .a { color: #fff; } }';

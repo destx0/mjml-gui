@@ -1,6 +1,6 @@
 /**
  * Where every email of the benchmark is drawn. What each inbox can do is written here by hand, from
- * what is known of it, and not asked from the models: `media`: media queries count. `dark`: what
+ * what is known of it, and not asked from the models: `media`: media queries count. `styles: false`: no `<style>` at all. `dark`: what
  * happens in the dark: `own` (the email's `prefers-color-scheme` rules), `ogsc` (its `[data-ogsc]`
  * ones), `forced` (the inbox changes the colours itself, no rule of the email counts).
  */
@@ -24,7 +24,7 @@ export const INBOXES = [
   inbox('Gmail app', 'gmail-app'),
   inbox('Gmail app, dark', 'gmail-app', { dark: 'forced' }),
   inbox('Gmail app iPhone, dark', 'gmail-app.iphone', { dark: 'forced' }),
-  inbox('Gmail app, other account', 'gmail-app-other', { media: false }),
+  inbox('Gmail app, other account', 'gmail-app-other', { media: false, styles: false }),
   inbox('Outlook.com', 'outlook-com'),
   inbox('Outlook.com, dark (simulated)', 'outlook-com', { dark: 'ogsc' }),
   inbox('Outlook.com, images off', 'outlook-com', { noPictures: true }),

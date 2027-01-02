@@ -50,6 +50,11 @@
   UI styles at build time). `src/mah/styles.ts` puts local `@import`s in place and
   writes `var(--name)` out as the value `:root` gives it: inboxes know neither.
 
+## Columns
+- `src/mah/columns.ts` gives a row's columns their width and gap once `layoutPass` knows the room: a padding, or an empty cell
+  where the column has a colour or padding. Nothing before it writes a gap. `src/mah/editor/rowCanvas.ts` is the same as flexboxes, for the canvas.
+- `dark-src` without dark colours: `darkColours` (`compile.ts`) writes them, as `color-scheme` stops Mail from darkening anything itself.
+
 ## Fluid rows
 - `fluidRow` (`src/mah/outlook.ts`) is for inboxes that drop `<style>`: no `calc()` there (Gmail drops it for the same accounts), and no
   padding on the div that has the width (Yahoo drops an inline `box-sizing`). Check changes in the models `gmail-app-other` and `yahoo`.

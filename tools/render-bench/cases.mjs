@@ -90,7 +90,6 @@ gap('a list from a loop after a title', `${p('Title')}\n#foreach($x in $items)\n
 gap('only a loop', `#foreach($x in $items)\n${p('Item $x')}\n#end`, {
   canvas: false,
   data: [{ items: [1, 2, 3] }],
-  known: 'A box holding only a loop has its gap above the first item too.',
   see: (s) => s.pile(s.data.items.map((x) => s.text(`Item ${x}`)), { gap: 16, edges: true }),
 });
 
@@ -99,10 +98,10 @@ gap('only a loop', `#foreach($x in $items)\n${p('Item $x')}\n#end`, {
 /** Beside each other from edge to edge, or under each other at full width. */
 const columns = (names, g, { order = names, fluid = false, known } = {}) => (s) => {
   if (s.phone) return s.pile(order.map((n) => s.text(n)), { gap: g, edges: true, full: true });
-  if (fluid && s.room < 559) return s.wrapped(order.map((n) => s.text(n)), { gap: g });
+  if (fluid && s.wraps) return s.wrapped(order.map((n) => s.text(n)), { gap: g });
   s.line(names.map((n) => s.text(n)), { gap: g, edges: true, equal: true, known });
 };
-const GAP_SHARE = 'The gap comes off every column but the first, which is wider by it.';
+const GAP_SHARE = 'In a window narrower than the email the gap is a larger part of it: the first column, which has none, is a few px wider.';
 for (const fluid of [false, true]) {
   const kind = fluid ? 'row fluid' : 'row';
   const more = fluid ? ' fluid' : '';
@@ -117,7 +116,7 @@ for (const fluid of [false, true]) {
       const names = s.data.a ? some(3) : ['One', 'Three'];
       // How wide the rest gets without it is another question.
       if (s.phone) s.pile([...names].reverse().map((n) => s.text(n)), { gap: 10, edges: true, full: true });
-      else if (fluid && s.room < 559) s.wrapped([...names].reverse().map((n) => s.text(n)), { gap: 10 });
+      else if (fluid && s.wraps) s.wrapped([...names].reverse().map((n) => s.text(n)), { gap: 10 });
       else s.line(names.map((n) => s.text(n)), { gap: 10, edges: !fluid || s.data.a, equal: false });
     },
   });
@@ -126,7 +125,7 @@ for (const fluid of [false, true]) {
     html: `<row gap="16px"${more}>${col('One')}${col('Two')}</row>`,
     see(s) {
       if (s.phone) s.pile([s.text('One'), s.text('Two')], { gap: 16, edges: true, full: true });
-      else if (fluid && s.room < 559) s.wrapped([s.text('One'), s.text('Two')], { gap: 16, from: 'right' });
+      else if (fluid && s.wraps) s.wrapped([s.text('One'), s.text('Two')], { gap: 16, from: 'right' });
       else s.line([s.text('Two'), s.text('One')], { gap: 16, edges: true, equal: true, known: GAP_SHARE });
     },
   });
@@ -137,7 +136,7 @@ for (const fluid of [false, true]) {
       s.near('12px of padding in it', s.text('One').x - card.x, 12);
       s.near('and its colour no taller than that', card.h, 48, 2);
       if (s.phone) s.fills(card);
-      if (s.phone || (fluid && s.room < 559)) s.near('16px under its colour', two.y - card.bottom, 16);
+      if (s.phone || (fluid && s.wraps)) s.near('16px under its colour', two.y - card.bottom, 16);
       else s.near('16px beside its colour', two.x - card.right, 16);
     },
   });
@@ -145,14 +144,14 @@ for (const fluid of [false, true]) {
     html: `<row gap="16px"${more}><col class="card" width="50%">${p('One')}</col><col class="card" width="50%">${p('Two')}</col></row>`,
     see(s) {
       const [one, two] = [s.painted('One'), s.painted('Two')];
-      if (s.phone || (fluid && s.room < 559)) s.near('16px between their colours', two.y - one.bottom, 16);
+      if (s.phone || (fluid && s.wraps)) s.near('16px between their colours', two.y - one.bottom, 16);
       else s.near('16px between their colours', two.x - one.right, 16);
     },
   });
   add(kind, 'columns of one width whatever is in them', {
     html: `<row${more}>${col('One')}${col('Two')}${col('Three has so much more to say than the others that it would take their room')}</row>`,
     see(s) {
-      if (!s.phone && !(fluid && s.room < 559)) s.line([s.text('One'), s.text('Two'), s.text('Three has so much more to say than the others that it would take their room')], { gap: 0, edges: true, equal: true });
+      if (!s.phone && !(fluid && s.wraps)) s.line([s.text('One'), s.text('Two'), s.text('Three has so much more to say than the others that it would take their room')], { gap: 0, edges: true, equal: true });
     },
   });
 }
@@ -164,6 +163,41 @@ add('row', 'a column of 60px and the rest', {
     if (s.phone) return s.pile([van, one], { gap: 16, edges: true });
     s.near('16px between', one.x - (van.x + van.w), 16);
     s.near('the text takes the rest', one.w, s.room - 76);
+  },
+});
+add('row', 'a column of 60px and two that share the rest', {
+  html: `<row gap="16px"><col width="60px">${pic('Van', 60, 60)}</col>${col('One')}${col('Two and a good deal more than the other one has to say')}</row>`,
+  see(s) {
+    const [van, one, two] = [s.picture('Van'), s.text('One'), s.text('Two and a good deal more than the other one has to say')];
+    if (s.phone) return s.pile([van, one, two], { gap: 16, edges: true });
+    s.line([one, two], { gap: 16, equal: true });
+    s.near('ends at the right edge', two.right, s.right);
+  },
+});
+add('row', 'a px column with a colour and padding of its own', {
+  html: `<row gap="16px"><col>${p('One')}</col><col class="card" width="120px">${p('Two')}</col></row>`,
+  see(s) {
+    const two = s.painted('Two');
+    if (s.phone) return s.near('16px between', two.y - s.text('One').bottom, 16);
+    s.near('120px and its padding', two.w, 144);
+    s.near('16px beside its colour', two.x - s.text('One').right, 16);
+  },
+});
+add('row', 'coloured columns, the first hidden on phones', {
+  html: `<row gap="16px"><col class="card" hide-on="mobile">${p('One')}</col><col class="card">${p('Two')}</col></row>`,
+  see(s) {
+    const two = s.painted('Two');
+    if (!s.phone) return s.line([s.painted('One'), two], { gap: 16, edges: true, equal: true });
+    s.fills(two);
+    s.near('nothing over above it', two.y - s.text('Top').bottom, 40);
+  },
+});
+add('row', 'coloured columns under each other on desktop', {
+  html: `<row gap="16px" stack-on="desktop"><col class="card">${p('One')}</col><col class="card">${p('Two')}</col></row>`,
+  see(s) {
+    // (A webmail's window is wider than the email in it.)
+    if (s.kind === 'inbox' ? !s.phone : s.width > 991) s.near('16px between their colours', s.painted('Two').y - s.painted('One').bottom, 16);
+    else s.line([s.painted('One'), s.painted('Two')], { gap: 16, edges: true, equal: true });
   },
 });
 add('row', 'no-stack', {
@@ -307,5 +341,9 @@ const LOOK = `<h2>One</h2>${p('Two')}<box class="card">${p('Three')}</box>${btn(
 // Readable is checked in every drawing: nothing more to say here.
 add('dark colours', 'none of its own', { html: LOOK, see: () => undefined });
 add('dark colours', 'its own', { html: LOOK, dark: true, see: () => undefined });
+// An iPhone swaps the picture only in an email that says it has a dark look, and then darkens nothing itself.
+const LOGO = pic('Light', 120, 40, 'dark-src="{{pics}}/Dark-120x40.png"');
+add('dark colours', 'none of its own, and a picture for the dark', { html: LOGO + LOOK, see: (s) => swapped(s, 'Light', 'Dark') });
+add('dark colours', 'its own, and a picture for the dark', { html: LOGO + LOOK, dark: true, see: (s) => swapped(s, 'Light', 'Dark') });
 
 export const CASES = list;

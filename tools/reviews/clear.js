@@ -132,13 +132,13 @@ const SPEC = (session) => ({
   name: 'email_review_clear',
   title: 'Delete problems or reviews, or start again',
   description:
-    'Deletes from the user’s review session. Only when the user asks for it in their own words, and no more than they asked for. "problems": the "ids" of one review. "history": what is over, that is settled problems, and reviews that were approved or archived; what is open or sent stays. "reviews": whole ones. "everything": all reviews. With "restart": true the open ones begin again from their files as they are now: same emails, test cases and inboxes, round 1, nothing decided. "undo" brings back what the last call deleted. The email files are never touched.',
+    'Deletes from the review session: only when the user asks, and no more than that. "problems": the "ids" of one review. "history": what is settled, approved or archived. "reviews": whole ones. "everything". With "restart" the open ones begin again from their files. "undo" brings the last back. Email files are never touched.',
   props: {
     what: { type: 'string', enum: WHAT },
-    review: { type: ['string', 'array'], items: { type: 'string' }, description: 'The review, or for "reviews" and "history" several. "history" without it is the whole session.' },
-    ids: { type: 'array', items: { type: 'string' }, description: 'For "problems": ["P3", "P7"].' },
-    project: { type: 'string', description: 'For "history" and "everything": only the reviews of this project.' },
-    restart: { type: 'boolean', description: 'Begin again after deleting. Default false.' },
+    review: { type: ['string', 'array'], items: { type: 'string' }, description: 'One, or several' },
+    ids: { type: 'array', items: { type: 'string' }, description: '["P3", "P7"]' },
+    project: { type: 'string', description: 'Only the reviews of this project' },
+    restart: { type: 'boolean' },
     session,
   },
   required: ['what'],

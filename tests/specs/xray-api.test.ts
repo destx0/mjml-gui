@@ -7,7 +7,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { createXrayApi, readEmail, TOOLS } = require('../../tools/xray-api.js');
+const { createXrayApi, readEmail, TOOLS, INSTRUCTIONS } = require('../../tools/xray-api.js');
 
 const asked: any[] = [];
 let forget = false;
@@ -131,6 +131,25 @@ describe('MCP', () => {
       expect(t.annotations.readOnlyHint, t.name).toBe(!/minify|format|clear/.test(t.name));
       for (const r of t.inputSchema.required ?? []) expect(t.inputSchema.properties).toHaveProperty(r);
     }
+  });
+});
+
+describe('what it costs an agent to know the tools', () => {
+  test('short descriptions: they are in every conversation', () => {
+    expect(JSON.stringify(TOOLS).length).toBeLessThan(29000);
+    for (const t of TOOLS) expect(t.description.length, t.name).toBeLessThan(420);
+    expect(INSTRUCTIONS.length).toBeLessThan(2000);
+  });
+
+  test('skills, each with its name and when to use it, and only tools there are', async () => {
+    const { body } = await send('/api/xray/skills', null, {}, 'GET');
+    expect(Object.keys(body).sort()).toEqual(['email-minify', 'email-review', 'email-xray']);
+    for (const [name, text] of Object.entries<string>(body)) {
+      expect(text).toMatch(new RegExp(`^---\\nname: ${name}\\ndescription: .{60,400}\\n---\\n`));
+      expect(text.length).toBeLessThan(3000);
+      for (const [tool] of text.matchAll(/email_\w+/g)) expect(TOOLS.map((t: any) => t.name), tool).toContain(tool);
+    }
+    expect((await send('/api/xray/skills', null, { 'cf-ray': 'x' }, 'GET')).status).toBe(403);
   });
 });
 

@@ -6,18 +6,20 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { innerHeight } from 'svelte/reactivity/window';
   import Button from '../src/ui/kit/Button.svelte';
   import IconButton from '../src/ui/kit/IconButton.svelte';
   import Icon from '../src/ui/kit/Icon.svelte';
   import Select from '../src/ui/kit/Select.svelte';
   import Changes from './Changes.svelte';
   import Composer from './Composer.svelte';
+  import Map from './Map.svelte';
   import Said from './Said.svelte';
   import Shown from './Shown.svelte';
   import SnoozeMenu from './SnoozeMenu.svelte';
   import { home } from './home.svelte';
   import { type Until, snoozeText } from './snooze';
-  import { type NumberedMark, numbered, onlyCases, plural, screensOf, showFor } from './logic';
+  import { type NumberedMark, numbered, plural, screensOf, showFor } from './logic';
   import type { Prefs } from './prefs';
   import type { At, Edit, Problem, Review, Scope, Tag } from './types';
   import { TONE, WHO, statusOf } from './words';
@@ -38,11 +40,14 @@
     /** To the place in the email the agent points at. */
     onmark: (m: NumberedMark) => void;
     ontag: (g: Tag) => void;
-    /** The same problem in another test case. */
-    oncase: (c: number) => void;
+    /** The same problem on another screen. */
+    onat: (at: At) => void;
+    set: (patch: Partial<Prefs>) => void;
+    /** Every inbox of the case is shown. */
+    every: boolean;
     children?: Snippet;
   };
-  let { rv, p, screen, prefs, beside, act, ondone, lit, tried, oninspect, onmark, ontag, oncase, children }: Props = $props();
+  let { rv, p, screen, prefs, beside, act, ondone, lit, tried, oninspect, onmark, ontag, onat, set, every, children }: Props = $props();
 
   // Another problem is another instance (a {#key} around it): what it starts with is read once.
   // svelte-ignore state_referenced_locally
@@ -69,10 +74,6 @@
   /** What is wrong in full: the agent's words, or what mahMail measured. */
   const about = $derived(p.detail || [...new Set(p.details)].filter((d) => d && d !== p.title).slice(0, 3).join('\n'));
   const show = $derived(showFor(p, rv.round));
-  /** It isn't in every case: which, each a click away. */
-  const only = $derived(onlyCases(rv, p, screen.t));
-  const FEW = 4;
-  let more = $state(false);
 
   const decide = async (decision: 'fix' | 'fine' | null, next = true) => (await act('decide', { id: p.id, decision, note: note.text, tags: $state.snapshot(note.tags), pictures: $state.snapshot(note.pictures), scope, sync, ...(decision === 'fix' && tried.length ? { edits: tried } : {}), from: { t: screen.t, c: screen.c } })) && next && ondone();
   const settle = async () => (await act('settle', { id: p.id })) && ondone();
@@ -80,6 +81,8 @@
   let clock = $state<HTMLElement | null>();
   const snooze = async (until: Until | null) => (await act(until === null ? 'unsnooze' : 'snooze', { id: p.id, until })) && until !== null && ondone();
   const edits = $derived(tried.length ? tried : p.state === 'queued' ? (p.edits ?? []) : []);
+  /** A low window: the problem and its map come before an empty field, which grows as one writes. */
+  const low = $derived((innerHeight.current ?? 900) < 640);
   const wide = $derived(beside ? 'flex-1' : '');
 </script>
 
@@ -87,14 +90,7 @@
   <!-- What is wrong comes first, and is the easiest to read of all that is here. -->
   <h2 class="title font-semibold text-fg [overflow-wrap:anywhere]">{p.title}</h2>
   {#if about && about !== st.text && !p.change}<p class="issue mt-1 whitespace-pre-line text-fg [overflow-wrap:anywhere]">{about}</p>{/if}
-  {#if only.length}
-    <ul class="m-0 mt-2 flex list-none flex-wrap gap-1 p-0" aria-label="Test cases it is in">
-      {#each more ? only : only.slice(0, only.length > FEW + 1 ? FEW : FEW + 1) as c (c)}
-        <li class="flex min-w-0"><button type="button" class="truncate-1 h-5.5 max-w-full rounded-sm bg-hover px-1.5 text-2xs text-fg-2 hover:text-fg aria-[current]:bg-active aria-[current]:text-fg" aria-current={c === screen.c ? 'true' : undefined} title="Only in this test case{only.length > 1 ? ` and ${only.length - 1} more` : ''}: show it" onclick={() => oncase(c)}>{rv.templates[screen.t].cases[c]}</button></li>
-      {/each}
-      {#if !more && only.length > FEW + 1}<li><button type="button" class="h-5.5 px-1 text-2xs text-fg-3 hover:text-fg" onclick={() => (more = true)}>+{only.length - FEW}</button></li>{/if}
-    </ul>
-  {/if}
+  {#if p.at.length}<div class={['mt-2', !beside && 'max-h-36 max-w-100 overflow-y-auto']}><Map {rv} {p} {screen} {every} open={prefs.map} ontoggle={() => set({ map: !prefs.map })} {onat} /></div>{/if}
   {#if st.tone !== 'none' || !open || p.snoozed || p.thread.length > said.length || all !== undefined}<p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-2xs text-fg-3">
     {#if st.icon === 'spinner'}<Icon name="spinner" size={12} class="animate-spin" />{/if}{#if !p.snoozed || st.tone !== 'none'}<span class={TONE[st.tone]} title={p.change ? 'Nobody asked for it' : undefined}>{st.text}</span>{/if}{#if p.snoozed}<span>{snoozeText(p, home.now)}</span>{/if}
     {#if p.thread.length > 1 && (all !== undefined || p.thread.length > said.length)}<button type="button" class="underline-offset-2 hover:text-fg hover:underline" onclick={() => (all = !wholeThread)}>{wholeThread ? 'Less' : 'Earlier'}</button>{/if}
@@ -112,7 +108,7 @@
 
   <div class={['flex gap-2', beside ? 'flex-col' : 'mt-2.5 flex-wrap items-center']}>
     {#if open}
-      <div class={beside ? 'w-full' : 'min-w-60 flex-1'}><Composer {rv} bind:draft={note} note rows={beside ? 7 : 2} placeholder={again && good ? 'Not good? Say why' : 'How to fix it, and what your agent should know'} label="What your agent should do" onsend={() => decide('fix')} onkeep={() => p.state === 'queued' && decide('fix', false)} {oninspect} /></div>
+      <div class={beside ? 'w-full' : 'min-w-60 flex-1'}><Composer {rv} bind:draft={note} note rows={!beside ? 2 : low ? 4 : 7} placeholder={again && good ? 'Not good? Say why' : 'How to fix it, and what your agent should know'} label="What your agent should do" onsend={() => decide('fix')} onkeep={() => p.state === 'queued' && decide('fix', false)} {oninspect} /></div>
       {#if p.at.length > 1 || p.who === 'you'}<Select label="Where" class={beside ? 'w-full' : 'w-52'} value={scope} options={scopes} onchange={(v) => ((scope = v), p.state === 'queued' && decide('fix', false))} />{/if}
       <label class="flex items-center gap-2 text-2xs whitespace-nowrap text-fg-2" title="Your agent makes the same change in templates that aren’t in this review"><input type="checkbox" class="accent-primary" bind:checked={sync} onchange={() => p.state === 'queued' && decide('fix', false)} />Sync other templates</label>
     {/if}

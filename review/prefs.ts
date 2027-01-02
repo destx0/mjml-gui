@@ -16,6 +16,8 @@ export interface Prefs {
   rows: 'full' | 'two' | 'one';
   /** The sidebar on the other side: deciding, which email, how it is shown. */
   side: boolean;
+  /** Which cases and inboxes have the problem, unfolded. */
+  map: boolean;
   sort: 'severity' | 'screens' | 'newest' | 'template';
   decide: 'below' | 'beside';
   templates: 'row' | 'hidden';
@@ -58,6 +60,7 @@ export const DEFAULTS: Prefs = {
   inspectWidth: 380,
   rows: 'two',
   side: true,
+  map: true,
   sort: 'severity',
   decide: 'beside',
   templates: 'hidden',
@@ -142,6 +145,7 @@ export const GROUPS: { title: string; options: Option[] }[] = [
     options: [
       { key: 'start', label: 'Opens with', choices: [['problem', 'Problems'], ['screens', 'Screens']] },
       { key: 'side', label: 'Sidebar' },
+      { key: 'map', label: 'Map', help: 'Which test cases and inboxes have the problem' },
       { key: 'decide', label: 'Fix and Fine', choices: [['beside', 'Sidebar'], ['below', 'Below']], help: 'In the sidebar, or below the email' },
       { key: 'templates', label: 'Templates', choices: [['row', 'Row'], ['hidden', 'Hidden']], help: 'All of them in a row on top; they are in the sidebar anyway' },
       { key: 'timeline', label: 'Timeline of', choices: [['all', 'Everything'], ['this', 'This review']] },

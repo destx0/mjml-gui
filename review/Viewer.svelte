@@ -345,7 +345,7 @@
     </div>
     {#if inspecting}<!-- Its own sidebar has all of it. -->
     {:else if !beside && draft}{@render composer(draft)}
-    {:else if !beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} {ontag} oncase={(c) => onscreen({ ...screen, c })} oninspect={canInspect ? () => inspect(true) : undefined} {onmark} />{/key}{/if}
+    {:else if !beside && p}{#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} {ontag} onat={(at) => (onscreen(at), onevery(false))} {set} {every} oninspect={canInspect ? () => inspect(true) : undefined} {onmark} />{/key}{/if}
   </div>
 
   {#if inspecting && bench && kit}
@@ -373,7 +373,7 @@
         <div class="parts">{@render shown()}</div>
         {#key draft}{@render composer(target)}{/key}
       {:else if beside && p}
-        {#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} {ontag} oncase={(c) => onscreen({ ...screen, c })} oninspect={canInspect ? () => inspect(true) : undefined} {onmark}>{@render shown()}</Decide>{/key}
+        {#key `${p.id}${p.state}`}<Decide {rv} {p} {screen} {prefs} {beside} {act} {ondone} {lit} {tried} {ontag} onat={(at) => (onscreen(at), onevery(false))} {set} {every} oninspect={canInspect ? () => inspect(true) : undefined} {onmark}>{@render shown()}</Decide>{/key}
       {:else}<div class="parts">{@render shown()}</div>{/if}
     </Side>
   {/if}

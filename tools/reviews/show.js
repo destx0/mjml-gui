@@ -147,24 +147,26 @@ function createShow({ store, Refused }) {
   return { parse, point };
 }
 
-const AREA = { type: 'array', items: { type: 'number' }, description: '[left, top, width, height] in px, of the email in that inbox, or of the image.' };
+const AREA = { type: 'array', items: { type: 'number' }, description: '[left, top, width, height] in px' };
 const SHOW = {
   type: 'array',
-  description: 'Where it is, for the user to see: without it they only get words. Marks in the email, each with a few words: { "element": "button \\"Review plan\\"", "label": "Too close to the text" }, { "gap": ["Retirement age", "button"], "label": "56 px here" }, or { "area": [20, 300, 335, 80], "client": "gmail" }. Or a screenshot of yours: { "image": "/tmp/shot.png", "label": "As it looks in the app", "marks": [{ "area": [40, 320, 200, 48], "label": "Cut off" }] }.',
+  description: 'Where it is, for the user to see: marks in the email, { "element": "button \\"Review plan\\"", "label": "Too close" }, { "gap": ["Retirement age", "button"], "label": "56 px here" } or { "area": [20, 300, 335, 80], "client": "gmail" }; or your screenshot, { "image": "/tmp/shot.png", "label": "In the app", "marks": [{ "area": […], "label": "Cut off" }] }.',
   items: {
     type: 'object',
     properties: {
       element: { type: ['string', 'number'] },
-      gap: { type: 'array', items: { type: ['string', 'number'] }, description: 'The distance between these two.' },
+      gap: { type: 'array', items: { type: ['string', 'number'] } },
       area: AREA,
-      image: { type: 'string', description: 'Absolute path of a .png, .jpg, .webp or .gif.' },
-      marks: { type: 'array', items: { type: 'object', properties: { area: AREA, label: { type: 'string' } }, required: ['area'] }, description: 'On the image.' },
-      label: { type: 'string', description: 'What to see there, in a few words.' },
-      path: { type: 'string', description: 'In this template.' },
-      case: { type: 'string', description: 'In this test case.' },
-      client: { type: 'string', description: 'In this inbox.' },
+      image: { type: 'string', description: 'Absolute path' },
+      marks: { type: 'array', items: { type: 'object' } },
+      label: { type: 'string' },
+      path: { type: 'string' },
+      case: { type: 'string' },
+      client: { type: 'string' },
     },
   },
 };
+/** The same where it is said for the second time. */
+const SHOW_TOO = { type: 'array', items: { type: 'object' }, description: '[{ "element": "button \\"Review plan\\"", "label": "This one" }], or "gap", "area", "image", as for findings.' };
 
-module.exports = { createShow, kindOf, MIME, SHOW };
+module.exports = { createShow, kindOf, MIME, SHOW, SHOW_TOO };

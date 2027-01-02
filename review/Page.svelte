@@ -204,21 +204,28 @@
   }
   function stepCase(by: number) {
     if (!rv) return;
-    if (cases.length) screen = { ...screen, c: cases[(cases.indexOf(screen.c) + by + cases.length) % cases.length] };
+    if (!cases.length) return;
+    const c = cases[(cases.indexOf(screen.c) + by + cases.length) % cases.length];
+    const has = clientsIn(c);
+    screen = { ...screen, c, client: !has.length || has.includes(screen.client) ? screen.client : has[0] };
   }
   /** Where the problem is, or was: what the arrows go through, and what the bar doesn't dim. */
   const places = $derived(problem ? [...placesOf(problem), ...(problem.before ?? [])] : []);
+  /** The inboxes that have it in a case. */
+  const clientsIn = (c: number) => rv!.inboxes.map((b) => b.id).filter((b) => places.some((a) => a[T] === screen.t && a[C] === c && a[B] === b));
   const cases = $derived.by(() => {
     const has = [...new Set(places.filter((a) => a[T] === screen.t).map((a) => a[C]))].sort((a, b) => a - b);
     return has.length ? has : (rv?.templates[screen.t].cases.map((_, i) => i) ?? []);
   });
   const all = $derived(view === 'screens' ? wall : every);
   const setAll = (on: boolean) => void (view === 'screens' ? (wall = on) : (every = on));
-  /** The next inbox, as the bar has them; after the last one the first. */
+  /** The next inbox that has the problem; without one, the next. After the last one the first. */
   function stepInbox(by: number) {
     if (!rv) return;
-    const i = rv.inboxes.findIndex((b) => b.id === screen.client);
-    if (!all) screen = { ...screen, client: rv.inboxes[(i + by + rv.inboxes.length) % rv.inboxes.length].id };
+    const has = clientsIn(screen.c);
+    const ids = has.length ? has : rv.inboxes.map((b) => b.id);
+    const i = ids.indexOf(screen.client);
+    if (!all || i < 0) screen = { ...screen, client: i < 0 ? ids.at(by > 0 ? 0 : -1)! : ids[(i + by + ids.length) % ids.length] };
     setAll(false);
   }
 

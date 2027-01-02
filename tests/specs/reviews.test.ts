@@ -12,8 +12,9 @@ import { labelsOf, linesFor, stylesOf } from '../../review/xray';
 import { diff, without } from '../../review/inspect/changes';
 import { studioDoc } from '../../src/inspect/studioHost';
 import { clock, entriesOf, timeline } from '../../review/timeline';
+import { mapOf, mapText, templatesIn } from '../../review/map';
 import { snoozeTimes } from '../../review/snooze';
-import { badgeOf, between, folderOf, isSmall, marksFor, onlyCases, opensAt, showFor, shownOn, standOf, together } from '../../review/logic';
+import { badgeOf, between, folderOf, isSmall, marksFor, opensAt, showFor, shownOn, standOf, together } from '../../review/logic';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createXrayApi } = require('../../tools/xray-api.js');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -127,7 +128,18 @@ describe('a problem that is only in some test cases', () => {
     expect(made.in_every_case).toBeUndefined();
     const rv = await page(id);
     const p = rv.problems[0];
-    expect([has(p), onlyCases(rv, p, 0)]).toEqual([[2, 3], [2, 3]]);
+    expect([has(p), templatesIn(rv, p)]).toEqual([[2, 3], [{ t: 0, cases: [2, 3] }]]);
+    // The map: those that have it first, then the others.
+    const map = mapOf(rv, p, 0);
+    expect([map.rows.map((r) => r.cases[0]), map.has, map.same]).toEqual([[2, 3, 0, 1], 2, null]);
+    expect(map.rows[0].cells.every((c) => c.stand === 'is' && c.n === 1)).toBe(true);
+    expect(map.rows[2].cells.every((c) => c.stand === 'same' && c.n === 0)).toBe(true);
+    expect(mapText(rv, p)).toBe('2 of 4 cases, all 2 inboxes');
+    const wide = { ...p, at: [0, 1, 2, 3].map((c) => [0, c, 'gmail', 1, 1, 0]) };
+    expect(mapOf(rv, wide, 0).same?.cells.map((c) => c.n).sort()).toEqual([0, 1]);
+    expect(mapText(rv, wide)).toBe('All 4 cases, 1 of 2 inboxes');
+    const fixed = { ...p, state: 'check', verdict: { kind: 'partly' }, before: p.at, left: p.at.filter((a: any) => a[1] === 3) };
+    expect(mapOf(rv, fixed, 0).rows.slice(0, 2).map((r) => r.cells[0].stand)).toEqual(['fixed', 'not']);
     expect(opensAt(p, 1, first, null)).toMatchObject({ t: 0, c: 2 });
     // Without a mark: where one is, if it is there too, else the first that has it.
     expect(opensAt(rv.problems[1], 1, first, null)).toEqual({ t: 0, c: 2, client: 'gmail' });
@@ -355,7 +367,8 @@ describe('what the agent shows', () => {
     const show = [{ element: 'Small print', label: 'This line', client: 'phone' }, { gap: ['Small print', 'Go'], label: '56 px' }, { image: file('shot.png'), label: 'In the app', marks: [{ area: [0, 0, 1, 1], label: 'Cut off' }] }];
     const { made, id } = await begin({ auto: false, findings: [{ title: 'Hard to read', show }] });
     fs.rmSync(file('shot.png'));
-    expect(made.problems).toMatchObject([{ id: 'P1', link: expect.stringMatching(/#v=problem&p=P1$/) }]);
+    expect(made.problems).toMatchObject([{ id: 'P1' }]);
+    expect(made.next).toMatch(/#v=problem&p=<its id>/);
     expect(made.only_words ?? made.not_shown).toBeUndefined();
     const [p] = (await page(id)).problems;
     expect(p.show).toMatchObject({ round: 1, marks: [{ label: 'This line', at: { t: 0, c: 0, client: 'phone' }, hits: [[{ n: { gmail: 2, phone: 5 } }]] }, { hits: [[{}], [{}]] }], pictures: [{ label: 'In the app' }] });

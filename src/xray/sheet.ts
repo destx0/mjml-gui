@@ -85,7 +85,7 @@ export function itemText(view: Drawn, it: Item, layers: readonly Layer[], near =
     if (on('structure')) {
       const { left, right } = edgeGaps(view.reader, it, view.items);
       out.push(`   to the email's edges: left ${gapText(left)} | right ${gapText(right)}`);
-    } else out.push(`   to the email's edges: ${edgesText(edgesOf(view.reader, it, view.items))}`);
+    } else out[0] += ` · edges ${edgesText(edgesOf(view.reader, it, view.items))}`;
   }
   if (on('structure')) {
     const chain: string[] = [];
@@ -101,7 +101,7 @@ export function bodyText(v: Drawn): string {
   return b.page ? `The email's edges are the screen's: 0 to ${b.r}` : `The email's edges: ${round(b.l)} to ${round(b.r)} (${round(b.r - b.l)} wide, in a screen of ${round(v.width / v.scale)})`;
 }
 
-/** `16 ×6 · 22 ×1 (#14→#15)`: the rhythm of the gaps down, the rare ones with where they are. */
+/** `16 ×6, 22 (#14→#15)`: the rhythm of the gaps down; one that breaks it with where it is. */
 export function rhythm(view: Drawn, items: Item[]): string {
   const near = neighbours(view.items);
   const by = new Map<number, string[]>();
@@ -113,8 +113,8 @@ export function rhythm(view: Drawn, items: Item[]): string {
   return [...by.entries()]
     .sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
     .slice(0, 8)
-    .map(([px, at]) => `${px} ×${at.length}${at.length <= 2 ? ` (${at.join(', ')})` : ''}`)
-    .join(' · ');
+    .map(([px, at], _i, all) => `${px}${at.length > 1 ? ` ×${at.length}` : all[0][1].length > 2 ? ` (${at[0]})` : ''}`)
+    .join(', ');
 }
 
 /** What is wrong with a view whatever it was meant to look like. */

@@ -6,6 +6,7 @@
  *
  *   POST /mcp                MCP over Streamable HTTP, stateless (2026-07-28 and older clients)
  *   GET  /api/xray           what there is to ask
+ *   GET  /api/xray/skills    how to work with it, as skills (tools/skills/)
  *   POST /api/xray/<tool>    the same tools as plain JSON: { text, data, image? }
  *   /api/review…             reviews of a person and an agent together (tools/reviews/)
  *
@@ -44,98 +45,94 @@ const CODE_TEXT = 20000;
 
 /* ---------- the tools ---------- */
 
+// Every agent carries these descriptions in each conversation: short, and nothing said twice.
+// How to work is in INSTRUCTIONS and in tools/skills/; what is wrong is said by the answer.
 const EMAIL = {
-  path: { type: 'string', description: 'Absolute path of the email file: .html, .vm (Velocity) or .mah. Read again on every call, so edit and ask again.' },
-  html: { type: 'string', description: 'The email itself, instead of a path (HTML, Velocity allowed).' },
-  id: { type: 'string', description: 'An id from an earlier answer (such as "e3fa9c1"), instead of a path: that exact version of the email.' },
-  data: { type: 'string', description: 'For Velocity: absolute path of a .json or .xml data file. Without it the values are made up.' },
-  derived: { type: 'string', description: 'For Velocity: absolute path of a .vm file of #set lines to run before the template.' },
-  case: { type: 'string', description: 'Which record of an .xml data file: its number from 1, or its label.' },
+  path: { type: 'string', description: 'Absolute path: .html, .vm (Velocity) or .mah. Read anew on every call.' },
+  html: { type: 'string', description: 'The code, instead of a path.' },
+  id: { type: 'string', description: 'A version from an earlier answer ("e3fa9c1"), instead of a path.' },
+  data: { type: 'string', description: 'Velocity values: absolute path of a .json or .xml. Without it they are made up.' },
+  derived: { type: 'string', description: 'Absolute path of a .vm of #set lines to run first.' },
+  case: { type: 'string', description: 'Record of an .xml: its number from 1, or its label.' },
 };
 const CLIENTS = {
-  clients: {
-    type: 'array',
-    items: { type: 'string' },
-    description:
-      'Inboxes: gmail, gmail.mac, gmail-app (Android), gmail-app.iphone, gmail-app-other, apple-mail, apple-mail.iphone, outlook-com (also new Outlook), outlook-com.mac, outlook-mac, yahoo, yahoo.mac, aol, aol.mac. On a wide screen, the email 1440 px wide: gmail.wide, outlook-com.wide, yahoo.wide, aol.wide. Or "all", "phones", "desktops", "widescreen" (those four), or a plain width such as "width:600".',
-  },
-  dark: { type: 'boolean', description: 'In dark mode, where the inbox’s dark mode is known.' },
+  clients: { type: 'array', items: { type: 'string' }, description: 'gmail, gmail-app, gmail-app.iphone, apple-mail, apple-mail.iphone, outlook-com, outlook-mac, yahoo, aol; "all", "phones", "desktops", "widescreen"; "width:600". A wrong one is answered with the full list.' },
+  dark: { type: 'boolean', description: 'Dark mode.' },
 };
-const REF = 'Name a thing by its number (12), kind and words (button "Review plan"), words alone ("Review plan"), section (S4), or css:.class.';
-const PICTURE = { picture: { type: 'boolean', description: 'false: only the text (fewer tokens). Default true.' } };
-const ref = (description) => ({ type: ['string', 'number'], description });
+const REF = 'A thing is its number (12), kind and words (button "Review plan"), words alone, a section (S4) or css:.class.';
+const PICTURE = { picture: { type: 'boolean', description: 'false: text only, saves context.' } };
+const ref = (description) => ({ type: ['string', 'number'], ...(description ? { description } : {}) });
 
 const MEASURE = [
   {
     name: 'email_map',
     title: 'Map of an email',
-    description: 'Start here. The email cut into sections (S1, S2…), with what is in each, the gaps between things, and warnings: clipped by Gmail, rounded corners that don’t show, images without alt text, things too wide for the screen. Default clients: gmail and gmail-app.iphone.',
+    description: 'Start here. The email in sections (S1, S2…) with the gaps in each, and warnings: clipped by Gmail, missing alt text, too wide, tiny text, corners that don’t show. Default: gmail and gmail-app.iphone.',
     props: { ...EMAIL, ...CLIENTS },
   },
   {
     name: 'email_xray',
     title: 'X-ray of a section',
-    description:
-      'A picture and a data sheet of one section (or some items), in up to 3 clients side by side. For every text, button, image and coloured box: size and place, background colour, corner radius, font size, font colour, button colour, border, the distance to the left and right edge of the whole email (all padding around it added up), and the distance to the next thing with what makes it up (margins, padding, spacer rows) and the line in the code. Exact values are in the text: never read them off the picture.',
+    description: 'Every text, button, image and box of one section in px: size, place, distance to the next thing and what makes it up (with code lines), distance to the email’s edges, fonts, colours, corners, borders. With a picture, of up to 3 clients. Numbers are in the text: don’t read them off the picture.',
     props: {
       ...EMAIL,
       ...CLIENTS,
-      section: { type: 'string', description: 'S1, S2… from email_map. A short email needs none.' },
-      items: { type: 'array', items: { type: ['string', 'number'] }, description: `Only these things. ${REF}` },
-      layers: { type: 'array', items: { type: 'string', enum: ['spacing', 'edges', 'sizes', 'fonts', 'colours', 'corners', 'structure', 'real'] }, description: 'Default: spacing, edges, sizes, fonts, colours, corners. "edges": from each thing to the left and right side of the whole email. "structure" adds the tables and divs, and what the edges are made of; "real" shows the email itself under the lines.' },
+      section: { type: 'string', description: 'S1, S2… from email_map.' },
+      items: { type: 'array', items: { type: ['string', 'number'] }, description: 'Only these things: 12, button "Review plan".' },
+      layers: { type: 'array', items: { type: 'string', enum: ['spacing', 'edges', 'sizes', 'fonts', 'colours', 'corners', 'structure', 'real'] }, description: 'Default: all but the last two. structure: tables and divs, and what the edges are made of. real: the email itself under the lines.' },
       ...PICTURE,
     },
   },
   {
     name: 'email_gap',
     title: 'Distance between two things',
-    description: `The distance between two things in px, down or across, and every margin, padding, border, spacer or free height it is made of, with code lines: what to edit to change it. For a box and something in it: the distance to each side. ${REF}`,
-    props: { ...EMAIL, ...CLIENTS, from: ref('The first thing.'), to: ref('The second thing.'), ...PICTURE },
+    description: `The distance between two things, and every margin, padding, border or spacer it is made of, with the code lines to edit. For a box and something in it: the distance to each side. ${REF}`,
+    props: { ...EMAIL, ...CLIENTS, from: ref(''), to: ref(''), ...PICTURE },
     required: ['from', 'to'],
   },
   {
     name: 'email_inspect',
     title: 'One thing in full',
-    description: `Everything about one thing, what the inbox changed of it, and its code. Give "properties" to ask for some only: each comes with the rule, style or attribute that sets it. ${REF}`,
-    props: { ...EMAIL, ...CLIENTS, item: ref('The thing.'), properties: { type: 'array', items: { type: 'string' }, description: 'Groups (spacing, sizes, fonts, colours, borders) or names (corners, line-height, letter-spacing, any CSS property).' } },
+    description: `One thing in full: its styles, which rule or attribute sets each, what the inbox changed, its code. ${REF}`,
+    props: { ...EMAIL, ...CLIENTS, item: ref(''), properties: { type: 'array', items: { type: 'string' }, description: 'Only these: spacing, sizes, fonts, colours, borders, or any CSS property.' } },
     required: ['item'],
   },
   {
     name: 'email_find',
     title: 'Find things',
-    description: 'Things by kind, words and conditions, or with odd: true the ones that differ from their likes (five buttons have corners 8, one has 0; gaps of 16 and one of 22). Default client: gmail.',
+    description: 'Things by kind, words or conditions; or with "odd": true those that differ from their likes (five buttons with corners 8, one with 0). Default: gmail.',
     props: {
       ...EMAIL,
       ...CLIENTS,
       kind: { type: 'string', enum: ['text', 'button', 'image', 'box', 'line'] },
-      text: { type: 'string', description: 'Words in it.' },
-      where: { type: 'array', items: { type: 'string' }, description: 'All must hold: "font-size < 14", "corners = 0", "color != #333333", "contrast < 4.5", "alt missing", "gap-below > 40", "edge-left != 24", "href contains example.com".' },
-      section: { type: 'string', description: 'Only in this section.' },
-      odd: { type: 'boolean', description: 'Only what stands out from the rest.' },
+      text: { type: 'string', description: 'Words in it' },
+      where: { type: 'array', items: { type: 'string' }, description: 'All must hold: "font-size < 14", "color != #333333", "contrast < 4.5", "alt missing", "gap-below > 40", "href contains example.com".' },
+      section: { type: 'string', description: 'S4' },
+      odd: { type: 'boolean' },
     },
   },
   {
     name: 'email_compare',
     title: 'Compare inboxes, or before and after',
-    description: 'Only the differences. Between clients: the first named is the one the others are compared with (default: all of them with gmail). With "before": what an edit changed, moved, removed or added.',
-    props: { ...EMAIL, ...CLIENTS, section: { type: 'string', description: 'Only this section.' }, before: { type: 'string', description: 'The id of an earlier version, from the first line of any answer about it.' } },
+    description: 'Only the differences. Between clients: with the first one named (default: all with gmail). With "before": what an edit changed.',
+    props: { ...EMAIL, ...CLIENTS, section: { type: 'string', description: 'S4' }, before: { type: 'string', description: 'Id of the earlier version: first line of any answer about it.' } },
   },
   {
     name: 'email_check',
     title: 'Check rules',
-    description: `Pass or fail for a list of rules, in every client unless told otherwise. Properties: corners, background, color, font-size, line-height, font-weight, font-family, width, height, left, right, padding, padding-top…, border, contrast, alt, href, gap-below, gap-right, edge-left, edge-right (from the thing to the side of the whole email: total side padding). ${REF} A rule about "button" holds for every button.`,
+    description: `Pass or fail for rules, in every client unless told otherwise. ${REF} "button" alone is every button.`,
     props: {
       ...EMAIL,
       ...CLIENTS,
       rules: {
         type: 'array',
-        description: 'Such as { "item": "button", "property": "corners", "equals": 8 } or { "gap": ["Your plan is ready", "button \\"Review plan\\""], "min": 16, "max": 24 }.',
+        description: '{ "item": "button", "property": "corners", "equals": 8 } or { "gap": ["Your plan is ready", "button"], "min": 16, "max": 24 }. Properties: any of email_xray (corners, font-size, contrast, alt, href, gap-below, edge-left…) or CSS.',
         items: {
           type: 'object',
           properties: {
-            item: ref('The thing or things.'),
+            item: ref(''),
             property: { type: 'string' },
-            gap: { type: 'array', items: { type: ['string', 'number'] }, minItems: 2, maxItems: 2, description: 'Instead of item and property: the distance between two things.' },
+            gap: { type: 'array', items: { type: ['string', 'number'] }, minItems: 2, maxItems: 2 },
             equals: { type: ['string', 'number'] },
             min: { type: 'number' },
             max: { type: 'number' },
@@ -154,24 +151,24 @@ const FILES = {
   path: EMAIL.path,
   html: EMAIL.html,
   id: EMAIL.id,
-  paths: { type: 'array', items: { type: 'string' }, maxItems: MOST_FILES, description: 'Several emails, as absolute paths, instead of one.' },
+  paths: { type: 'array', items: { type: 'string' }, maxItems: MOST_FILES, description: 'Several, instead of one.' },
 };
 const SAVING = {
-  save_to: { type: 'string', description: 'Where to write it, absolute: a file, or a folder that exists (always a folder with "paths"; files keep their names).' },
-  overwrite: { type: 'boolean', description: 'true: a file that is there already may be replaced. Without "save_to" that is the original itself. Default false.' },
+  save_to: { type: 'string', description: 'Absolute: a file, or a folder that exists (always a folder with "paths").' },
+  overwrite: { type: 'boolean', description: 'May replace a file that is there; without "save_to" the original itself.' },
 };
 const TOOLS = [
   ...MEASURE,
   {
     name: 'email_batch',
     title: 'Several at once',
-    description: `Up to ${MOST_CALLS} of the measuring tools in one request, worked on side by side: X-rays of several sections, several emails, or one email with several test cases. Faster than one after the other. What the calls share (path, data, clients, picture…) goes beside "calls"; a call's own values win. One that fails doesn't stop the others.`,
+    description: `Up to ${MOST_CALLS} measuring calls at once, side by side: several sections, emails or cases. What they share (path, data, clients, picture) goes beside "calls".`,
     props: {
       calls: {
         type: 'array',
         minItems: 1,
         maxItems: MOST_CALLS,
-        description: 'Such as [{ "tool": "email_xray", "section": "S1" }, { "tool": "email_xray", "section": "S2" }, { "tool": "email_map", "path": "/emails/other.vm" }]. Each takes what its tool takes.',
+        description: '[{ "tool": "email_xray", "section": "S1" }, { "tool": "email_map", "path": "/emails/b.vm" }]: each with what its tool takes; its own values win.',
         items: { type: 'object', properties: { tool: { type: 'string', enum: MEASURE.map((t) => t.name) } }, required: ['tool'], additionalProperties: true },
       },
       ...EMAIL,
@@ -183,13 +180,13 @@ const TOOLS = [
   {
     name: 'email_minify',
     title: 'Minify',
-    description: `An email made ready to send: small mistakes repaired, what nobody needs taken out, and indentation and line breaks removed. Takes one email, or up to ${MOST_FILES} with "paths", side by side. Says the size before and after each step. Without "save_to" or "overwrite" nothing is written: you get the sizes, and the code when it is short. A .mah email is compiled first and saved as .html.`,
+    description: `Makes an email ready to send: small mistakes repaired, unused CSS and comments out, spaces removed. Velocity and Outlook code stay whole. Nothing is written without "save_to" or "overwrite": then you get the sizes, and short code.`,
     props: {
       ...FILES,
       steps: {
         type: 'array',
         items: { type: 'string', enum: STEPS },
-        description: `Only these steps. Default: ${DEFAULT_STEPS.join(', ')}. mso: repair broken Outlook comments; brackets: remove a second > after a tag; velocity: repair small Velocity mistakes with one clear fix; links: encode spaces, line breaks and accents in addresses; chars: repair entities, curly quotes and dashes, special characters as entities; unused: CSS, classes and ids nothing uses; markers: comments that mark sections; minify: indentation and line breaks. Not done unless named: widows (no lone last word in headings), inline (CSS into style=""), names (shorter class names). For whitespace alone: ["minify"].`,
+        description: `Only these. Default: ${DEFAULT_STEPS.join(', ')}. mso, brackets, velocity, links, chars repair; unused: CSS nothing uses; markers: section comments; minify: spaces. Extra: widows (no lone last word), inline (CSS into style=""), names (shorter classes).`,
       },
       ...SAVING,
     },
@@ -198,11 +195,11 @@ const TOOLS = [
   {
     name: 'email_format',
     title: 'Format',
-    description: `The code laid out to read: one tag a line, indented. Only spaces and lines move, never where they would show; Velocity stays as it is, broken Outlook comments and a second > after a tag are repaired. For .html, .vm and .mah; one email, or up to ${MOST_FILES} with "paths", side by side. Without "save_to" or "overwrite" nothing is written: you get what would change, and the code when it is short.`,
+    description: `Lays the code out to read, one tag a line; only spaces move, Velocity stays. Nothing is written without "save_to" or "overwrite".`,
     props: { ...FILES, ...SAVING },
     writes: true,
   },
-  ...REVIEW_SPECS({ ...CLIENTS.clients, description: `${CLIENTS.clients.description} Default: gmail, gmail-app.iphone, apple-mail.iphone, outlook-com. Here "outlook" is real Classic Outlook: a picture, where this computer has one.` }),
+  ...REVIEW_SPECS({ ...CLIENTS.clients, description: 'As in email_map, and "outlook": real Classic Outlook, where this computer has it. Default: gmail, gmail-app.iphone, apple-mail.iphone, outlook-com.' }),
 ];
 const SPECS = TOOLS.map(({ name, title, description, props, required = [], writes = false }) => ({
   name,
@@ -213,15 +210,21 @@ const SPECS = TOOLS.map(({ name, title, description, props, required = [], write
 }));
 
 const INSTRUCTIONS = [
-  'mahMail measures how an email is drawn in real inboxes, so you never have to judge distances, sizes or colours from a screenshot.',
-  'Work like this: email_map (path of the file) → email_xray of one section → email_gap or email_inspect for one question → edit your file → email_compare with "before" set to the old id → email_check with the rules it has to meet.',
-  'Numbers (#12) and sections (S4) mean the same thing in every client, for one version of the email. After an edit they can shift: names such as button "Review plan" are safer.',
-  'Lengths are px of the email. Where a phone shrinks the email the answer says by how much. A text is measured with its line height; "letters N apart" is what the eye sees.',
-  'More than one thing to ask? Send them together with email_batch, or as calls side by side: they run at the same time.',
-  'The user has one review session with every agent. email_review_tasks adds a task to it or takes one back; email_review_read without "review" shows what is open and what nobody has picked up. When the user wants old problems gone, the history cleared, or to start over: email_review_clear, and never on your own.',
-  'To go through emails with the user: email_review_create (give them its link) → email_review_read with "wait" → edit the files → email_review_update, until they approve. Use it when they want to look and decide themselves, or for many templates and test cases at once.',
-  'email_minify makes an email ready to send and email_format makes its code readable. They write a file only with "save_to" or "overwrite"; every other tool only reads. Classic Outlook (Word) is not measured. The inboxes are close models, not the real apps.',
+  'mahMail measures how an email is drawn in real inboxes. Use it instead of judging distances, sizes or colours from code or a screenshot, and before you say an email edit is done.',
+  'Measure: email_map → email_xray of one section → email_gap or email_inspect for one question → edit → email_compare with "before" (the old id) → email_check.',
+  'Review with the user ("open a review", "read my review", "go on"): email_review_create → give them its url → email_review_read with "wait" → edit → email_review_update, until approved. email_review_tasks adds a task or takes one back. There is one session for all agents: email_review_read without "review" shows it. email_review_clear deletes: only when the user asks.',
+  'Ready to send: email_minify. Readable: email_format. These two write files, and only when told where.',
+  'Save context: one section and few clients at a time, "picture": false when numbers are enough, email_batch for several questions.',
+  'Lengths are px of the email. Numbers (#12) and sections (S4) hold for one version: after an edit names such as button "Review plan" are safer. Inboxes are close models, not the real apps; Classic Outlook (Word) is not measured.',
 ].join('\n');
+
+/** How to work with the tools, for agents that take skills: `{ name: text }`. */
+function skills() {
+  const dir = path.join(__dirname, 'skills');
+  return Object.fromEntries(fs.readdirSync(dir).filter((n) => fs.existsSync(path.join(dir, n, 'SKILL.md'))).map((n) => [n, fs.readFileSync(path.join(dir, n, 'SKILL.md'), 'utf8')]));
+}
+/** An answer without what says nothing: no indentation, no empty lists. */
+const compact = (json) => JSON.stringify(json, (_k, v) => (v === null || (Array.isArray(v) && !v.length) ? undefined : v));
 
 /* ---------- reading what an agent names ---------- */
 
@@ -642,7 +645,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
     if (Object.hasOwn(reviews.tools, tool)) {
       try {
         const json = await reviews.tools[tool]({ ...args, example: undefined, gone, who }, base);
-        return { content: [{ type: 'text', text: JSON.stringify(json, null, 1) }], json };
+        return { content: [{ type: 'text', text: compact(json) }], json };
       } catch (err) {
         return failed(err);
       }
@@ -732,8 +735,12 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
       });
       return true;
     }
+    if (at === '/api/xray/skills' && req.method === 'GET') {
+      sendJson(res, 200, skills());
+      return true;
+    }
     if (!mcp && at === '/api/xray' && req.method === 'GET') {
-      sendJson(res, 200, { about: INSTRUCTIONS, mcp: '/mcp', use: 'POST /api/xray/<tool> with a JSON body', tools: SPECS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+      sendJson(res, 200, { about: INSTRUCTIONS, mcp: '/mcp', use: 'POST /api/xray/<tool> with a JSON body', skills: 'GET /api/xray/skills: { name: SKILL.md }', tools: SPECS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
       return true;
     }
     if (req.method !== 'POST') {

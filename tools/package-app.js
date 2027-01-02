@@ -48,7 +48,9 @@ const UPDATE_BR = path.join(OUT, 'mahmail-update.br');
 // The painted artworks (artwork/) stay out: the app downloads them (tools/artwork-api.js).
 const TOOLS = ['serve.js', 'artwork-api.js', 'mail-api.js', 'url-check-api.js', 'xray-api.js', 'xray-browser.js', 'placeholders.js', 'outlook-render-api.js', 'outlook-worker-host.js', 'wine-outlook-farm.js', 'wine-outlook/driver.js', 'wine-outlook/slot-helper.js',
   // The local daemon and the reviews, every part of them.
-  ...['daemon', 'reviews'].flatMap((dir) => fs.readdirSync(path.join(ROOT, 'tools', dir), { recursive: true }).filter((f) => /\.c?js$/.test(f)).map((f) => `${dir}/${f.split(path.sep).join('/')}`))];
+  ...['daemon', 'reviews'].flatMap((dir) => fs.readdirSync(path.join(ROOT, 'tools', dir), { recursive: true }).filter((f) => /\.c?js$/.test(f)).map((f) => `${dir}/${f.split(path.sep).join('/')}`)),
+  // What agents learn from: served at /api/xray/skills.
+  ...fs.readdirSync(path.join(ROOT, 'tools', 'skills')).map((n) => `skills/${n}/SKILL.md`)];
 
 if (!fs.existsSync(path.join(APP, 'index.html'))) {
   console.error('No build in dist-app/: run `npm run build:app` first (or `npm run package:app`).');

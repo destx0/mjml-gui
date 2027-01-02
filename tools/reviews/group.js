@@ -39,7 +39,7 @@ function rootOf(file) {
   return { root: /^(emails|components|templates)$/i.test(path.basename(dir)) ? path.dirname(dir) : dir };
 }
 
-const AGENTS = [[/claude[-_ ]?code/i, 'Claude Code'], [/codex/i, 'Codex'], [/cursor/i, 'Cursor'], [/copilot|vscode|visual studio code/i, 'Copilot'], [/gemini/i, 'Gemini'], [/opencode/i, 'OpenCode'], [/windsurf/i, 'Windsurf'], [/claude/i, 'Claude']];
+const AGENTS = [[/claude[-_ ]?code/i, 'Claude Code'], [/codex/i, 'Codex'], [/cursor/i, 'Cursor'], [/copilot|vscode|visual studio code/i, 'Copilot'], [/gemini/i, 'Gemini'], [/opencode/i, 'OpenCode'], [/antigravity|jetski|^agy\b/i, 'Antigravity'], [/windsurf/i, 'Windsurf'], [/claude/i, 'Claude']];
 /** The program an agent runs in, from what it calls itself; undefined: it doesn't say. */
 const agentName = (said) => AGENTS.find(([re]) => re.test(String(said ?? '')))?.[1];
 

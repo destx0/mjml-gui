@@ -29,7 +29,7 @@ const example = require('./example.js');
 const { createTalk } = require('./talk.js');
 const { casesOf: taggedCases, caseNames, onlyIn, addTasks, takeBack, partOf, isFree, isOpen } = require('./session.js');
 const { createClear, CLEAR_SPEC } = require('./clear.js');
-const { createShow, MIME, SHOW } = require('./show.js');
+const { createShow, MIME, SHOW, SHOW_TOO } = require('./show.js');
 const { agentName, briefOf, isReplacedBy, rootOf } = require('./group.js');
 const { addProblem, fineKey, firstRound, inScope, nextRound, plural, screenOf, settle, tell } = require('./problems.js');
 
@@ -675,11 +675,11 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
       status: rv.drawing ? 'drawing' : rv.status,
       ...(screens ? { screens } : {}),
       ...(rv.progress ? { progress: `${rv.progress.done} of ${rv.progress.total} emails drawn` } : {}),
-      problems: rv.problems.filter((p) => p.state !== 'settled' && !p.change).slice(0, 60).map((p) => ({ id: p.id, title: p.title, found_by: p.who === 'you' ? 'the user' : p.who, screens: new Set(p.at.map(screenOf)).size, ...caseTag(rv, p), state: p.state, link: `${url}#v=problem&p=${p.id}`, ...(p.verdict ? { check: p.verdict } : {}) })),
+      problems: rv.problems.filter((p) => p.state !== 'settled' && !p.change).slice(0, 60).map((p) => ({ id: p.id, title: p.title, found_by: p.who === 'you' ? 'the user' : p.who, screens: new Set(p.at.map(screenOf)).size, ...caseTag(rv, p), state: p.state, ...(p.verdict ? { check: p.verdict } : {}) })),
       ...(rv.round > 1 ? { also_changed: rv.problems.filter((p) => p.change && p.round === rv.round).slice(0, 20).map((p) => ({ id: p.id, title: p.title, screens: new Set(p.at.map(screenOf)).size })) } : {}),
       ...(lost.length && !rv.drawing ? { not_found: lost.map((f) => `${f.title}: ${f.problem ?? (f.check ? 'the check holds everywhere, or the element isn’t there' : 'no such element in these inboxes')}`) } : {}),
       ...seenOf(rv),
-      next: `${isSeen() ? `The user has the session open and sees it there already (${url}).` : `Give the user this link: ${url} .`} When you write to them about one problem, give its own "link": it opens with the place marked. Then call email_review_read with "review": "${rv.id}" and "wait": 120 until they have sent their decisions.`,
+      next: `${isSeen() ? `The user has the session open and sees it there already (${url}).` : `Give the user this link: ${url} .`} For one problem: ${url}#v=problem&p=<its id>. Then call email_review_read with "review": "${rv.id}" and "wait": 120 until they have sent their decisions.`,
     };
   };
 
@@ -1084,67 +1084,71 @@ function createReviews({ dir, ask, readEmail, readText, Refused, pages, classic 
 
 /* ---------- what an agent is told ---------- */
 
-const CHECK = { type: 'object', description: 'How mahMail can tell it is right: a rule of email_check, such as { "gap": ["Your plan is ready", "button"], "equals": 24 } or { "item": "button", "property": "corners", "equals": 8 }. With it the page says "fixed on 238 of 240 screens"; without it, only whether it changed.' };
+// In every agent's context, all the time: see the note in tools/xray-api.js.
+const CHECK = { type: 'object', description: 'A rule of email_check that holds once it is right: { "gap": ["Your plan is ready", "button"], "equals": 24 } or { "item": "button", "property": "corners", "equals": 8 }. With it the page says "fixed on 238 of 240 screens".' };
+const names = { type: 'array', items: { type: 'string' } };
 const FINDINGS = {
   type: 'array',
-  description: 'What you found yourself. One per problem: it is looked for on every screen, or only in the "cases" you name. Always say where, with "element" or "show": the user looks at the email, not at a description. mahMail adds its own (clipped by Gmail, missing alt text, tiny text, corners that don’t show, leftover Velocity, odd ones out).',
+  description: 'What you found, one per problem. Say where with "element" or "show". mahMail adds its own (clipped, alt text, tiny text, leftover Velocity, odd ones out).',
   items: {
     type: 'object',
     properties: {
-      title: { type: 'string', description: 'Short and concrete: "Gap above the button is 56 px".' },
-      element: { type: ['string', 'number'], description: 'What it is about: button "Review plan", "Some words", css:.cta. Names work for every case; numbers don’t.' },
+      title: { type: 'string', description: 'Short, with the number: "Gap above the button is 56 px"' },
+      element: { type: ['string', 'number'], description: 'button "Review plan", "Some words", css:.cta' },
       show: SHOW,
       detail: { type: 'string' },
       check: CHECK,
       severity: { type: 'string', enum: ['high', 'medium', 'low'] },
-      path: { type: 'string', description: 'Only in this template.' },
-      cases: { type: 'array', items: { type: 'string' }, description: 'The test cases it is in, by name. Always say them when it isn’t in all: the user sees them on the problem, and it opens in the first of them. Left out: it counts for every case.' },
-      clients: { type: 'array', items: { type: 'string' }, description: 'Only in these inboxes.' },
-      rule: { type: 'string', description: 'A short name that stays the same, so that "Fine" is remembered.' },
+      path: { type: 'string', description: 'Only this template' },
+      cases: { ...names, description: 'The test cases it is in, unless it is in all: it opens in the first.' },
+      clients: { ...names, description: 'Only these inboxes' },
+      rule: { type: 'string', description: 'A short name that stays, so that "Fine" is remembered' },
     },
     required: ['title'],
   },
 };
-const SESSION = { type: 'string', description: 'What you are working on, in a few words ("Fix the button spacing"): the user may have several agents at work.' };
+const SESSION = { type: 'string', description: 'What you are working on, in a few words' };
+const VALUES = {
+  data: { type: 'string', description: 'Absolute path of the .json or .xml values' },
+  cases: { type: ['array', 'string'], items: { type: ['object', 'string'] }, description: '"all" (every record of an .xml; default), names, or [{ "name": "No savings", "values": { "savings": 0 } }, { "name": "Gold", "data": "/data/gold.json" }]' },
+};
 const SPECS = (clients) => [
   {
     name: 'email_review_create',
     title: 'Review emails with the user',
-    description: 'Puts emails into the one session the user has with all agents (emails that are there already are joined, not opened twice). Opens a review of one or many emails for the user: every template × test case × inbox is drawn, the same problem is listed once, and the user says what to fix, what is fine, and comments on the emails. Give them the "url" it answers, then email_review_read.',
+    description: 'Opens emails on the user’s Review page: every template × test case × inbox is drawn, and the user decides what to fix. Give them the "url", then email_review_read. Emails that are in the session already are joined.',
     props: {
-      path: { type: 'string', description: 'Absolute path of one email (.html, .vm, .mah).' },
-      templates: { type: 'array', description: 'Or several: [{ "path": "/emails/a.vm", "data": "/data/a.xml", "derived": "/data/derived.vm", "cases": "all" }, …]. What they share can stand beside it.', items: { type: 'object', properties: { path: { type: 'string' }, data: { type: 'string' }, derived: { type: 'string' }, cases: { type: ['array', 'string'] } }, required: ['path'] } },
-      data: { type: 'string', description: 'Absolute path of the .json or .xml values.' },
-      derived: { type: 'string', description: 'Absolute path of a .vm file of #set lines to run first.' },
-      cases: { type: ['array', 'string'], items: { type: ['object', 'string'] }, description: 'Test cases: "all" (every record of an .xml; the default), record names, or [{ "name": "No savings", "values": { "savings": 0 } }, { "name": "Gold", "data": "/data/gold.json" }]. "values" win over the data; null means there is no such value.' },
+      path: { type: 'string', description: 'Absolute path of one email (.html, .vm, .mah)' },
+      templates: { type: 'array', description: 'Or several: [{ "path", "data", "derived", "cases" }]. What they share can stand beside it.', items: { type: 'object' } },
+      ...VALUES,
+      derived: { type: 'string', description: 'Absolute path of a .vm of #set lines to run first' },
       clients,
       findings: FINDINGS,
-      title: { type: 'string', description: 'What these emails are, so the user can tell it from other reviews.' },
-      project: { type: 'string', description: 'Reviews of one project are shown together. Default: the repository or folder the emails are in.' },
+      title: { type: 'string', description: 'What these emails are' },
+      project: { type: 'string', description: 'Default: the repository or folder' },
       session: SESSION,
-      auto: { type: 'boolean', description: 'false: only your findings, not mahMail’s own. Default true.' },
-      before_id: { type: 'string', description: 'An earlier review: goes on with it, as email_review_update does.' },
+      auto: { type: 'boolean', description: 'false: only your findings' },
+      before_id: { type: 'string', description: 'An earlier review to go on with' },
     },
     writes: false,
   },
   {
     name: 'email_review_read',
     title: 'What the user decided',
-    description: 'What to do: "fixes" and "pins" (the user’s own comments), each with its files, lines, elements, cases, inboxes and instruction; "ignored" is fine as it is, leave it. With "sync_other_templates" the same belongs in templates outside this review too. Where there are "exact_changes", the user tried them out: make exactly those. Reading it shows the user that you are working on it. "messages" is what the user wrote to you, at any time: with what they tagged ("about") and pictures they pasted (files to open). "wait" ends when one comes. Without "review" it is the whole session: every open review, and "to_do", what the user sent and no agent has picked up ("wait" ends when there is something).',
-    props: { review: { type: 'string', description: 'The id from email_review_create.' }, session: SESSION, wait: { type: 'number', description: 'Seconds to wait for the user to send (at most 300). Default 0.' } },
+    description: 'What to do: "fixes" and "pins" (the user’s comments) with files, lines, cases and inboxes; "exact_changes": make exactly those; "ignored": leave it; "sync_other_templates": the same in templates outside the review; "messages": answer them. Without "review": all open reviews, and "to_do", what nobody picked up.',
+    props: { review: { type: 'string' }, session: SESSION, wait: { type: 'number', description: 'Seconds to wait for the user: 120. Many agents give up at 180.' } },
     writes: false,
   },
   {
     name: 'email_review_tasks',
     title: 'Add or remove tasks',
-    description: 'Adds tasks to the session while it is open, or takes back your own, without drawing the emails again. Each is looked for on every screen of its email and the user decides on it. An email that isn’t in the session yet is put there.',
+    description: 'Adds tasks to the open session, or takes back tasks of agents, without drawing the emails again. A new email is put there.',
     props: {
       add: FINDINGS,
-      remove: { type: 'array', description: 'Tasks of agents that no longer matter: [{ "review": "…", "id": "P4", "why": "The same as P2" }].', items: { type: 'object', properties: { review: { type: 'string' }, id: { type: 'string' }, why: { type: 'string' } }, required: ['id'] } },
-      review: { type: 'string', description: 'Which review. Left out: the one that has the email ("path").' },
-      path: { type: 'string', description: 'The email the tasks are about, where they don’t say it themselves.' },
-      data: { type: 'string', description: 'For an email that is new in the session: its values, as in email_review_create.' },
-      cases: { type: ['array', 'string'], items: { type: ['object', 'string'] } },
+      remove: { type: 'array', description: '[{ "review": "…", "id": "P4", "why": "The same as P2" }]', items: { type: 'object' } },
+      review: { type: 'string', description: 'Default: the one that has the email' },
+      path: { type: 'string', description: 'The email they are about' },
+      ...VALUES,
       session: SESSION,
     },
     writes: false,
@@ -1152,16 +1156,16 @@ const SPECS = (clients) => [
   {
     name: 'email_review_update',
     title: 'Say what you fixed',
-    description: 'After editing the files: draws every screen again, checks each fix, finds what else changed, and shows the user before and after. Answers with what is fixed, what is still there and what changed besides: put that right before you tell the user it is done.',
+    description: 'After editing: draws every screen again, checks each fix and shows the user before and after. Answers what is fixed, what is still there and what else changed: put that right before you say it is done.',
     props: {
       review: { type: 'string' },
-      done: { type: 'array', description: 'Each with the id from email_review_read and a reply for the user: [{ "id": "P1", "reply": "24 px on phones, 40 on desktop", "check": {…} }]. Left out: everything you were sent.', items: { type: 'object', properties: { id: { type: 'string' }, reply: { type: 'string' }, show: SHOW, check: CHECK }, required: ['id'] } },
-      say: { type: 'array', description: 'To explain or point something out on a problem without drawing anything again: [{ "id": "P3", "text": "It is this line", "show": [{ "element": "Retirement age", "label": "This one" }] }]. "cases" says which test cases a problem of yours is in, if not all.', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, show: SHOW, cases: { type: 'array', items: { type: 'string' } } }, required: ['id'] } },
-      working: { type: 'array', items: { type: 'string' }, description: 'Ids you have begun with. Alone (without "done") nothing is drawn: the user only sees that you are on them.' },
-      findings: FINDINGS,
-      summary: { type: 'string', description: 'One or two sentences about this round.' },
-      message: { type: 'string', description: 'To the user, in the conversation about the whole review: an answer to their "messages", or a question. Alone, nothing is drawn.' },
-      message_show: SHOW,
+      done: { type: 'array', description: '[{ "id": "P1", "reply": "24 px on phones, 40 on desktop", "check": {…}, "show": […] }]. Left out: all you were sent.', items: { type: 'object', properties: { id: { type: 'string' }, reply: { type: 'string' }, show: SHOW_TOO, check: { type: 'object', description: 'A rule of email_check' } }, required: ['id'] } },
+      say: { type: 'array', description: 'Without drawing again: [{ "id": "P3", "text": "It is this line", "show": […], "cases": ["Gold"] }]. "cases": which test cases a problem of yours is in.', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, show: SHOW_TOO, cases: names }, required: ['id'] } },
+      working: { ...names, description: 'Ids you have begun with. Alone, nothing is drawn.' },
+      findings: { type: 'array', description: 'New ones: [{ "title", "element", "detail", "check", "severity", "cases", "clients", "path" }]', items: { type: 'object' } },
+      summary: { type: 'string', description: 'This round in a sentence' },
+      message: { type: 'string', description: 'To the user: an answer or a question. Alone, nothing is drawn.' },
+      message_show: SHOW_TOO,
     },
     required: ['review'],
     writes: false,

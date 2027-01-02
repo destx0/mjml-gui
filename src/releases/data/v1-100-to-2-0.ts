@@ -7,6 +7,24 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.14.0',
+      date: '2027-01-02',
+      title: 'Review: a map of where a problem is, and lighter tools for agents',
+      summary: 'Under the title you see at once which test cases and which inboxes have the problem. Click a square to go there. Agents get shorter tool descriptions, shorter answers and three skills.',
+      features: [
+        'The map has test cases down and inboxes across, with the number of spots in each. After a fix it shows what is fixed and what isn’t.',
+        'Fold it to one line, such as “3 of 20 cases, 2 of 8 inboxes”. It stays folded until you open it again.',
+        'A problem in several templates lists each of them; click one to see its cases.',
+        'Three skills for agents: email-xray, email-review and email-minify. Say “x-ray”, “open a review” or “minify” and the agent knows what to do. The setup prompt on the install page adds them.',
+      ],
+      improvements: [
+        'The tools take about 40% less of an agent’s context, and the map of a long email about 70% less.',
+        'The setup prompt covers Antigravity, and Review shows its name.',
+        'In a low window the message field starts smaller and grows as you write.',
+        'The arrow keys (cases) and [ ] (inboxes) go only to where the problem is.',
+      ],
+    },
+    {
       version: '2.13.1',
       date: '2027-01-02',
       title: 'Review is just called Review',

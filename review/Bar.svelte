@@ -11,6 +11,7 @@
   import BarMenu from './BarMenu.svelte';
   import { desk } from './desk.svelte';
   import { B, C, T } from './logic';
+  import { groupOf, inboxGroups } from './map';
   import type { Prefs } from './prefs';
   import type { At, Inbox, Place, Review } from './types';
 
@@ -35,9 +36,8 @@
 
   const template = $derived(rv.templates[screen.t]);
   const inbox = $derived(rv.inboxes.find((b) => b.id === screen.client) ?? rv.inboxes[0]);
-  const groupOf = (b: Inbox) => b.group ?? (b.id.startsWith('outlook') ? 'Outlook' : b.name);
   const shortOf = (b: Inbox) => (b.id === 'outlook' ? 'Classic' : (b.short ?? b.name)).replace(/ app$/, '');
-  const groups = $derived([...new Set(rv.inboxes.map(groupOf))].map((name) => ({ name, list: rv.inboxes.filter((b) => groupOf(b) === name) })));
+  const groups = $derived(inboxGroups(rv));
   const inIt = (b: Inbox) => !places.length || places.some((a) => a[T] === screen.t && a[B] === b.id);
   const isHere = (test: (a: Place) => boolean) => (places.length && !places.some(test) ? 'not here' : undefined);
   const go = (b: Inbox) => {

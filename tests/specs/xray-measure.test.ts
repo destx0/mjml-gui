@@ -65,7 +65,7 @@ describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', 
       expect(at('button')['edge-left']).toBe(44);
     }
     expect(text).toContain("The email's edges are the screen's: 0 to 600");
-    expect(text).toContain("to the email's edges: left 44 · right 44");
+    expect(text).toContain("edges left 44 · right 44");
     const made = await ask('inspect', card(), { item: 'Review your' });
     expect(made.text).toMatch(/to the email's edges: left 44 = 20 padding-left of <td>[^+|]* \+ 24 padding-left of <td>[^+|]* \| right 44 = 24 .* \+ 20 /);
     const pass = await ask('check', card(), { rules: [{ item: 'text', property: 'edge-left', equals: 44 }] });

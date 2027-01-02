@@ -106,9 +106,18 @@
   review without anything that waits), Archive is the server's `close`. What was sent goes
   on in an archived review, and news from the agent brings it back. Snoozed (`p.snoozed`, a time
   or true) is for later: the server's alarm, news or a decision takes it away.
+- Which cases and inboxes have a problem is the map in the sidebar (`review/Map.svelte`, `map.ts`;
+  folded: one line). `←` `→` and `[` `]` go only to places that have it.
 - `review/Bar.svelte` is its status bar, as Studio's: which email, which inbox, and how it
   is shown. The sidebar is only the problem and, at the bottom, the large message field.
 - A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).
+
+## Agents' tools and skills
+- What the MCP says (`tools/xray-api.js`, `SPECS` in `tools/reviews/index.js`) is in every conversation
+  of every agent: short, nothing twice, and a test keeps it under a size. Answers too: no empty fields.
+- How to work with it is in three skills (`tools/skills/`), in the package and at `/api/xray/skills`.
+  A tool that changes: change its skill too. The user has Antigravity on another PC: a call there
+  ends after 180 seconds, and its skills are in `~/.gemini/config/skills`.
 
 ## Commits & pull requests
 - Every commit updates the app version, in the same commit:

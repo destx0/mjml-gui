@@ -38,16 +38,17 @@
 1. Check that it runs: GET ${local}/api/xray should answer with JSON. If it doesn't, ask me to start mahMail on this computer (how: ${origin}/install), then try again.
 2. Add an MCP server named "mahmail" to your own configuration, for all my projects. Transport: Streamable HTTP. URL: ${MCP}. No login or key.
    - Claude Code: claude mcp add --transport http --scope user mahmail ${MCP}
+   - Antigravity: in ~/.gemini/config/mcp_config.json (on Windows %USERPROFILE%\\.gemini\\config\\mcp_config.json): {"mcpServers":{"mahmail":{"serverUrl":"${MCP}"}}}
    - Codex: codex mcp add mahmail --url ${MCP}
    - VS Code, in mcp.json: {"servers":{"mahmail":{"type":"http","url":"${MCP}"}}}
    - Cursor, in ~/.cursor/mcp.json: {"mcpServers":{"mahmail":{"url":"${MCP}"}}}
    - Anything else: add it the way its documentation says for an HTTP server.
    Keep the servers that are already there.
-3. Reload your MCP servers, or tell me to restart you. The tools are email_map, email_xray, email_gap, email_inspect, email_find, email_compare and email_check, email_batch for several of them at once, email_minify and email_format for the code itself, and email_review_create, email_review_read, email_review_tasks and email_review_update to go through emails with me on a page, and email_review_clear to delete from it when I ask.
-4. No MCP support? The same tools answer plain requests: POST ${local}/api/xray/map with {"path":"/absolute/path/email.html"}. The GET address from step 1 describes them all.
+3. Install its skills: GET ${local}/api/xray/skills answers { name: text }. Save each text as <name>/SKILL.md in your own skills folder for all projects (Claude Code: ~/.claude/skills, Antigravity: ~/.gemini/config/skills, Codex and most others: ~/.agents/skills). Replace older copies of these, and nothing else.
+4. Reload your MCP servers, or tell me to restart you. No MCP support? The same tools answer plain requests: POST ${local}/api/xray/map with {"path":"/absolute/path/email.html"}.
 5. Then try email_map on an email file of mine (ask me for one) and tell me what you see.
 
-From then on, whenever you make or change an email: email_map first, email_xray for one section at a time, email_gap for a distance, and email_check before you say it is done. Ask for several things together with email_batch: they run side by side. When I want to look and decide myself, open a review and give me its link.`;
+From then on, whenever you make or change an email, measure it with mahMail before you say it is done. When I want to look and decide myself, open a review and give me its link.`;
 
   const themes = listThemes().map((t) => ({ value: t.id, label: t.name }));
   let theme = $state(currentThemeId());

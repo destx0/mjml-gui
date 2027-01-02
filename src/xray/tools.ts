@@ -69,6 +69,7 @@ export async function map(email: Email, args: Args): Promise<Answer> {
   const all = await views(email, args);
   const lines: string[] = [];
   const data: unknown[] = [];
+  let first: string[] | undefined;
   for (const v of all) {
     lines.push(viewHead(v), `  ${v.items.length} things · ${v.height} tall · page background ${v.page.color}${v.page.from ? ` (from ${tagName(v.reader, v.page.from)})` : ''}`);
     v.notes.forEach((n) => lines.push(`  ! ${n}`));
@@ -79,7 +80,14 @@ export async function map(email: Email, args: Args): Promise<Answer> {
       const items = v.items.filter((i) => s.items.includes(i.n));
       return { id: s.id, name: s.name, items: s.items, shown: items.length, top: items.length ? round(Math.min(...items.map((i) => i.box.t))) : null, height: items.length ? round(Math.max(...items.map((i) => i.box.b)) - Math.min(...items.map((i) => i.box.t))) : 0, gaps: rhythm(v, items) };
     });
-    sections.forEach((s) => lines.push(`  ${s.id} "${s.name}" · ${ranges(s.items)} · ${s.shown ? `${s.shown === s.items.length ? s.shown : `${s.shown} of ${s.items.length}`} things, ${s.height} tall at ${s.top}${s.gaps ? ` · gaps down ${s.gaps}` : ''}` : 'NOT SHOWN'}`));
+    const gaps = sections.map((s) => (!s.shown ? 'NOT SHOWN' : `${s.shown === s.items.length ? '' : `${s.shown} of ${s.items.length} shown · `}gaps down ${s.gaps || 'none'}`));
+    // What the sections are is said once; of the other inboxes only where it isn't the same.
+    if (!first) sections.forEach((s, i) => lines.push(`  ${s.id} "${s.name}" · ${ranges(s.items)} · ${s.shown ? `${s.height} tall at ${s.top} · ` : ''}${gaps[i]}`));
+    else {
+      const other = sections.flatMap((s, i) => (gaps[i] === first![i] ? [] : [`  ${s.id} ${gaps[i]}`]));
+      lines.push(...(other.length ? [`  Other than in ${all[0].client}:`, ...other] : [`  Gaps as in ${all[0].client}.`]));
+    }
+    first ??= gaps;
     lines.push('');
     data.push({ client: v.client, width: v.width, height: v.height, scale: v.scale, background: v.page.color, warnings: [...v.notes, ...warn], sections });
   }

@@ -40,7 +40,7 @@ const CONTENT: Record<string, Drawer[]> = {
 const REUSE = { title: 'Reuse this look', keys: ['label:All others', 'mah:defaults'] };
 
 const BLOCK: Drawer[] = [
-  { cat: 'size', title: 'Size', keys: ['width', 'style:width', 'height', 'style:height', 'align', 'valign', 'max-width', 'full-bleed', 'full-at', 'gap'] },
+  { cat: 'size', title: 'Size', keys: ['width', 'style:width', 'height', 'style:height', 'align', 'valign', 'max-width', 'full-bleed', 'full-at', 'outlook-width', 'gap'] },
   { cat: 'size', title: 'Spacing', keys: ['style:padding', 'style:margin'] },
   { cat: 'type', title: 'Text', keys: ['mah:tag', 'style:font-family', 'style:font-size', 'style:font-weight', 'style:line-height', 'style:text-align', 'style:color', 'hover-color', 'mah:links'] },
   { cat: 'type', title: 'Letters', keys: ['style:letter-spacing', 'style:text-transform'], folded: true },

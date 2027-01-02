@@ -195,6 +195,10 @@ export function darkSafeFill(d: Decl): Decl {
   return next === d.value ? d : { ...d, value: next };
 }
 
+/** In a button's drawn shape until the layout is known (outlook.ts): its width as a share of its place, and the px it gets without one. */
+export const SHARE = 'mah-share(';
+export const SHARE_OF = /mah-share\(([\d.]+)\|(\d+)\)/g;
+
 /** Text styles a button's label takes from around it (Word gives a VML shape's text none). */
 const LABEL_PROPS = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-transform', 'text-align'];
 type Inherited = Record<string, string>;
@@ -291,7 +295,9 @@ function button(table: MahElement, inherited: Inherited, ctx?: PostContext): Mah
   const bw = borderWidth(ad);
   const [top, right, bottom, left] = pad ? pad.map(pxNum) : [0, 0, 0, 0];
   const lines = labelLines(a.children);
-  let width = pxNum(getAttr(table, MARK.btn) || undefined);
+  const share = /^([\d.]+)%$/.exec(getAttr(table, MARK.btn) || '')?.[1];
+  // A label from data: the width the author says Outlook is to draw.
+  let width = pxNum(getAttr(table, MARK.btn) || undefined) ?? (lines ? undefined : pxNum(getAttr(table, MARK.wordWidth) || undefined));
   if (!width && lines && fontSize && left !== undefined && right !== undefined) {
     const weight = look('font-weight') || '';
     const bold = /bold|[6-9]00/.test(weight) || (a.children.length === 1 && isElement(a.children[0]) && ['b', 'strong'].includes(a.children[0].name));
@@ -300,11 +306,12 @@ function button(table: MahElement, inherited: Inherited, ctx?: PostContext): Mah
     // A little room to spare: text that doesn't fit would wrap onto a second line.
     if (wide) width = Math.ceil(wide * 1.03 + left + right + 2 * bw + 4);
   }
+  const drawn = share ? `${SHARE}${share}|${width ?? 200})` : width;
   // Outlined buttons have no fill; a picture or a colour Word can't read can't be drawn as one.
   const outline = !fill && bw > 0 && !moved.some((d) => /^background/.test(d.prop) && !/^\s*(transparent|none)\s*$/i.test(d.value));
-  if (!width || (!fill && !outline) || lh === undefined || top === undefined || bottom === undefined) {
+  if (!drawn || (!fill && !outline) || lh === undefined || top === undefined || bottom === undefined) {
     const at = Number(getAttr(a, MARK.at));
-    const why = !width
+    const why = !drawn
       ? lines
         ? 'its side padding isn’t in px'
         : 'its label comes from data, so its width isn’t known'
@@ -315,7 +322,7 @@ function button(table: MahElement, inherited: Inherited, ctx?: PostContext): Mah
       ctx?.diagnostics.push({
         level: 'warning',
         code: 'mah/btn-square',
-        message: `Classic Outlook draws this button with square corners: ${why}.${!width ? ' Give it a width.' : ''}`,
+        message: `Classic Outlook draws this button with square corners: ${why}.${!drawn ? (lines ? ' Give it a width.' : ' Give it a width, or an outlook-width.') : ''}`,
         ...(ctx.file ? { file: ctx.file } : {}),
         ...(ctx.src !== undefined && Number.isFinite(at) ? lineCol(ctx.src, at) : {}),
       });
@@ -338,7 +345,7 @@ function button(table: MahElement, inherited: Inherited, ctx?: PostContext): Mah
   const [open, close] = spacing ? ['', ''] : [`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td${place ? ` align="${place}"` : ''}>`, '</td></tr></table>'];
   const vml =
     `<!--[if mso]>${open}<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${href}" ` +
-    `style="height:${height}px;v-text-anchor:middle;width:${width}px;" arcsize="${arc}%" ${fill ? `fillcolor="${fill}"` : 'filled="f"'} ${stroke}>` +
+    `style="height:${height}px;v-text-anchor:middle;width:${drawn}px;" arcsize="${arc}%" ${fill ? `fillcolor="${fill}"` : 'filled="f"'} ${stroke}>` +
     `<w:anchorlock/><center style="${font}">${label}</center></v:roundrect>${close}<![endif]-->`;
   return wrap([{ type: 'comment', value: vml }, { type: 'comment', value: '<!--[if !mso]><!-->' }, table, { type: 'comment', value: '<!--<![endif]-->' }]);
 }

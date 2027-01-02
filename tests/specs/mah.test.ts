@@ -451,8 +451,11 @@ describe('classic Outlook', () => {
 
   test('fluid rows: inline-block columns with Outlook-only cells of the same widths', () => {
     const { html } = build('<row fluid gap="20px"><col width="200px"><p>a</p></col><col><p>b</p></col></row>');
-    expect(html).toContain('<!--[if mso]><td width="200" valign="top" style="width:200px"><![endif]--><div class="mah-s600" style="display:inline-block;vertical-align:top;width:100%;max-width:200px;box-sizing:border-box">');
-    expect(html).toContain('<!--[if mso]><td width="400" valign="top" style="width:400px;padding-left:20px"><![endif]--><div class="mah-s600 mah-g20" style="display:inline-block;vertical-align:top;width:100%;max-width:400px;box-sizing:border-box;padding-left:20px">');
+    // The gap is beside and under the column before it: one that wraps starts at the same edge.
+    expect(html).toContain('<!--[if mso]><td width="220" valign="top" style="width:220px;font-size:16px;padding-right:20px"><![endif]--><div class="mah-s600" style="display:inline-block;vertical-align:top;width:100%;max-width:220px;font-size:16px"><div class="mah-fr600-0 mah-fb600-0" style="padding-right:20px;padding-bottom:20px">');
+    expect(html).toContain('<!--[if mso]><td width="380" valign="top" style="width:380px;font-size:16px"><![endif]--><div class="mah-s600" style="display:inline-block;vertical-align:top;width:100%;max-width:380px;font-size:16px">');
+    expect(html).toMatch(/@media \(max-width: 600px\) \{\s*\.mah-fr600-0 \{ padding-right: 0 !important; \}/);
+    expect(html).toMatch(/@media screen and \(min-width: 601px\) \{\s*\.mah-fb600-0 \{ padding-bottom: 0 !important; \}/);
     // Nothing between the columns: a space would wrap the last one.
     expect(html).toMatch(/<\/div><!--\[if mso\]><\/td><!\[endif\]--><!--\[if mso\]><td/);
   });

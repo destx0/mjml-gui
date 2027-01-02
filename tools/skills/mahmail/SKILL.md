@@ -40,6 +40,7 @@ A project: `emails/*.mah`, `components/Name.mah`, `styles/*.css`, `assets/` (pic
 
 - `<box>` is the only container. Right in the body it can be `full-bleed`; padding, colour and border come from its class.
 - `<row>` holds only `<col>`, and stacks on phones unless `no-stack`. Also: `<grid cols>`, `<menu>`, `<social>`, `<video>`, `<table>`.
+- `<row fluid>` stacks without media queries too (Gmail apps with other accounts). `<btn width="100%">` fills its place; a rounded `<btn>` with a variable in its label needs `width` or `outlook-width` (px) for classic Outlook.
 - `#if`, `#else`, `#end`, `#foreach`: each at the start of its own line.
 - `{{prop | default}}` is a component's setting, `${name}` is data. Lists: `<each>…</each>` in the component, `<item label="…">` in its use.
 - CSS in the stylesheet, not `style=""`. `var(--x)` from `:root` works. Desktop first, phones in `@media (max-width: 480px)`. No flex, grid or position.

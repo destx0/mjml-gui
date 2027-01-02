@@ -7,6 +7,25 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.22.0',
+      date: '2027-01-02',
+      title: 'Sturdier columns, buttons and dark mode',
+      summary: 'Fluid rows hold their layout in every inbox, buttons can fill their place, and emails with dark colours say so.',
+      features: [
+        'A button’s width can be in %: width="100%" fills its place, in classic Outlook too.',
+        'outlook-width on a button: classic Outlook rounds it even when its label comes from data. Also in the Design panel, where the label has a variable.',
+        'An email with dark mode colours of its own gets the color-scheme tags by itself, unless you wrote them.',
+      ],
+      fixes: [
+        'Three columns in a fluid row no longer drop onto a second line by a rounded-up pixel.',
+        'Fluid columns that wrap where an inbox drops media queries start at the same edge, with the gap above them.',
+        'Yahoo and AOL show fluid columns with a gap side by side; they stacked them on desktop.',
+        'Right-to-left fluid rows keep each column’s own text direction, in Outlook too.',
+        'Line breaks a sending service adds between fluid columns no longer push the last one down.',
+        'A column only for phones is as wide as the screen there, and takes no room on desktop in a fluid row.',
+      ],
+    },
+    {
       version: '2.21.1',
       date: '2027-01-02',
       title: 'Compile-strategy benchmark for .mah',

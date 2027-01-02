@@ -21,10 +21,10 @@
  */
 import { MahAttr, MahDiagnostic, MahElement, MahNode, INLINE_TAGS, el, getAttr, hasAttr, isElement, lineCol, text, setAttr } from './ast';
 import { toHex } from './color';
-import { CssItem, Decl, parseDecls, printStyle, setStyle } from './css';
+import { CssItem, Decl, desktopQuery, parseDecls, printStyle, setStyle } from './css';
 import { printTight } from './format';
 import { MARK, mso, sides } from './lower';
-import { marginBox, plainColor, spaced, takeTwins } from './post';
+import { SHARE, SHARE_OF, marginBox, plainColor, spaced, takeTwins } from './post';
 
 const decls = (n: MahElement) => parseDecls(getAttr(n, 'style') || '');
 const lastValue = (list: Decl[], prop: string) => {
@@ -57,6 +57,8 @@ export interface PassContext {
   diagnostics: MahDiagnostic[];
   file: string;
   src?: string;
+  /** Whether a media query gives something around this element another font size. */
+  resized?: (n: MahElement) => boolean;
 }
 
 /* ------------------------------------------------------------------ lists */
@@ -313,6 +315,8 @@ interface Flow {
 export interface LayoutResult {
   /** Rules for the Outlook-only stylesheet. */
   msoCss: string;
+  /** Rules the fluid rows need in `<style>`. */
+  css: CssItem[];
 }
 
 /** Font size in px from a value and the inherited size. */
@@ -497,51 +501,153 @@ function vmlBackground(td: MahElement, fill: VmlFill, width: number | undefined)
   td.attrs.push({ name: MARK.ghost, value: null });
 }
 
+/** What a padding side comes to, and whether the gap between columns (written by the compiler) is what sets it. */
+function padding(list: Decl[], side: 'right' | 'bottom' | 'left'): { value: string; own: boolean } {
+  const at = { right: 1, bottom: 2, left: 3 }[side];
+  let out = { value: '0', own: false };
+  for (const d of list) {
+    if (d.prop === 'padding') out = { value: sides(d.value)[at], own: false };
+    else if (d.prop === `padding-${side}`) out = { value: d.value, own: true };
+  }
+  return out;
+}
+
+const classesOf = (n: MahElement) => (getAttr(n, 'class') || '').split(/\s+/).filter(Boolean);
+const mediaRule = (prelude: string, selector: string, prop: string, value: string): CssItem => ({
+  type: 'at',
+  name: 'media',
+  prelude,
+  rules: [{ type: 'rule', selector, decls: [{ prop, value, important: true }] }],
+});
+
 /**
  * A fluid-hybrid row: each column an inline-block div as wide as its
  * desktop width at most and 100% otherwise, so the columns sit side by
  * side where there's room and stack where there isn't, without `<style>`
- * (Gmail apps with other accounts). Word, which ignores a div's width,
- * gets an Outlook-only table of the same widths.
+ * (Gmail apps with other accounts, which drop `calc()` too: no help there).
+ * Word, which ignores a div's width, gets an Outlook-only table of the same
+ * widths.
+ *
+ * The gap is on the far side of the column before it and under it: a column
+ * that wraps starts where the first one does, with space above it. Where
+ * media queries work, the one that isn't needed goes.
+ *
+ * `fontSize`: what the text in it inherits, set again on each column, as the
+ * row's own is 0 (a line break a sending service adds between two columns
+ * would push the last one down). Undefined: left alone.
  */
-function fluidRow(table: MahElement, widths: (number | undefined)[]): void {
+function fluidRow(table: MahElement, widths: number[], gap: number, fontSize: number | undefined): CssItem[] {
   const tr = table.children.find(isElement);
-  if (!tr) return;
-  const cells = tr.children;
-  let index = 0;
-  const out: MahNode[] = [mso('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>')];
-  for (const c of cells) {
-    if (!isElement(c) || c.name !== 'td') {
+  if (!tr) return [];
+  const rtl = (getAttr(table, 'dir') || '').toLowerCase() === 'rtl';
+  const [near, far] = rtl ? (['right', 'left'] as const) : (['left', 'right'] as const);
+  const cols = tr.children
+    .filter((c): c is MahElement => isElement(c) && c.name === 'td')
+    .map((td, i) => {
+      const list = decls(td).filter((d) => !['vertical-align', 'width'].includes(d.prop) && !(d.prop === 'display' && d.value !== 'none'));
+      const before = padding(list, near);
+      const gapped = i > 0 && gap > 0 && before.own && before.value === `${gap}px`;
+      return {
+        td,
+        list: gapped ? list.filter((d) => d.prop !== `padding-${near}`) : list,
+        gapped,
+        width: Math.floor((widths[i] ?? 0) + 0.01),
+        offDesktop: lastValue(list, 'display') === 'none',
+        offPhone: classesOf(td).some((c) => /^mah-hm\d/.test(c)),
+        far: 0,
+        under: 0,
+      };
+    });
+  const shown = cols.filter((c) => !c.offDesktop);
+  // What rounding down left over: a px each, so the columns fill the row and never pass it.
+  const all = widths.reduce((s, w, i) => s + (cols[i]?.offDesktop ? 0 : w), 0);
+  for (let k = 0, left = Math.floor(all + 0.01) - shown.reduce((s, c) => s + c.width, 0); k < left && shown.length; k++) shown[k % shown.length].width++;
+  shown.forEach((c, i) => {
+    if (!i || !c.gapped) return;
+    shown[i - 1].far = gap;
+    shown[i - 1].width += gap;
+    c.width -= gap;
+  });
+  const onPhone = cols.filter((c) => !c.offPhone);
+  onPhone.forEach((c, i) => i && c.gapped && (onPhone[i - 1].under = gap));
+
+  const rules = new Map<string, CssItem[]>();
+  const out: MahNode[] = [mso(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${rtl ? ' dir="rtl"' : ''}><tr>`)];
+  for (const c of tr.children) {
+    const col = cols.find((x) => x.td === c);
+    if (!col) {
       out.push(c);
       continue;
     }
-    const w = Math.round(widths[index] ?? 0);
-    const valign = getAttr(c, 'valign') || 'top';
-    const list = decls(c).filter((d) => !['vertical-align', 'width', 'display'].includes(d.prop));
-    const msoStyle = printStyle([{ prop: 'width', value: `${w}px`, important: false }, ...list]);
-    out.push(mso(`<td width="${w}" valign="${valign}" style="${msoStyle}">`));
-    const attrs = c.attrs.filter((a) => !['width', 'valign', 'style', 'dir'].includes(a.name));
-    const div = el('div', attrs, c.children);
+    const { td, width } = col;
+    const valign = getAttr(td, 'valign') || 'top';
+    const dir = getAttr(td, 'dir');
+    const names = classesOf(td).filter((n) => !/^mah-gr?\d/.test(n));
+    const plus = (side: 'left' | 'right' | 'bottom', px: number): { decl: Decl[]; own: string } => {
+      const own = padding(col.list, side).value;
+      const n = pxOf(own);
+      // (An own padding that isn't in px stays as it is.)
+      return px && n !== undefined ? { decl: [{ prop: `padding-${side}`, value: `${n + px}px`, important: false }], own: own === '0' ? '0' : own } : { decl: [], own };
+    };
+    const beside = plus(far, col.far);
+    const below = plus('bottom', col.under);
+    const stackAt = Number(names.map((n) => /^mah-s(\d+)$/.exec(n)?.[1]).find(Boolean));
+    const add = (name: string, prelude: string, prop: string, value: string) => {
+      names.push(name);
+      rules.set(name, [mediaRule(prelude, `.${name}`, prop, value)]);
+    };
+    const key = (v: string) => v.replace(/[^\w]/g, '_');
+    if (stackAt && beside.decl.length) add(`mah-f${far[0]}${stackAt}-${key(beside.own)}`, `(max-width: ${stackAt}px)`, `padding-${far}`, beside.own);
+    if (stackAt && below.decl.length) add(`mah-fb${stackAt}-${key(below.own)}`, desktopQuery(stackAt + 1), 'padding-bottom', below.own);
+
+    // Its own in em or % is of what's around the row, not of the row's 0.
+    const own = lastValue(col.list, 'font-size');
+    const size = fontSize === undefined || (!own && lastValue(col.list, 'font')) ? undefined : fontPx(own, fontSize);
+    const font: Decl[] = size === undefined ? [] : [{ prop: 'font-size', value: `${Math.round(size * 100) / 100}px`, important: false }];
+    const list = font.length ? col.list.filter((d) => d.prop !== 'font-size') : col.list;
+    // Yahoo drops an inline `box-sizing`: what has padding or a border is a div inside the one with the width.
+    const ours = (d: Decl) => col.offDesktop && ['display', 'max-height', 'overflow', 'mso-hide'].includes(d.prop);
+    const look = [...list.filter((d) => !ours(d)), ...beside.decl, ...below.decl];
+    const inside = look.some((d) => /^(padding|border)(-|$)/.test(d.prop) && !/^border-(radius|collapse)$/.test(d.prop));
+    const outer = (name: string) => /^mah-(s|hm|hd[a-z]?)\d/.test(name);
+    const classAttr = (of: string[]): MahAttr[] => (of.length ? [{ name: 'class', value: of.join(' ') }] : []);
+    const attrs = td.attrs.filter((a) => !['width', 'valign', 'style', 'class', 'dir'].includes(a.name));
+    let children = td.children;
+    if (inside) {
+      const inner = el('div', [...classAttr(names.filter((n) => !outer(n))), ...attrs], children);
+      setStyle(inner, look);
+      children = [inner];
+    }
+    const div = el('div', [...classAttr(inside ? names.filter(outer) : names), ...(dir ? [{ name: 'dir', value: dir }] : []), ...(inside ? [] : attrs)], children);
     setStyle(div, [
-      { prop: 'display', value: 'inline-block', important: false },
+      ...(col.offDesktop ? [] : [{ prop: 'display', value: 'inline-block', important: false }]),
       { prop: 'vertical-align', value: valign, important: false },
       { prop: 'width', value: '100%', important: false },
-      { prop: 'max-width', value: `${w}px`, important: false },
-      { prop: 'box-sizing', value: 'border-box', important: false },
-      ...list,
+      { prop: 'max-width', value: `${width}px`, important: false },
+      ...font,
+      ...list.filter(ours),
+      ...(inside ? [] : look),
     ]);
     div.attrs.push({ name: MARK.ghost, value: null });
-    out.push(div, mso('</td>'));
-    index++;
+    // Hidden on desktop: no cell for Outlook.
+    if (col.offDesktop) {
+      out.push(div);
+      continue;
+    }
+    const msoStyle = printStyle([{ prop: 'width', value: `${width}px`, important: false }, ...font, ...list, ...beside.decl]);
+    out.push(mso(`<td width="${width}" valign="${valign}"${dir ? ` dir="${dir}"` : ''} style="${msoStyle}">`), div, mso('</td>'));
   }
   out.push(mso('</tr></table>'));
   // Printed with nothing between the columns: a space would push the last one onto a line of its own.
   const holder = el('td', [], out);
+  if (fontSize !== undefined) setStyle(holder, [{ prop: 'font-size', value: '0', important: false }]);
   printTight.add(holder);
   tr.children = [holder];
+  return Array.from(rules.values()).flat();
 }
 
 export function layoutPass(roots: MahNode[], ctx: PassContext): LayoutResult {
+  const css: CssItem[] = [];
   const classes = new Map<string, string>();
   const rules: string[] = [];
   const classFor = (copy: Decl[]) => {
@@ -620,7 +726,14 @@ export function layoutPass(roots: MahNode[], ctx: PassContext): LayoutResult {
       if (hasAttr(n, MARK.fluid)) {
         const tr = n.children.find(isElement);
         const tds = (tr?.children || []).filter((c): c is MahElement => isElement(c) && c.name === 'td');
-        fluidRow(n, cellWidths(tds, avail));
+        // (A column hidden on desktop has no width there.)
+        const shown = tds.filter((td) => lastValue(decls(td), 'display') !== 'none');
+        const known = cellWidths(shown, avail);
+        // No width to go by (an auto-width row somewhere unusual): it stays a table that stacks with media queries.
+        if (avail !== undefined) {
+          const at = new Map(shown.map((td, i) => [td, known[i] ?? 0]));
+          css.push(...fluidRow(n, tds.map((td) => at.get(td) ?? avail ?? 0), Number(getAttr(n, MARK.fluid)) || 0, ctx.resized?.(n) ? undefined : fontPx(inh['font-size']?.value, 16)));
+        }
       }
     } else if (n.name === 'tr') {
       const cells = n.children.filter((c): c is MahElement => isElement(c) && (c.name === 'td' || c.name === 'th'));
@@ -643,11 +756,15 @@ export function layoutPass(roots: MahNode[], ctx: PassContext): LayoutResult {
       // Inside an Outlook-only table: the ghost table, a fluid column's cell, a VML box.
       if (hasAttr(n, MARK.ghost)) depth++;
     }
-    for (const c of n.children) if (isElement(c)) visit(c, { avail, depth, inh });
+    for (const c of n.children) {
+      if (isElement(c)) visit(c, { avail, depth, inh });
+      // A button as wide as a share of its place: its drawn shape needs that in px.
+      else if (c.type === 'comment' && c.value.includes(SHARE)) c.value = c.value.replace(SHARE_OF, (_m, pct: string, or: string) => String(avail === undefined ? Number(or) : Math.floor((avail * Number(pct)) / 100)));
+    }
   };
 
   for (const r of roots) if (isElement(r)) visit(r, { depth: 0, inh: {} });
-  return { msoCss: rules.join('\n') };
+  return { msoCss: rules.join('\n'), css };
 }
 
 /** Temporary `data-mah-*` markers out (`positions` keeps `data-mah-at`); `url()` unquoted in every style. */

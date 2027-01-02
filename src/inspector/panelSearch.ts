@@ -20,6 +20,7 @@ const WORDS: Record<string, string> = {
   'stack-at': 'breakpoint mobile responsive',
   'stack-on': 'stack under beside side by side columns mobile tablet desktop responsive layout',
   'full-at': 'mobile responsive full width',
+  'outlook-width': 'outlook rounded corners square variable button width',
   'hide-on': 'hide visibility mobile desktop responsive',
   'mah:show-when': 'show when condition if velocity hide visible personalise dynamic logic',
   'mah:defaults': 'default preset new',

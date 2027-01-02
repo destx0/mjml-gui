@@ -6,8 +6,9 @@
  *
  * The host's `readFile` is the only I/O.
  */
+import { selectAll } from 'css-select';
 import { MahAttr, MahDiagnostic, MahElement, MahNode, el, getAttr, hasAttr, isBlankText, text } from './ast';
-import { CssItem, GENERATED_STYLE_ATTR, deviceClasses, importantInMedia, inlineCss, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from './css';
+import { CssItem, GENERATED_STYLE_ATTR, deviceClasses, importantInMedia, inlineCss, makeAdapter, markTextStyles, paintClasses, parseCss, parseDecls, printCss } from './css';
 import { printMah } from './format';
 import { shareMargins } from './gaps';
 import { MahHost, expandIncludes, resolvePath } from './include';
@@ -168,6 +169,52 @@ function linkHover(body: MahElement, color: string | undefined, underline: boole
   if (any) css.push({ type: 'rule', selector: '.mah-link:hover', decls });
 }
 
+/** Whether a rule in a media query changes the font size an element inherits. */
+function resizedText(roots: MahNode[], kept: CssItem[]): (n: MahElement) => boolean {
+  const selectors: string[] = [];
+  const walk = (list: CssItem[]) => list.forEach((it) => (it.type === 'rule' ? it.decls.some((d) => d.prop === 'font-size' || d.prop === 'font') && selectors.push(it.selector) : it.rules && walk(it.rules)));
+  walk(kept);
+  let found: Set<MahNode> | undefined;
+  let parentOf: (n: MahNode) => MahElement | null = () => null;
+  return (n) => {
+    if (!found) {
+      found = new Set();
+      const adapter = makeAdapter(roots);
+      parentOf = adapter.getParent;
+      for (const s of selectors) {
+        try {
+          (selectAll(s, roots as any, { adapter: adapter as any, xmlMode: false }) as unknown as MahNode[]).forEach((x) => found!.add(x));
+        } catch {
+          // a selector only some inboxes know
+        }
+      }
+    }
+    for (let at: MahElement | null = n; at; at = parentOf(at)) if (found.has(at)) return true;
+    return false;
+  };
+}
+
+/**
+ * The colour schemes an email with dark mode rules says it has: without it
+ * Apple Mail may darken the email itself instead. What the author wrote
+ * stands; an email whose dark rules set no colours (only another logo) says
+ * nothing, as text without a colour would turn white on its light boxes.
+ */
+function darkScheme(items: CssItem[]): { scheme: string } | undefined {
+  let said: string | undefined;
+  let colours = false;
+  const walk = (list: CssItem[], dark: boolean) =>
+    list.forEach((it) => {
+      if (it.type !== 'rule') return void (it.rules && walk(it.rules, dark || /prefers-color-scheme\s*:\s*dark/i.test(it.prelude || '')));
+      for (const d of it.decls) {
+        if (d.prop === 'color-scheme') said ??= d.value;
+        else if (dark && /^(color|background|background-color)$/.test(d.prop)) colours = true;
+      }
+    });
+  walk(items, false);
+  return said ? { scheme: said } : colours ? { scheme: 'light dark' } : undefined;
+}
+
 /** Compile a .mah file read through `host`. */
 export function compileMah(path: string, host: MahHost, opts: CompileOptions = {}): CompileResult {
   const src = host.readFile(path);
@@ -285,7 +332,8 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   if (doc.phoneText) phoneText(body, doc.phoneText, doc.generatedCss);
   if (doc.linkHover || doc.linkUnderline === 'hover') linkHover(body, doc.linkHover, doc.linkUnderline === 'hover', doc.generatedCss);
   body.children = postProcess(body.children, body, { diagnostics, file: path, src });
-  const { msoCss } = layoutPass([body], { ...pass, src });
+  const { msoCss, css: fluidCss } = layoutPass([body], { ...pass, src, resized: resizedText([body], kept) });
+  doc.generatedCss.push(...fluidCss);
   flattenHidden(body.children);
   finish([body], opts.positions);
 
@@ -302,6 +350,10 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   const darkMarkers: CssItem[] = hasTag(body, ['ul', 'ol'])
     ? [{ type: 'at', name: 'media', prelude: '(prefers-color-scheme: dark)', rules: [{ type: 'rule', selector: 'li::marker', decls: [{ prop: 'color', value: '#c4c4c4', important: true }] }] }]
     : [];
+  const schemeMeta = doc.head.some((h) => h.type === 'element' && h.name === 'meta' && /^(supported-)?color-schemes?$/i.test(getAttr(h, 'name') || ''));
+  const scheme = schemeMeta ? undefined : darkScheme(items);
+  // (A `:root` rule of the author's matches nothing here, so it isn't among the kept ones.)
+  if (scheme && !printCss(kept).includes('color-scheme: ' + scheme.scheme)) doc.generatedCss.unshift(...parseCss(`:root { color-scheme: ${scheme.scheme}; supported-color-schemes: ${scheme.scheme}; }`));
   const styleText = [BASE_CSS, printCss([...doc.generatedCss, ...kept, ...darkMarkers])].filter(Boolean).join('\n');
   // The compiler's metas, unless the author wrote their own.
   const authorMeta = (test: (m: MahElement) => boolean) => doc.head.some((h) => h.type === 'element' && h.name === 'meta' && test(h));
@@ -311,6 +363,7 @@ export function compileMahSource(src: string, opts: CompileOptions & { path: str
   if (!authorMeta(metaName('viewport'))) defaults.push(el('meta', [{ name: 'name', value: 'viewport' }, { name: 'content', value: 'width=device-width, initial-scale=1' }]));
   if (!authorMeta(metaName('x-apple-disable-message-reformatting'))) defaults.push(el('meta', [{ name: 'name', value: 'x-apple-disable-message-reformatting' }]));
   if (!authorMeta(metaName('format-detection'))) defaults.push(el('meta', [{ name: 'name', value: 'format-detection' }, { name: 'content', value: 'telephone=no, date=no, address=no, email=no, url=no' }]));
+  if (scheme) for (const name of ['color-scheme', 'supported-color-schemes']) defaults.push(el('meta', [{ name: 'name', value: name }, { name: 'content', value: scheme.scheme }]));
   const xua: MahNode[] = authorMeta((m) => (getAttr(m, 'http-equiv') || '').toLowerCase() === 'x-ua-compatible')
     ? []
     : [{ type: 'comment', value: '<!--[if !mso]><!--><meta http-equiv="X-UA-Compatible" content="IE=edge"><!--<![endif]-->' }];

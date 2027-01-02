@@ -205,11 +205,11 @@ function layoutOf(m: Component, editor: Editor): { attrs: Record<string, string>
     return { attrs, style: decls.join(';'), classes: [] };
   }
   if (type === T.btn) {
-    const width = px(attr(m, 'width'));
+    const width = /^\s*\d+(\.\d+)?%\s*$/.test(attr(m, 'width') || '') ? attr(m, 'width')!.trim() : px(attr(m, 'width'));
     // None: where the block it's in puts it, as in the email.
     const align = attr(m, 'align');
     const decls = ['text-decoration:none', 'text-align:center'];
-    if (width !== undefined) decls.push('display:block', `width:${width}px`, 'max-width:100%', 'box-sizing:border-box');
+    if (width !== undefined) decls.push('display:block', `width:${typeof width === 'number' ? `${width}px` : width}`, 'max-width:100%', 'box-sizing:border-box');
     // Its own table, not the row's: `border-collapse` is inherited, and collapsed there is no padding and no corners.
     else decls.push('display:table', 'border-collapse:separate', 'border-spacing:0');
     if (align === 'center') decls.push('margin-left:auto !important', 'margin-right:auto !important');

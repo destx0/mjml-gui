@@ -75,6 +75,8 @@ export { px };
 export const MARK = {
   box: 'data-mah-box',
   btn: 'data-mah-btn',
+  /** `<btn outlook-width>`: how wide Word draws the shape of a button whose label comes from data. */
+  wordWidth: 'data-mah-word-width',
   /** A table the compiler makes (row, grid, menu…) whose margins, if any, become padding on a cell around it (post.ts). */
   spacedRow: 'data-mah-spaced-row',
   /** A `<box max-width>` that sits outside the content column (value: px, or `full` for `full-bleed`). */
@@ -387,7 +389,7 @@ class Lowerer {
    * desktop: hidden inline (and from Outlook, which never sees it: it's in a
    * non-Outlook comment), shown on phones by a class.
    */
-  hidden(nodes: MahNode[], hide: Hide): MahNode[] {
+  hidden(nodes: MahNode[], hide: Hide, stacked = false): MahNode[] {
     const target = nodes.find(isElement);
     if (!target) return nodes;
     if (hide.on === 'mobile') {
@@ -396,7 +398,7 @@ class Lowerer {
       addClass(target.attrs, cls);
       return nodes;
     }
-    const { display, key } = displayOf(target.name);
+    const { display, key } = stacked ? displayOf('div') : displayOf(target.name);
     const cls = `mah-hd${key}${hide.bp}`;
     this.rule(hide.bp, `.${cls}`, { display, 'max-height': 'none', overflow: 'visible' });
     addClass(target.attrs, cls);
@@ -604,13 +606,17 @@ class Lowerer {
     const td = el('td', cell.attrs, this.nodes(this.trimmed(c.children)));
     gen(td, cell.style);
     if (!hide) return td;
-    const out = this.hidden([td], hide);
+    // Where the row stacks it is a block like the other columns, as wide as the screen.
+    const at = row.steps.filter((x) => x.bp >= hide.bp).pop();
+    const out = this.hidden([td], hide, at ? at.under : row.under);
     // One node in the row: a desktop-hidden cell travels with its comments.
     return out.length === 1 ? out[0] : el('mah-cells', [], out);
   }
 
   btn(n: MahElement): MahElement {
-    const width = px(getAttr(n, 'width'));
+    // In px, or a share of the place it's in (`100%`).
+    const share = /^\s*(\d+(?:\.\d+)?%)\s*$/.exec(getAttr(n, 'width') || '')?.[1];
+    const width = share ?? px(getAttr(n, 'width'));
     const align = getAttr(n, 'align');
     const fullAt = px(getAttr(n, 'full-at'));
     const tableAttrs = TABLE_ATTRS(width ? String(width) : null);
@@ -623,12 +629,13 @@ class Lowerer {
     }
     const hover = this.hoverClass(getAttr(n, 'hover-bg'), getAttr(n, 'hover-color'), getAttr(n, 'hover-border'));
     if (hover) addClass(tclass, hover);
-    const aAttrs = n.attrs.filter((a) => !['width', 'align', 'full-at', ...HOVER_ATTRS].includes(a.name));
+    const aAttrs = n.attrs.filter((a) => !['width', 'align', 'full-at', 'outlook-width', ...HOVER_ATTRS].includes(a.name));
     if (!hasAttr(n, 'href')) this.warn('mah/btn-href', '<btn> has no href.', n);
     const a = el('a', aAttrs, this.nodes(n.children));
     gen(a, `display:${width ? 'block' : 'inline-block'};text-decoration:none;text-align:center`);
     const td = el('td', [{ name: 'align', value: 'center' }], [a]);
-    return el('table', [...tableAttrs, ...tclass, { name: MARK.btn, value: width ? String(width) : null }], [el('tr', [], [td])]);
+    const word = px(getAttr(n, 'outlook-width'));
+    return el('table', [...tableAttrs, ...tclass, { name: MARK.btn, value: width ? String(width) : null }, ...(word ? [{ name: MARK.wordWidth, value: String(word) }] : [])], [el('tr', [], [td])]);
   }
 
   /**

@@ -327,3 +327,20 @@ test('a picture made smaller on Mobile takes its column with it', async () => {
   expect(now).toMatch(/<col[^>]*width="212px"[^>]*><img[^>]*width="212"/);
   expect(now.match(/width:\s*120px/g)).toHaveLength(2);
 });
+
+test('a button as wide as its place, and its width in Outlook where its label comes from data', async () => {
+  const look = 'style="background:#123456;color:#fff;padding:10px 20px;border-radius:6px"';
+  // (Drawn by hand: a test page has no canvas.)
+  const layoutStyle = (cmp: Component) => {
+    const view = new (editor.Components.getType('mahl-btn') as any).view({ model: cmp, config: (editor.Components as any).getConfig() });
+    view.render();
+    return view.el.getAttribute('style') || '';
+  };
+  await open(`<box><btn href="https://a.b" width="100%" ${look}>Go</btn><btn href="https://a.b" ${look}>Hi $name</btn></box>`);
+  const wide = by('btn');
+  expect(layoutStyle(wide)).toMatch(/display:block;width:100%/);
+  const rows = (cmp: Component) => mahSections(editor, cmp).el;
+  expect(rows(wide).querySelector('[title*="classic Outlook draws"]')).toBeNull();
+  expect(rows(by('btn', 1)).innerHTML).toContain('classic Outlook draws the rounded button');
+  expect(source()).toContain('width="100%"');
+});

@@ -141,7 +141,8 @@ export const TAGS: Record<string, TagSpec> = {
     variants: [{ label: 'btn full on phones', doc: 'As wide as the screen below 480px', snippet: ' href="${1:https://}" full-at="480px">$0</btn>' }],
     attrs: {
       href: HREF,
-      width: { doc: 'Fixed width (px); empty fits the label', default: 'as wide as its label', units: ['px'] },
+      width: { doc: 'Width: px, or % of its place; empty fits the label', default: 'as wide as its label', values: ['100%'], units: ['px', '%'] },
+      'outlook-width': { doc: 'Width classic Outlook draws (px) when the label comes from data', units: ['px'], note: 'Only for a rounded button without a width whose label has a variable in it: make it wide enough for the longest one.' },
       align: ALIGN,
       'full-at': { doc: 'Full width below this screen width (px)', values: ['480px', '600px'], default: 'never', units: ['px'] },
       'hover-bg': { doc: 'Fill under the pointer', kind: 'color', note: HOVER_NOTE },

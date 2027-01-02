@@ -230,13 +230,11 @@ export function layoutRows(editor: Editor, cmp: Component, to: Sheet): void {
     add('Link', linkField(b, { newTab: true }));
     add(
       'Width',
-      numberField(b, {
-        attr: 'width',
-        label: 'W',
-        title: 'Fixed width (px): also draws the Outlook button',
-        placeholder: 'fit',
-      }),
+      textField(b, { attr: 'width', sizes: true, placeholder: 'fit', title: 'px, or % of its place (100% fills it); empty fits the label', mono: true }),
     );
+    // A label from data has no width to draw in Outlook.
+    if (b.get('outlook-width').value || (!b.get('width').value && /\$!?[{a-z_]/i.test(String(cmp.get('content') || cmp.toHTML?.() || ''))))
+      add('In Outlook', numberField(b, { attr: 'outlook-width', label: 'W', title: 'Width classic Outlook draws the rounded button at (px): its label comes from data, so leave room for the longest', placeholder: 'square' }));
     add('Align', segmentedField(b, { attr: 'align', segments: ALIGN, fallback: placeOf(cmp), title: 'Button alignment' }));
     add(
       'Full below',

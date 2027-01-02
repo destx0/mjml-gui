@@ -7,6 +7,18 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.23.1',
+      date: '2027-01-02',
+      title: 'Is the email right? A benchmark that checks',
+      summary: 'npm run bench:render draws 61 small emails in a browser, in the inbox previews and on the canvas, and checks each against what its author asked for.',
+      features: [
+        'Layout: gaps, columns, grids, full-width buttons and pictures, and dark logos at six widths and in the dark, in pixels.',
+        'Inboxes: the same emails in Gmail, its apps, Outlook.com, Yahoo and Mail on iPhone, in the dark and with images off.',
+        'Canvas: whether everything is where it is in the email, on Desktop, Tablet and Mobile.',
+        'Problems it found are kept in a list, so a new one stands out.',
+      ],
+    },
+    {
       version: '2.23.0',
       date: '2027-01-02',
       title: 'Phones, spacing and dark logos',

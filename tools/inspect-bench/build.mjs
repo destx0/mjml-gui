@@ -1,4 +1,4 @@
-/** The page of the benchmark, built from a copy of mahMail, and a small server for it. */
+/** The page of a benchmark (this one's, or the one in `root`), built from a copy of mahMail, and a small server for it. */
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -10,10 +10,10 @@ import { build } from 'vite';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
-export async function buildPage(app, out) {
+export async function buildPage(app, out, root = here) {
   await build({
     configFile: false,
-    root: here,
+    root,
     logLevel: 'error',
     define: { __GJS_VERSION__: '"bench"', __APP_VERSION__: '"bench"' },
     resolve: {
@@ -26,7 +26,7 @@ export async function buildPage(app, out) {
     },
     plugins: [svelte({ configFile: false, compilerOptions: { runes: true } })],
     worker: { format: 'es' },
-    build: { outDir: out, emptyOutDir: true, minify: false, chunkSizeWarningLimit: 9999, rolldownOptions: { input: path.join(here, 'page.ts'), output: { entryFileNames: 'page.js' } } },
+    build: { outDir: out, emptyOutDir: true, minify: false, chunkSizeWarningLimit: 9999, rolldownOptions: { input: path.join(root, 'page.ts'), output: { entryFileNames: 'page.js' } } },
   });
 }
 

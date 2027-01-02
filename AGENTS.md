@@ -54,6 +54,12 @@
 - `fluidRow` (`src/mah/outlook.ts`) is for inboxes that drop `<style>`: no `calc()` there (Gmail drops it for the same accounts), and no
   padding on the div that has the width (Yahoo drops an inline `box-sizing`). Check changes in the models `gmail-app-other` and `yahoo`.
 
+## Is the output right
+- `npm run bench:render` (`tools/render-bench/`, a minute) after a change of the compiler, the canvas or the inbox previews. `cases.mjs`: small
+  emails with what must be true of each, from what its author wrote, never from what the compiler makes. Drawn in a browser, in the inbox models
+  and on the canvas, which has to match the email. `baseline.json`: the misses that are open; only new ones fail it. Fixed one: `--save`.
+  A new layout setting gets a case. `bench:compile` only compares outputs with each other.
+
 ## Space and phones
 - `<box gap>` (`src/mah/boxGap.ts`) writes margins, which `gaps.ts` and `post.ts` then treat as any other. Before the first block that is always
   there the gap is under each, after it above: a condition or `hide-on` leaves nothing over. The canvas has its own rules for it (`gapCss`).

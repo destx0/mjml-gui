@@ -8,10 +8,11 @@ import { CLIENT_VARIANTS, type ClientVariant, WIDESCREEN, variantById } from '..
 import { drawEmail, missingLabel, settleImages } from '../clientPreview/draw';
 import { type Models, loadModels } from '../clientPreview/models';
 import { EL_PATH_ATTR, type SourceIndex, recordFor, tagSourceForPreview } from '../htmlTools/devtools/sourceTag';
+import { velocityProblems } from '../codeEditor/vmBlocks';
 import { resolveAssets, standInImages } from '../library/context';
 import { VELOCITY_SYNTAX_RE, scaffoldData, velocity } from '../templating/velocity';
 import { parseDataXml, renderCase } from '../testData/dataSet';
-import { type Reader, reader, readItems } from './facts';
+import { type Reader, reader, readItems, tagName } from './facts';
 import { sectionsOf } from './sections';
 import type { Item, Section, View } from './types';
 
@@ -24,6 +25,8 @@ export interface EmailInput {
   files?: Record<string, string>;
   /** Pictures the email names (`cid:logo`, `assets/a.png`) as data: addresses. */
   images?: Record<string, string>;
+  /** The file is in this encoding, not UTF-8. */
+  charset?: string;
   data?: { name: string; text: string };
   /** `derived.vm`: #set lines that run before the template. */
   derived?: string;
@@ -59,13 +62,20 @@ export interface Drawn extends View {
 }
 
 const PLAIN = 'width:';
+/** Velocity that came out as it is written. */
+export const LEFT_OVER = /\$!?\{?[A-Za-z_][\w.]*(?:\([^)]*\))?\}?|#(?:if|else|end|foreach|set)\b/;
 /** Classic Outlook draws with Word: its model is left out here. */
 export const CLIENTS: readonly ClientVariant[] = CLIENT_VARIANTS.filter((v) => v.id !== 'outlook');
 export const DEFAULT_CLIENTS = ['gmail', 'gmail-app.iphone'];
+/** Gmail's dark mode isn't known: asked for it without an inbox, these are measured. */
+const DARK_CLIENTS = ['apple-mail', 'apple-mail.iphone'];
 
-export function clientIds(asked: unknown, fallback: string[] = DEFAULT_CLIENTS): string[] {
+export function clientIds(asked: unknown, fallback: string[] = DEFAULT_CLIENTS, dark = false): string[] {
   const list = (Array.isArray(asked) ? asked : typeof asked === 'string' ? asked.split(',') : []).map((s) => String(s).trim()).filter(Boolean);
-  if (!list.length) return fallback;
+  if (!list.length) {
+    const known = dark ? fallback.filter((id) => variantById(id)?.dark) : fallback;
+    return known.length ? known : DARK_CLIENTS;
+  }
   const out = list.flatMap((id) => {
     if (id === 'all') return CLIENTS.map((c) => c.id);
     if (id === 'phones') return CLIENTS.filter((c) => c.device === 'phone').map((c) => c.id);
@@ -108,6 +118,8 @@ export type Filled = Pick<Email, 'html' | 'mark' | 'index' | 'notes'>;
 export function fillIn(code: string, input: EmailInput, notes: string[], blobs: string[], made?: Map<string, string>): Filled {
   const { taggedHtml, index } = tagSourceForPreview(code);
   let html = taggedHtml;
+  const broken = VELOCITY_SYNTAX_RE.test(code) ? velocityProblems(code) : [];
+  broken.slice(0, 5).forEach((d) => notes.push(`Velocity, line ${code.slice(0, d.start).split('\n').length}: ${d.message}. What is drawn can't be relied on.`));
   if (VELOCITY_SYNTAX_RE.test(code)) html = fill(html, code, input, notes);
   for (const [ref, url] of Object.entries(input.images ?? {})) for (const q of ['"', "'"]) html = html.split(`${q}${ref}${q}`).join(`${q}${url}${q}`);
   for (const [ref, url] of Object.entries(input.images ?? {})) html = html.split(`url(${ref})`).join(`url(${url})`);
@@ -118,6 +130,7 @@ export function fillIn(code: string, input: EmailInput, notes: string[], blobs: 
 
 export async function prepare(id: string, input: EmailInput): Promise<Email> {
   const notes: string[] = [];
+  if (input.charset) notes.push(`The file is not UTF-8: read as ${input.charset}.`);
   const blobs: string[] = [];
   const filled = fillIn(await htmlOf(input, notes), input, notes, blobs);
   const linesOf = input.kind === 'mah' ? 'the HTML compiled from it' : input.name || 'the HTML';
@@ -188,7 +201,10 @@ function fill(html: string, code: string, input: EmailInput, notes: string[]): s
       if (!set.cases[at]) throw new AskError(`No case "${input.case}" in ${input.data.name}: it has ${set.cases.length} (1 is "${set.cases[0]?.label}").`);
       values = set.cases[at].values;
       if (set.cases.length > 1) notes.push(`Data: case ${at + 1} of ${set.cases.length} ("${set.cases[at].label}"); pick another with "case".`);
-    } else if (input.data) values = JSON.parse(input.data.text);
+    } else if (input.data) {
+      values = JSON.parse(input.data.text);
+      if (!values || typeof values !== 'object' || Array.isArray(values)) throw new AskError(`${input.data.name} has to be an object of values: { "name": "Ann" }.`);
+    }
     else {
       values = scaffoldData(velocity.variables(code));
       notes.push('No data was given: the Velocity values are made up. Pass "data" (.json or .xml) for real ones.');
@@ -232,6 +248,7 @@ export function draw(email: Email, client: string, dark = false): Promise<Drawn>
 async function drawNow(email: Email, client: string, dark: boolean): Promise<Drawn> {
   const at = host();
   const notes: string[] = [];
+  let light = dark;
   let frame: HTMLIFrameElement;
   let label: string;
   let width: number;
@@ -253,7 +270,7 @@ async function drawNow(email: Email, client: string, dark: boolean): Promise<Dra
     const variant = variantById(client)!;
     ({ width } = variant);
     label = `${variant.name}${dark && variant.dark ? ', dark' : ''}`;
-    if (dark && !variant.dark) notes.push('Its dark mode is not known: drawn light.');
+    light = dark && !variant.dark;
     const drawn = await drawEmail(await (models ??= loadModels()), at, email.html, variant, dark, undefined, { mark: email.mark });
     if (!drawn.frame || drawn.findings.ready === 'error') {
       at.remove();
@@ -270,9 +287,11 @@ async function drawNow(email: Email, client: string, dark: boolean): Promise<Dra
   const tall = Math.ceil(Math.max(doc.documentElement.scrollHeight, doc.body?.scrollHeight ?? 0));
   frame.style.height = `${tall}px`;
   const rd = reader(doc, (el) => recordFor(email.index, el.getAttribute(EL_PATH_ATTR))?.line ?? null);
-  const { items, page, height } = readItems(rd);
+  const { items, page, height, cut } = readItems(rd);
+  cut.slice(0, 5).forEach((c) => notes.push(`Cut off by ${tagName(rd, c.by)}, which is too small and hides what is over its edge: "${c.text.slice(0, 60)}"`));
+  if (cut.length > 5) notes.push(`and ${cut.length - 5} more texts cut off`);
   const small = Math.round(rd.scale * 1000) / 1000;
-  return { client, label, width, height: Math.round(height), scale: small, page, items, doc, frame, notes, clip, reader: rd };
+  return { client, label, width, height: Math.round(height), scale: small, page, items, doc, frame, notes, clip, reader: rd, ...(light ? { light } : {}) };
 }
 
 /**
@@ -290,6 +309,10 @@ async function number(email: Email): Promise<void> {
   }
   keys.forEach((k, i) => email.numbers.set(k, i + 1));
   [wide, narrow].forEach((v) => give(email, v));
+  if (VELOCITY_SYNTAX_RE.test(email.index.source)) {
+    const left = [...new Set([...wide.items, ...narrow.items].flatMap((i) => i.runs.flatMap((q) => LEFT_OVER.exec(q.text)?.[0] ?? [])))];
+    if (left.length) email.notes.push(`Velocity code shows in the email: ${left.slice(0, 6).join(', ')}${left.length > 6 ? ` and ${left.length - 6} more` : ''}. ${left.some((c) => c.startsWith('$')) ? 'The data has no value for it.' : ''}`.trim());
+  }
   email.sections = sectionsOf(wide.items.length ? wide : narrow);
   const shown = new Set(email.sections.flatMap((s) => s.items));
   for (let n = 1; n <= keys.length; n++) {
@@ -310,6 +333,14 @@ function give(email: Email, view: View): void {
       (email.sections.find((s) => s.items.includes(before)) ?? email.sections[email.sections.length - 1])?.items.push(n);
     }
     it.n = n;
+  }
+  for (const it of view.items) {
+    if (it.kind !== 'image') continue;
+    const raw = recordFor(email.index, it.el.getAttribute(EL_PATH_ATTR))?.attrs.src?.rawValue ?? '';
+    const drawn = it.el.getAttribute('data-email-client-missing') || it.el.getAttribute('src') || '';
+    // Filled in by Velocity: as it came out, unless it is an address made here.
+    it.src = raw && (!VELOCITY_SYNTAX_RE.test(raw) || /^blob:/.test(drawn)) ? raw : drawn;
+    it.file = email.input.images?.[it.src];
   }
   // A picture without alt text goes by the name the code gives it, not by the address it was drawn from.
   for (const it of view.items) {

@@ -75,7 +75,9 @@ export function draw({ measured, frame, slot, layers, beside, reveal }: DrawOpti
 
   /* ---------- distances ---------- */
   const taken: Box[] = [];
-  const clash = (a: Box) => taken.some((b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t);
+  const meets = (a: Box, all: Box[]) => all.some((b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t);
+  /** The letters themselves, without the air over and under them. */
+  const words = items.flatMap((it) => it.lines.map((b): Box => ({ l: b.l * k, r: b.r * k, t: (b.t + height(b) * 0.2) * k, b: (b.b - height(b) * 0.2) * k })));
   const chip = (d: Band) => {
     const y = d.axis === 'y';
     const [from, to] = [d.from * k, d.to * k];
@@ -86,16 +88,24 @@ export function draw({ measured, frame, slot, layers, beside, reveal }: DrawOpti
     let at = (from + to) / 2;
     if (d.side && to - from < along) at = d.side === 'top' || d.side === 'left' ? to - along / 2 : from + along / 2;
     const free = Math.max(0, (d.hi - d.lo) * k - over);
+    // In the band where no words are; else right beside it; else over words, but never over another number.
+    const first = d.lo * k + ((d.hi - d.lo) * k - free) / 2;
+    const places = [...[0.5, 0.25, 0.75, 0, 1].map((f) => first + free * f), d.hi * k + over / 2 + 2, d.lo * k - over / 2 - 2];
+    const end = y ? seen.width : seen.height;
     let best: Box | null = null;
-    for (const f of [0.5, 0.25, 0.75, 0, 1]) {
-      const c = d.lo * k + ((d.hi - d.lo) * k - free) / 2 + free * f;
+    let spare: Box | null = null;
+    for (const [i, c] of places.entries()) {
+      if (i > 4 && (c - over / 2 < 0 || c + over / 2 > end)) continue;
       const b = y ? { l: c - w / 2, r: c + w / 2, t: at - CHIP_H / 2, b: at + CHIP_H / 2 } : { l: at - w / 2, r: at + w / 2, t: c - CHIP_H / 2, b: c + CHIP_H / 2 };
-      best ??= b;
-      if (!clash(b)) {
+      spare ??= b;
+      if (meets(b, taken)) continue;
+      if (!meets(b, words)) {
         best = b;
         break;
       }
+      if (spare === null || meets(spare, taken)) spare = b;
     }
+    best ??= spare;
     if (!d.edge?.quiet) taken.push(best!);
     const most = d.parts.reduce<Band['parts'][number] | null>((a, p) => (a && a.px >= p.px ? a : p), null);
     const el = add(`${C}-num is-${d.edge ? `edge${d.edge.quiet ? ' is-quiet' : ''}` : KIND[most?.kind ?? 'unknown']}`);

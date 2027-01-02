@@ -1,6 +1,6 @@
 /** The data sheet: what the picture shows, as text an agent reads exactly. */
 import type { Drawn, Email } from './engine';
-import { cornersText, height, round, tagName, width } from './facts';
+import { cornersText, height, letters, round, tagName, width } from './facts';
 import { bodyOf, edgeGaps, edgesOf, edgesText } from './edges';
 import { gapBetween, insetOf, neighbours, ragged } from './gaps';
 import { sidesText } from './refs';
@@ -124,8 +124,10 @@ export function warnings(view: Drawn, items: Item[], email: Email): string[] {
     if (it.hiddenCorners) out.push(`${ref(it)}: corners set to ${cornersText(it.hiddenCorners.set)} don't show (${it.hiddenCorners.why})`);
     if (it.kind === 'image' && it.alt === null) out.push(`${ref(it)}: no alt text`);
     if (it.box.r * view.scale > view.width + 1.5) out.push(`${ref(it)}: ${round(it.box.r - view.width / view.scale)} too wide for the screen`);
-    const seen = it.runs[0] && it.runs[0].size * view.scale;
-    if (seen && seen < 11) out.push(`${ref(it)}: text shows at ${round(seen)}px, hard to read`);
+    // The smallest one has to read: not a ® or a footnote's number.
+    const small = it.runs.filter((r, i) => r.size >= 2 && (!i || letters(r.text).length > 2)).reduce<Run | null>((a, r) => (a && a.size <= r.size ? a : r), null);
+    const seen = small && small.size * view.scale;
+    if (seen && seen < 11) out.push(`${ref(it)}: ${small.size < it.runs[0].size ? `"${cut(small.text, 24)}"` : 'text'} shows at ${round(seen)}px, hard to read`);
   }
   const lost = [...email.numbers.values()].filter((n) => !view.items.some((i) => i.n === n) && items.length === view.items.length);
   if (lost.length) out.push(`Not shown here: ${ranges(lost)}`);
@@ -144,4 +146,4 @@ export function ranges(list: number[]): string {
   return out.join(', ');
 }
 
-export const viewHead = (v: Drawn) => `${v.label} [${v.client}] · ${v.width} wide${v.scale < 0.995 || v.scale > 1.005 ? ` · shown at ${Math.round(v.scale * 100)}%: on screen every length is ×${v.scale}` : ''}`;
+export const viewHead = (v: Drawn) => `${v.label} [${v.client}] · ${v.width} wide${v.light ? ' · LIGHT: how it does dark mode is not known' : ''}${v.scale < 0.995 || v.scale > 1.005 ? ` · shown at ${Math.round(v.scale * 100)}%: on screen every length is ×${v.scale}` : ''}`;

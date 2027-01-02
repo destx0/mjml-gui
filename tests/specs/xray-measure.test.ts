@@ -224,6 +224,126 @@ describe.skipIf(!browsers().some((b: string) => fs.existsSync(b)))('the X-ray', 
     expect(laid.html).toContain('#if($x == 1)');
   });
 
+  const P = (inner: string, css = '') => `<style>body{margin:0;font-family:Arial}${css}</style>\n<div style="padding:20px;font-size:16px;line-height:24px;color:#333">${inner}</div>`;
+  const p = (words: string, css = '') => `<p style="margin:0;${css}">${words}</p>`;
+  const edit = (a: string, b: string) => ask('compare', P(b), {}, { before: `b${n}`, beforeInput: { kind: 'html', name: 'a.html', source: P(a) } });
+
+  test('dark mode nobody knows is never passed off as dark', async () => {
+    const rule = { item: 'text', property: 'color', equals: '#333333' };
+    const dark = await ask('check', P(p('Words')), { dark: true, rules: [rule, { item: 'text', property: 'font-size', equals: 16 }] });
+    expect(dark.data.pass).toBe(false);
+    expect(dark.data.results.map((r: any) => [r.pass, r.fails.length])).toEqual([[false, 0], [true, 0]]);
+    expect(dark.text).toContain('NOT KNOWN: 1 of 2');
+    for (const [tool, args] of [['xray', {}], ['inspect', { item: 'Words' }], ['find', {}], ['map', {}]] as const) expect((await ask(tool, P(p('Words')), { dark: true, ...args })).text, tool).toContain('LIGHT: how it does dark mode is not known');
+  });
+
+  test('an edit one can see is never "no change"', async () => {
+    const img = (src: string) => `<img src="${src}" alt="Logo" width="100" height="40" style="display:block">`;
+    const link = (to: string) => p(`See <a href="${to}">this page</a> now`);
+    const cases: [string, string, string, RegExp][] = [
+      [img('https://x.invalid/a.png'), img('https://x.invalid/b.png'), 'src', /a\.png → .*b\.png/],
+      [link('https://a.test/1'), link('https://a.test/2'), 'href', /\/1 → .*\/2/],
+      [p('Words'), p('Words', 'font-style:italic'), 'font-style', /normal → italic/],
+      [p('Words'), p('Words', 'text-decoration:underline'), 'text-decoration', /none → underline/],
+      [p('Words'), p('Words', 'font-family:Georgia'), 'font-family', /Arial → Georgia/],
+      [`<div style="background:#eee">${p('In')}</div>`, `<div style="background:#eee;box-shadow:0 2px 8px #000">${p('In')}</div>`, 'shadow', /none → /],
+      [p('Big <span style="color:#00f">blue</span>'), p('Big <span style="color:#f00">blue</span>'), 'styles', /#0000FF.* → .*#FF0000/],
+      [p('Alpha') + p('Beta') + p('Gamma'), p('Beta') + p('Alpha') + p('Gamma'), 'place', /first|after/],
+    ];
+    for (const [a, b, what, how] of cases) {
+      const { data, text } = await edit(a, b);
+      expect(Object.assign({}, ...data[0].changes)[what], what).toMatch(how);
+      expect(text, what).not.toContain('No change');
+    }
+    expect((await edit(link('#a'), link('#a'))).text).toContain('No change in what is seen');
+    // Something new above moves nothing.
+    expect(JSON.stringify((await edit(p('Alpha') + p('Beta'), p('New') + p('Alpha') + p('Beta'))).data)).not.toContain('"place"');
+  });
+
+  test('small or pale words in the middle of a text count', async () => {
+    const mixed = P(p('Hello big <span style="font-size:8px;color:#eee">tiny legal</span>'));
+    const { data, text } = await ask('check', mixed, { rules: [{ item: 'text', property: 'font-size', min: 12 }, { item: 'text', property: 'contrast', min: 4.5 }] });
+    expect(data.results.map((r: any) => r.pass)).toEqual([false, false]);
+    expect(text).toContain('#1 "tiny legal" has 8');
+    expect((await ask('find', mixed, { where: ['font-size < 12', 'contrast < 2'] })).data[0].items[0].here).toBe('tiny legal');
+    // Of one stretch, not one from each.
+    expect((await ask('find', mixed, { where: ['font-size < 12', 'color = #333'] })).data[0].items).toEqual([]);
+    expect((await ask('map', mixed)).text).toContain('"tiny legal" shows at 8px');
+  });
+
+  test('see-through is as pale as it looks', async () => {
+    const { data } = await ask('xray', P(`<div style="opacity:.5"><div style="background:#000">${p('Faint', 'color:#fff')}</div></div>${p('Pale', 'opacity:.2;color:#000')}${p('Half', 'color:rgba(0,0,0,.5)')}`));
+    const of = (name: string) => data[0].items.find((i: any) => i.name === name);
+    expect(of('Faint')).toMatchObject({ color: '#FFFFFF', background: '#808080' });
+    expect(of('Pale')).toMatchObject({ color: '#CCCCCC', contrast: 1.6 });
+    expect(of('Half').color).toBe('#808080');
+  });
+
+  test('what a box that is too small cuts off is not there, and it says so', async () => {
+    const { data, text } = await ask('xray', P(`<div style="height:30px;overflow:hidden">${p('Row one')}${p('Row two')}${p('Row three')}</div>${p('After')}`));
+    expect(data[0].items.map((i: any) => i.name)).toEqual(['Row one', 'After']);
+    expect(data[0].items[0]['gap-below']).toBe(6);
+    expect(text).toMatch(/Cut off by <div> line 2.*"Row two"/);
+    const whole = await ask('xray', P(`<div style="overflow:hidden">${p('Row one')}<div style="visibility:hidden"><span style="visibility:visible">Seen</span></div></div>`));
+    expect(whole.data[0].items.map((i: any) => i.name)).toEqual(['Row one', 'Seen']);
+    expect(whole.text).not.toContain('Cut off');
+  });
+
+  test('the line of the rule itself', async () => {
+    const source = '<html><head><style>\n/* p { color: red } */\nbody { margin:0 }\np { color:#111 !important }\n.x > b, p.x { color:#f00 }\n@media (max-width:700px) {\n  p { margin:0 0 9px }\n}\np { margin-top:3px }\n</style></head><body><p class="x" style="color:#00f">Words</p></body></html>';
+    const { text } = await ask('inspect', source, { item: 'Words', properties: ['color', 'margin-bottom', 'margin-top'] });
+    expect(text).toContain('p line 4: color');
+    expect(text).toContain('p.x line 5: color');
+    expect(text).toContain('p line 7: margin-bottom');
+    expect(text).toContain('p line 9: margin-top');
+    // What wins comes first.
+    expect(text.indexOf('p line 4')).toBeLessThan(text.indexOf('style of <p>'));
+  });
+
+  test('a slip is an error, CSS is not', async () => {
+    const source = P(p('Wide words', 'letter-spacing:2px;word-spacing:3px'));
+    await expect(ask('find', source, { where: ['fontsize < 12'] })).rejects.toThrow('No property "fontsize"');
+    await expect(ask('find', source, { where: ['font-size < big'] })).rejects.toThrow('needs a number');
+    await expect(ask('find', source, { kind: 'link' })).rejects.toThrow('No kind');
+    await expect(ask('check', source, { rules: [{ item: 'text', property: 'cornerz', equals: 1 }] })).rejects.toThrow('No property "cornerz"');
+    expect((await ask('find', source, { where: ['letter-spacing > 1', 'word-spacing = 3px'] })).data[0].items).toHaveLength(1);
+    expect((await ask('find', source, { where: ['alt missing'] })).data[0].items).toEqual([]);
+    expect((await ask('inspect', source, { item: 'text Wide words' })).data[0].shown).toBe(true);
+  });
+
+  test('a value written another way is the same value', async () => {
+    const button = P('<a href="#" style="display:inline-block;background:#0066cc;color:#fff;padding:12px 24px">Go</a>');
+    const is = (property: string, equals: any) => ({ item: 'button', property, equals });
+    const rules = [is('color', 'white'), is('background', 'rgb(0, 102, 204)'), is('background', '#06c'), is('padding', '12px 24px 12px 24px'), is('border', 0), { item: 'button', property: 'height', min: '40px' }];
+    expect((await ask('check', button, { rules })).data.results.filter((r: any) => !r.pass)).toEqual([]);
+    expect((await ask('check', button, { rules: [is('color', 'black'), is('padding', '12px 20px')] })).data.results.map((r: any) => r.pass)).toEqual([false, false]);
+  });
+
+  test('a rule for a box and what is in it', async () => {
+    const box = P(`<div style="background:#eee;padding:16px 16px 30px">${p('Inside')}</div>`);
+    const gap = ['box', 'Inside'];
+    const { data, text } = await ask('check', box, { rules: [{ gap, side: 'top', equals: 16 }, { gap, equals: 16 }] });
+    expect(data.results.map((r: any) => r.pass)).toEqual([true, false]);
+    expect(text).toContain('bottom 30 = ');
+  });
+
+  test('Velocity that is broken, or has no value', async () => {
+    const vm = (source: string, text: string) => ask('map', '', {}, { input: { kind: 'vm', name: 'a.vm', source, data: { name: 'd.json', text } } });
+    expect((await vm('<p>a b</p>\n#if($x)<p>Open</p>', '{}')).text).toMatch(/Velocity, line 2: #if is never closed/);
+    expect((await vm('<p>Hi $name $who.first</p>', '{"name":"Ann"}')).text).toMatch(/Velocity code shows in the email: \$who\.first\. The data has no value/);
+    expect((await vm('<p>Hi $name</p>', '{"name":"Ann"}')).text).not.toContain('Velocity');
+    await expect(vm('<p>Hi $name</p>', '[1]')).rejects.toThrow('object of values');
+  });
+
+  test('the room under a picture in a line, and no words called empty', async () => {
+    const img = '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="A" width="200" height="50">';
+    const { data } = await ask('gap', P(`${img}${p('Under', 'margin-top:16px')}`), { from: 'A', to: 'Under' });
+    expect(data[0].parts.map((x: any) => x.what).join()).toContain('display: block takes it away');
+    expect(data[0].parts.some((x: any) => x.kind === 'unknown')).toBe(false);
+    const cols = P(`<table width="100%"><tr><td width="50%">${p('Cheap and good <b>now</b>')}<a href="#" style="display:inline-block;background:#06c;color:#fff;padding:10px 20px">Pick</a></td><td valign="top">${p('Plan B')}</td></tr></table>`);
+    expect(JSON.stringify((await ask('gap', cols, { from: 'button', to: 'Plan B' })).data)).not.toContain('empty <b>');
+  });
+
   test('a picture of it', async () => {
     const { picture } = await ask('xray', card(), { layers: ['real'] });
     const png: Buffer = await page.shot(picture.width, picture.height);

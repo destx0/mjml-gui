@@ -134,6 +134,31 @@ describe('MCP', () => {
   });
 });
 
+describe('the same file again', () => {
+  const map = async (args: any) => (await send('/api/xray/map', args)).body.text as string;
+  test('other data is another email; an edit is said', async () => {
+    const file = path.join(dir, 'd.vm');
+    const [one, two] = ['one', 'two'].map((n) => path.join(dir, `${n}.json`));
+    fs.writeFileSync(file, '<p>$a</p>');
+    fs.writeFileSync(one, '{"a":1}');
+    fs.writeFileSync(two, '{"a":2}');
+    expect(await map({ path: file, data: one })).not.toContain('changed since');
+    expect(await map({ path: file, data: two })).not.toContain('changed since');
+    fs.writeFileSync(one, '{"a":3}');
+    expect(await map({ path: file, data: one })).toContain('The file or its data changed since');
+  });
+
+  test('a file that is not UTF-8 is read right, and not written over', async () => {
+    const save = (name: string, bytes: Buffer) => (fs.writeFileSync(path.join(dir, name), bytes), path.join(dir, name));
+    const old = save('old.html', Buffer.from('<meta charset="iso-8859-1"><p>Caf\xe9</p>', 'latin1'));
+    expect(readEmail({ path: old })).toMatchObject({ source: expect.stringContaining('Café'), charset: 'iso-8859-1' });
+    expect(readEmail({ path: save('win.html', Buffer.from('<meta charset="utf-8"><p>\x80 5</p>', 'latin1')) })).toMatchObject({ source: expect.stringContaining('€ 5'), charset: 'windows-1252' });
+    expect(readEmail({ path: save('u16.html', Buffer.from('\ufeff<p>Hi</p>', 'utf16le')) })).toMatchObject({ source: '<p>Hi</p>', charset: 'utf-16le' });
+    expect(readEmail({ path: save('utf8.html', Buffer.from('\ufeff<p>Café</p>')) })).toEqual(expect.not.objectContaining({ charset: expect.anything() }));
+    expect((await send('/api/xray/minify', { path: old, overwrite: true })).body.error).toContain('not UTF-8');
+  });
+});
+
 describe('what it costs an agent to know the tools', () => {
   test('short descriptions: they are in every conversation', () => {
     expect(JSON.stringify(TOOLS).length).toBeLessThan(29000);

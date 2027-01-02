@@ -5,7 +5,7 @@
  */
 import { EL_PATH_ATTR } from '../htmlTools/devtools/sourceTag';
 import { parseDataXml } from '../testData/dataSet';
-import { AskError, type Drawn, type Email, clientIds, draw } from './engine';
+import { AskError, type Drawn, type Email, LEFT_OVER, clientIds, draw } from './engine';
 import { bodyOf, edgeRuns } from './edges';
 import { height, width } from './facts';
 import { gapBetween, neighbours, ragged, sharedX } from './gaps';
@@ -127,7 +127,7 @@ export async function scene(email: Email, args: Args & { rest?: boolean }): Prom
     tag: i.el.tagName,
     props: propsOf(view.reader, view, i),
   }));
-  const data: Scene = { client, label: view.label, width: view.width, height: tall, ...(tall > PART ? { part: PART } : {}), scale: k, items, gaps: gapsOf(view), edges: edgesIn(view), notes: view.notes };
+  const data: Scene = { client, label: view.label, width: view.width, height: tall, ...(tall > PART ? { part: PART } : {}), scale: k, items, gaps: gapsOf(view), edges: edgesIn(view), notes: [...(view.light ? ['Its dark mode is not known: drawn light.'] : []), ...view.notes] };
   if (view.height * k > TALLEST) data.notes.push(`Very long: the picture stops after ${TALLEST} px.`);
   if (view.clip) data.clip = { ...view.clip, rest: view.clip.cut === null ? undefined : await restFrom(email, view) };
   const whole: Box = { l: 0, t: 0, r: view.width / k, b: tall / k };
@@ -168,7 +168,6 @@ const RULES: [RegExp, string, string, Found['severity']][] = [
   [/Gmail clips/, 'gmail-clip', 'Gmail cuts the email off', 'high'],
   [/^Image didn't load/, 'image-missing', 'Image doesn’t load', 'medium'],
 ];
-const LEFT_OVER = /\$!?\{?[A-Za-z_][\w.]*(?:\([^)]*\))?\}?|#(?:if|else|end|foreach|set)\b/;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function foundIn(email: Email, view: Drawn): Found[] {
@@ -276,7 +275,7 @@ export async function screens(email: Email, args: Args & { asked?: Asked[] }, be
       const { pairs, gone, fresh } = match(old.items, view.items);
       const near = neighbours(old.items);
       const was = new Map(pairs.map(([x, y]) => [y.n, x]));
-      scan.changes = changes(old, view, pairs, true).flatMap((d) => {
+      scan.changes = changes(old, view, pairs, true, true).flatMap((d) => {
         const [x, y] = [was.get(d.n)!, view.items.find((i) => i.n === d.n)!];
         const what = { ...(d.what as Record<string, string>) };
         // A box is as tall as what is in it: that is said of what is in it.

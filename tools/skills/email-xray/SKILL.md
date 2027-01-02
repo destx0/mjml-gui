@@ -19,6 +19,7 @@ To change something: `email_map` → `email_gap` or `email_inspect` (it names th
 
 Keep it small:
 - One section and one or two clients at a time. `email_map` once per email, not after every edit.
+- A `!` line is a warning: broken Velocity, a value the data hasn't, text that is cut off. Tell the user.
 - `picture: false` when you only need numbers.
 - Several questions: one `email_batch`, with the shared `path` beside `calls`.
 - Name things by their words (`button "Review plan"`): numbers shift after an edit.

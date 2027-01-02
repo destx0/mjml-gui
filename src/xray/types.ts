@@ -29,7 +29,17 @@ export interface Run {
   weight: number;
   italic: boolean;
   family: string;
+  /** As seen: see-through text is mixed with what is behind it. */
   color: string;
+  /** The colour behind it; null over a picture. */
+  on: string | null;
+  /** `underline`, `line-through`… or ''. */
+  decoration: string;
+  /** `uppercase`… or ''. */
+  transform: string;
+  /** Letter spacing. */
+  spacing: number;
+  href?: string;
 }
 
 export interface Item {
@@ -64,6 +74,10 @@ export interface Item {
   align: string;
   alt?: string | null;
   href?: string;
+  /** An image's address as the code has it. */
+  src?: string;
+  /** What its file holds, when that is known. */
+  file?: string;
   /** The smallest box it sits in. */
   parent: Item | null;
 }
@@ -80,6 +94,8 @@ export interface View {
   items: Item[];
   doc: Document;
   frame: HTMLIFrameElement;
+  /** Dark mode was asked for, and how this inbox does it isn't known. */
+  light?: boolean;
   /** Clipped, missing images, removed styles… */
   notes: string[];
   /** Gmail: the email's bytes, and where it is cut (null: whole). */

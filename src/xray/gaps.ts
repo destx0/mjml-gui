@@ -1,5 +1,5 @@
 /** The space between two things, and what it is made of: margins, padding, borders, spacer rows, room left over. */
-import { type Reader, bordersOf, contentBox, height, marginOf, paddingOf, round, tagName, width } from './facts';
+import { type Reader, bordersOf, contentBox, height, letters, marginOf, paddingOf, round, tagName, width } from './facts';
 import type { Box, Gap, Item, Part, PartKind } from './types';
 
 type Axis = 'x' | 'y';
@@ -98,6 +98,15 @@ export function spanOf(r: Reader, axis: Axis, from: number, to: number, a: Item 
   if (a) climb(a, 'end');
   if (b) climb(b, 'start');
 
+  /* A picture in a line of text stands on the line: under it is room for the tails of letters. */
+  if (axis === 'y' && a?.kind === 'image' && r.css(a.el).display === 'inline' && r.css(a.el).verticalAlign === 'baseline') {
+    let block = a.el.parentElement!;
+    while (r.css(block).display === 'inline') block = block.parentElement!;
+    const cs = r.css(block);
+    const line = cs.lineHeight === 'normal' ? r.len(block, cs.fontSize) * 1.2 : r.len(block, cs.lineHeight);
+    add(from, Math.min(from + line / 2, within || !block.contains(b!.el) ? contentBox(r, block).b : to), 'space', `room for letters under ${tagName(r, a.el)}, which stands in a line of text (display: block takes it away)`, 19);
+  }
+
   /* What stands between them. */
   const band: Box = axis === 'y' ? { l: Math.max(a?.box.l ?? -1e9, b?.box.l ?? -1e9), r: Math.min(a?.box.r ?? 1e9, b?.box.r ?? 1e9), t: from, b: to } : { t: Math.max(a?.box.t ?? -1e9, b?.box.t ?? -1e9), b: Math.min(a?.box.b ?? 1e9, b?.box.b ?? 1e9), l: from, r: to };
   if (band[END[across]] <= band[START[across]]) {
@@ -108,7 +117,7 @@ export function spanOf(r: Reader, axis: Axis, from: number, to: number, a: Item 
   }
   for (const it of items) {
     if (it === a || it === b || (a && (it.el.contains(a.el) || a.el.contains(it.el))) || (b && (it.el.contains(b.el) || b.el.contains(it.el))) || overlap(it.box, band, across) <= 0) continue;
-    if (it.box[START[axis]] >= from - 0.6 && it.box[END[axis]] <= to + 0.6) add(it.box[START[axis]], it.box[END[axis]], 'item', `${it.kind} ${it.n ? `#${it.n} ` : ''}"${it.name.slice(0, 30)}"`, 1);
+    if (it.box[START[axis]] >= from - 0.6 && it.box[END[axis]] <= to + 0.6) add(it.box[START[axis]], it.box[END[axis]], 'item', `${it.kind} ${it.n ? `#${it.n} ` : ''}${it.kind === 'box' || it.kind === 'line' ? it.name : `"${it.name.slice(0, 30)}"`}`.trim(), 1);
   }
   const between = (e: Element) => {
     for (const kid of Array.from(e.children)) {
@@ -128,7 +137,8 @@ export function spanOf(r: Reader, axis: Axis, from: number, to: number, a: Item 
         if (size >= 0.4 && r.css(kid).display !== 'none' && overlap(q, { ...band }, axis) > 0) between(kid);
         continue;
       }
-      add(q[START[axis]], q[END[axis]], 'spacer', `empty ${tagName(r, kid)}`, 5);
+      // Words of a thing that is not between the two, only above or below: nothing empty.
+      if (!letters(kid.textContent || '')) add(q[START[axis]], q[END[axis]], 'spacer', `empty ${tagName(r, kid)}`, 5);
       const m = marginOf(r, kid);
       add(q[START[axis]] - m[SIDE[axis].start], q[START[axis]], 'margin', `margin-${NAME[axis].start} of ${tagName(r, kid)}`, 6);
       add(q[END[axis]], q[END[axis]] + m[SIDE[axis].end], 'margin', `margin-${NAME[axis].end} of ${tagName(r, kid)}`, 6);

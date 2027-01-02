@@ -63,7 +63,7 @@ function collect(rv, units, fine) {
 }
 
 const word = { text: 'Text', button: 'Button', image: 'Image', box: 'Box', line: 'Line' };
-const PROP = { 'gap-below': 'space below', 'gap-right': 'space beside', color: 'colour', lines: 'lines' };
+const PROP = { 'gap-below': 'space below', 'gap-right': 'space beside', color: 'colour', lines: 'lines', src: 'picture', href: 'link', alt: 'alt text', styles: 'also', 'font-style': 'style', 'text-decoration': 'line', 'text-transform': 'letters' };
 const sayWhat = (what) => Object.entries(what).map(([k, v]) => `${PROP[k] ?? k} ${v}`).join(', ');
 /** Only lengths, and none by more than this. */
 function smallest(what) {
@@ -80,7 +80,7 @@ function smallest(what) {
 function touches(rv, p) {
   const check = rv.findings[p.finding]?.check;
   if (check) return check.gap ? ['gap-below', 'gap-right'] : [String(check.property)];
-  return { 'alt-missing': ['words'], 'text-small': ['font-size', 'line-height'], 'corners-hidden': ['corners'], 'gmail-clip': [], 'image-missing': [] }[p.rule] ?? null;
+  return { 'alt-missing': ['words', 'alt'], 'text-small': ['font-size', 'line-height', 'styles'], 'corners-hidden': ['corners'], 'gmail-clip': [], 'image-missing': [] }[p.rule] ?? null;
 }
 const SIZE = ['width', 'height', 'left'];
 /** Without the sizes that only follow from the rest. */

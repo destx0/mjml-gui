@@ -58,7 +58,7 @@ const EMAIL = {
 };
 const CLIENTS = {
   clients: { type: 'array', items: { type: 'string' }, description: 'gmail, gmail-app, gmail-app.iphone, apple-mail, apple-mail.iphone, outlook-com, outlook-mac, yahoo, aol; "all", "phones", "desktops", "widescreen"; "width:600". A wrong one is answered with the full list.' },
-  dark: { type: 'boolean', description: 'Dark mode.' },
+  dark: { type: 'boolean', description: 'Dark mode: known of apple-mail, outlook-mac, yahoo and aol.' },
 };
 const REF = 'A thing is its number (12), kind and words (button "Review plan"), words alone, a section (S4) or css:.class.';
 const PICTURE = { picture: { type: 'boolean', description: 'false: text only, saves context.' } };
@@ -134,6 +134,7 @@ const MEASURE = [
             item: ref(''),
             property: { type: 'string' },
             gap: { type: 'array', items: { type: ['string', 'number'] }, minItems: 2, maxItems: 2 },
+            side: { type: 'string', enum: ['top', 'right', 'bottom', 'left'], description: 'Of a box and a thing in it; default: all four.' },
             equals: { type: ['string', 'number'] },
             min: { type: 'number' },
             max: { type: 'number' },
@@ -230,7 +231,7 @@ const PICTURES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif:
 const extOf = (file) => path.extname(file).slice(1).toLowerCase();
 
 /** A file of a kind an email is made of, and no other. */
-function readText(file, kinds, what) {
+function readFile(file, kinds, what) {
   if (typeof file !== 'string' || !path.isAbsolute(file)) throw new Refused(`"${what}" has to be an absolute path, such as ${process.platform === 'win32' ? 'C:\\emails\\welcome.html' : '/home/me/emails/welcome.html'}.`);
   let real;
   try {
@@ -242,8 +243,26 @@ function readText(file, kinds, what) {
   const stat = fs.statSync(real);
   if (!stat.isFile()) throw new Refused(`${file} is not a file.`);
   if (stat.size > MAX_FILE) throw new Refused(`${file} is over ${MAX_FILE / 1024 / 1024} MB.`);
-  return fs.readFileSync(real, 'utf8').replace(/^\ufeff/, '');
+  return decoded(fs.readFileSync(real));
 }
+/** A file's text, in whatever it was saved: UTF-8, UTF-16 with its mark, or what the code says it is. */
+function decoded(bytes) {
+  const mark = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : '';
+  const as = (charset, fatal = false) => ({ text: new TextDecoder(charset, { fatal }).decode(bytes), charset });
+  if (mark) return as(mark);
+  try {
+    return { text: as('utf-8', true).text };
+  } catch {
+    const said = /(?:charset|encoding)\s*=\s*["']?\s*([\w-]+)/i.exec(bytes.subarray(0, 4096).toString('latin1'))?.[1] ?? '';
+    try {
+      // It says UTF-8 and isn't: what Windows saves.
+      return as(/^utf-?(8|16)/i.test(said) || !said ? 'windows-1252' : said.toLowerCase());
+    } catch {
+      return as('windows-1252');
+    }
+  }
+}
+const readText = (file, kinds, what) => readFile(file, kinds, what).text;
 
 /** A .mah project's own files: emails, components and stylesheets. */
 function projectFiles(root) {
@@ -301,7 +320,9 @@ const decodeSafe = (s) => {
 function readEmail(args) {
   const input = { kind: 'html', name: '', source: '' };
   if (typeof args.path === 'string' && args.path) {
-    input.source = readText(args.path, EMAIL_FILE, 'path');
+    const { text, charset } = readFile(args.path, EMAIL_FILE, 'path');
+    input.source = text;
+    if (charset) input.charset = charset;
     const dir = path.dirname(path.resolve(args.path));
     const root = ['emails', 'components'].includes(path.basename(dir)) ? path.dirname(dir) : dir;
     const kind = extOf(args.path);
@@ -544,11 +565,13 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
       if (answer.error) return { error: told(answer) };
       let text = answer.text;
       if (args.path) {
-        const was = newest.get(args.path);
-        newest.delete(args.path);
-        newest.set(args.path, id);
+        // With other data it is another email, not an edit.
+        const which = JSON.stringify([args.path, args.data, args.derived, args.case === undefined ? undefined : String(args.case)]);
+        const was = newest.get(which);
+        newest.delete(which);
+        newest.set(which, id);
         if (newest.size > 200) newest.delete(newest.keys().next().value);
-        if (was && was !== id && tool !== 'email_compare' && inputs.has(was)) text = text.replace('\n', `\n! The file changed since ${was}: email_compare with before "${was}" shows how.\n`);
+        if (was && was !== id && tool !== 'email_compare' && inputs.has(was)) text = text.replace('\n', `\n! The file${args.data || args.derived ? ' or its data' : ''} changed since ${was}: email_compare with before "${was}" shows how.\n`);
       }
       return { id, text, data: answer.data, image };
     } catch (err) {
@@ -598,7 +621,7 @@ function createXrayApi({ open = openHidden, isLocal = isLocalRequest, idle = IDL
             const target = to ? targetOf(to, path.basename(input.name), over, many && !!args.save_to, !shrink && input.kind === 'mah' ? ['mah'] : ['html', 'htm', 'vm']) : null;
             if (target && taken.has(target.file)) throw new Refused(`Another of these emails is saved as ${target.file} too.`);
             if (target) taken.add(target.file);
-            if (target && input.source.includes('\uFFFD')) throw new Refused('The file is not UTF-8, so some characters would be lost: save it as UTF-8 first.');
+            if (target && (input.charset || input.source.includes('\uFFFD'))) throw new Refused('The file is not UTF-8, so some characters could be lost: save it as UTF-8 first.');
             const id = remember(input);
             const { images: _images, ...code } = input;
             const answer = await onPage(id, base, (page) => page.run(script({ tool: tool.replace('email_', ''), id, input: code, args: { steps } })));

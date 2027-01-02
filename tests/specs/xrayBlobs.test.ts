@@ -1,5 +1,5 @@
 /** The X-ray's pictures live as `blob:` addresses: given back when the email goes. */
-import { dispose } from '../../src/xray/engine';
+import { clientIds, dispose } from '../../src/xray/engine';
 
 test('pictures are given back once, and only when nothing draws them any more', async () => {
   const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -19,4 +19,11 @@ test('pictures are given back once, and only when nothing draws them any more', 
   await new Promise((r) => setTimeout(r));
   expect(revoke).toHaveBeenCalledTimes(2);
   revoke.mockRestore();
+});
+
+test('dark mode without an inbox named: those whose dark mode is known', () => {
+  expect(clientIds(undefined, undefined, true)).toEqual(['apple-mail', 'apple-mail.iphone']);
+  expect(clientIds(undefined, ['gmail', 'yahoo'], true)).toEqual(['yahoo']);
+  expect(clientIds(['gmail'], undefined, true)).toEqual(['gmail']);
+  expect(clientIds(undefined)).toEqual(['gmail', 'gmail-app.iphone']);
 });

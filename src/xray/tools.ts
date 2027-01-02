@@ -1,11 +1,12 @@
 /** What an agent can ask of an email: each answer is text, sometimes with a picture. */
 import { AskError, type Drawn, type Email, clientIds, CLIENTS, draw } from './engine';
 import { cornersText, round, tagName } from './facts';
-import { apart, gapBetween, insetOf, neighbours } from './gaps';
+import { gapBetween, insetOf, neighbours } from './gaps';
 import { type Picture, drawPicture } from './picture';
-import { type Props, condition, normal, pick, propName, propsOf, refHelp } from './refs';
-import { DEFAULT_LAYERS, LAYERS, type Layer, bodyText, gapText, itemText, ranges, ref, rhythm, viewHead, warnings } from './sheet';
-import type { Item } from './types';
+import { KINDS, type Props, alike, condition, known, normal, pick, propName, propsOf, propsPerStyle, refHelp, valueOf } from './refs';
+import { ruleLine, rulesIn } from './rules';
+import { DEFAULT_LAYERS, LAYERS, type Layer, bodyText, fontText, gapText, itemText, ranges, ref, rhythm, viewHead, warnings } from './sheet';
+import type { Gap, Item } from './types';
 
 export interface Answer {
   text: string;
@@ -36,6 +37,8 @@ export interface Rule {
   item?: string | number;
   property?: string;
   gap?: [string | number, string | number];
+  /** Of a box and what is in it: only this one. */
+  side?: string;
   equals?: string | number;
   min?: number;
   max?: number;
@@ -53,7 +56,7 @@ function capped(lines: string[], more: string): string {
   return lines.join('\n');
 }
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v === undefined || v === null || v === '' ? [] : String(v).split(',').map((s) => s.trim()));
-const views = (email: Email, args: Args, fallback?: string[]) => Promise.all(clientIds(args.clients, fallback).map((c) => draw(email, c, !!args.dark)));
+const views = (email: Email, args: Args, fallback?: string[]) => Promise.all(clientIds(args.clients, fallback, !!args.dark).map((c) => draw(email, c, !!args.dark)));
 const byNumber = (items: Item[]) => [...items].sort((a, b) => a.n - b.n);
 
 /** The one thing a name means here; says which there are when it means several. */
@@ -118,7 +121,8 @@ export async function xray(email: Email, args: Args): Promise<Answer> {
   for (const { view, items } of parts) {
     lines.push(viewHead(view));
     if (on.includes('edges')) lines.push(bodyText(view));
-    if (!items.length) lines.push('  Nothing of it is shown here.');
+    if (!items.length) lines.push(view.clip?.cut ? '  Nothing of it is shown here: Gmail cuts the email off before it.' : '  Nothing of it is shown here.');
+    view.notes.filter((n) => n.startsWith('Cut off by')).forEach((n) => lines.push(`! ${n}`));
     warnings(view, items, email).forEach((w) => lines.push(`! ${w}`));
     const near = neighbours(view.items);
     items.forEach((i) => lines.push(itemText(view, i, on, near)));
@@ -186,12 +190,18 @@ function setters(view: Drawn, el: Element, prop: string, source: string): string
   const cssProp = { corners: 'border-radius', background: 'background-color', 'border-width': 'border' }[prop] ?? prop;
   const out: string[] = [];
   const win = view.doc.defaultView!;
-  const lineAt = (text: string) => {
-    const at = source.indexOf(text);
-    return at < 0 ? '' : ` line ${source.slice(0, at).split('\n').length}`;
+  const code = rulesIn(source);
+  // The same selector twice: the second here is the second there.
+  const had = new Map<string, number>();
+  const count = (rule: CSSStyleRule, nested: boolean) => {
+    const key = `${nested}|${rule.selectorText}`;
+    const nth = had.get(key) ?? 0;
+    had.set(key, nth + 1);
+    return nth;
   };
   const inherits = /^(color|font|line-height|text-align|letter-spacing|text-transform)/.test(cssProp);
   for (let e: Element | null = el; e && e.tagName !== 'HTML' && !out.length; e = inherits ? e.parentElement : null) {
+    had.clear();
     const own = (e as HTMLElement).style;
     if (own?.getPropertyValue(cssProp)) out.push(`style of ${tagName(view.reader, e)}: ${cssProp}: ${own.getPropertyValue(cssProp)}${own.getPropertyPriority(cssProp) ? ' !important' : ''}`);
     const attr = { 'background-color': 'bgcolor', width: 'width', height: 'height', 'text-align': 'align', color: 'color' }[cssProp];
@@ -205,13 +215,15 @@ function setters(view: Drawn, el: Element, prop: string, source: string): string
         }
         const r = rule as CSSStyleRule;
         if (!r.selectorText || !r.style?.getPropertyValue(cssProp)) continue;
+        const nth = count(r, !!media);
         let hit = false;
         try {
           hit = e!.matches(r.selectorText);
         } catch {
           // a selector of the client's own
         }
-        if (hit) out.push(`${media}${r.selectorText}${lineAt(r.selectorText)}: ${cssProp}: ${r.style.getPropertyValue(cssProp)}${r.style.getPropertyPriority(cssProp) ? ' !important' : ''}`);
+        const line = hit && ruleLine(code, r.selectorText, !!media, cssProp, nth);
+        if (hit) out.push(`${media}${r.selectorText}${line ? ` line ${line}` : ''}: ${cssProp}: ${r.style.getPropertyValue(cssProp)}${r.style.getPropertyPriority(cssProp) ? ' !important' : ''}`);
       }
     };
     for (const sheet of Array.from(view.doc.styleSheets)) {
@@ -222,7 +234,8 @@ function setters(view: Drawn, el: Element, prop: string, source: string): string
       }
     }
   }
-  return out;
+  // What is !important wins, whatever else is set.
+  return [...out.filter((s) => s.endsWith('!important')), ...out.filter((s) => !s.endsWith('!important'))];
 }
 
 export async function inspect(email: Email, args: Args): Promise<Answer> {
@@ -292,17 +305,26 @@ function differ(a: string | number | null | undefined, b: string | number | null
 export async function find(email: Email, args: Args): Promise<Answer> {
   const all = await views(email, args, ['gmail']);
   const conditions = list(typeof args.where === 'string' ? [args.where] : args.where).map(condition);
+  conditions.forEach((c) => known(c.prop));
+  const kind = args.kind && String(args.kind).toLowerCase().replace(/s$/, '').replace(/^boxe$/, 'box');
+  if (kind && !KINDS.includes(kind)) throw new AskError(`No kind "${args.kind}". Kinds: ${KINDS.join(', ')}.`);
   const lines: string[] = [];
   const data: unknown[] = [];
   for (const v of all) {
     lines.push(viewHead(v));
     let items = byNumber(args.section ? pick(email, v, args.section) : v.items);
-    if (args.kind) items = items.filter((i) => i.kind === String(args.kind).toLowerCase().replace(/s$/, '').replace(/^boxe$/, 'box'));
+    if (kind) items = items.filter((i) => i.kind === kind);
+    const words = new Map<Item, string>();
     if (args.text) items = items.filter((i) => i.name.toLowerCase().includes(args.text!.toLowerCase()));
     if (conditions.length) {
       items = items.filter((i) => {
-        const p = propsOf(v.reader, v, i);
-        return conditions.every((c) => (c.prop in p ? c.test(p[c.prop]) : false));
+        const hit = propsPerStyle(v.reader, v, i).find(({ props }) =>
+          conditions.every((c) => {
+            const value = valueOf(v, i, props, c.prop);
+            return value !== undefined && c.test(value);
+          }));
+        if (hit?.words) words.set(i, hit.words);
+        return !!hit;
       });
     }
     if (args.odd) {
@@ -311,9 +333,9 @@ export async function find(email: Email, args: Args): Promise<Answer> {
       if (!odd.length) lines.push('  Nothing stands out.');
       data.push({ client: v.client, odd });
     } else {
-      items.forEach((i) => lines.push(`  ${itemText(v, i, ['sizes', 'fonts', 'colours', 'corners']).replace(/\n\s+/g, ' · ')}`));
+      items.forEach((i) => lines.push(`  ${itemText(v, i, ['sizes', 'fonts', 'colours', 'corners']).replace(/\n\s+/g, ' · ')}${words.has(i) ? ` · HERE: "${words.get(i)!.slice(0, 40)}"` : ''}`));
       lines.push(`  ${items.length} found`);
-      data.push({ client: v.client, items: items.map((i) => ({ n: i.n, kind: i.kind, name: i.name, line: i.line, ...propsOf(v.reader, v, i) })) });
+      data.push({ client: v.client, items: items.map((i) => ({ n: i.n, kind: i.kind, name: i.name, line: i.line, ...propsOf(v.reader, v, i), ...(words.has(i) ? { here: words.get(i) } : {}) })) });
     }
     lines.push('');
   }
@@ -375,15 +397,54 @@ export function oddOnes(v: Drawn, items: Item[]): string[] {
 
 /* ---------- compare ---------- */
 
+/** Of two versions in one inbox; between inboxes these differ by design, or can't. */
+const EDITED = ['font-family', 'font-style', 'text-align', 'text-decoration', 'text-transform', 'letter-spacing', 'shadow', 'alt', 'src'];
+const links = (i: Item) => [...new Set([i.href, ...i.runs.map((r) => r.href)].filter(Boolean))].join(', ') || 'none';
+/** The other looks in a text, after its first. */
+const styles = (i: Item) =>
+  i.runs
+    .slice(1)
+    .map((r) => `"${r.text.slice(0, 24)}" ${[fontText(r), r.color, r.on !== i.runs[0].on && r.on && `on ${r.on}`, r.decoration, r.transform, r.spacing && `spaced ${r.spacing}`].filter(Boolean).join(' ')}`)
+    .join('; ') || 'none';
+/** Words and looks apart: new words are not a new look. */
+const looksOf = (i: Item) => styles(i).replace(/"[^"]*" /g, '');
+
+/** Which of these stand elsewhere in the order than before: as few as explain it. Each with what it comes after now and before. */
+function movedIn(pairs: [Item, Item][]): Map<Item, string> {
+  const own = pairs.filter(([, y]) => y.kind !== 'box');
+  const was = [...own].sort((p, q) => p[0].n - q[0].n);
+  const at = new Map(was.map((p, i) => [p, i]));
+  // The longest run that kept its order stays; the rest moved.
+  const best: number[] = [];
+  const back: number[] = [];
+  let end = -1;
+  own.forEach((p, i) => {
+    [best[i], back[i]] = [1, -1];
+    for (let j = 0; j < i; j++) if (at.get(own[j])! < at.get(p)! && best[j] + 1 > best[i]) [best[i], back[i]] = [best[j] + 1, j];
+    if (end < 0 || best[i] > best[end]) end = i;
+  });
+  const kept = new Set<number>();
+  for (let i = end; i >= 0; i = back[i]) kept.add(i);
+  const after = (i?: Item) => (i ? `after "${i.name.slice(0, 30)}"` : 'first');
+  return new Map(own.flatMap((p, i) => (kept.has(i) ? [] : [[p[1], `${after(was[at.get(p)! - 1]?.[0])} → ${after(own[i - 1]?.[1])}`] as const])));
+}
+
 const COMPARED = ['font-size', 'line-height', 'font-weight', 'color', 'background', 'corners', 'padding', 'border', 'gap-below', 'gap-right'];
 
-export function changes(a: Drawn, b: Drawn, pairs: [Item, Item][], sizes: boolean): { n: number; line: string; what: Props }[] {
-  const names = sizes ? [...COMPARED, 'height', 'width', 'left'] : COMPARED;
+export function changes(a: Drawn, b: Drawn, pairs: [Item, Item][], sizes: boolean, edit = false): { n: number; line: string; what: Props }[] {
+  const names = [...COMPARED, ...(edit ? EDITED : []), ...(sizes ? ['height', 'width', 'left'] : [])];
+  const moved = edit ? movedIn(pairs) : null;
   return pairs.flatMap(([x, y]) => {
     const [p, q] = [propsOf(a.reader, a, x), propsOf(b.reader, b, y)];
-    const parts = names.filter((k) => (k in p || k in q) && differ(p[k], q[k])).map((k) => [k, `${p[k] ?? 'none'} → ${q[k] ?? 'none'}`] as const);
+    const parts: (readonly [string, string])[] = names.filter((k) => (k in p || k in q) && differ(p[k], q[k])).map((k) => [k, `${p[k] ?? 'none'} → ${q[k] ?? 'none'}`] as const);
+    if (edit) {
+      if (links(x) !== links(y)) parts.push(['href', `${links(x)} → ${links(y)}`]);
+      if (looksOf(x) !== looksOf(y)) parts.push(['styles', `${styles(x)} → ${styles(y)}`]);
+      if (x.file && y.file && x.file !== y.file && x.src === y.src) parts.push(['src', `${x.src} → another picture in the same file`]);
+      if (moved!.has(y)) parts.unshift(['place', moved!.get(y)!]);
+    }
     if (x.kind !== y.kind) parts.unshift(['kind', `${x.kind} → ${y.kind}`]);
-    if (x.name !== y.name && x.kind !== 'box') parts.unshift(['words', `"${x.name.slice(0, 40)}" → "${y.name.slice(0, 40)}"`]);
+    if (x.name !== y.name && x.kind !== 'box' && x.kind !== 'line' && !parts.some(([k]) => k === 'alt' || (k === 'src' && y.kind === 'image'))) parts.unshift(['words', `"${x.name.slice(0, 40)}" → "${y.name.slice(0, 40)}"`]);
     return parts.length ? [{ n: y.n, line: `  ${ref(y, 32)}: ${parts.map(([k, v]) => `${k} ${v}`).join(' · ')}`, what: Object.fromEntries(parts) }] : [];
   });
 }
@@ -393,10 +454,10 @@ export async function compare(email: Email, args: Args, before?: Email): Promise
   const data: unknown[] = [];
   if (before) {
     lines.push(`Changes from ${before.id} to ${email.id}`, '');
-    for (const client of clientIds(args.clients)) {
+    for (const client of clientIds(args.clients, undefined, !!args.dark)) {
       const [a, b] = await Promise.all([draw(before, client, !!args.dark), draw(email, client, !!args.dark)]);
       const { pairs, gone, fresh } = match(a.items, args.section ? pick(email, b, args.section) : b.items);
-      const diff = changes(a, b, pairs, true);
+      const diff = changes(a, b, pairs, true, true);
       lines.push(viewHead(b), ...diff.map((d) => d.line));
       if (a.page.color !== b.page.color) lines.push(`  page background ${a.page.color} → ${b.page.color}`);
       if (!args.section) gone.forEach((i) => lines.push(`  gone: ${ref(i)}`));
@@ -408,7 +469,7 @@ export async function compare(email: Email, args: Args, before?: Email): Promise
     }
     return { text: capped(lines, 'Ask for one client or section.'), data };
   }
-  const ids = clientIds(args.clients, ['gmail', ...CLIENTS.map((c) => c.id).filter((c) => c !== 'gmail')]);
+  const ids = clientIds(args.clients, ['gmail', ...CLIENTS.map((c) => c.id).filter((c) => c !== 'gmail')], !!args.dark);
   if (ids.length < 2) throw new AskError('Name two or more clients to compare, or "before" with an earlier id.');
   const [base, ...rest] = await Promise.all(ids.map((c) => draw(email, c, !!args.dark)));
   const part = (v: Drawn) => (args.section ? pick(email, v, args.section) : v.items);
@@ -460,6 +521,10 @@ export function match(before: Item[], after: Item[]): { pairs: [Item, Item][]; g
 
 /* ---------- check ---------- */
 
+const COLOURED = ['color', 'background', 'contrast', 'border', 'shadow'];
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+type Limit = 'min' | 'max';
+
 export async function check(email: Email, args: Args): Promise<Answer> {
   const rules = args.rules;
   if (!Array.isArray(rules) || !rules.length) throw new AskError('Give "rules": [{ "item": "button", "property": "corners", "equals": 8 }, { "gap": ["#3", "#4"], "min": 16, "max": 24 }].');
@@ -468,43 +533,65 @@ export async function check(email: Email, args: Args): Promise<Answer> {
     const isGap = Array.isArray(rule.gap);
     if (isGap ? rule.gap!.length !== 2 : rule.item === undefined || !rule.property) throw new AskError(`A rule needs "gap": [from, to], or "item" and "property": ${JSON.stringify(rule)}`);
     if (rule.equals === undefined && rule.min === undefined && rule.max === undefined && !rule.one_of) throw new AskError(`A rule needs equals, min, max or one_of: ${JSON.stringify(rule)}`);
+    if (rule.side !== undefined && !SIDES.includes(rule.side as (typeof SIDES)[number])) throw new AskError(`"side" can be ${SIDES.join(', ')}, not "${rule.side}".`);
+    const limit = (k: Limit) => {
+      if (rule[k] === undefined) return undefined;
+      const n = parseFloat(String(rule[k]));
+      if (Number.isNaN(n)) throw new AskError(`"${k}" has to be a number, not "${rule[k]}".`);
+      return n;
+    };
+    const [min, max] = [limit('min'), limit('max')];
     const prop = isGap ? 'gap' : propName(rule.property!);
-    const want = [rule.equals !== undefined && `= ${rule.equals}`, rule.min !== undefined && `≥ ${rule.min}`, rule.max !== undefined && `≤ ${rule.max}`, rule.one_of && `one of ${rule.one_of.join(', ')}`].filter(Boolean).join(' and ');
+    if (!isGap) known(prop);
+    const want = [rule.equals !== undefined && `= ${rule.equals}`, min !== undefined && `≥ ${min}`, max !== undefined && `≤ ${max}`, rule.one_of && `one of ${rule.one_of.join(', ')}`].filter(Boolean).join(' and ');
     const fits = (v: string | number | null | undefined) => {
       if (v === null || v === undefined) return false;
-      const same = (w: string | number) => (typeof v === 'number' && !Number.isNaN(Number(normal(w))) ? Math.abs(v - Number(normal(w))) <= 0.5 : normal(v) === normal(w));
       const n = parseFloat(String(v));
-      return (rule.equals === undefined || same(rule.equals)) && (rule.min === undefined || n >= rule.min - 0.05) && (rule.max === undefined || n <= rule.max + 0.05) && (!rule.one_of || rule.one_of.some(same));
+      return (rule.equals === undefined || alike(v, rule.equals)) && (min === undefined || n >= min - 0.05) && (max === undefined || n <= max + 0.05) && (!rule.one_of || rule.one_of.some((w) => alike(v, w)));
     };
     const fails: { client: string; why: string }[] = [];
+    // Light colours say nothing of dark ones.
+    const unknown = COLOURED.includes(prop) ? all.filter((v) => v.light) : [];
     for (const v of all) {
+      if (unknown.includes(v)) continue;
       if (isGap) {
         const [a, b] = rule.gap!.map((x) => one(email, v, x));
-        const g = a && b && gapBetween(v.reader, a, b, v.items);
-        if (!a || !b) fails.push({ client: v.client, why: `${!a ? rule.gap![0] : rule.gap![1]} is not shown` });
-        else if (!g) fails.push({ client: v.client, why: apart(a.box, b.box) ? 'no gap' : 'they overlap' });
-        else if (!fits(g.px)) fails.push({ client: v.client, why: gapText(g) });
+        if (!a || !b) {
+          fails.push({ client: v.client, why: `${!a ? rule.gap![0] : rule.gap![1]} is not shown` });
+          continue;
+        }
+        const [box, inner] = a.el.contains(b.el) ? [a, b] : [b, a];
+        let wrong: string[];
+        if (a !== b && box.kind === 'box' && box.el.contains(inner.el)) wrong = SIDES.filter((s) => !rule.side || s === rule.side).map((s) => [s, insetOf(v.reader, box, inner, s, v.items)] as [string, Gap]).filter(([, g]) => !fits(g.px)).map(([s, g]) => `${s} ${gapText(g)}`);
+        else {
+          const g = gapBetween(v.reader, a, b, v.items);
+          wrong = !g ? ['they overlap'] : fits(g.px) ? [] : [gapText(g)];
+        }
+        if (wrong.length) fails.push({ client: v.client, why: wrong.join(' | ') });
         continue;
       }
       const items = byNumber(pick(email, v, rule.item!));
-      if (!items.length) fails.push({ client: v.client, why: `${rule.item} is not shown` });
-      const bad = items.map((i) => ({ i, p: propsOf(v.reader, v, i) })).filter(({ p }) => {
-        if (!items.some((i) => prop in propsOf(v.reader, v, i))) throw new AskError(`No property "${prop}" on ${rule.item}. Known: ${Object.keys(p).join(', ')}.`);
-        return !fits(p[prop]);
-      });
-      if (bad.length) fails.push({ client: v.client, why: bad.slice(0, 6).map(({ i, p }) => `#${i.n} has ${p[prop] ?? 'none'}${prop === 'corners' && i.hiddenCorners ? ` (set to ${cornersText(i.hiddenCorners.set)}, ${i.hiddenCorners.why})` : ''}`).join(', ') + (bad.length > 6 ? ` and ${bad.length - 6} more` : '') });
+      if (!items.length) {
+        fails.push({ client: v.client, why: `${rule.item} is not shown` });
+        continue;
+      }
+      const values = items.map((i) => ({ i, each: propsPerStyle(v.reader, v, i).map(({ words, props }) => ({ words, value: valueOf(v, i, props, prop) })) }));
+      if (values.every(({ each }) => each[0].value === undefined)) throw new AskError(`No property "${prop}" on ${rule.item}: it is ${[...new Set(items.map((i) => i.kind))].join(', ')}.`);
+      const bad = values.flatMap(({ i, each }) => each.filter(({ value }) => !fits(value)).slice(0, 2).map((e) => ({ i, ...e })));
+      if (bad.length) fails.push({ client: v.client, why: bad.slice(0, 6).map(({ i, words, value }) => `#${i.n}${words ? ` "${words.slice(0, 24)}"` : ''} has ${value ?? 'none'}${prop === 'corners' && i.hiddenCorners ? ` (set to ${cornersText(i.hiddenCorners.set)}, ${i.hiddenCorners.why})` : ''}`).join(', ') + (bad.length > 6 ? ` and ${bad.length - 6} more` : '') });
     }
-    return { rule: `${isGap ? `gap ${rule.gap!.join(' → ')}` : `${prop} of ${rule.item}`} ${want}`, pass: !fails.length, fails };
+    return { rule: `${isGap ? `gap ${rule.gap!.join(' → ')}${rule.side ? ` (${rule.side})` : ''}` : `${prop} of ${rule.item}`} ${want}`, pass: !fails.length && unknown.length < all.length, fails, ...(unknown.length ? { unknown: unknown.map((v) => v.client) } : {}) };
   });
-  const failed = results.filter((r) => !r.pass).length;
-  const lines = [`${failed ? 'FAIL' : 'PASS'}: ${results.length - failed} of ${results.length} rules hold in ${all.length} ${all.length === 1 ? 'client' : 'clients'}`, ''];
+  const failed = results.filter((r) => r.fails.length).length;
+  const open = results.filter((r) => !r.pass && !r.fails.length).length;
+  const lines = [`${failed ? 'FAIL' : open ? 'NOT KNOWN' : 'PASS'}: ${results.length - failed - open} of ${results.length} rules hold in ${all.length} ${all.length === 1 ? 'client' : 'clients'}`, ''];
   for (const r of results) {
-    lines.push(`${r.pass ? 'pass' : 'FAIL'}  ${r.rule}`);
+    lines.push(`${r.pass ? 'pass' : r.fails.length ? 'FAIL' : '?   '}  ${r.rule}`);
     // Clients that fail in the same way, once.
     const by = new Map<string, string[]>();
     r.fails.forEach((x) => by.set(x.why, [...(by.get(x.why) ?? []), x.client]));
     by.forEach((clients, why) => lines.push(`      ${clients.length === all.length ? 'everywhere' : clients.join(', ')}: ${why}`));
+    if (r.unknown) lines.push(`      not checked in ${r.unknown.join(', ')}: how it does dark mode is not known`);
   }
-  return { text: capped(lines, 'Ask for fewer rules or clients.'), data: { pass: !failed, clients: all.map((v) => v.client), results } };
+  return { text: capped(lines, 'Ask for fewer rules or clients.'), data: { pass: !failed && !open, clients: all.map((v) => v.client), results } };
 }
-

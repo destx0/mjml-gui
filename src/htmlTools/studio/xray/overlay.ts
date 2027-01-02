@@ -42,6 +42,8 @@ export function createXray(deps: XrayDeps) {
   let drawing: Drawing | null = null;
   /** Where the pointer is in the email: kept when it is drawn again. */
   let at = { x: -1, y: -1 };
+  /** Just turned on: where its labels are is said once, when there is no room for them. */
+  let fresh = false;
 
   const works = () => prefs.xray && !!getCurrent() && settings.view === 'one' && !REAL_IDS[settings.current];
   /** It has labels to put beside the email. */
@@ -99,7 +101,10 @@ export function createXray(deps: XrayDeps) {
     }
     on!.measured ??= measure(doc);
     drawing?.remove();
-    drawing = draw({ measured: on!.measured, frame: on!.frame, slot, layers: prefs.xrayLayers, beside: ui.els.stage.hasAttribute('data-xray-labels'), reveal: (el) => void (reveal(el) || say('Turn on scroll sync to go from the X-ray to the code')) });
+    const beside = ui.els.stage.hasAttribute('data-xray-labels');
+    if (fresh && !beside && labelled()) say('No room for labels beside the email: point at something to see its sizes, fonts and colours');
+    fresh = false;
+    drawing = draw({ measured: on!.measured, frame: on!.frame, slot, layers: prefs.xrayLayers, beside, reveal: (el) => void (reveal(el) || say('Turn on scroll sync to go from the X-ray to the code')) });
     drawing.pointAt(at.x, at.y);
   };
 
@@ -125,6 +130,7 @@ export function createXray(deps: XrayDeps) {
 
   const turn = (next: boolean) => {
     prefs.xray = next;
+    fresh = next;
     if (next && getCurrent()) {
       showPreview();
       if (settings.view !== 'one') showOne();
@@ -133,6 +139,7 @@ export function createXray(deps: XrayDeps) {
     changed();
   };
   const show = (layers: readonly XrayLayer[]) => {
+    fresh ||= !labelled() && layers.some((l) => !isDistance(l));
     prefs.xrayLayers = [...layers];
     prefs.xray ? changed() : turn(true);
   };

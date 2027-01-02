@@ -7,6 +7,31 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.18.1',
+      date: '2027-01-02',
+      title: 'X-ray: no more wrong “pass” or “no change”',
+      summary: 'X-ray was tested with awkward emails. Where it stayed silent or passed something it had not really checked, it now measures it or says so.',
+      features: [
+        'Comparing two versions also finds a new picture, link, font, italic, underline, shadow or alt text, and things that changed places.',
+        'Your agent can check the gap between a box and what is in it, on one side or all four, and search by any CSS property.',
+      ],
+      improvements: [
+        'Studio: distances stand beside the words, not on them. Labels come up beside the email as soon as the window is wide enough.',
+        'Dark mode: inboxes whose dark mode is not known say that they are drawn light, and are left out of colour checks. Without an inbox named, Apple Mail is measured.',
+        'A misspelled property is an error, not “0 found”. Colours and padding may be written in any way: white, rgb(…), 12px 24px 12px 24px.',
+        'Broken Velocity and values missing from the data are named.',
+        'The gap under a picture in a line of text says where it comes from: display: block takes it away.',
+      ],
+      fixes: [
+        'Small or pale words in the middle of a text are checked too, each with its own size, colour and link.',
+        'See-through text has the colour and contrast one sees.',
+        'Text cut off by a box that is too small is no longer listed as visible.',
+        'The line of a CSS rule is the line it is on.',
+        'Other test data is no longer called a change of the file.',
+        'Files that are not UTF-8 are read with the right letters.',
+      ],
+    },
+    {
       version: '2.18.0',
       date: '2027-01-02',
       title: 'Final Touch: input, output and every tool on one page',

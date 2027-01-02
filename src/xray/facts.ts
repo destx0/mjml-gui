@@ -47,9 +47,11 @@ export function hex(c: Rgba): string {
   return c.a >= 0.995 ? h : `${h} ${Math.round(c.a * 100)}%`;
 }
 
+const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 };
 const over = (top: Rgba, under: Rgba): Rgba => {
-  const mix = (a: number, b: number) => a * top.a + b * (1 - top.a);
-  return { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b), a: 1 };
+  const a = top.a + under.a * (1 - top.a);
+  const mix = (x: number, y: number) => (a ? (x * top.a + y * under.a * (1 - top.a)) / a : 0);
+  return { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b), a };
 };
 
 /** WCAG contrast of two solid colours (`#RRGGBB`). */
@@ -160,7 +162,13 @@ interface Raw extends Omit<Item, 'n' | 'parent'> {
   order: number;
 }
 
-export function readItems(r: Reader): { items: Item[]; page: Paint; height: number } {
+/** Text nobody sees: a box that is too small cuts it off. */
+export interface Cut {
+  text: string;
+  by: Element;
+}
+
+export function readItems(r: Reader): { items: Item[]; page: Paint; height: number; cut: Cut[] } {
   const { doc, css, rect } = r;
   const body = doc.body;
   const all = Array.from(body.querySelectorAll('*')).filter((e) => !/^(style|script|title|meta|link|br|wbr|noscript|template)$/i.test(e.tagName));
@@ -171,47 +179,92 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
 
   /** What of a box is in sight, once everything around it that clips has clipped it. */
   const seen = new Map<Element, boolean>();
-  const visible = (el: Element): boolean => {
+  const shown = (el: Element): boolean => {
     const known = seen.get(el);
     if (known !== undefined) return known;
     const cs = css(el);
-    let ok = cs.display !== 'none' && cs.visibility !== 'hidden' && num(cs.opacity) > 0.02;
-    if (ok && el !== body && el.parentElement) ok = el.parentElement === doc.documentElement || visibleBox(el.parentElement);
+    let ok = cs.display !== 'none' && num(cs.opacity) > 0.02;
+    if (ok && el !== body && el.parentElement) ok = el.parentElement === doc.documentElement || roomy(el.parentElement);
     seen.set(el, ok);
     return ok;
   };
-  /** `visible`, and it leaves room for what is in it. */
-  const visibleBox = (el: Element): boolean => {
-    if (!visible(el)) return false;
+  // Something in a hidden element can be visible again.
+  const visible = (el: Element) => css(el).visibility === 'visible' && shown(el);
+  /** `shown`, and it leaves room for what is in it. */
+  const roomy = (el: Element): boolean => {
+    if (!shown(el)) return false;
     if (!/hidden|clip|auto|scroll/.test(css(el).overflow) || el === body) return true;
     const b = rect(el);
     return width(b) > 1.5 && height(b) > 1.5;
   };
+  /** What the boxes around it leave of what is in `el`, and the one that cuts most. */
+  interface Hole extends Box {
+    by: Element;
+  }
+  const holes = new Map<Element, Hole | null>();
+  const holeOf = (el: Element | null): Hole | null => {
+    if (!el || el === body || el === doc.documentElement) return null;
+    const known = holes.get(el);
+    if (known !== undefined) return known;
+    let hole = holeOf(el.parentElement);
+    const cs = css(el);
+    const [x, y] = [cs.overflowX, cs.overflowY].map((v) => /hidden|clip/.test(v));
+    if ((x || y) && !inline(cs.display)) {
+      const [b, w] = [rect(el), bordersOf(r, el)];
+      const own: Hole = { l: x ? b.l + w[3] : -Infinity, t: y ? b.t + w[0] : -Infinity, r: x ? b.r - w[1] : Infinity, b: y ? b.b - w[2] : Infinity, by: el };
+      const within = hole && holds(own, hole);
+      hole = within ? hole : hole ? { l: Math.max(own.l, hole.l), t: Math.max(own.t, hole.t), r: Math.min(own.r, hole.r), b: Math.min(own.b, hole.b), by: el } : own;
+    }
+    holes.set(el, hole);
+    return hole;
+  };
+  /** What is seen of `b`; null: nothing. A fraction of a pixel is no cut. */
+  const through = (b: Box, hole: Hole | null): Box | null => {
+    if (!hole || holds(hole, b)) return b;
+    const q = { l: Math.max(b.l, hole.l), t: Math.max(b.t, hole.t), r: Math.min(b.r, hole.r), b: Math.min(b.b, hole.b) };
+    return width(q) > 0.3 && height(q) > 0.3 ? q : null;
+  };
+  const cut: Cut[] = [];
   const onPage = (b: Box) => b.r > 0 && b.b > 0 && b.l < viewWidth + 400;
 
+  const fadeOf = (el: Element) => {
+    const v = parseFloat(css(el).opacity);
+    return v >= 0 && v < 0.995 ? v : 1;
+  };
+  const fades = new Map<Element, boolean>();
+  /** Something around it is see-through. */
+  const faded = (el: Element): boolean => {
+    const up = el.parentElement;
+    if (!up) return false;
+    const known = fades.get(el);
+    if (known !== undefined) return known;
+    const is = fadeOf(up) < 1 || faded(up);
+    fades.set(el, is);
+    return is;
+  };
   const ownBg = (el: Element) => parseColor(css(el).backgroundColor);
   const hasImage = (el: Element) => css(el).backgroundImage !== 'none';
   const hasBorder = (el: Element) => borderText(r, el).text !== '';
   const painted = (el: Element) => ownBg(el).a > 0 || hasImage(el) || hasBorder(el) || css(el).boxShadow !== 'none';
 
   /** The colour behind `el` (its own included when `own`), and the tag that paints it. */
-  const behind = (el: Element | null, own: boolean): Paint => {
-    const layers: Rgba[] = [];
+  const behind = (el: Element | null, own: boolean, on: Rgba = CLEAR): Paint => {
+    let all = on;
     let from: Element | undefined;
     let image = false;
     for (let e = own ? el : el?.parentElement ?? null; e; e = e.parentElement) {
-      const c = ownBg(e);
-      if (hasImage(e)) {
-        image = true;
-        from ??= e;
+      if (all.a < 0.995) {
+        const c = ownBg(e);
+        if (hasImage(e)) image = true;
+        if (hasImage(e) || c.a > 0) from ??= e;
+        all = over(all, c);
       }
-      if (c.a === 0) continue;
-      from ??= e;
-      layers.push(c);
-      if (c.a >= 0.995) break;
+      // Opacity fades all there is so far, whatever is behind shows through it.
+      const fade = fadeOf(e);
+      if (fade < 1) all = { ...all, a: all.a * fade };
+      else if (all.a >= 0.995 && !faded(e)) break;
     }
-    const base: Rgba = { r: 255, g: 255, b: 255, a: 1 };
-    return { color: hex(layers.reduceRight((under, top) => over(top, under), base)), from, ...(image ? { image } : {}) };
+    return { color: hex({ ...over(all, WHITE), a: 1 }), from, ...(image ? { image } : {}) };
   };
 
   const keys = new Map<string, number>();
@@ -273,7 +326,7 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
   while (walker.nextNode()) {
     const n = walker.currentNode as Text;
     const el = n.parentElement!;
-    if (!letters(n.nodeValue!) || /^(style|script|title|noscript|template)$/i.test(el.tagName) || !visibleBox(el)) continue;
+    if (!letters(n.nodeValue!) || /^(style|script|title|noscript|template)$/i.test(el.tagName) || !visible(el) || !roomy(el)) continue;
     const block = blockOf(n);
     const open = last.get(block);
     if (open && !splits(block, open.nodes[open.nodes.length - 1], n)) open.nodes.push(n);
@@ -291,10 +344,29 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
       .filter((q) => q.width > 0.3 && q.height > 0.3)
       .map((q) => ({ l: q.left / r.scale, t: q.top / r.scale, r: q.right / r.scale, b: q.bottom / r.scale }));
   };
+  /** Its lines one can read: half of a line cut off is no line. */
+  const linesOf = (n: Text): Box[] => {
+    const hole = holeOf(n.parentElement);
+    const all = boxesOf(n);
+    return hole ? all.filter((b) => {
+      const q = through(b, hole);
+      return !!q && height(q) >= height(b) * 0.5 && (width(q) >= 8 || width(q) >= width(b) * 0.5);
+    }) : all;
+  };
+  /** Line, and where it goes: what the element or one around it says. */
+  const decorationOf = (el: Element): string => {
+    const all = new Set<string>();
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const cs = css(e);
+      cs.textDecorationLine.split(' ').forEach((d) => d && d !== 'none' && all.add(d));
+      if (/^inline-|^table-cell$/.test(cs.display) || cs.cssFloat !== 'none') break;
+    }
+    return [...all].sort().join(' ');
+  };
   const runOf = (n: Text): Run => {
     const e = n.parentElement!;
     const cs = css(e);
-    const c = parseColor(cs.color);
+    const back = behind(e, true);
     return {
       text: clean(n.nodeValue!),
       size: round(r.len(e, cs.fontSize)),
@@ -302,7 +374,12 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
       weight: Number(cs.fontWeight) || 400,
       italic: cs.fontStyle !== 'normal',
       family: cs.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, ''),
-      color: c.a >= 0.995 ? hex(c) : hex(over(c, parseColorHex(behind(e, true).color))),
+      color: behind(e, true, parseColor(cs.color)).color,
+      on: back.image ? null : back.color,
+      decoration: decorationOf(e),
+      transform: cs.textTransform === 'none' ? '' : cs.textTransform,
+      spacing: round(r.len(e, cs.letterSpacing)),
+      href: e.closest('a')?.getAttribute('href') || undefined,
     };
   };
 
@@ -323,21 +400,24 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
       if (height(b) > height(ink) + 72 || width(b) > viewWidth * 0.985) break;
       if (!painted(e)) continue;
       const bg = ownBg(e);
-      const stands = hasImage(e) || hasBorder(e) || (bg.a > 0 && hex(over(bg, parseColorHex(behind(e, false).color))) !== behind(e, false).color);
+      const stands = hasImage(e) || hasBorder(e) || (bg.a > 0 && behind(e, true).color !== behind(e, false).color);
       // A highlight behind words is not a button: a button has room around them.
       if (stands && height(b) >= height(ink) + 4 && width(b) >= width(ink) + 8) shape = !shape || !same(rect(shape), b) || !painted(shape) ? e : shape;
     }
     return shape ? { shape, link } : null;
   };
 
-  for (const { block, nodes } of stretches) {
-    const lines = nodes.flatMap(boxesOf).filter(onPage);
+  for (const { block, nodes: all } of stretches) {
+    const nodes = all.filter((n) => linesOf(n).some(onPage));
+    const gone = all.filter((n) => boxesOf(n).some(onPage) && linesOf(n).length < boxesOf(n).length);
+    if (gone.length) cut.push({ text: clean(gone.map((n) => n.nodeValue).join(' ')), by: holeOf(gone[0].parentElement)!.by });
+    const lines = nodes.flatMap(linesOf).filter(onPage);
     if (!lines.length) continue;
     const runs: Run[] = [];
     for (const n of nodes) {
       const run = runOf(n);
       const prev = runs[runs.length - 1];
-      if (prev && prev.size === run.size && prev.weight === run.weight && prev.color === run.color && prev.family === run.family && prev.italic === run.italic) prev.text = `${prev.text} ${run.text}`.trim();
+      if (prev && prev.size === run.size && prev.weight === run.weight && prev.color === run.color && prev.family === run.family && prev.italic === run.italic && prev.on === run.on && prev.line === run.line && prev.decoration === run.decoration && prev.transform === run.transform && prev.spacing === run.spacing && prev.href === run.href) prev.text = `${prev.text} ${run.text}`.trim();
       else runs.push(run);
     }
     // Hidden by its colour or size: nobody sees it.
@@ -381,6 +461,11 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
     const inner = contentBox(r, block);
     if (Math.abs(inner.t - it.box.t) <= 1.1) it.box.t = inner.t;
     if (Math.abs(inner.b - it.box.b) <= 1.1) it.box.b = inner.b;
+    const own = through(it.box, holeOf(block));
+    if (own && own !== it.box) {
+      it.leading = { t: Math.max(0, it.leading.t - (own.t - it.box.t)), b: Math.max(0, it.leading.b - (it.box.b - own.b)) };
+      it.box = own;
+    }
     it.fill = behind(first, true);
     it.corners = [0, 0, 0, 0];
     it.border = '';
@@ -398,9 +483,9 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
 
   for (const el of all) {
     if (el.tagName !== 'IMG' || !visible(el)) continue;
-    const box = rect(el);
+    const box = through(rect(el), holeOf(el.parentElement));
     // A 1px picture holds space or counts opens.
-    if (width(box) <= 2 || height(box) <= 2 || !onPage(box)) continue;
+    if (!box || width(box) <= 2 || height(box) <= 2 || !onPage(box)) continue;
     const it = blank(el, 'image', box);
     const src = el.getAttribute('data-email-client-missing') || el.getAttribute('src') || '';
     it.alt = el.getAttribute('alt');
@@ -421,11 +506,11 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
   const boxes: Raw[] = [];
   for (const el of all) {
     if (el.tagName === 'IMG' || inline(css(el).display) || !visible(el) || !painted(el) || inButton(el)) continue;
-    const box = rect(el);
-    if (width(box) < 1 || height(box) < 0.4 || !onPage(box)) continue;
+    const box = through(rect(el), holeOf(el.parentElement));
+    if (!box || width(box) < 1 || height(box) < 0.4 || !onPage(box)) continue;
     const under = behind(el, false).color;
     const bg = ownBg(el);
-    const own = bg.a > 0 ? hex(over(bg, parseColorHex(under))) : 'none';
+    const own = bg.a > 0 ? behind(el, true).color : 'none';
     const it = blank(el, 'box', box);
     if (!it.border && !it.shadow && !hasImage(el) && own === under) continue;
     it.fill = own === 'none' ? { color: 'none', from: el, ...(hasImage(el) ? { image: true } : {}) } : { color: own, from: el, ...(hasImage(el) ? { image: true } : {}) };
@@ -516,7 +601,7 @@ export function readItems(r: Reader): { items: Item[]; page: Paint; height: numb
     it.parent = best;
     it.lane = laneOf(r, it);
   }
-  return { items, page, height: docHeight };
+  return { items, page, height: docHeight, cut };
 }
 
 /** From side to side of the cell or block it stands in; only its own width where something may stand beside it. */
@@ -534,9 +619,4 @@ function laneOf(r: Reader, it: Item): { l: number; r: number } {
   let up = e.parentElement;
   while (up && up !== r.doc.body && inline(r.css(up).display)) up = up.parentElement;
   return up ? contentBox(r, up) : it.box;
-}
-
-function parseColorHex(h: string): Rgba {
-  if (h === 'none') return { r: 255, g: 255, b: 255, a: 1 };
-  return { r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16), a: 1 };
 }

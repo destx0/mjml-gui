@@ -43,7 +43,12 @@ export function createZoomController(deps: ZoomControllerDeps) {
   let held: Partial<Record<string, { scale: number; beside: boolean }>> = {};
   /** Widescreen inboxes, and an email with the X-ray's labels, open at a size of their own. */
   const sizeOf = (own: number) => `${own >= WIDESCREEN ? 'wide' : 'usual'}${xrayLabels() ? ' labelled' : ''}`;
-  const besideNow = (own: number, w: number) => (prefs.zoom === null ? held[sizeOf(own)]?.beside : undefined) ?? besideFits(w);
+  const besideNow = (own: number, w: number) => {
+    const was = prefs.zoom === null ? held[sizeOf(own)] : undefined;
+    if (!was) return besideFits(w);
+    // A wider window has room for them now, at the size the email has.
+    return was.beside || (xrayLabels() && w * was.scale + XRAY_GUTTER <= stageWidth());
+  };
   /** `own`: the inbox's width; `w`: what it is dragged to, when wider. */
   const oneScale = (own: number, w = own) => prefs.zoom ?? held[sizeOf(own)]?.scale ?? fitWith(w, besideFits(w));
   const ownWidth = () => variantOf(settings.current)?.width || 600;

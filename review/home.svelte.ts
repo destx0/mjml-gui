@@ -37,23 +37,24 @@ class Home {
   folded = $state.raw<Set<string>>(new Set(kept.folded));
   /** Open below the pending ones. */
   sections = $state.raw<Set<Low>>(new Set(kept.sections?.slice(0, 1)));
-  #on = false;
-
-  start() {
-    if (this.#on) return;
-    this.#on = true;
-    setInterval(() => (this.now = Date.now()), 30_000);
+  /** Listens until what it returns is called: the page was left. */
+  start(): () => void {
+    let on = true;
+    const asked = new AbortController();
+    const clock = setInterval(() => (this.now = Date.now()), 30_000);
     void (async () => {
       let rev: number | null = null;
-      for (;;) {
+      while (on) {
         try {
-          const r: { rev: number; same?: boolean; reviews: Brief[] } = await get(waiting(rev));
+          const r: { rev: number; same?: boolean; reviews: Brief[] } = await get(waiting(rev), asked.signal);
+          if (!on) return;
           if (!r.same) this.list = r.reviews;
           this.now = Date.now();
           this.error = '';
           rev = r.rev;
           await pause(300);
         } catch (err) {
+          if (!on) return;
           this.error = (err as Error).message;
           if (/only work on/.test(this.error)) return;
           await pause(3000);
@@ -61,6 +62,11 @@ class Home {
         if (document.hidden) await pause(5000);
       }
     })();
+    return () => {
+      on = false;
+      asked.abort();
+      clearInterval(clock);
+    };
   }
   of = (id: string) => this.list?.find((b) => b.id === id);
   /** What is open in the session, and the review itself: always in the same order, a project together. */

@@ -37,6 +37,8 @@
     center?: Snippet;
     /** `center` is not a search but something of the page (a file, a switch): after the title, as wide as it is. */
     centerFit?: boolean;
+    /** `center` is a switch, which can't be cut off: the search, the title and the tabs give way instead. */
+    centerFirm?: boolean;
     /** With several views open that gives way to their tabs (they name the file as well). */
     centerYields?: boolean;
     /** Never one of the tabs: with several views open it still says its name. */
@@ -45,7 +47,7 @@
     /** More actions than a phone has room for beside the tabs: there they take a row of their own. */
     actionsRow?: boolean;
   };
-  let { title, icon, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, centerFit = false, centerYields = false, tabless = false, actions, actionsRow = false }: Props = $props();
+  let { title, icon, onHome, homeHref, homeLabel = 'mahMail: all projects', onMenu, onClose, closeLabel = 'Close (Esc)', crumb, center, centerFit = false, centerFirm = false, centerYields = false, tabless = false, actions, actionsRow = false }: Props = $props();
 
   let menuBtn = $state<HTMLButtonElement>();
   // Known from the start: the page's search keeps the focus it is given.
@@ -127,8 +129,8 @@
   <!-- The room at its end keeps the strip from counting itself too narrow for its own tabs. -->
   <div class={['flex min-w-0 items-center', hasMultiViews ? ['pr-3 max-[640px]:pr-0', tabless ? 'max-[640px]:flex-none' : 'max-[640px]:flex-1'] : 'ml-1.5 flex-none']} {@attach viewStripHost}></div>
   {#if hasMultiViews && tabless}{@render name()}{/if}
-  {#if crumb}<div class="ml-2 flex min-w-0 shrink-[9] items-center gap-2 overflow-hidden">{@render crumb()}</div>{/if}
-  {#if center && centerFit && !(centerYields && hasMultiViews)}<div class="ml-2 flex min-w-0 shrink-[9] items-center" data-center>{@render center()}</div>{/if}
+  {#if crumb}<div class={['ml-2 flex min-w-0 shrink-[9] items-center gap-2 overflow-hidden', centerFirm && hasMultiViews && 'max-[640px]:max-w-16']}>{@render crumb()}</div>{/if}
+  {#if center && centerFit && !(centerYields && hasMultiViews)}<div class={['ml-2 flex items-center', centerFirm ? 'flex-none' : 'min-w-0 shrink-[9]']} data-center>{@render center()}</div>{/if}
 
   <span class={['min-w-2 flex-1', hasMultiViews && !tabless && 'max-[640px]:hidden']} aria-hidden="true"></span>
   </div>
@@ -137,7 +139,7 @@
   {#if center && !centerFit}
     <div class="flex w-55 flex-none max-[900px]:w-40 max-[640px]:order-last max-[640px]:col-span-full max-[640px]:w-full" data-center>{@render center()}</div>
   {:else}
-    <span class="palette-slot flex w-55 flex-none max-[900px]:w-auto" {@attach search}></span>
+    <span class={['palette-slot flex w-55 max-[900px]:w-auto', centerFirm ? 'gives min-w-9 shrink-[999] max-[900px]:flex-none' : 'flex-none']} {@attach search}></span>
   {/if}
   {#if actions || onClose}
     <div class="ml-2 flex flex-none items-center gap-1 max-[640px]:contents">
@@ -165,6 +167,20 @@
     .palette-slot > :global(.mah-search > kbd) {
       display: inline;
       margin-left: auto;
+    }
+    /* With many tabs open: first without its shortcut, then only its picture. */
+    .gives {
+      container-type: inline-size;
+    }
+    @container (max-width: 150px) {
+      .palette-slot.gives > :global(.mah-search > kbd) {
+        display: none;
+      }
+    }
+    @container (max-width: 90px) {
+      .palette-slot.gives > :global(.mah-search > span) {
+        display: none;
+      }
     }
   }
 </style>

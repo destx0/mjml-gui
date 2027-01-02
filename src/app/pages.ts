@@ -10,6 +10,7 @@ import { applyIconPack, readIconPack } from '../icons';
 import pngFixer from '../pngFixer/page';
 import releases from '../releases/page';
 import review from '../review';
+import reviewPage from '../reviewPage/page';
 import settings from '../settings/command';
 import { applyLook, readLook } from '../ui/looks';
 import mountPopupKeys from '../ui/popupKeys';
@@ -33,7 +34,7 @@ const loaded = new WeakSet<Editor>();
 export default function loadPages(editor: Editor): void {
   if (loaded.has(editor)) return;
   loaded.add(editor);
-  [loadCompat, studio, pngFixer, forensics, review, settings, releases].forEach((load) => load(editor));
+  [loadCompat, studio, pngFixer, forensics, review, reviewPage, settings, releases].forEach((load) => load(editor));
   typeof document !== 'undefined' && mountTooltips();
   mountPopupKeys();
 }

@@ -4,6 +4,7 @@
  */
 import type { UiIconName } from '../src/icons';
 import { SvelteMap } from 'svelte/reactivity';
+import type { Until } from './snooze';
 import type { At, ElementTag, Review, SceneItem, Show, Tag } from './types';
 
 export interface Draft {
@@ -25,7 +26,17 @@ export interface Shown {
   before: number;
 }
 
+/** What can be done with the open problem now, as its buttons have it: with the note that is written. */
+export interface Answer {
+  fix?: { title: string; run: () => unknown };
+  fine?: () => unknown;
+  settle?: { title: string; run: () => unknown };
+  takeBack?: { title: string; run: () => unknown };
+  snooze?: (until: Until | null) => unknown;
+}
+
 class Desk {
+  answer = $state.raw<Answer | null>(null);
   view = $state.raw<Shown | null>(null);
   /** The conversation about the whole review is beside it. */
   open = $state(false);

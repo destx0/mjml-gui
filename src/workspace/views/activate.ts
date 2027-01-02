@@ -14,6 +14,7 @@ import {
   cmdPngFixer,
   cmdPreview,
   cmdReleases,
+  cmdReviewPage,
   cmdSendPanel,
   cmdSettings,
   cmdStudio,
@@ -23,6 +24,7 @@ import {
   evPngFixer,
   evPreview,
   evReleases,
+  evReviewPage,
   evSendPanel,
   evStudio,
 } from '../../core/contracts';
@@ -138,10 +140,12 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
 
   const isOverlayActive = () =>
     isCompatGuideOpen() ||
-    [cmdStudio, cmdPngFixer, cmdForensics, cmdSendPanel, cmdSettings, cmdReleases].some((c) => editor.Commands.isActive(c));
+    [cmdStudio, cmdPngFixer, cmdForensics, cmdReviewPage, cmdSendPanel, cmdSettings, cmdReleases].some((c) => editor.Commands.isActive(c));
 
   const syncUrlForView = (view: View) => {
     if (typeof history === 'undefined' || typeof location === 'undefined') return;
+    // Its address says more than its tab: which review, and where in it.
+    if (view.target.kind === 'review' && parseRoute(location.pathname).view === 'review') return;
     const route = targetToRoute(view.target);
     let path = routePath(route);
     if (view.target.kind === 'studio') {
@@ -183,6 +187,7 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
     if (nextKind !== 'compat' && isCompatGuideOpen()) leaveCompatGuide();
     if (nextKind !== 'png' && editor.Commands.isActive(cmdPngFixer)) editor.stopCommand(cmdPngFixer);
     if (nextKind !== 'forensics' && editor.Commands.isActive(cmdForensics)) editor.stopCommand(cmdForensics);
+    if (nextKind !== 'review' && editor.Commands.isActive(cmdReviewPage)) editor.stopCommand(cmdReviewPage);
     if (nextKind !== 'send' && editor.Commands.isActive(cmdSendPanel)) editor.stopCommand(cmdSendPanel);
     if (nextKind !== 'releases' && editor.Commands.isActive(cmdReleases)) editor.stopCommand(cmdReleases);
     if (editor.Commands.isActive(cmdSettings)) editor.stopCommand(cmdSettings);
@@ -279,6 +284,11 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
           }
           case 'forensics': {
             const handle = await Promise.resolve(editor.runCommand(cmdForensics));
+            if (handle?.ready) await handle.ready;
+            break;
+          }
+          case 'review': {
+            const handle = await Promise.resolve(editor.runCommand(cmdReviewPage));
             if (handle?.ready) await handle.ready;
             break;
           }
@@ -697,6 +707,7 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
       if (running(cmdSendPanel)) onSendEv(true);
       else if (running(cmdPngFixer)) onPngEv(true);
       else if (running(cmdForensics)) onForensicsEv(true);
+      else if (running(cmdReviewPage)) onReviewEv(true);
       else if (running(cmdReleases)) onReleasesEv(true);
       else if (running(cmdStudio)) onStudioEv(true);
       else onSessionState();
@@ -723,6 +734,7 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
   };
   const onPngEv = (open: boolean) => (open ? syncExternalTarget({ kind: 'png' }) : onPageClosed());
   const onForensicsEv = (open: boolean) => (open ? syncExternalTarget({ kind: 'forensics' }) : onPageClosed());
+  const onReviewEv = (open: boolean) => (open ? syncExternalTarget({ kind: 'review' }) : onPageClosed());
   const onSendEv = (open: boolean) => {
     if (!open) return onPageClosed();
     if (activating > 0) return;
@@ -740,6 +752,7 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
   editor.on(evCompatGuide, onGuideEv);
   editor.on(evPngFixer, onPngEv);
   editor.on(evForensics, onForensicsEv);
+  editor.on(evReviewPage, onReviewEv);
   editor.on(evSendPanel, onSendEv);
   editor.on(evReleases, onReleasesEv);
   editor.on(evCodeMode, onModeChange);
@@ -756,6 +769,7 @@ export function createViewController({ editor, session, home, onOpenEmailPicker,
     editor.off(evCompatGuide, onGuideEv);
     editor.off(evPngFixer, onPngEv);
     editor.off(evForensics, onForensicsEv);
+    editor.off(evReviewPage, onReviewEv);
     editor.off(evSendPanel, onSendEv);
     editor.off(evReleases, onReleasesEv);
     editor.off(evCodeMode, onModeChange);

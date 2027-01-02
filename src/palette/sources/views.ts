@@ -2,6 +2,7 @@
  * Command Palette source for multi-view tabs & workspaces.
  * Registered via `providePlace` in `src/palette/mount.ts` — never touches `catalog.ts`.
  */
+import { daemon } from '../../core/daemon';
 import { type PaletteItem, type PaletteStep, providePlace } from '../../core/palette';
 import { getActiveViewController } from '../../ui/views/bridge';
 import { openWorkspaceSwitcher } from '../../ui/views/SwitcherPanel';
@@ -24,6 +25,7 @@ export function provideViews(): () => void {
         { id: 'views.new.compat', title: 'Compatibility', icon: 'guide', run: () => void ctrl.openTarget({ kind: 'compat', tab: 'features' }) },
         { id: 'views.new.png', title: 'PNG fixer', icon: 'tImage', run: () => void ctrl.openTarget({ kind: 'png' }) },
         { id: 'views.new.forensics', title: 'Email forensics', icon: 'inspect', run: () => void ctrl.openTarget({ kind: 'forensics' }) },
+        ...(daemon() ? [{ id: 'views.new.review', title: 'Review', icon: 'check' as const, run: () => void ctrl.openTarget({ kind: 'review' }) }] : []),
         { id: 'views.new.releases', title: 'Release log', icon: 'release', run: () => void ctrl.openTarget({ kind: 'releases' }) },
         { id: 'views.new.send', title: 'Send test', icon: 'send', run: () => void ctrl.openTarget({ kind: 'send' }) },
         { id: 'views.new.workspace', title: 'New workspace…', icon: 'folder', run: () => void ctrl.createWorkspace() },

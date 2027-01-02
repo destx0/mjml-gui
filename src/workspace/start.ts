@@ -16,7 +16,7 @@ import { Session, createSession, evFiles, evState } from './session';
 import { Route, createRouter } from './router';
 import { mountAppContextMenu } from '../contextMenu/app';
 import { mountAppPalette } from '../palette/mount';
-import { cmdCompatGuide, cmdForensics, cmdPngFixer, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../core/contracts';
+import { cmdCompatGuide, cmdForensics, cmdPngFixer, cmdReleases, cmdReviewPage, cmdSendPanel, cmdSettings, cmdStudio } from '../core/contracts';
 import { leaveCompatGuide } from '../compat/guideState';
 import { Home, createHome } from './ui/home';
 import { confirm, dialog, toast } from './ui/kit';
@@ -107,7 +107,7 @@ export function startWorkspace(editor: Editor, opts: WorkspaceOptions = {}): Wor
 
 /** Goes to a place of an app that keeps no addresses. */
 function plainGo(editor: Editor, home: Home) {
-  const pages: Partial<Record<Route['view'], string>> = { studio: cmdStudio, png: cmdPngFixer, forensics: cmdForensics, releases: cmdReleases, send: cmdSendPanel, settings: cmdSettings, guide: cmdCompatGuide };
+  const pages: Partial<Record<Route['view'], string>> = { studio: cmdStudio, png: cmdPngFixer, forensics: cmdForensics, review: cmdReviewPage, releases: cmdReleases, send: cmdSendPanel, settings: cmdSettings, guide: cmdCompatGuide };
   return (route: Route): unknown => {
     leaveCompatGuide();
     Object.keys(pages).forEach((view) => {

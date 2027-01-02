@@ -344,8 +344,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Every /review/<id> is the one page (review/index.html).
-  const resolved = resolveFilePath(/^\/review\/\w+\/?(?:\?|$)/.test(req.url || '') ? '/review/' : req.url || '/');
+  const resolved = resolveFilePath(req.url || '/');
   if (resolved.error) {
     res.writeHead(resolved.error, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(resolved.error === 403 ? 'Forbidden' : 'Bad Request');

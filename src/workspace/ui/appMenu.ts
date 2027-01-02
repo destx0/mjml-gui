@@ -13,7 +13,7 @@
  */
 import type { Editor } from 'grapesjs';
 import { isCompatGuideOpen } from '../../compat/guideState';
-import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdForensics, cmdPngFixer, cmdPreview, cmdReleases, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
+import { cmdCodeDock, cmdCompatGuide, cmdExportMenu, cmdForensics, cmdPngFixer, cmdPreview, cmdReleases, cmdReviewPage, cmdSendPanel, cmdSettings, cmdStudio } from '../../core/contracts';
 import { daemon } from '../../core/daemon';
 import { isCodeMode, setCodeMode } from '../../codeEditor/codeMode';
 import { keyHint } from '../../core/dom';
@@ -80,7 +80,7 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
   const run = (cmd: string, opts?: Record<string, unknown>) => () => editor.runCommand(cmd, opts);
   const theme = currentThemeInfo();
   // A full-screen page (Studio, PNG fixer, Send test, the guide) covers the projects list.
-  const pages = [cmdStudio, cmdPngFixer, cmdForensics, cmdSendPanel, cmdSettings, cmdReleases].filter((c) => editor.Commands.isActive(c));
+  const pages = [cmdStudio, cmdPngFixer, cmdForensics, cmdReviewPage, cmdSendPanel, cmdSettings, cmdReleases].filter((c) => editor.Commands.isActive(c));
   const covered = pages.length > 0 || isCompatGuideOpen();
   const page = (target: ViewTarget, cmd: string) => () => {
     const views = getActiveViewController();
@@ -93,8 +93,8 @@ export function appMenuItems(editor: Editor, anchor: HTMLElement): MenuItem[] {
     { label: 'Studio', icon: 'studio', run: page({ kind: 'studio' }, cmdStudio) },
     { label: 'PNG fixer', icon: 'tImage', run: page({ kind: 'png' }, cmdPngFixer) },
     { label: 'Email forensics', icon: 'inspect', run: page({ kind: 'forensics' }, cmdForensics) },
-    // Emails gone through with an agent: a page of its own, on this computer only (tools/reviews/).
-    ...(daemon() ? [{ label: 'Review', icon: 'check' as const, run: () => void window.open('/review', '_blank', 'noopener') }] : []),
+    // Emails gone through with an agent, on this computer only (tools/reviews/).
+    ...(daemon() ? [{ label: 'Review', icon: 'check' as const, run: page({ kind: 'review' }, cmdReviewPage) }] : []),
     { label: 'Compatibility guide', icon: 'guide', run: page({ kind: 'compat', tab: 'features' }, cmdCompatGuide) },
   ];
   hasPalette() &&

@@ -146,11 +146,6 @@ function devServerRoutes() {
         res.setHeader('Location', '/install/');
         res.end();
       });
-      // So is /review (review/index.html), also for every /review/<id>.
-      server.middlewares.use((req, _res, next) => {
-        if (/^\/review(\/\w*)?\/?(\?|$)/.test(req.url || '')) req.url = '/review/index.html';
-        next();
-      });
       server.middlewares.use((req, res, next) => {
         if ((req.url || '').split('?')[0] !== '/theme-sync.js') return next();
         res.setHeader('Content-Type', MIME['.js']);
@@ -228,7 +223,7 @@ function buildExtras() {
 }
 
 /**
- * What /install (or /review) needs of the app's own code (theme, icons, menus, controls), as one small file both load.
+ * What /install needs of the app's own code (theme, icons, menus, controls), as one small file both load.
  * Left to the bundler it lands in the app's largest chunk, and that page loads most of the app.
  */
 function sharedWith(page, name) {
@@ -305,13 +300,13 @@ export default defineConfig({
     // Monaco and GrapesJS are big, and load on demand.
     chunkSizeWarningLimit: 4096,
     rolldownOptions: {
-      // The app, the standalone /install and /review pages (no app code, work offline in the portable copy), and the
+      // The app, the standalone /install page (no app code, work offline in the portable copy), and the
       // page tools/xray-api.js draws emails in for agents.
-      input: { main: path.resolve(ROOT, 'index.html'), install: path.resolve(ROOT, 'install', 'index.html'), review: path.resolve(ROOT, 'review', 'index.html'), xray: path.resolve(ROOT, 'xray', 'index.html') },
+      input: { main: path.resolve(ROOT, 'index.html'), install: path.resolve(ROOT, 'install', 'index.html'), xray: path.resolve(ROOT, 'xray', 'index.html') },
       output: {
         ...HASHED_NAMES,
-        codeSplitting: { includeDependenciesRecursively: false, groups: [{ debugName: 'base', name: sharedWith('install', 'base'), priority: 2 }, { debugName: 'controls', name: sharedWith('review', 'controls'), priority: 1 }] },
-        entryFileNames: (chunk) => (['install', 'review', 'xray'].includes(chunk.name) ? `assets/${chunk.name}.[hash].js` : 'assets/app.[hash].js'),
+        codeSplitting: { includeDependenciesRecursively: false, groups: [{ debugName: 'base', name: sharedWith('install', 'base'), priority: 2 }] },
+        entryFileNames: (chunk) => (['install', 'xray'].includes(chunk.name) ? `assets/${chunk.name}.[hash].js` : 'assets/app.[hash].js'),
       },
       onLog(level, log, handler) {
         // Modules both imported and lazy-loaded stay in the main chunk, as they did with webpack.

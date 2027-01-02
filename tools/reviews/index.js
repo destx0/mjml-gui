@@ -7,7 +7,7 @@
  * and says so (`email_review_update`); every screen is then drawn and measured
  * again, and the person sees what changed.
  *
- *   GET  /review/<id>                       the page (dist-app/review/)
+ *   GET  /review/<id>                       the page, one of the app (src/reviewPage)
  *   GET  /api/review?since=<rev>            all reviews in short, and the settings they share; `since` as below
  *   POST /api/review/project                { from, to }: a project gets another name
  *   GET  /api/review/<id>?since=<rev>       one; with `since`, once it is newer (or after 25 s)

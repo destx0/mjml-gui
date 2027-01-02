@@ -42,7 +42,7 @@ const choices = (id: CommandId, now: PaletteItem[]): MenuItem[] => {
   return Array.isArray(got) ? got : [];
 };
 
-const PAGES: Entry[] = ['go.editor', 'go.projects', 'go.studio', 'go.send', 'go.png', 'go.forensics', 'go.compat', 'go.settings', 'go.releases', 'go.shortcuts', 'go.library'];
+const PAGES: Entry[] = ['go.editor', 'go.projects', 'go.studio', 'go.send', 'go.png', 'go.forensics', 'go.review', 'go.compat', 'go.settings', 'go.releases', 'go.shortcuts', 'go.library'];
 const GO: Entry = { sub: 'Go to', icon: 'arrowLeft', list: PAGES };
 const tail = (): Entry[] => ['-', ALL_COMMANDS(), GO];
 
@@ -56,6 +56,7 @@ const PANELS: Entry[] = [['view.code', 'Code sidebar'], ['view.design', 'Design 
 const STUDIO_FILES: Entry[] = ['studio.new', 'studio.add', '-', 'studio.folder', 'studio.sync', '-', 'studio.dataAdd', 'studio.cidMap', '-', 'studio.zip', '-', 'studio.closeFolder'];
 const STUDIO_CASE: Entry[] = ['studio.case', 'studio.caseNext', 'studio.casePrev', '-', 'studio.data', 'studio.dataPanel', 'studio.dataOpen', 'studio.derived', '-', 'studio.dataAdd', '-', 'studio.eml', 'studio.emlAll', 'studio.casesSave', '-', 'studio.dataRemove'];
 const STUDIO_ZOOM: Entry[] = ['studio.zoomIn', 'studio.zoomOut', 'studio.zoomFit'];
+const REVIEW_ABOUT: Entry = { sub: 'This review', icon: 'check', list: ['rv.rename', 'rv.move', 'rv.copy', '-', 'rv.snoozeAll', 'rv.archive', '-', 'rv.delete'] };
 const INSPECT: Entry[] = [['inspect.styles', 'Styles'], ['inspect.why', 'Why it looks like this'], ['inspect.only', 'Changes for this element only'], ['inspect.devtools', 'Chrome’s DevTools']];
 const XRAY_LIST: Entry[] = ['studio.xray', '-', 'studio.xray.all', 'studio.xray.distances', 'studio.xray.properties'];
 const STUDIO_XRAY: Entry = { sub: 'X-ray', icon: 'sides', list: XRAY_LIST };
@@ -252,6 +253,8 @@ const FORENSICS: Part[] = [
   { at: '[data-page="forensics"] [data-report-tab="headers"]', name: 'Headers', icon: 'code', list: ['mail.headers'] },
 ];
 
+const REVIEW: Part[] = [{ at: '[data-page="review"] header', name: 'Review', icon: 'check', list: ['rv.switch', 'rv.all', '-', 'rv.send', 'rv.approve', 'rv.timeline', '-', REVIEW_ABOUT, 'rv.options', '-', ...PAGE] }];
+
 const SETTINGS: Part[] = [
   { at: '[data-page="settings"] nav [data-section]', name: textOf, icon: 'settings', list: ['app.changed', ['go.shortcuts', 'Keyboard shortcuts']] },
   { at: '[data-page="settings"] [data-settings-section="shortcuts"]', name: 'Keyboard shortcuts', icon: 'keyboard', list: ['app.changed', 'palette.commands', '-', 'app.settingsExport'] },
@@ -274,7 +277,7 @@ const PROJECTS: Part[] = [
   { at: '.mjws-home header', name: 'Projects', icon: 'folder', list: ['project.new', '-', ...PAGE] },
 ];
 
-const PARTS: Part[] = [...HEADER, ...EDITOR, ...SHARED, ...STUDIO, ...SEND, ...PNG, ...FORENSICS, ...SETTINGS, ...COMPAT, ...RELEASES, ...PROJECTS];
+const PARTS: Part[] = [...HEADER, ...EDITOR, ...SHARED, ...STUDIO, ...SEND, ...PNG, ...FORENSICS, ...REVIEW, ...SETTINGS, ...COMPAT, ...RELEASES, ...PROJECTS];
 
 /* ---------- the pages: where nothing smaller is ---------- */
 
@@ -294,6 +297,20 @@ const PLACES: Record<string, { name: string; icon: UiIconName; list: Entry[] }> 
   },
   png: { name: 'Image', icon: 'tImage', list: ['png.copy', 'png.download', '-', { sub: 'Place it', icon: 'fullscreen', list: [['png.fit', 'Fit inside'], ['png.fill', 'Fill'], 'png.align'] }, { sub: 'Turn and flip', icon: 'redo', list: ['png.left', 'png.right', 'png.flipH', 'png.flipV'] }, 'png.applyAll', 'png.reset', '-', 'png.grid', '-', 'png.add', 'png.remove'] },
   forensics: { name: 'Email', icon: 'mail', list: ['mail.studio', 'mail.mah', '-', 'mail.images', 'mail.marks', '-', 'mail.headers', 'mail.html', '-', 'mail.open', 'mail.paste', 'mail.next', 'mail.remove'] },
+  review: {
+    name: 'Review',
+    icon: 'check',
+    list: [
+      'rv.fix', 'rv.note', 'rv.fine', 'rv.settle', 'rv.takeBack', 'rv.snooze', 'rv.unread',
+      '-',
+      'rv.send', 'rv.approve', 'rv.timeline',
+      '-',
+      { sub: 'Email', icon: 'mail', list: ['rv.template', 'rv.case', 'rv.inbox', '-', 'rv.every', 'rv.before', 'rv.compare', '-', 'rv.zoom', 'rv.dark'] },
+      { sub: 'Show', icon: 'panelLeft', list: ['rv.list', 'rv.side', 'rv.map', '-', 'rv.xray', 'rv.inspector', '-', 'rv.problems', 'rv.screens', '-', 'rv.layout', 'rv.options'] },
+      REVIEW_ABOUT,
+      'rv.switch', 'rv.all', 'rv.example',
+    ],
+  },
   send: { name: 'Send', icon: 'send', list: ['send.go', 'send.to', '-', 'send.view', '-', 'send.add', 'send.folder', 'send.refresh'] },
   'settings-page': { name: 'Settings', icon: 'settings', list: ['app.changed', 'go.shortcuts', '-', 'app.settingsExport', 'app.settingsImport', 'app.update', '-', 'app.settingsReset'] },
   'releases-page': { name: 'Release log', icon: 'release', list: [['palette.symbols', 'Go to a version…'], '-', 'app.update'] },

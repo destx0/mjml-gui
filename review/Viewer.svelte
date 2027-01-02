@@ -3,6 +3,7 @@
   and after, with the X-ray. A click in the email is a comment.
 -->
 <script lang="ts">
+  import { floatingLayerOpen } from '../src/ui/kit/layers';
   import { onDestroy, untrack } from 'svelte';
   import Button from '../src/ui/kit/Button.svelte';
   import IconButton from '../src/ui/kit/IconButton.svelte';
@@ -200,6 +201,7 @@
   const styles = $derived(prefs.xray && prefs.side && !every && scene ? stylesOf(scene) : []);
   let allStyles = $state(false);
   const onkeydown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || floatingLayerOpen()) return;
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyI') return e.preventDefault(), void inspect();
     if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input:not([type=checkbox]), textarea, [role="listbox"], [data-slot="select-trigger"]')) return;
     e.preventDefault();

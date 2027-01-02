@@ -7,6 +7,7 @@ const PAGE: Record<string, string> = {
   Studio: 'studio',
   'PNG fixer': 'png',
   'Email forensics': 'forensics',
+  Review: 'review',
   Sending: 'send',
   Edit: 'email',
   View: 'email',

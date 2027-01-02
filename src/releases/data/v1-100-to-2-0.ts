@@ -7,6 +7,21 @@ export const folders: Era = {
   summary: 'The app’s own server opens folders, follows what changes in them, and keeps versions, renders and settings on disk.',
   releases: [
     {
+      version: '2.16.0',
+      date: '2027-01-02',
+      title: 'Review is a page of the app, with the command bar',
+      summary: 'Review has the same header as every other page: its own tab, the app menu and Search. Ctrl+P finds problems and reviews, Ctrl+Shift+P has a command for what you can do there.',
+      features: [
+        'Commands for Review: fix, fine as it is, snooze, send, approve, archive, rename, go to a test case or an inbox, X-ray, Inspector, dark mode and every setting of the page. Each shows its key.',
+        'Ctrl+P lists the open problems and the other reviews. Type @ to search only the problems of this one.',
+      ],
+      improvements: [
+        'Review opens in a tab of the header and stays where you left it while you are on another page.',
+        'The ✕ closes Review. All reviews is in the menu of the title.',
+        'With many tabs open the search field gets narrower, so the switch between Problems and Screens always fits.',
+      ],
+    },
+    {
       version: '2.15.0',
       date: '2027-01-02',
       title: 'A mahmail skill for agents, and skills on the install page',

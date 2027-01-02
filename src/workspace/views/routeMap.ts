@@ -35,6 +35,8 @@ export function routeToTarget(route: Route, rootId?: string): ViewTarget | null 
       return { kind: 'png' };
     case 'forensics':
       return { kind: 'forensics' };
+    case 'review':
+      return { kind: 'review' };
     case 'send':
       return { kind: 'send' };
     case 'releases':
@@ -62,6 +64,8 @@ export function targetToRoute(target: ViewTarget): Route {
       return { view: 'png' };
     case 'forensics':
       return { view: 'forensics' };
+    case 'review':
+      return { view: 'review' };
     case 'send':
       return { view: 'send' };
     case 'releases':

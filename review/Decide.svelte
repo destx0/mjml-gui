@@ -17,6 +17,7 @@
   import Said from './Said.svelte';
   import Shown from './Shown.svelte';
   import SnoozeMenu from './SnoozeMenu.svelte';
+  import { type Answer, desk } from './desk.svelte';
   import { home } from './home.svelte';
   import { type Until, snoozeText } from './snooze';
   import { type NumberedMark, numbered, plural, screensOf, showFor } from './logic';
@@ -83,6 +84,21 @@
   const edits = $derived(tried.length ? tried : p.state === 'queued' ? (p.edits ?? []) : []);
   /** A low window: the problem and its map come before an empty field, which grows as one writes. */
   const low = $derived((innerHeight.current ?? 900) < 640);
+  /** The buttons below, for the command palette. */
+  const answers = $derived.by((): Answer => {
+    const waits = p.state === 'new' || p.state === 'check';
+    return {
+      ...(waits ? { fix: { title: p.state === 'check' || p.change ? 'Send it back' : 'Fix this problem', run: () => decide('fix') }, snooze } : {}),
+      ...(p.state === 'new' ? { fine: () => decide('fine') } : {}),
+      ...(p.state === 'queued' ? { takeBack: p.who === 'you' && !p.thread.length ? { title: 'Delete this comment', run: () => act('drop', { id: p.id }) } : { title: 'Take back what I decided', run: () => decide(null, false) } }
+        : p.state === 'settled' ? { settle: { title: 'Unsettle this problem', run: () => act('unsettle', { id: p.id }) } }
+        : p.state !== 'new' ? { settle: { title: 'Settle this problem', run: settle } } : {}),
+    };
+  });
+  $effect(() => {
+    desk.answer = answers;
+    return () => (desk.answer = null);
+  });
   const wide = $derived(beside ? 'flex-1' : '');
 </script>
 

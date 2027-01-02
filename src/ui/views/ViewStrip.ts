@@ -14,6 +14,7 @@
  *    code (NO status dots!), and `N more` overflow menu when tight.
  */
 import { SEP, type MenuItem, pointOf, titled } from '../../core/contextMenu';
+import { daemon } from '../../core/daemon';
 import { el } from '../../core/dom';
 import { type WarmId, warm } from '../../core/warm';
 import { uiIcon } from '../../icons';
@@ -171,6 +172,7 @@ export function mountViewStrip(ctrl: ViewController, opts: ViewStripOptions = {}
       { label: 'Compatibility', icon: 'guide', run: () => void ctrl.openTarget({ kind: 'compat', tab: 'features' }) },
       { label: 'PNG fixer', icon: 'tImage', run: () => void ctrl.openTarget({ kind: 'png' }) },
       { label: 'Email forensics', icon: 'inspect', run: () => void ctrl.openTarget({ kind: 'forensics' }) },
+      ...(daemon() ? [{ label: 'Review', icon: 'check' as const, run: () => void ctrl.openTarget({ kind: 'review' }) }] : []),
       { label: 'Release log', icon: 'release', run: () => void ctrl.openTarget({ kind: 'releases' }) },
       SEP,
       { label: 'New workspace…', icon: 'folder', run: () => void ctrl.createWorkspace() },

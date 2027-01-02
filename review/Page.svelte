@@ -11,7 +11,6 @@
   import IconButton from '../src/ui/kit/IconButton.svelte';
   import PaneSplitter from '../src/ui/kit/PaneSplitter.svelte';
   import Segmented from '../src/ui/kit/Segmented.svelte';
-  import Select from '../src/ui/kit/Select.svelte';
   import { fromStore } from '../src/ui/kit/store';
   import Bar from './Bar.svelte';
   import Inbox from './Inbox.svelte';
@@ -26,9 +25,12 @@
   import { follow, post } from './api';
   import { B, C, FOLDERS, type Folder, T, folderOf, isSmall, opensAt, placesOf, plural, shown, sorted, touches } from './logic';
   import { DEFAULTS, type Prefs, WIDTHS, prefs as store } from './prefs';
+  import type { Links } from './App.svelte';
+  import { providePage } from './palette';
+  import { floatingLayerOpen } from '../src/ui/kit/layers';
   import type { At, Problem, Review, Tag } from './types';
 
-  let { id, onleave, onreview }: { id: string; onleave: () => void; /** To another review, maybe at one of its problems. */ onreview: (id: string, problem?: string) => void } = $props();
+  let { id, links, onleave, onreview }: { id: string; links: Links; onleave: () => void; /** To another review, maybe at one of its problems. */ onreview: (id: string, problem?: string) => void } = $props();
 
   const live = fromStore(() => store.get(), (f: () => void) => store.subscribe(f));
   const prefs = $derived(live.current);
@@ -67,7 +69,8 @@
   $effect(() => {
     if (!rv) return;
     const q = new URLSearchParams({ v: view, ...(view === 'problem' && selected ? { p: selected } : {}), t: String(screen.t), c: String(screen.c), b: screen.client });
-    history.replaceState(history.state, '', `#${q}`);
+    // With its path: the app's page has a <base>, which a bare # would go to.
+    history.replaceState(history.state, '', `${location.pathname}#${q}`);
     keepPlace(id, `#${q}`);
   });
 
@@ -169,7 +172,7 @@
 
   function onkeydown(e: KeyboardEvent) {
     const el = e.target as HTMLElement;
-    if (e.ctrlKey || e.metaKey || e.altKey || !rv || e.defaultPrevented) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !rv || e.defaultPrevented || floatingLayerOpen()) return;
     if (e.key === 'Escape' && settings) return void (settings = false);
     if (el.closest('input:not([type=checkbox], [type=range]), textarea, [role="listbox"], [role="menu"], [role="radiogroup"], [data-slot="select-trigger"]')) return;
     // Its tree and fields have the same keys.
@@ -230,7 +233,7 @@
   }
 
   $effect(() => {
-    document.title = `${pending.length ? `(${pending.length}) ` : ''}${rv?.title ?? 'Review'} · Review`;
+    document.title = `${pending.length ? `(${pending.length}) ` : ''}${rv?.title ?? 'Review'} · Review · mahMail`;
   });
   const approve = () => act('approve', template === null ? {} : { t: template });
   const isApproved = $derived(!!rv && (template === null ? rv.status === 'approved' : rv.approved.includes(template)));
@@ -289,6 +292,34 @@
     await act('answer', {});
     answering = false;
   }
+  $effect(() => providePage({
+    get rv() { return rv; },
+    get prefs() { return prefs; },
+    get problem() { return problem; },
+    get list() { return list; },
+    get view() { return view; },
+    get screen() { return screen; },
+    get cases() { return cases; },
+    get places() { return places; },
+    get every() { return all; },
+    get old() { return old; },
+    get toSend() { return toSend; },
+    get approved() { return isApproved; },
+    get news() { return news; },
+    get settings() { return settings; },
+    set, act, open, go, send, stepCase, stepInbox, chat,
+    review: onreview,
+    all: onleave,
+    close: links.onClose,
+    setEvery: setAll,
+    setOld: (on) => void (old = on),
+    setView: choose,
+    setScreen: (at) => ((screen = at), view === 'screens' || setAll(false)),
+    setSettings: (on) => void (settings = on),
+    approve: (undo) => act('approve', { ...(undo ? { undo: true } : {}), ...(template === null ? {} : { t: template }) }),
+    archive: () => archive(id),
+    note: () => document.querySelector<HTMLElement>('[data-note]')?.focus(),
+  }));
   const VIEWS: { value: View; label: string }[] = [{ value: 'problem', label: 'Problems' }, { value: 'screens', label: 'Screens' }];
   const choose = (v: View) => {
     view = v;
@@ -304,13 +335,13 @@
 
 {#snippet status(line: boolean)}{#if rv}<Status {next} onnext={(to) => onreview(to)} onreopen={() => act('reopen', {})} {rv} {prefs} {line} pending={pending.length} {answering} onanswer={answer} onundo={() => act('approve', { undo: true })} />{/if}{/snippet}
 
-<div class="ui relative flex h-screen flex-col overflow-hidden bg-ground">
-  <AppHeader title="Review" homeHref="/" homeLabel="Open mahMail" onClose={onleave} closeLabel="All reviews" centerFit actionsRow>
+<div class="ui relative flex h-full flex-col overflow-hidden bg-ground">
+  <AppHeader title="Review" icon="check" {...links} centerFit centerFirm actionsRow>
     {#snippet crumb()}{#if rv}<Switcher {id} title={rv.title} {prefs} bind:open={switching} {elsewhere} {onreview} {onleave} about="{plural(rv.templates.length, 'template')}, {plural(new Set(rv.templates.flatMap((t) => t.cases)).size, 'case')}, {plural(rv.inboxes.length, 'inbox')}, round {rv.round}" />{/if}{/snippet}
     {#snippet center()}
       {#if rv}
         <div class="max-[820px]:hidden"><Segmented size="sm" label="View" value={view === 'screen' ? 'screens' : view} options={VIEWS} onchange={choose} /></div>
-        <div class="hidden max-[820px]:block"><Select label="View" value={view === 'screen' ? 'screens' : view} options={VIEWS} onchange={choose} /></div>
+        <IconButton icon="grid" label="Every screen" class="hidden max-[820px]:inline-flex" aria-pressed={view !== 'problem'} onclick={() => choose(view === 'problem' ? 'screens' : 'problem')} />
       {/if}
     {/snippet}
     {#snippet actions()}

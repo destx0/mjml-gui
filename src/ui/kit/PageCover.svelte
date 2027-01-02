@@ -14,6 +14,7 @@
     releases: { title: 'Release log', icon: 'release', rail: 240, body: 'text' },
     png: { title: 'PNG fixer', icon: 'tImage', rail: 240, right: 288, body: 'stage' },
     forensics: { title: 'Email forensics', icon: 'inspect', body: 'stage' },
+    review: { title: 'Review', icon: 'check', rail: 280, right: 304, body: 'email' },
     send: { title: 'Send', icon: 'send', rail: 240, body: 'email' },
     studio: { title: 'Studio', icon: 'studio', rail: 190, body: 'code' },
     editor: { title: 'Email', icon: 'mail', right: 300, body: 'email' },

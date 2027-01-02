@@ -104,7 +104,7 @@ export interface CommandList {
 }
 
 /** What most people come for, wherever they are: offered until their own recent ones take over. */
-const COMMON = ['edit.insert', 'view.preview', 'view.client', 'export.menu', 'go.send', 'version.save', 'studio.add', 'studio.client', 'studio.format', 'png.add', 'project.new', 'project.open', 'app.theme'];
+const COMMON = ['rv.fix', 'rv.fine', 'rv.settle', 'rv.send', 'rv.switch', 'edit.insert', 'view.preview', 'view.client', 'export.menu', 'go.send', 'version.save', 'studio.add', 'studio.client', 'studio.format', 'png.add', 'project.new', 'project.open', 'app.theme'];
 const FIRST = 6;
 
 /** `>`: nothing typed, the recent ones, the common ones and then every group; else the best matches, choices included. */

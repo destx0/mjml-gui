@@ -77,7 +77,7 @@
   when that is gone. Its own files are in `data/` (git-ignored, `MAHMAIL_DATA`).
 
 ## Review
-- `/review` (`review/`, its own small Svelte page, as `install/` is) and the
+- `/review` (`review/`, a page of the app as the others are: `src/reviewPage/` loads it into a header tab) and the
   `email_review_*` tools (`tools/reviews/`, mounted by `tools/xray-api.js`), on
   this computer only. What is kept is in `data/reviews/`. Screens are measured
   through a bounded queue (`queue.js`) that always leaves a hidden page free.
@@ -111,6 +111,8 @@
 - `review/Bar.svelte` is its status bar, as Studio's: which email, which inbox, and how it
   is shown. The sidebar is only the problem and, at the bottom, the large message field.
 - A new choice of how the page looks goes in `review/prefs.ts` (`GROUPS` draws it).
+- Everything one can do there is a command too (`rv.*` in `src/palette/catalog.ts`, bound in `review/palette.ts`).
+  Addresses it writes need their path: the app's page has a `<base>`, a bare `#…` would go to `/`.
 
 ## Agents' tools and skills
 - What the MCP says (`tools/xray-api.js`, `SPECS` in `tools/reviews/index.js`) is in every conversation

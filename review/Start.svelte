@@ -15,10 +15,12 @@
   import { STAGES, type Stage, change, home, inFolder, isLost, isOver, isThere, pendingOf, putBack, saysOf, stageOf, wakeText, whoText } from './home.svelte';
   import { plural, sorted } from './logic';
   import { prefs as store } from './prefs';
+  import type { Links } from './App.svelte';
+  import { provideList } from './palette';
   import type { Brief } from './types';
   import { ago } from './words';
 
-  let { onopen }: { onopen: (id: string, problem?: string) => void } = $props();
+  let { links, onopen }: { links: Links; onopen: (id: string, problem?: string) => void } = $props();
   const live = fromStore(() => store.get(), (f: () => void) => store.subscribe(f));
   const prefs = $derived(live.current);
 
@@ -94,6 +96,8 @@
   };
   /** What is wrong, before everything else about it. */
   const issues = (b: Brief) => sorted(pendingOf(b, prefs), 'severity');
+  $effect(() => provideList({ prefs: () => prefs, open: onopen, example, close: links.onClose }));
+  $effect(() => void (document.title = 'Review · mahMail'));
   const ASK = 'Open a review of this email in mahMail (email_review_create), with every test case, and give me the link.';
 </script>
 
@@ -103,8 +107,8 @@
   </form>
 {/snippet}
 
-<div class="ui flex h-screen flex-col bg-ground">
-  <AppHeader title="Review" homeHref="/" homeLabel="Open mahMail" onClose={() => (location.href = '/')} closeLabel="Back to mahMail" />
+<div class="ui flex h-full flex-col bg-ground">
+  <AppHeader title="Review" icon="check" {...links} />
   <main class="min-h-0 flex-1 overflow-y-auto">
     <div class="mx-auto max-w-230 px-6 py-5 text-xs">
       {#if error || home.error}<p class="mb-3 text-danger" role="alert">{error || home.error}</p>{/if}

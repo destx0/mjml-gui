@@ -49,7 +49,7 @@ export function keepReplacedAssets(out, now = Date.now()) {
 }
 
 /** Not kept for offline use ahead of time: other pages' files, and what the page only loads when a worker can't start (`w-` is the worker's own). */
-const RARE = /^assets\/(install|review|xray|gitLib|gitRepo)\./;
+const RARE = /^assets\/(install|xray|gitLib|gitRepo)\./;
 
 /** Writes `out/sw.js`. Its version changes when any served file does. */
 export function writeServiceWorker(out, template) {
